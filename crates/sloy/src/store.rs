@@ -33,6 +33,8 @@ pub struct Changes<R> {
     load: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     search: Option<RecordQuery>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    idle: bool,
     #[serde(skip)]
     preserve_scene: bool,
 }
@@ -43,6 +45,7 @@ impl<R> Default for Changes<R> {
             writes: vec![],
             load: None,
             search: None,
+            idle: false,
             preserve_scene: false,
         }
     }
@@ -87,6 +90,12 @@ impl<R> Changes<R> {
             fields: fields.iter().map(|name| (*name).into()).collect(),
         });
     }
+    /// Schedule one RecordState::idle callback when the browser has time.
+    /// Requests coalesce. Keep each slice small and schedule the next slice
+    /// from that callback if there is more work.
+    pub fn request_idle(&mut self) {
+        self.idle = true;
+    }
     /// Only for events already reflected in the host, such as native text
     /// input with no other visible effects. Skip projection and reconciliation
     /// for this event only. Full renders and first mounts are never skipped.
@@ -94,7 +103,7 @@ impl<R> Changes<R> {
         self.preserve_scene = true;
     }
     pub fn is_empty(&self) -> bool {
-        self.writes.is_empty() && self.load.is_none() && self.search.is_none()
+        self.writes.is_empty() && self.load.is_none() && self.search.is_none() && !self.idle
     }
 }
 
@@ -102,6 +111,10 @@ pub trait RecordState: UiApp {
     type Record: Serialize + DeserializeOwned;
     fn changes(&mut self) -> &mut Changes<Self::Record>;
     fn restore(&mut self, index: Records<Self::Record>) -> Result<(), String>;
+    /// Optional, short preparation step. No guarantee of execution while hidden.
+    fn idle(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     fn matches(&mut self, _query: String, _collections: Vec<String>) -> Result<(), String> {
         Err("Unexpected search results".into())
     }
@@ -125,6 +138,7 @@ enum RecordWire<M, R> {
     Restore(Records<R>),
     Loaded(String, Records<R>),
     Matches(String, Vec<String>),
+    Idle,
     Action(M),
     Input(M, String),
     Toggle(M, bool),
@@ -136,6 +150,7 @@ pub enum RecordMessage<M, R> {
     Restore { restore: Records<R> },
     Loaded { loaded: (String, Records<R>) },
     Matches { matches: (String, Vec<String>) },
+    Idle,
     Event(UiEvent<M>),
 }
 
@@ -149,6 +164,7 @@ impl<M, R> From<RecordWire<M, R>> for RecordMessage<M, R> {
             RecordWire::Matches(query, names) => Self::Matches {
                 matches: (query, names),
             },
+            RecordWire::Idle => Self::Idle,
             RecordWire::Action(action) => Self::Event(UiEvent::Action(action)),
             RecordWire::Input(action, value) => Self::Event(UiEvent::Input(action, value)),
             RecordWire::Toggle(action, value) => Self::Event(UiEvent::Toggle(action, value)),
@@ -176,6 +192,7 @@ impl<T: RecordState> Stored<T> {
             RecordMessage::Matches {
                 matches: (query, names),
             } => self.0.matches(query, names),
+            RecordMessage::Idle => self.0.idle(),
             RecordMessage::Event(event) => self.0.handle(event),
         };
         // A rejected event must not leave writes for an unrelated future action.

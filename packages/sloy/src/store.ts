@@ -17,10 +17,14 @@ export type RecordSceneOptions = SceneOptions & {
   onStorageError?: (reason: unknown, operation: StorageOperation) => void
 }
 type StoredFrame<M, R> = ({ scene: Scene<M> } | { unchanged: true }) & {
-  changes?: { writes?: RecordWrite<R>[]; load?: string; search?: RecordQuery }
+  changes?: { writes?: RecordWrite<R>[]; load?: string; search?: RecordQuery; idle?: boolean }
 }
 type StoredEvent<M, R> =
-  UiEvent<M> | { restore: Records<R> } | { loaded: [string, Records<R>] } | { matches: [string, string[]] }
+  | UiEvent<M>
+  | { idle: null }
+  | { restore: Records<R> }
+  | { loaded: [string, Records<R>] }
+  | { matches: [string, string[]] }
 
 /** Use with `sloy::export!(Stored<App>, reactive)`. Only the startup index is
  * restored eagerly. A load can complete after the user changes selection. */
@@ -43,6 +47,26 @@ export async function mountRecords<M, R = unknown>(
   }
   const bridge = moduleResult.value
   let disposed = false
+  let cancelIdle: (() => void) | undefined
+  const prepare = () => {
+    if (cancelIdle) return
+    const run = () => {
+      cancelIdle = undefined
+      if (!disposed) dispatch({ idle: null })
+    }
+    // A browser can run many idle callbacks before one paint. Limit each
+    // instance to one slice per frame, also on hosts without idle callbacks.
+    const frame = requestAnimationFrame(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        const id = window.requestIdleCallback(run)
+        cancelIdle = () => window.cancelIdleCallback(id)
+      } else {
+        const id = window.setTimeout(run, 0)
+        cancelIdle = () => window.clearTimeout(id)
+      }
+    })
+    cancelIdle = () => cancelAnimationFrame(frame)
+  }
   let request = 0
   let timer: number | undefined
   let searching: AbortController | undefined
@@ -86,7 +110,8 @@ export async function mountRecords<M, R = unknown>(
   const dispatch = (event: StoredEvent<M, R>, files: FileWrite[] = []): void => {
     if (disposed) return
     const frame = bridge.update(event, scene.update)
-    const { writes, load, search } = frame.changes ?? {}
+    const { writes, load, search, idle } = frame.changes ?? {}
+    if (idle) prepare()
     if (writes?.length || files.length) db.enqueue(writes ?? [], files)
     if (search) {
       cancelSearch()
@@ -119,6 +144,7 @@ export async function mountRecords<M, R = unknown>(
     db.initial.rows.length = 0
   } catch (error) {
     cancelSearch()
+    cancelIdle?.()
     scene.dispose()
     await db.close()
     throw error
@@ -147,6 +173,7 @@ export async function mountRecords<M, R = unknown>(
       if (disposed) return
       disposed = true
       cancelSearch()
+      cancelIdle?.()
       bridge.clear()
       scene.dispose()
       await db.close()

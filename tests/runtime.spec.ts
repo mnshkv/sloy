@@ -2114,3 +2114,82 @@ test('record scenes retry a failed document read or query and discard superseded
   await host.evaluate(h => h.close())
   await host.dispose()
 })
+
+test('idle work yields to an immediate search, touches no visible nodes and cancels on dispose', async ({
+  page,
+}) => {
+  await page.route('**/runtime/notebook.wasm', route =>
+    route.fulfill({
+      path: join('examples/notebook/dist/app.wasm'),
+      contentType: 'application/wasm',
+    }),
+  )
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const key = 'idle-search'
+    const seed = await ui.openRecordStore<unknown>(key)
+    for (let id = 1; id <= 1100; id++) {
+      const Note = {
+        id,
+        title: 'Встреча ' + id,
+        preview: 'Работа',
+        folder: 0,
+        tags: [],
+        pinned: false,
+        deleted: false,
+        rank: id,
+        modified: 0,
+        files: false,
+        checks: false,
+      }
+      seed.enqueue([{ put: ['', 'note/' + id, { Note }] }])
+    }
+    await seed.close()
+    const queue = new Map<number, () => void>()
+    let count = 0
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value(run: () => void) {
+        queue.set(++count, run)
+        return count
+      },
+    })
+    Object.defineProperty(window, 'cancelIdleCallback', {
+      configurable: true,
+      value(id: number) {
+        queue.delete(id)
+      },
+    })
+    const root = document.querySelector('main')!
+    const host = await ui.mountRecords<unknown>(root, './notebook.wasm', 'Start', { key })
+    const tick = () => new Promise<void>(ok => requestAnimationFrame(() => ok()))
+    // The match is beyond the first two preparation slices.
+    host.dispatch({ input: ['Query', 'ВсТрЕчА 1099'] })
+    const text = root.querySelector('.sl-window-row')?.textContent
+    await tick()
+    const take = () => {
+      const [id, run] = queue.entries().next().value!
+      queue.delete(id)
+      run()
+    }
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true })
+    take()
+    const changed = observer.takeRecords().length
+    const beforeFrame = queue.size
+    await tick()
+    const afterFrame = queue.size
+    observer.disconnect()
+    await host.dispose()
+    await tick()
+    return { text, count, changed, beforeFrame, afterFrame, afterClose: queue.size }
+  }, './index.js')
+  expect(result).toEqual({
+    text: expect.stringContaining('Встреча 1099'),
+    count: 2,
+    changed: 0,
+    beforeFrame: 0,
+    afterFrame: 1,
+    afterClose: 0,
+  })
+})

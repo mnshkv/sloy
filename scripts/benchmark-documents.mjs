@@ -225,6 +225,20 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           if (document.activeElement !== field) throw Error('Lost search focus')
           query('')
           await app.dispose()
+          // A fresh model, in the same task as mount. No idle callback can
+          // prepare the search keys before this first input.
+          const cold = await mountRecords(target, compiled, 'Start', { key })
+          layout()
+          const firstInput = target.querySelector('[data-column=content] input[type=search]')
+          firstInput.focus({ preventScroll: true })
+          const coldStart = performance.now()
+          firstInput.value = '9'
+          firstInput.dispatchEvent(new InputEvent('input', { bubbles: true }))
+          layout()
+          const firstSearchMs = Number((performance.now() - coldStart).toFixed(3))
+          if (!target.querySelector('.sl-window-row')?.textContent.includes(firstInput.value))
+            throw Error('Missing immediate query results')
+          await cold.dispose()
           const saved = await openRecordStore(key)
           const rows = await saved.load('body/1')
           const stored = rows.find(([key]) => key === 'b/' + blocks)?.[1].Part.block.text
@@ -267,6 +281,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             navigation,
             scrollJump,
             search,
+            firstSearchMs,
             bodySearchMs,
             visibleRows,
             mountedBlocks,

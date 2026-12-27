@@ -511,6 +511,10 @@ impl RecordState for Notebook {
         self.auto_select = !self.lib.notes.is_empty();
         Ok(())
     }
+    fn idle(&mut self) -> Result<(), String> {
+        self.lib.prepare_search();
+        Ok(())
+    }
     fn matches(&mut self, query: String, names: Vec<String>) -> Result<(), String> {
         if self.lib.accept_hits(&query, names) {
             self.lib.filter();

@@ -1,7 +1,9 @@
 //! Application data. This module has no browser or UI dependencies.
 use serde::{Deserialize, Serialize};
 use sloy::{BlockStyle, Changes, Document, DocumentRecord, Records, SearchKey, TextQuery};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Unbounded};
 
 pub type Id = u32;
 
@@ -20,9 +22,9 @@ pub struct Note {
     pub files: bool,
     // Derived only. Normalize once per changed excerpt, never once per search keystroke.
     #[serde(skip)]
-    title_key: SearchKey,
+    title_key: OnceCell<SearchKey>,
     #[serde(skip)]
-    preview_key: SearchKey,
+    preview_key: OnceCell<SearchKey>,
 }
 impl Note {
     pub fn name(&self) -> &str {
@@ -32,9 +34,12 @@ impl Note {
             &self.title
         }
     }
-    fn index(&mut self) {
-        self.title_key = SearchKey::new(self.name());
-        self.preview_key = SearchKey::new(&self.preview);
+    fn title_key(&self) -> &SearchKey {
+        self.title_key.get_or_init(|| SearchKey::new(self.name()))
+    }
+    fn preview_key(&self) -> &SearchKey {
+        self.preview_key
+            .get_or_init(|| SearchKey::new(&self.preview))
     }
     pub fn detail(&self) -> String {
         if self.preview.is_empty() {
@@ -75,7 +80,8 @@ impl Note {
                 (!text.is_empty()).then(|| text.chars().take(120).collect())
             })
             .unwrap_or_default();
-        self.index();
+        self.title_key.take();
+        self.preview_key.take();
     }
     pub fn media(&mut self, body: &Document) {
         self.checks = body
@@ -139,6 +145,7 @@ pub struct Library {
     pub tags: Vec<String>,
     // Only the open editor can own an uncommitted draft.
     pub draft: Option<Id>,
+    prepared: Id,
     pub next: Id,
     pub rank: u64,
     pub changes: Changes<Record>,
@@ -157,8 +164,7 @@ impl Library {
                     }
                 }
                 Record::Order(sort) if key == "order" => lib.sort = sort,
-                Record::Note(mut note) if note.id != 0 && key == format!("note/{}", note.id) => {
-                    note.index();
+                Record::Note(note) if note.id != 0 && key == format!("note/{}", note.id) => {
                     lib.next = lib.next.max(note.id);
                     lib.rank = lib.rank.max(note.rank);
                     if lib.notes.insert(note.id, note).is_some() {
@@ -175,10 +181,27 @@ impl Library {
         {
             return Err("Папка недоступна".into());
         }
+        if lib.notes.len() >= 512 {
+            lib.changes.request_idle();
+        }
         lib.refresh_tags();
         lib.filter();
         *self = lib;
         Ok(())
+    }
+    /// Each slice can be skipped entirely. A search that arrives first
+    /// initializes the needed keys on demand, with the same results.
+    pub fn prepare_search(&mut self) {
+        let mut rows = self.notes.range((Excluded(self.prepared), Unbounded));
+        for (&id, note) in rows.by_ref().take(512) {
+            note.title_key();
+            note.preview_key();
+            self.prepared = id;
+        }
+        if rows.next().is_some() {
+            self.changes.request_idle();
+        }
+        self.changes.preserve_scene();
     }
     pub fn folder_name(&self, id: Id) -> &str {
         self.folders
@@ -348,8 +371,8 @@ impl Library {
                 && (tags_only
                     || (!self.hits.contains(&id)
                         && !folders.contains(&n.folder)
-                        && !matcher.matches(&n.title_key)
-                        && !matcher.matches(&n.preview_key)))
+                        && !matcher.matches(n.title_key())
+                        && !matcher.matches(n.preview_key())))
             {
                 continue;
             }
@@ -365,7 +388,7 @@ impl Library {
             match self.sort {
                 Sort::Edited => ids.sort_by_key(|n| std::cmp::Reverse(n.rank)),
                 Sort::Created => ids.reverse(),
-                Sort::Alphabetical => ids.sort_by(|a, b| a.title_key.cmp(&b.title_key)),
+                Sort::Alphabetical => ids.sort_by(|a, b| a.title_key().cmp(b.title_key())),
             }
         }
         self.pinned = pinned.into_iter().map(|n| n.id).collect();

@@ -36,6 +36,17 @@ async function measure(blocks, count) {
   const indexMemory = wire.memoryBytes()
   assert.equal(restored.changes?.load, undefined)
   assert.equal(restored.scene.detail.onAppear, 'DetailAppeared')
+  let pending = restored.changes?.idle
+  let slices = 0
+  while (pending) {
+    const frame = step({ idle: null })
+    assert.equal(frame.unchanged, true)
+    assert(size(frame) < 80, 'Index preparation sent unrelated data')
+    pending = frame.changes?.idle
+    assert(++slices <= Math.ceil(count / 512))
+  }
+  assert.equal(slices, count >= 512 ? Math.ceil(count / 512) : 0)
+  const preparedMemory = wire.memoryBytes()
   const selected = step({ action: { Open: 1 } })
   assert.equal(selected.changes.load, 'body/1')
   assert(size(restored) < 17000, 'The host received too many index entries')
@@ -87,6 +98,7 @@ async function measure(blocks, count) {
     count,
     blocks,
     indexMemory,
+    preparedMemory,
     documentMemory,
     indexBytes: size(restored),
     editBytes: size(edit),
@@ -101,5 +113,6 @@ assert(large.editBytes - small.editBytes < 10, 'The cost of an edit must scale w
 // Wasm allocates 64 KiB pages. These ceilings cover this released module
 // and fixture, including both JSON buffers, not DOM or browser process memory.
 assert(large.indexMemory <= 10 * 1024 ** 2, 'Index restore buffered an extra copy')
+assert(large.preparedMemory <= 10 * 1024 ** 2, 'Search preparation exceeded the index budget')
 assert(large.documentMemory <= 23 * 1024 ** 2, 'Excess memory while opening long documents')
 console.log(JSON.stringify({ small, large }))
