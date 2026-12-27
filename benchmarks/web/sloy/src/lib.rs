@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use sloy::{ListRange, Page, Retained, Scene, UiApp, UiEvent, View};
+use sloy::{ListRange, LiteralFilter, Page, Retained, Scene, UiApp, UiEvent, View};
 
 #[derive(Deserialize, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -27,8 +27,7 @@ pub struct Atlas {
     mode: Mode,
     // In editor mode block zero is the editable field; all other blocks are plain text.
     records: Vec<String>,
-    matches: Vec<usize>,
-    query: String,
+    filter: LiteralFilter,
     selected: usize,
     left: bool,
     open: bool,
@@ -49,16 +48,13 @@ impl Atlas {
         Self {
             mode,
             records,
+            filter: LiteralFilter::new(count),
             ..Self::default()
         }
     }
 
     fn row_count(&self) -> usize {
-        if self.query.is_empty() {
-            self.records.len() - usize::from(self.mode == Mode::Editor)
-        } else {
-            self.matches.len()
-        }
+        self.filter.len() - usize::from(self.mode == Mode::Editor)
     }
 
     fn status(&self) -> String {
@@ -79,23 +75,20 @@ impl Atlas {
         }
     }
 
-    fn row(&self, i: usize) -> V {
-        let index = if self.query.is_empty() {
-            i + usize::from(self.mode == Mode::Editor)
-        } else {
-            self.matches[i]
-        };
+    fn selected_index(&self) -> Option<usize> {
+        self.filter.position(self.selected.checked_sub(1)?)
+    }
+
+    fn row(&self, i: usize, selected: bool) -> V {
+        let position = i + usize::from(self.mode == Mode::Editor);
+        let index = self.filter.source_index(position).unwrap();
         let id = index + 1;
         let label = &self.records[index];
         if self.mode == Mode::Editor {
             V::text(label).style("entry").key(id)
         } else {
             V::button(label, Action::Select(id))
-                .style(if self.selected == id {
-                    "selected"
-                } else {
-                    "entry"
-                })
+                .style(if selected { "selected" } else { "entry" })
                 .key(id)
         }
     }
@@ -107,32 +100,24 @@ impl UiApp for Atlas {
         use Action::*;
         match event {
             UiEvent::Action(Start { mode, count }) if (1..=10000).contains(&count) => {
+                let revision = self.list_version + 1;
                 *self = Self::start(mode, count);
+                self.list_version = revision;
             }
             UiEvent::Action(Select(id)) if id <= self.records.len() => {
                 self.selected = if self.selected == id { 0 } else { id };
-                self.list_version += 1;
             }
             UiEvent::Action(Move) => self.left = !self.left,
             UiEvent::Action(Open) => self.open = !self.open,
             UiEvent::Input(Edit, value) if self.mode == Mode::Editor => self.records[0] = value,
             UiEvent::Input(Edit, value) => {
-                if !value.is_empty() {
-                    self.matches.clear();
-                    self.matches.extend(
-                        self.records
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, label)| label.contains(&value))
-                            .map(|(index, _)| index),
-                    );
+                // Each Start installs a new filter. The searchable rows are immutable.
+                if self.filter.update(&self.records, 0, value, String::as_str) {
+                    self.list_version += 1;
                 }
-                self.query = value;
-                self.list_version += 1;
             }
             UiEvent::Input(Range, value) => {
                 self.range = ListRange::parse(&value)?;
-                self.list_version += 1;
             }
             _ => return Err("Invalid event".into()),
         }
@@ -158,7 +143,7 @@ impl UiApp for Atlas {
             if editor {
                 V::field("Edit first block", &self.records[0], Action::Edit)
             } else {
-                V::field("Search entries", &self.query, Action::Edit)
+                V::field("Search entries", self.filter.query(), Action::Edit)
             },
         ])
         .style("head");
@@ -168,13 +153,13 @@ impl UiApp for Atlas {
         ])
         .style("rail");
         let count = self.row_count();
-        let rows = retained.view("list", self.list_version, || {
-            if self.mode == Mode::Eager {
-                V::column((0..count).map(|i| self.row(i)))
-            } else {
-                V::lazy_list("", 56, count, self.range, Action::Range, |i| self.row(i))
-            }
-        });
+        let list = retained.selection("list", self.list_version, self.selected_index());
+        let row = |i, selected| self.row(i, selected);
+        let rows = if self.mode == Mode::Eager {
+            list.column(count, row)
+        } else {
+            list.lazy_list("", 56, count, self.range, Action::Range, row)
+        };
         let mut children = vec![head, rail, rows];
         if self.open {
             let label = self
@@ -211,6 +196,33 @@ mod tests {
         atlas.handle(UiEvent::Action(Action::Move)).unwrap();
         atlas.handle(UiEvent::Action(Action::Open)).unwrap();
         assert_eq!(atlas.status(), "Open / 10000 entries / 25 / L");
+    }
+
+    #[test]
+    fn selection_tracks_the_filtered_position_and_start_resets_it() {
+        let mut atlas = Atlas::start(Mode::Lazy, 10_000);
+        atlas.handle(UiEvent::Action(Action::Select(25))).unwrap();
+        for (text, position) in [
+            ("25", Some(0)),
+            ("257", None),
+            ("25", Some(0)),
+            ("", Some(24)),
+        ] {
+            atlas
+                .handle(UiEvent::Input(Action::Edit, text.into()))
+                .unwrap();
+            assert_eq!(atlas.selected_index(), position);
+        }
+        let version = atlas.list_version;
+        atlas
+            .handle(UiEvent::Action(Action::Start {
+                mode: Mode::Lazy,
+                count: 10_000,
+            }))
+            .unwrap();
+        assert_ne!(atlas.list_version, version);
+        assert_eq!(atlas.selected_index(), None);
+        assert_eq!(atlas.row_count(), 10_000);
     }
 
     #[test]

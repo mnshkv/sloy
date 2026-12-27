@@ -17,13 +17,29 @@ if (selected.some(id => !buildable.includes(id))) throw Error(`Expected any of $
 if (values.baseline) {
   // Import an independent clean build without rebuilding it against this SDK.
   const from = resolve(values.baseline)
-  const info = read(join(from, 'sloy.json'))
-  if (!info.clean || !info.revision || !info.sloy || !existsSync(join(from, 'sloy/atlas.wasm')))
-    throw Error('Expected a clean Sloy build with metadata in the baseline dist directory')
-  const target = join(dist, 'sloy-base')
-  rmSync(target, { recursive: true, force: true })
-  cpSync(join(from, 'sloy'), target, { recursive: true })
-  cpSync(join(from, 'sloy.json'), join(dist, 'sloy-base.json'))
+  const full = read(join(from, 'sloy.json'))
+  for (const id of ['sloy', 'sloy-page']) {
+    const target = join(dist, id + '-base')
+    if (id === 'sloy-page' && !existsSync(join(from, id))) {
+      // An older baseline may predate the compact entry. Never mix in a
+      // leftover Page build from a previous comparison.
+      rmSync(target, { recursive: true, force: true })
+      rmSync(target + '.json', { force: true })
+      continue
+    }
+    const info = read(join(from, id + '.json'))
+    if (
+      !info.clean ||
+      !info.revision ||
+      !info.sloy ||
+      info.revision !== full.revision ||
+      !existsSync(join(from, id, 'atlas.wasm'))
+    )
+      throw Error('Expected a clean ' + id + ' build from the baseline revision')
+    rmSync(target, { recursive: true, force: true })
+    cpSync(join(from, id), target, { recursive: true })
+    cpSync(join(from, id + '.json'), target + '.json')
+  }
 }
 
 const env = {

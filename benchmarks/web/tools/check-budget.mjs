@@ -1,0 +1,40 @@
+// Deterministic transfer checks, separate from any wall-clock thresholds.
+// Include all emitted application files, even ones that a browser could defer.
+import { strict as assert } from 'node:assert'
+import { parseArgs } from 'node:util'
+import { prepare } from './serve.mjs'
+
+const { values } = parseArgs({ options: { baseline: { type: 'boolean' }, json: { type: 'boolean' } } })
+const ids = ['sloy', 'sloy-page', 'react']
+if (values.baseline) ids.unshift('sloy-base', 'sloy-page-base')
+function sizes(id) {
+  const files = [...prepare(id)]
+    .map(([path, { body, raw, sha256 }]) => ({ path, raw, bytes: body.length, sha256 }))
+    .sort((a, b) => a.path.localeCompare(b.path))
+  const raw = files.reduce((sum, file) => sum + file.raw, 0)
+  const gzip = files.reduce((sum, file) => sum + file.bytes, 0)
+  return { raw, gzip, files }
+}
+const apps = Object.fromEntries(ids.map(id => [id, sizes(id)]))
+function digest(id, path) {
+  const file = apps[id].files.find(f => f.path === path)
+  assert(file, id + ' missing ' + path)
+  return file.sha256
+}
+for (const id of ids)
+  assert.equal(digest(id, '/Bench.ttf'), digest('react', '/Bench.ttf'), 'Different font in ' + id)
+for (const suffix of values.baseline ? ['', '-base'] : ['']) {
+  assert.equal(
+    digest('sloy' + suffix, '/atlas.wasm'),
+    digest('sloy-page' + suffix, '/atlas.wasm'),
+    'Different Rust modules',
+  )
+}
+if (values.json) console.log(JSON.stringify(apps, null, 2))
+else console.table(ids.map(id => ({ id, raw: apps[id].raw, gzip: apps[id].gzip })))
+for (const unit of ['raw', 'gzip']) {
+  assert(apps['sloy-page'][unit] < apps.react[unit], 'Page exceeded the React ' + unit + ' budget')
+  if (values.baseline)
+    for (const id of ['sloy', 'sloy-page'])
+      assert(apps[id][unit] < apps[id + '-base'][unit], id + ' grew against the ' + unit + ' baseline')
+}

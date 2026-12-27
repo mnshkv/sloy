@@ -6,11 +6,13 @@
   "main": "expo/index.tsx",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --test tools/statistics.test.mjs && node tools/check.mjs",
+    "test": "npm run test:stats && node tools/check.mjs",
     "build": "node tools/build.mjs",
     "bench": "node tools/bench.mjs",
     "report": "node tools/report.mjs",
-    "test:stats": "node --test tools/statistics.test.mjs",
+    "test:budget": "node tools/check-budget.mjs",
+    "test:selection": "node tools/check-selection.mjs",
+    "test:stats": "node --test tools/statistics.test.mjs tools/input-timing.test.mjs",
     "test:report": "node tools/check-report.mjs"
   },
   "dependencies": {

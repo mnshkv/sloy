@@ -24,7 +24,7 @@
 
 | Реализация | Сборка | Окно видимых строк |
 | --- | --- | --- |
-| [Sloy](sloy/src/lib.rs) | Rust в Wasm, `mountScene`, Vite, базовые стили SDK | `View::lazy_list`, сохранение списка через `Retained` |
+| [Sloy](sloy/src/lib.rs) | Rust в Wasm, `mountScene`, Vite, базовые стили SDK | `Retained::selection` с `lazy_list`, фильтрация через `LiteralFilter` |
 | [React с TypeScript](react/main.tsx) | React DOM, Vite | Собственный расчёт окна с двумя отступами, `memo` |
 | [Expo Web](expo/index.tsx) | React Native Web, `expo export --platform web`, Metro | `FlatList`, `getItemLayout`, 16 начальных строк, `windowSize=3` |
 | [Flutter Web](flutter/lib/main.dart) | `flutter build web --release` и [вариант `--wasm`](https://docs.flutter.dev/platform-integration/web/wasm) | `ListView.builder`, `itemExtent`, кеш по шесть строк |
@@ -114,6 +114,47 @@ node tools/taps.mjs
 Эта часть задержки измерена по 96 переносам панели на сборку и движок. Она включает обработку события и изменение текста в DOM. Время ожидания `click` и физический вывод кадра на дисплей сюда не входят. Перцентили отдельных этапов нельзя складывать для получения общего p95.
 
 Дополнительные обработчики работают только в этом опыте. Его 2 304 касания не включены в основной отчёт. Для быстрой проверки сценария есть параметр `--smoke`, для обычного Chromium без запроса ускорения — `--software`.
+
+### Измерить восемь действий до изменения статуса
+
+Режим `--extended` использует пять сборок. Для сравнения с предыдущей версией `next` начните в корне проекта с установленными зависимостями и браузерами. Ключ `--baseline` копирует полную сборку и Page из чистой базовой версии. В `dist` они получают имена `sloy-base` и `sloy-page-base`. Если в старой версии ещё нет Page, для неё подходит [проверка с четырьмя сборками](#повторить-сравнение-atlas).
+
+```sh
+git clone --branch next https://github.com/mnshkv/sloy.git ../sloy-before
+baseline="$(cd ../sloy-before && pwd)"
+git -C "$baseline" checkout --detach 1560b8024bd1baf0516f26342925a0822d3a9ae4
+(cd "$baseline" && npm ci && npm run build:ui && cd benchmarks/web && npm ci && npm run build -- sloy sloy-page react)
+npm run build:ui
+cd benchmarks/web
+npm ci
+npm run build -- sloy sloy-page react --baseline="$baseline/benchmarks/web/dist"
+diff -qr "$baseline/benchmarks/web/dist/react" dist/react
+npm run test:budget -- --baseline
+npm run test:selection -- --baseline
+npm test -- sloy-base sloy-page-base sloy sloy-page react
+npm test -- --gpu sloy-base sloy-page-base sloy sloy-page react
+npm run bench -- --apps=sloy-base,sloy-page-base,sloy,sloy-page,react --engines=webkit,chromium-gpu --no-effects --rounds=10 --out=results/edge
+npm run report -- results/edge/raw.json
+npm run test:report -- results/edge
+```
+
+[Проверка обмена](tools/check-selection.mjs) сравнивает полную проекцию, восстановленное представление и при наличии `--baseline` исходную сборку после каждого события. Объём ответов в JSON измеряется внутри приложения. В сетевой трафик эти данные не входят. У Atlas на Sloy выбор теперь использует `Retained::selection`, поиск использует `LiteralFilter`. Для такого же изменения в приложении нужно подключить эти API. Внешнее поведение сверяем по состоянию и снимкам, файлы React сравниваем побайтно.
+
+[Проверка веса](tools/check-budget.mjs) считает все файлы `dist`, кроме карт исходников, без сжатия и с gzip уровня 6. Она сверяет общий шрифт и одинаковый Wasm внутри каждой пары Sloy. Для Atlas бюджет Page задаёт текущая production-сборка React. Ключ `--baseline` дополнительно проверяет уменьшение обеих версий Sloy относительно базы по этим двум метрикам. Для сохранения чисел и хешей используйте `npm run --silent test:budget -- --baseline --json`. Эта проверка работает без запуска браузера и не задаёт порогов времени на чужой машине.
+
+Для диагностики событий продолжите в `benchmarks/web`. Параметры `--smoke --software` запускают короткую функциональную проверку. Вторая команда запускает отдельную серию с аппаратным ускорением в Chromium.
+
+```sh
+node tools/taps.mjs --extended --smoke --software
+node tools/taps.mjs --extended
+node tools/taps.mjs --read=results/inputs.json.gz
+```
+
+Сценарий [inputs](tools/workloads.mjs) отправляет настоящие касания и нажатия клавиш. Для обычного и виртуального списков из 1 000 строк отсчёт начинается с `click` при выборе строки, открытии карточки и переносе панели. В редакторе из 1 000 блоков и при поиске среди 10 000 записей отсчёт начинается с `input`. Конечная метка во всех случаях берётся в начале вызова `MutationObserver` для строки статуса. Проверяется ожидаемый текст после каждого действия. Время доставки события и вывод кадра на экран в этот интервал не входят.
+
+За пять раундов каждая сборка один раз запускается на каждой позиции. Из каждого раунда исключаются только 12 прогревочных действий каждого вида. По оставшимся 24 × 5 наблюдениям вычисляются медиана и p95 методом ближайшего ранга. Отчёт также показывает диапазон этих оценок по раундам, максимум и число нулевых интервалов. Близкие результаты в пределах разброса и разрешения таймера требуют повторной проверки.
+
+Архив хранит последовательность событий вместе с прогревом, версии браузеров, сведения о сборках и хеши полученных файлов. Флаг `--software` запускает Chromium без явного запроса GPU и пишет `results/inputs-software.json.gz`. Флаг `--smoke` добавляет к имени суффикс `-smoke`. Короткий запуск проверяет сценарий, для сравнения скорости используйте полную серию.
 
 ### Проверить приложение из генератора
 

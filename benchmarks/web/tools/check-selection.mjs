@@ -1,0 +1,73 @@
+// Compare decoded screens independently of the browser timing hooks.
+// Run after building the SDK and Atlas, optionally with an imported baseline.
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { openBridge } from '../../../packages/sloy/lib/bridge.js'
+import { sceneBridge } from '../../../packages/sloy/lib/retained.js'
+import { dist } from './config.mjs'
+
+const { values } = parseArgs({ options: { baseline: { type: 'boolean' } } })
+const compile = id => WebAssembly.compile(readFileSync(join(dist, id, 'atlas.wasm')))
+const module = await compile('sloy')
+const before = values.baseline ? await openBridge(await compile('sloy-base')) : undefined
+const full = await openBridge(module)
+const resolved = await sceneBridge(module)
+const wire = await openBridge(module)
+const bytes = value => Buffer.byteLength(JSON.stringify(value))
+let views = {}
+let events = 0
+function send(event) {
+  const frame = full.send(event)
+  if (before) assert.deepEqual(before.send(event), frame)
+  assert.deepEqual(
+    resolved.update(event, () => {}),
+    frame,
+  )
+  const raw = wire.send(event, { views, rowChanges: true })
+  const list = raw.body.body.children[2]
+  assert.equal(list.name, 'list')
+  views = { list: list.version }
+  events++
+  return { rows: list.body?.changes?.length, full: bytes(frame), wire: bytes(raw) }
+}
+
+const select = id => send({ action: { Select: id } })
+for (const [mode, count] of [
+  ['eager', 1000],
+  ['lazy', 10000],
+  ['editor', 1000],
+  ['lazy', 1000],
+  ['eager', 1000],
+]) {
+  send({ action: { Start: { mode, count } } })
+  if (mode !== 'editor') {
+    const first = select(1)
+    const second = select(42)
+    if (mode === 'eager') {
+      assert.equal(first.rows, 1)
+      assert.equal(second.rows, 2)
+      for (const result of [first, second]) assert(result.wire < result.full / 50)
+      console.log('Selection reply (JSON bytes)', { first, second })
+    }
+    for (const id of [42, 1, 2, 2]) select(id)
+  }
+  for (let i = 0; i < 12; i++) {
+    const start = i * 23
+    const focus = i * 7 + 353
+    send({ action: 'Open' })
+    send({ action: 'Move' })
+    send({ action: 'Open' })
+    if (mode !== 'eager') send({ input: ['Range', JSON.stringify({ start, end: start + 64, focus })] })
+    for (const text of ['2', '25', '257', '', '🧳 Семья', '\u0000', '']) {
+      send({ input: ['Edit', text] })
+      if (mode !== 'editor') {
+        select(2)
+        select(focus + 1)
+        select(start + 1)
+      }
+    }
+  }
+}
+console.log(events, 'identical scenes', before ? 'including the baseline' : '')

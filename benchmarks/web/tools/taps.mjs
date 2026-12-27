@@ -1,12 +1,15 @@
 // Diagnostic only. Extra listeners are installed in a separate series so they
-// do not change the normal Atlas timings. These four builds have DOM buttons.
+// do not change the normal Atlas timings. Both modes use real input on DOM builds.
 import { strict as assert } from 'node:assert'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { arch, cpus, platform, release } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { parseArgs } from 'node:util'
 import { visit } from './browser.mjs'
 import { dist, web } from './config.mjs'
+import { inputApps, inputSchema, measureInputs, reportInputs } from './input-timing.mjs'
 import { launch, checkHardware } from './launch.mjs'
 import { read, source } from './provenance.mjs'
 import { prepare, serve } from './serve.mjs'
@@ -113,21 +116,38 @@ function report({ plan, runs, completedAt }) {
 }
 
 const { values } = parseArgs({
-  options: { smoke: { type: 'boolean' }, software: { type: 'boolean' }, read: { type: 'string' } },
+  options: {
+    smoke: { type: 'boolean' },
+    software: { type: 'boolean' },
+    extended: { type: 'boolean' },
+    read: { type: 'string' },
+  },
 })
 if (values.read) {
-  report(JSON.parse(gunzipSync(readFileSync(values.read))))
+  const data = JSON.parse(gunzipSync(readFileSync(values.read)))
+  if (data.schema === inputSchema) reportInputs(data)
+  else report(data)
 } else {
   const plan = {
-    apps: ['sloy-base', 'sloy', 'sloy-page', 'react'],
+    apps: values.extended ? inputApps : ['sloy-base', 'sloy', 'sloy-page', 'react'],
     engines: ['webkit', values.software ? 'chromium' : 'chromium-gpu'],
     warmup: values.smoke ? 2 : 12,
     samples: values.smoke ? 4 : 24,
-    rounds: values.smoke ? 1 : 4,
+    rounds: values.smoke ? 1 : values.extended ? inputApps.length : 4,
   }
   const builds = Object.fromEntries(plan.apps.map(id => [id, read(join(dist, id + '.json'))]))
   const assets = new Map(plan.apps.map(id => [id, prepare(id)]))
   const data = { plan, builds, source: source(), startedAt: new Date().toISOString(), runs: [] }
+  if (values.extended) {
+    plan.isolated = true
+    plan.smoke = !!values.smoke
+    data.schema = inputSchema
+    data.host = { cpu: cpus()[0]?.model, arch: arch(), os: platform() + ' ' + release() }
+    data.versions = {
+      runner: process.version,
+      playwright: createRequire(import.meta.url)('@playwright/test/package.json').version,
+    }
+  }
   for (let round = 0; round < plan.rounds; round++) {
     const engines = round % 2 ? [...plan.engines].reverse() : plan.engines
     for (const engine of engines) {
@@ -137,9 +157,11 @@ if (values.read) {
         let browser
         try {
           browser = await launch(engine)
-          const events = await visit(browser, server, {}, page => measure(page, plan))
+          const result = values.extended
+            ? await measureInputs(browser, server, plan, round)
+            : { events: await visit(browser, server, {}, page => measure(page, plan)) }
           const renderer = engine === 'chromium-gpu' ? await checkHardware(browser) : undefined
-          data.runs.push({ engine, version: browser.version(), renderer, id, round, events })
+          data.runs.push({ engine, version: browser.version(), renderer, id, round, ...result })
           console.log('OK', round + 1, engine, id)
         } finally {
           await browser?.close()
@@ -149,9 +171,11 @@ if (values.read) {
     }
   }
   data.completedAt = new Date().toISOString()
-  const path = join(web, 'results', values.smoke ? 'taps-smoke.json.gz' : 'taps.json.gz')
+  if (values.extended) reportInputs(data)
+  const name = values.extended ? (values.software ? 'inputs-software' : 'inputs') : 'taps'
+  const path = join(web, 'results', name + (values.smoke ? '-smoke' : '') + '.json.gz')
   mkdirSync(join(web, 'results'), { recursive: true })
   writeFileSync(path, gzipSync(JSON.stringify(data) + '\n', { level: 9 }))
   console.log('Wrote', path)
-  report(data)
+  if (!values.extended) report(data)
 }
