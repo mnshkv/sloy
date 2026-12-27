@@ -1,0 +1,176 @@
+{
+  "sloy-base": {
+    "raw": 481096,
+    "gzip": 198704,
+    "files": [
+      {
+        "path": "/assets/index-CI8TzD25.css",
+        "raw": 66460,
+        "bytes": 13247,
+        "sha256": "3484a63a1e2cc919b201cc5ae64513a683de29938dfa042bfc1609f0cf0ff853"
+      },
+      {
+        "path": "/assets/index-DHRQ-RKD.js",
+        "raw": 80916,
+        "bytes": 28448,
+        "sha256": "bfeec21d0e612f6bc3bb549365233ecfd0584defe97287db6addbe009cc2df23"
+      },
+      {
+        "path": "/atlas.wasm",
+        "raw": 173906,
+        "bytes": 61843,
+        "sha256": "db0862ae4258dee65ccbefa1da603b63941238aea14b9c3e9ca30c895840f313"
+      },
+      {
+        "path": "/Bench.ttf",
+        "raw": 159108,
+        "bytes": 94727,
+        "sha256": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459"
+      },
+      {
+        "path": "/index.html",
+        "raw": 706,
+        "bytes": 439,
+        "sha256": "c3659ffe64a583006e2b3aef489ac6f5c6bd2cc33af1defc5f4d7983cf5642c1"
+      }
+    ]
+  },
+  "sloy-page-base": {
+    "raw": 394337,
+    "gzip": 176304,
+    "files": [
+      {
+        "path": "/assets/index-BV0oHHcy.js",
+        "raw": 37054,
+        "bytes": 13502,
+        "sha256": "1180df991e636f7564b2e0e778ad90e807a3e287ee9677991123058e0ed8cdab"
+      },
+      {
+        "path": "/assets/index-c_YrR_Tw.css",
+        "raw": 23563,
+        "bytes": 5796,
+        "sha256": "03f5373b88a6a00775d952e89c27aee340fd11602a13db5f64fb9af94d675475"
+      },
+      {
+        "path": "/atlas.wasm",
+        "raw": 173906,
+        "bytes": 61843,
+        "sha256": "db0862ae4258dee65ccbefa1da603b63941238aea14b9c3e9ca30c895840f313"
+      },
+      {
+        "path": "/Bench.ttf",
+        "raw": 159108,
+        "bytes": 94727,
+        "sha256": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459"
+      },
+      {
+        "path": "/index.html",
+        "raw": 706,
+        "bytes": 436,
+        "sha256": "261b5f9b2259c0d1350eb93285744e3d0282e86c8d5db39d2daec8a4d977a90b"
+      }
+    ]
+  },
+  "sloy": {
+    "raw": 436114,
+    "gzip": 177892,
+    "files": [
+      {
+        "path": "/assets/index-Cl7vaBmz.js",
+        "raw": 83086,
+        "bytes": 29306,
+        "sha256": "a5b1186f0d9f8c1b17b960c30ad3d6d863dcc6d7e3bf001bbfdc9007d1f48f5d"
+      },
+      {
+        "path": "/assets/index-U-kn7Vfs.css",
+        "raw": 66489,
+        "bytes": 13291,
+        "sha256": "4a063f0c63b579607dca31ea40d9f7fe10cd30a129cc9cfbada7c7c1b94e3865"
+      },
+      {
+        "path": "/atlas.wasm",
+        "raw": 126725,
+        "bytes": 40135,
+        "sha256": "7527993b40829b41620387470da9d012e8b3e9605dbc61b91267524a919f4aa8"
+      },
+      {
+        "path": "/Bench.ttf",
+        "raw": 159108,
+        "bytes": 94727,
+        "sha256": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459"
+      },
+      {
+        "path": "/index.html",
+        "raw": 706,
+        "bytes": 433,
+        "sha256": "2d6203dc939de814aee4b2dc901ced2958a10b733589ba91ea2c7e956f865937"
+      }
+    ]
+  },
+  "sloy-page": {
+    "raw": 345935,
+    "gzip": 154317,
+    "files": [
+      {
+        "path": "/assets/index-DA0JTG-S.css",
+        "raw": 22037,
+        "bytes": 5541,
+        "sha256": "7f99e252c546e68250bcb13f2331d3025d56c9564dc6849cd6204491b9cd52ba"
+      },
+      {
+        "path": "/assets/index-DuAn2_KV.js",
+        "raw": 37359,
+        "bytes": 13476,
+        "sha256": "d7ce7c9f9f4a731172c82d51af82a525251fedba4c1e213b414ab84b4652d8a2"
+      },
+      {
+        "path": "/atlas.wasm",
+        "raw": 126725,
+        "bytes": 40135,
+        "sha256": "7527993b40829b41620387470da9d012e8b3e9605dbc61b91267524a919f4aa8"
+      },
+      {
+        "path": "/Bench.ttf",
+        "raw": 159108,
+        "bytes": 94727,
+        "sha256": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459"
+      },
+      {
+        "path": "/index.html",
+        "raw": 706,
+        "bytes": 438,
+        "sha256": "9c41c634407a0a27ead07664b82ee96e1dd655961eaa0b383c6fde7ad18379b2"
+      }
+    ]
+  },
+  "react": {
+    "raw": 383304,
+    "gzip": 164836,
+    "files": [
+      {
+        "path": "/assets/index-D7LozBEu.js",
+        "raw": 220817,
+        "bytes": 68710,
+        "sha256": "1280f14bd1fe396ba785d8a6a5cf99d54d3280733083f9c6265be08a4a54e6b4"
+      },
+      {
+        "path": "/assets/index-m9_hFWih.css",
+        "raw": 2663,
+        "bytes": 960,
+        "sha256": "224deed9b361070544ebc863cfdc7cbf237a7b065d65b5f75d5ea731a7e7c575"
+      },
+      {
+        "path": "/Bench.ttf",
+        "raw": 159108,
+        "bytes": 94727,
+        "sha256": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459"
+      },
+      {
+        "path": "/index.html",
+        "raw": 716,
+        "bytes": 439,
+        "sha256": "8f90cc215df544cc435f014b8625bf4518710fe8f0de6d2feb9b83188353c103"
+      }
+    ]
+  }
+}

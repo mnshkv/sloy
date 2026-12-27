@@ -119,7 +119,11 @@ Page::new("Мой проект", counter).into()
 
 ## Сравнение веб-приложений
 
-[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK. В [результатах на Apple M3](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) доступны таблицы, карточки PNG, CSV и исходные наблюдения.
+[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
+
+В [сравнении Alpha 2 с React](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/alpha-2-performance) облегчённый Sloy Page загружает **154,3 КБ**, React с TypeScript — **164,8 КБ**, полный Sloy — **177,9 КБ**. Учтены все файлы после gzip, в том числе одинаковый шрифт. На локальном стенде при выборе из 1 000 отрисованных строк у Page время от щелчка до обновления статуса составило 0,18 мс в WebKit и 0,25 мс в Chromium. У React — 0,44 и 0,84 мс соответственно. При измерении от начала ввода до проверки после кадра React опережал Page по медиане в 14 из 16 случаев. [Методика и ограничения](https://github.com/mnshkv/sloy/tree/next/benchmarks/web#sloy-page-и-react-на-одном-экране).
+
+Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для вкладок, навигации между экранами и редактора документов используйте полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
 
 ## Сборка и тесты
 

@@ -1,0 +1,88 @@
+{
+  "baseline": "2ca3c821d2b80e05119abe92a76de2716e1e41ba",
+  "rgba": true,
+  "template": {
+    "original": {
+      "raw": 73321,
+      "gzip": 43386
+    },
+    "candidate": {
+      "raw": 22833,
+      "gzip": 21069
+    }
+  },
+  "report": [
+    {
+      "path": "templates/app/public/apple-touch-icon.png",
+      "sha256": "93a8818f59710f778112063b974bfcd042c2c18b7048231a85d66f263694aafc",
+      "original": {
+        "raw": 13217,
+        "gzip": 9341
+      },
+      "candidate": {
+        "raw": 4712,
+        "gzip": 4660
+      }
+    },
+    {
+      "path": "templates/app/public/icon-192.png",
+      "sha256": "cf40ada9b18e56716960967a13e0c26df4d1f310ae0309192de3a4a7775e55b9",
+      "original": {
+        "raw": 14297,
+        "gzip": 10370
+      },
+      "candidate": {
+        "raw": 5086,
+        "gzip": 4964
+      }
+    },
+    {
+      "path": "templates/app/public/icon-512.png",
+      "sha256": "8f9a70ae675220548b451d2d590142d44d4a28efb81727a95ed4e050ab21359c",
+      "original": {
+        "raw": 45807,
+        "gzip": 23675
+      },
+      "candidate": {
+        "raw": 13035,
+        "gzip": 11445
+      }
+    },
+    {
+      "path": "examples/packing/public/apple-touch-icon.png",
+      "sha256": "4eeafc7c905bea2ba7eb4e68c0ee7b4dee2a6104f124c4e09005c660cf1f6903",
+      "original": {
+        "raw": 14011,
+        "gzip": 11018
+      },
+      "candidate": {
+        "raw": 4360,
+        "gzip": 4152
+      }
+    },
+    {
+      "path": "examples/packing/public/icon-192.png",
+      "sha256": "24ef9139f55aecc9f46635216a217078d5ae03419451acfb17be5e6c4767081d",
+      "original": {
+        "raw": 15283,
+        "gzip": 10879
+      },
+      "candidate": {
+        "raw": 4659,
+        "gzip": 4477
+      }
+    },
+    {
+      "path": "examples/packing/public/icon-512.png",
+      "sha256": "1148de5e78a32c48a30d3871c5fda724d6e5b7a59b8dd93abc17c8aaa0bfb7ca",
+      "original": {
+        "raw": 52111,
+        "gzip": 28347
+      },
+      "candidate": {
+        "raw": 12451,
+        "gzip": 10014
+      }
+    }
+  ]
+}
