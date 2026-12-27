@@ -105,6 +105,10 @@ Page::new("Мой проект", counter).into()
 - [CLI](scripts/sloy.mjs) проверяет окружение и создаёт самостоятельные проекты. [Шаблоны](templates) содержат сборку и сервер разработки.
 - [Каталог](examples/catalog), [минимальный обработчик событий](examples/counter) и [пример с длинными списками](examples/packing) служат для проверки публичных API.
 
+## Сравнение веб-приложений
+
+[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK.
+
 ## Сборка и тесты
 
 Для тестов браузеров один раз выполните `npx playwright install webkit chromium`. Для проверки Rust установите `rustup component add rustfmt clippy`.

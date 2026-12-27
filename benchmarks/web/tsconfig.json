@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "allowJs": false,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["react", "react-dom", "vite/client"]
+  },
+  "include": ["expo/**/*.tsx", "react/**/*.tsx", "shared/**/*.ts", "sloy/main.ts"]
+}

@@ -1,0 +1,19 @@
+name: atlas_web
+description: Flutter Web fixture for the Sloy web benchmarks.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/Bench.ttf

@@ -10,3 +10,7 @@ packages/sloy/lib
 apps/notes/public/ocr
 **/package-lock.json
 **/*.min.js
+benchmarks/web/flutter/.dart_tool
+benchmarks/web/flutter/build
+benchmarks/web/.expo
+benchmarks/web/results

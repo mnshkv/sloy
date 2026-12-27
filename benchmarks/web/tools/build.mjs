@@ -1,0 +1,121 @@
+import { execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { build } from 'vite'
+import { buildInfo } from './provenance.mjs'
+import { wasmPaths } from '../../../templates/app/wasm-paths.mjs'
+import { apps, dist, repo, web } from './config.mjs'
+
+const selected = process.argv.slice(2)
+if (!selected.length) selected.push(...apps)
+if (selected.some(id => !apps.includes(id))) throw Error(`Expected any of ${apps.join(', ')}`)
+
+const env = {
+  ...process.env,
+  CI: '1',
+  NODE_ENV: 'production',
+  EXPO_NO_TELEMETRY: '1',
+  EXPO_NO_DOTENV: '1',
+  FLUTTER_SUPPRESS_ANALYTICS: 'true',
+  DART_SUPPRESS_ANALYTICS: 'true',
+}
+if (existsSync(join(repo, '.tools/rustup/toolchains'))) env.RUSTUP_HOME = join(repo, '.tools/rustup')
+const meta = buildInfo(selected, env)
+const run = (file, args, cwd = web) => execFileSync(file, args, { cwd, stdio: 'inherit', env })
+const fontFile = join(web, 'node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf')
+const vite = { configFile: false, mode: 'production', base: './', logLevel: 'warn' }
+
+if (selected.includes('sloy')) {
+  const target = resolve(web, 'sloy/target')
+  run(
+    'cargo',
+    [
+      'build',
+      '--manifest-path',
+      join(web, 'sloy/Cargo.toml'),
+      '--locked',
+      '--release',
+      '--target',
+      'wasm32-unknown-unknown',
+      '--target-dir',
+      target,
+      ...wasmPaths(),
+    ],
+    repo,
+  )
+  cpSync(join(target, 'wasm32-unknown-unknown/release/atlas.wasm'), join(web, 'sloy/public/atlas.wasm'))
+}
+if (selected.some(id => id.startsWith('flutter'))) {
+  cpSync(fontFile, join(web, 'flutter/assets/Bench.ttf'))
+  run('flutter', ['pub', 'get', '--enforce-lockfile'], join(web, 'flutter'))
+}
+for (const id of selected) {
+  console.log('Production build', id)
+  const output = join(dist, id)
+  rmSync(output, { force: true, recursive: true })
+  if (id.startsWith('flutter')) {
+    run(
+      'flutter',
+      [
+        'build',
+        'web',
+        '--release',
+        '--no-pub',
+        '--no-web-resources-cdn',
+        ...(id === 'flutter-wasm' ? ['--wasm'] : ['--no-wasm-dry-run']),
+        '--output',
+        output,
+      ],
+      join(web, 'flutter'),
+    )
+    continue
+  }
+  if (id === 'expo') {
+    run(join(web, 'node_modules/.bin/expo'), [
+      'export',
+      '--platform',
+      'web',
+      '--output-dir',
+      output,
+      '--max-workers',
+      '2',
+    ])
+  } else {
+    await build({
+      ...vite,
+      root: join(web, id),
+      build: { target: 'es2022', outDir: output, emptyOutDir: true },
+    })
+  }
+  // Roboto is also bundled as a Flutter font. Never rely on a host-installed face or CDN.
+  cpSync(fontFile, join(output, 'Bench.ttf'))
+  const file = join(output, 'index.html')
+  const html = readFileSync(file, 'utf8').replace(/<link\b[^>]*?rel="icon"[^>]*>/gi, '')
+  writeFileSync(
+    file,
+    html.replace(
+      '<head>',
+      `<head><link rel="icon" href="data:,"><link rel="preload" as="font" type="font/ttf" href="./Bench.ttf" crossorigin><style>html{-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}@font-face{font-family:Roboto;font-weight:400;src:url('./Bench.ttf') format('truetype')}</style>`,
+    ),
+  )
+}
+
+// Entirely separate: the runner injects this exact file after cold measurements.
+mkdirSync(dist, { recursive: true })
+await build({
+  ...vite,
+  root: web,
+  build: {
+    target: 'es2022',
+    outDir: join(dist, 'effect'),
+    emptyOutDir: true,
+    lib: {
+      name: 'AtlasEffect',
+      entry: join(repo, 'packages/sloy/src/shaders.ts'),
+      formats: ['iife'],
+      fileName: () => 'mesh.js',
+    },
+  },
+})
+
+for (const id of selected) writeFileSync(join(dist, id + '.json'), JSON.stringify(meta, null, 2) + '\n')

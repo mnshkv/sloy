@@ -1,0 +1,28 @@
+{
+  "name": "sloy-web-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "expo/index.tsx",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node tools/check.mjs",
+    "build": "node tools/build.mjs",
+    "bench": "node tools/bench.mjs"
+  },
+  "dependencies": {
+    "@expo-google-fonts/roboto": "0.4.3",
+    "@expo/metro-runtime": "58.0.19",
+    "expo": "58.1.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-web": "0.21.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "pngjs": "7.0.0",
+    "typescript": "6.0.3"
+  }
+}
