@@ -11,7 +11,7 @@ import { createApp, version } from './new.mjs'
 import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
-const palettes = { minimal: 'material3', stack: 'hig', split: 'hig' }
+const palettes = { minimal: 'material3', stack: 'hig', split: 'hig', notes: 'material3' }
 const title = 'Тест "UI" </title><b>& $&'
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
@@ -37,6 +37,10 @@ async function checkBrowser(engine, url, template, directory) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
     await page.reload()
     const open = async () => {
+      if (template === 'notes') {
+        await page.getByRole('button', { name: 'Выходные у моря' }).tap()
+        await page.getByRole('checkbox', { name: 'Загрузить карту' }).waitFor()
+      }
       if (template === 'split') {
         const search = page.getByRole('searchbox')
         await search.fill('второй')
@@ -52,10 +56,20 @@ async function checkBrowser(engine, url, template, directory) {
       if (template === 'minimal') {
         await progress.waitFor()
         assert.equal(await progress.getAttribute('aria-valuenow'), '1')
+      } else if (template === 'notes') {
+        await page.locator('.sl-document').getByText('Сверить маршрут').waitFor()
+        assert(await row.isChecked())
       } else assert(await row.isChecked())
     }
     if (template === 'minimal') {
       await page.getByRole('button', { name: 'Значение +1' }).click()
+    } else if (template === 'notes') {
+      row = page.getByRole('checkbox', { name: 'Загрузить карту' })
+      await row.click()
+      await page.locator('.sl-document [data-text]').last().click()
+      await page.keyboard.press('End')
+      await page.keyboard.press('Enter')
+      await page.keyboard.insertText('Сверить маршрут')
     } else if (template === 'split') {
       row = page.getByRole('switch', { name: 'В избранном' })
       await row.check()
@@ -286,7 +300,7 @@ try {
   assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
   assert.throws(() => run(temp, 'create', attempt, '--theme', '<invalid>'), /Выберите тему/)
   assert(!existsSync(attempt))
-  for (const template of ['minimal', 'stack', 'split']) {
+  for (const template of Object.keys(palettes)) {
     const cwd = join(temp, 'Пример ' + template)
     const theme = palettes[template]
     run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
@@ -301,7 +315,7 @@ try {
     })
     assert.throws(() => run(temp, 'create', cwd), /уже существует/)
     assert.throws(() => createApp(cwd), /уже существует/)
-    // A zip extractor can give both sources the same timestamp. All three
+    // A zip extractor can give both sources the same timestamp. All
     // templates must still build independently in a shared Cargo target.
     utimesSync(join(cwd, 'src/lib.rs'), 1609459200, 1609459200)
     const crate = readFileSync(join(cwd, 'Cargo.toml'), 'utf8').match(/^name = "([^"]+)"/m)?.[1]

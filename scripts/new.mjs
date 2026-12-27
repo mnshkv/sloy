@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
-export const templates = ['minimal', 'stack', 'split']
+export const templates = ['minimal', 'stack', 'split', 'notes']
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
@@ -64,13 +64,23 @@ export function createApp(
       stack: 'templates/app/src/lib.rs',
       minimal: 'templates/minimal/lib.rs',
       split: 'templates/split/lib.rs',
+      notes: 'templates/notebook/lib.rs',
     }[template]
     mkdirSync(join(out, 'src'))
     put(
       'src/lib.rs',
       read(model).replaceAll('"Мой проект"', () => JSON.stringify(title)),
     )
-    put('main.ts', read('templates/app/main.ts').replace('sloy.example.v1', crate + '.v1'))
+    if (template === 'notes') {
+      for (const file of ['library.rs', 'screens.rs']) copy('templates/notebook/' + file, 'src/' + file)
+    }
+    const host = template === 'notes' ? 'mountRecords' : 'mountLocal'
+    put(
+      'main.ts',
+      read('templates/app/main.ts')
+        .replaceAll('mountLocal', host)
+        .replace('sloy.example.v1', crate + '.v1'),
+    )
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     let html = read('templates/app/index.html').replace('Мой проект', () => safe)
     if (theme)

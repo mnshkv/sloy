@@ -91,8 +91,11 @@ function copySource() {
     'tests/framework.spec.ts',
     'tests/catalog.spec.ts',
     'tests/document.spec.ts',
+    'tests/notebook.spec.ts',
     ...[
       'benchmark-ui',
+      'benchmark-documents',
+      'notebook-fixture',
       'build-examples',
       'bundle',
       'check-dev',
@@ -121,6 +124,7 @@ function copySource() {
     'templates/app',
     'templates/minimal',
     'templates/split',
+    'templates/notebook',
   ]) {
     cpSync(dir, join(dest, dir), {
       recursive: true,
@@ -208,10 +212,15 @@ try {
     'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
     'templates/minimal/lib.rs',
+    'templates/notebook/lib.rs',
+    'templates/notebook/library.rs',
+    'templates/notebook/screens.rs',
     'templates/app/gitignore',
     'templates/app/npm-lock.json',
     'packages/sloy/lib/index.js',
     'crates/sloy/src/state.rs',
+    'crates/sloy/src/document.rs',
+    'packages/sloy/lib/editor.js',
   ])
   const checks = files.map(name => {
     const bytes = readFileSync(join(staging, name))

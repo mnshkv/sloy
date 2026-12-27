@@ -1,10 +1,30 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { createApp } from './new.mjs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { build } from 'vite'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 for (const app of ['counter', 'packing', 'catalog']) {
   const root = 'examples/' + app
   await build({ configFile: false, root, base: './', build: { target: 'es2022', emptyOutDir: true } })
   if (app === 'packing') buildOffline(root + '/dist')
+}
+
+// Build the same scaffold the CLI ships. Only the compiler output is
+// reused from the workspace so tests don't need another npm or Cargo install.
+const scratch = mkdtempSync(resolve('examples/notebook/build-'))
+try {
+  const app = createApp(join(scratch, 'Notebook'), { template: 'notes', name: 'Заметки' })
+  const outDir = resolve('examples/notebook/dist')
+  copyFileSync('examples/notebook/public/notebook.wasm', join(app, 'public/app.wasm'))
+  await build({
+    configFile: false,
+    root: app,
+    base: './',
+    build: { target: 'es2022', outDir, emptyOutDir: true },
+  })
+  buildOffline(outDir)
+} finally {
+  rmSync(scratch, { recursive: true, force: true })
 }
 
 // A portable copy of the real catalog, including its Rust model. Bundle the

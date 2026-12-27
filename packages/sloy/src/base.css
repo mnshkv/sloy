@@ -3,3 +3,22 @@
 @import './controls.css';
 @import './layout.css';
 @import './editor.css';
+
+.sl-install {
+  display: grid;
+  gap: 18px;
+  margin: 12dvh auto;
+  max-width: 405px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.sl-install img {
+  border-radius: 22%;
+  box-shadow: 0 5px 18px #24285922;
+}
+.sl-install p {
+  line-height: 1.5;
+}
+.sl-install p:last-child {
+  color: var(--sl-muted);
+}

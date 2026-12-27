@@ -109,6 +109,19 @@ async function testStarter(dir, template) {
         assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '1')
         return
       }
+      if (template === 'notes') {
+        const open = () => page.getByRole('button', { name: 'Список покупок' }).tap()
+        await open()
+        const item = page.getByRole('checkbox', { name: 'Кофе в зёрнах' })
+        await item.tap()
+        assert(await item.isChecked())
+        await page.getByRole('button', { name: 'Назад' }).tap()
+        await page.reload()
+        await open()
+        await item.waitFor()
+        assert(await item.isChecked())
+        return
+      }
       if (template === 'split') {
         await page.getByRole('button', { name: 'Второй раздел' }).tap()
         const favorite = page.getByRole('switch', { name: 'В избранном' })
@@ -145,7 +158,7 @@ function installCLI(file, version) {
     command('create', name, '--template', template)
     compare(join(cwd, name), join(workspace, name))
   }
-  console.log('Installed executable CLI from TGZ offline and reproduced all three templates')
+  console.log('Installed executable CLI from TGZ offline and reproduced all templates')
 }
 
 // Capture the actual button payload without changing the machine's clipboard.

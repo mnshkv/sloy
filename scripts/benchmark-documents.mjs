@@ -1,0 +1,227 @@
+// Real release Wasm, browser editing, retained view renderer and IndexedDB.
+// Measure the synchronous input + style/layout path separately from persistence.
+// Neither the compositor nor a physical keyboard is timed.
+import { webkit, chromium } from '@playwright/test'
+import { strict as assert } from 'node:assert'
+import { join } from 'node:path'
+import { withBuild } from './test-server.mjs'
+const root = process.env.SLOY_BENCH_ROOT ?? '.'
+const [count = 10000, blocks = 1000, samples = 40] = process.argv.slice(2).map(Number)
+for (const [n, min, max] of [
+  [count, 100, 100000],
+  [blocks, 12, 10000],
+  [samples, 5, 500],
+])
+  assert(Number.isSafeInteger(n) && n >= min && n <= max)
+await withBuild(join(root, 'examples/notebook/dist'), async base => {
+  for (const engine of [webkit, chromium]) {
+    const browser = await engine.launch()
+    try {
+      const page = await browser.newPage({
+        locale: 'ru-RU',
+        hasTouch: true,
+        isMobile: true,
+        screen: { width: 951, height: 669 },
+        viewport: { width: 469, height: 669 },
+        reducedMotion: 'reduce',
+      })
+      const errors = []
+      page.on('pageerror', e => errors.push(e.message))
+      await page.route('**/runtime/**', route => {
+        const file = new URL(route.request().url()).pathname.slice('/runtime/'.length)
+        if (!file)
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html lang=ru data-sl-theme=hig><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><link rel=stylesheet href=base.css><link rel=stylesheet href=themes.css><main></main>',
+          })
+        if (file === 'fixture.js')
+          return route.fulfill({
+            path: join(root, 'scripts/notebook-fixture.mjs'),
+            contentType: 'text/javascript',
+          })
+        if (!/^[a-z-]+\.(?:js|css)$/.test(file)) return route.abort()
+        return route.fulfill({ path: join(root, 'packages/sloy/lib', file) })
+      })
+      await page.goto(new URL('runtime/', base).href)
+      const result = await page.evaluate(
+        async ({ count, blocks, samples }) => {
+          const { mountRecords, openRecordStore, compileModule } = await import('./index.js')
+          const { notebookFixture } = await import('./fixture.js')
+          const key = 'bench'
+          const { index, body } = notebookFixture({ count, blocks })
+          const seed = await openRecordStore(key)
+          seed.enqueue([
+            ...index.map(row => ({ put: ['', ...row] })),
+            ...body.map(row => ({ put: ['body/1', ...row] })),
+          ])
+          await seed.close()
+          const compiled = await compileModule('/app.wasm')
+          const target = document.querySelector('main')
+          const layout = () => target.getBoundingClientRect()
+          const tick = () => new Promise(done => requestAnimationFrame(done))
+          const action = action => app.dispatch({ action })
+          await tick()
+          const start = performance.now()
+          const app = await mountRecords(target, compiled, 'Start', { key })
+          layout()
+          const indexMs = performance.now() - start
+          await app.flush()
+          action({ Open: 1 })
+          await app.flush()
+          layout()
+          const openMs = performance.now() - start
+          const doc = target.querySelector('.sl-document')
+          if (!doc?.querySelector('[data-block="' + blocks + '"]'))
+            throw Error('Expected the last paragraph')
+          const measure = async (run, batch = 3) => {
+            const times = []
+            for (let i = -6; i < samples; i++) {
+              await tick()
+              const start = performance.now()
+              for (let j = 0; j < batch; j++) {
+                await run()
+                layout()
+              }
+              if (i >= 0) times.push((performance.now() - start) / batch)
+            }
+            times.sort((a, b) => a - b)
+            const ms = p => Number(times[Math.ceil(p * times.length) - 1].toFixed(3))
+            return { p50: ms(0.5), p95: ms(0.95) }
+          }
+          function caret(i) {
+            doc.focus({ preventScroll: true })
+            const line = doc.querySelector('[data-block="' + (i + 1) + '"] [data-text]')
+            line.scrollIntoView({ block: 'center' })
+            const t = line.firstChild
+            getSelection().collapse(t, t.length)
+            return line
+          }
+          const type = () => {
+            if (!document.execCommand('insertText', false, 'я')) throw Error('Edit was rejected')
+          }
+          const line = caret(blocks - 1)
+          const initial = line.textContent
+          type()
+          await app.flush()
+          if (line.textContent !== initial + 'я') throw Error('No native insert')
+          // No monkey patch or observer is active during the measured samples.
+          const typing = await measure(type)
+          await app.flush()
+          const audit = async () => {
+            const encode = TextEncoder.prototype.encode,
+              decode = TextDecoder.prototype.decode
+            const put = IDBObjectStore.prototype.put
+            const measures = { sent: 0, received: 0, mutations: 0, elsewhere: 0, rows: [] }
+            const observe = new MutationObserver(() => {})
+            try {
+              TextEncoder.prototype.encode = function (...args) {
+                const v = encode.apply(this, args)
+                measures.sent += v.byteLength
+                return v
+              }
+              TextDecoder.prototype.decode = function (...args) {
+                measures.received += args[0]?.byteLength || 0
+                return decode.apply(this, args)
+              }
+              IDBObjectStore.prototype.put = function (value, key) {
+                if (this.name === 'rows') measures.rows.push(key.join('/'))
+                return put.call(this, value, key)
+              }
+              observe.observe(target, {
+                subtree: true,
+                attributes: true,
+                characterData: true,
+                childList: true,
+              })
+              type()
+              layout()
+              const changes = observe.takeRecords()
+              measures.mutations = changes.length
+              measures.elsewhere = changes.filter(r => !line.contains(r.target)).length
+              await app.flush()
+            } finally {
+              observe.disconnect()
+              TextEncoder.prototype.encode = encode
+              TextDecoder.prototype.decode = decode
+              IDBObjectStore.prototype.put = put
+            }
+            return measures
+          }
+          const oneEdit = await audit()
+          if (!line.isConnected || !doc.contains(getSelection().focusNode))
+            throw Error('Lost editor selection')
+          const title = caret(0)
+          let flip = false
+          const preview = await measure(() => {
+            // Replace a single character so no sample reaches the title truncation limit.
+            const last = title.lastChild
+            getSelection().setBaseAndExtent(last, last.length - 1, last, last.length)
+            if (!document.execCommand('insertText', false, (flip = !flip) ? 'A' : 'B'))
+              throw Error('Title change rejected')
+          })
+          await app.flush()
+          const persist = await measure(async () => {
+            type()
+            await app.flush()
+          }, 1)
+          doc.blur()
+          const toggle = () => {
+            action('Back')
+            layout()
+            action({ Open: 1 })
+          }
+          const navigation = await measure(toggle, 1)
+          if (!doc.isConnected) throw Error('Reopening the active document lost its host')
+          action('Back')
+          const scroll = target.querySelector('[data-column=content] .sl-page-scroll')
+          let forward = false
+          const jump = async () => {
+            scroll.scrollTop = (forward = !forward) ? scroll.scrollHeight : 0
+            scroll.dispatchEvent(new Event('scroll'))
+            await Promise.resolve()
+          }
+          const scrollJump = await measure(jump, 1)
+          if (!forward) await jump()
+          const mountedBlocks = doc.querySelectorAll('[data-block]').length
+          const visibleRows = target.querySelectorAll('.sl-window-row').length
+          if (!target.querySelector('[aria-posinset="' + count + '"]'))
+            throw Error('End of the library was not rendered')
+          await app.dispose()
+          const saved = await openRecordStore(key)
+          const rows = await saved.load('body/1')
+          const stored = rows.find(([key]) => key === 'b/' + blocks)?.[1].Part.block.text
+          if (stored !== line.textContent) throw Error('Last typed paragraph did not persist')
+          await saved.close()
+          return {
+            indexMs: Math.round(indexMs),
+            openMs: Math.round(openMs),
+            typing,
+            oneEdit,
+            preview,
+            persist,
+            navigation,
+            scrollJump,
+            visibleRows,
+            mountedBlocks,
+          }
+        },
+        { count, blocks, samples },
+      )
+      assert.deepEqual(errors, [])
+      assert(result.visibleRows > 0 && result.visibleRows < 40)
+      assert.equal(result.oneEdit.rows.filter(r => r === 'body/1/b/' + blocks).length, 1)
+      console.log(
+        JSON.stringify({
+          engine: engine.name(),
+          version: browser.version(),
+          count,
+          blocks,
+          samples,
+          ...result,
+        }),
+      )
+    } finally {
+      await browser.close()
+    }
+  }
+})

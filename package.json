@@ -28,6 +28,7 @@
     "test:wire": "node scripts/check-reactivity.mjs",
     "test:sdk": "npm run build:ui && node scripts/smoke.mjs",
     "test": "npm run test:rust && npm run build && npm run test:wire && npm run test:e2e",
+    "bench:documents": "node scripts/benchmark-documents.mjs",
     "bench:ui": "node scripts/benchmark-ui.mjs",
     "bench": "npm run bench:ui --",
     "bundle": "npm run build && node scripts/bundle.mjs",

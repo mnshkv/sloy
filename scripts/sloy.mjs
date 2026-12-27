@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
-  sloy create <каталог> [--template minimal|stack|split] [--name "Название"] [--theme hig|material3]
+  sloy create <каталог> [--template minimal|stack|split|notes] [--name "Название"] [--theme hig|material3]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy --version
@@ -27,7 +27,10 @@ function create(args) {
     } else if (arg === '--theme' && !theme) {
       theme = args[++i]
       if (!themes.includes(theme)) throw new Error('Выберите тему из списка ' + themes.join(', '))
-    } else if ((arg === '--template' || arg === '--split' || arg === '--minimal') && !template) {
+    } else if (
+      (arg === '--template' || (arg.startsWith('--') && templates.includes(arg.slice(2)))) &&
+      !template
+    ) {
       template = arg === '--template' ? args[++i] : arg.slice(2)
       if (!templates.includes(template)) throw new Error('Выберите шаблон: ' + templates.join(', '))
     } else if (!directory && !arg.startsWith('-')) directory = arg

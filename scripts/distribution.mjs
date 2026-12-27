@@ -5,6 +5,7 @@ export const starters = new Map([
   ['sloy-minimal', 'minimal'],
   ['sloy-starter', 'stack'],
   ['sloy-split', 'split'],
+  ['sloy-notes', 'notes'],
 ])
 
 // Source bundles can be built and tested without any external demo workspace.

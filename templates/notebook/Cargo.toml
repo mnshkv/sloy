@@ -1,0 +1,13 @@
+[package]
+name = "notebook"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sloy.workspace = true
+serde.workspace = true

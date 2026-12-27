@@ -29,6 +29,7 @@ export {
 } from './style.js'
 export { bindSearch, type Search } from './search.js'
 export * from './scene.js'
+export { setSymbol, type Icon, type SymbolContent } from './symbol.js'
 export * from './record-db.js'
 export * from './store.js'
 export { documentEditor } from './editor.js'
@@ -61,6 +62,7 @@ export class Queue {
   }
 }
 export * from './pwa.js'
+export { launchApp } from './application.js'
 
 export * from './navigation.js'
 export * from './viewport.js'
