@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { build } from 'vite'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 for (const app of ['counter', 'packing', 'catalog']) {
@@ -6,6 +6,41 @@ for (const app of ['counter', 'packing', 'catalog']) {
   await build({ configFile: false, root, base: './', build: { target: 'es2022', emptyOutDir: true } })
   if (app === 'packing') buildOffline(root + '/dist')
 }
+
+// A portable copy of the real catalog, including its Rust model. Bundle the
+// module script as ESM so top-level await runs after the <main> is parsed.
+// Vite library mode also inlines CSS assets like the application icon.
+const catalog = 'examples/catalog'
+const dataUrl = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
+const inlineScript = code => code.replaceAll(/<\/script/gi, '<\\/script')
+const moduleUrl = dataUrl(catalog + '/dist/catalog.wasm', 'application/wasm')
+const portable = await build({
+  configFile: false,
+  define: { 'import.meta.env.SLOY_CATALOG_MODULE': JSON.stringify(moduleUrl) },
+  build: {
+    target: 'es2022',
+    write: false,
+    minify: true,
+    lib: { entry: catalog + '/main.ts', formats: ['es'] },
+  },
+})
+const [files] = Array.isArray(portable) ? portable : [portable]
+const js = files.output.find(item => item.type === 'chunk')
+const css = files.output.find(item => item.type === 'asset' && item.fileName.endsWith('.css'))
+if (!js || !css || files.output.length !== 2 || !js.code.includes(moduleUrl))
+  throw new Error('Portable catalog requires bundled CSS, JS and Wasm')
+const html = readFileSync(catalog + '/index.html', 'utf8')
+  .replace('../../templates/app/public/icon.svg', dataUrl('templates/app/public/icon.svg', 'image/svg+xml'))
+  .replace(
+    '</head>',
+    () => '<style>' + String(css.source).replaceAll(/<\/style/gi, '<\\/style') + '</style></head>',
+  )
+  .replace(
+    '<script type="module" src="./main.ts"></script>',
+    () => '<script type="module">' + inlineScript(js.code) + '</script>',
+  )
+if (!html.includes(moduleUrl)) throw new Error('Catalog module entry is missing in index.html')
+writeFileSync(catalog + '/dist/catalog.html', html)
 
 // Pack the interactive, client-only theme reference into a single local file.
 // The example imports the same public Sloy components used in real apps.
@@ -29,5 +64,5 @@ writeFileSync(
 <meta name="color-scheme" content="light dark">
 <title>Sloy · Оформление</title>
 <style>body{margin:0}main{max-width:800px;margin-inline:auto}</style>
-</head><body><main></main><script>${output[0].code.replaceAll(/<\/script/gi, '<\\/script')}</script></body></html>`,
+</head><body><main></main><script>${inlineScript(output[0].code)}</script></body></html>`,
 )

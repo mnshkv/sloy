@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url'
 import { webkit } from '@playwright/test'
 import { withBuild } from './test-server.mjs'
 
-import { frameworkManifest, output as out, starters } from './distribution.mjs'
+import { frameworkManifest, output as out, references, starters } from './distribution.mjs'
 const workspace = mkdtempSync(join(tmpdir(), 'sloy-release-'))
 const offline = process.argv.includes('--offline')
 const env = { ...process.env, CARGO_TARGET_DIR: join(workspace, 'target') }
@@ -132,10 +132,9 @@ function installCLI(file, version) {
   mkdirSync(cwd)
   writeFileSync(join(cwd, 'package.json'), '{"name":"sloy-consumer","private":true}')
   npm(cwd, 'install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', '--no-save', file)
-  assert.equal(
-    read(join(cwd, 'node_modules/sloy-sdk/themes.html')),
-    read('examples/catalog/dist/themes.html'),
-  )
+  for (const file of references) {
+    assert.equal(read(join(cwd, 'node_modules/sloy-sdk', file)), read(join('examples/catalog/dist', file)))
+  }
   const cli = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'sloy.cmd' : 'sloy')
   const command = (...args) => execFileSync(cli, args, { cwd, env, encoding: 'utf8' }).trim()
   assert.equal(command('--version'), version)
@@ -189,9 +188,19 @@ async function checkCatalog(directory) {
       const fromCatalog = await copiedSource(page, dialog, 'Копировать')
       assert(fromCatalog.includes('ButtonStyle::Bordered'))
       await page.context().setOffline(true)
-      const reference = join(workspace, 'sloy-sdk/themes.html')
-      assert.equal(read(reference), read(join(directory, 'themes.html')))
-      await page.goto(pathToFileURL(reference).href)
+      const sdk = join(workspace, 'sloy-sdk')
+      for (const file of references) assert.equal(read(join(sdk, file)), read(join(directory, file)))
+      const portable = join(sdk, 'catalog.html')
+      const compiled = readFileSync(join(directory, 'catalog.wasm')).toString('base64')
+      assert(
+        read(portable).includes('data:application/wasm;base64,' + compiled),
+        'Embedded catalog differs from the verified Rust build',
+      )
+      await page.goto(pathToFileURL(portable).href)
+      await page.getByRole('radio', { name: 'Месяц' }).click()
+      assert(await page.getByRole('radio', { name: 'Месяц' }).isChecked())
+      assert.equal(await page.locator('.sl-destination').count(), 19)
+      await page.goto(pathToFileURL(join(sdk, 'themes.html')).href)
       await page.getByRole('button', { name: 'Хвоя' }).click()
       await page.getByRole('combobox').selectOption('bordered')
       assert.equal(

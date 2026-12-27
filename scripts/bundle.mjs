@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 import { createApp, version } from './new.mjs'
-import { output, starters, frameworkManifest } from './distribution.mjs'
+import { output, references, starters, frameworkManifest } from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
 mkdirSync(output, { recursive: true })
@@ -154,7 +154,7 @@ function copySDK() {
     cpSync(join(src, path), join(dest, path), { recursive: true })
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
   cpSync('packages/sloy/lib', join(dest, 'packages/sloy/lib'), { recursive: true })
-  cpSync('examples/catalog/dist/themes.html', join(dest, 'themes.html'))
+  for (const file of references) cpSync(join('examples/catalog/dist', file), join(dest, file))
   cpSync('docs/SDK.md', join(dest, 'README.md'))
   save(join(dest, 'package.json'), {
     name: 'sloy-sdk',
@@ -198,7 +198,7 @@ try {
     'themes.css',
   ])
   pack(sdk, [
-    'themes.html',
+    ...references,
     'docs/THEMING.md',
     'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',

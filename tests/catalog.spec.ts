@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import { test, expect, action, duo } from './ui-fixtures'
 import type { Page } from '@playwright/test'
 
@@ -375,4 +376,36 @@ test('the theme reference edits both accents offline and preserves the live samp
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)
   }
+})
+
+test('the portable catalog loads the same Rust model from a single file without a network or sibling assets', async ({
+  page,
+}) => {
+  const file = pathToFileURL('examples/catalog/dist/catalog.html').href
+  const other: string[] = []
+  page.on('request', request => {
+    const url = request.url()
+    if (url !== file && !url.startsWith('data:')) other.push(url.slice(0, 120))
+  })
+  await page.context().setOffline(true)
+  await page.goto(file)
+  await expect(page.locator('.sl-destination')).toHaveCount(19)
+  const { detail, log, open } = catalog(page)
+  await open('Button')
+  await action(detail, 'Нажатий · 0').click()
+  await expect(log).toContainText('Edit(Increment)')
+  await action(detail, 'Оформление').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: 'Хвоя' }).click()
+  await dialog.getByRole('combobox').selectOption('plain')
+  await action(dialog, 'Готово').click()
+  const button = action(detail, 'Нажатий · 1')
+  await expect(button).toHaveCSS('color', 'rgb(0, 101, 79)')
+  await expect(button).toHaveAttribute('data-sl-button-style', 'plain')
+  await open('Windowed')
+  await expect(action(detail, 'Строка 1')).toBeVisible()
+  await page.setViewportSize({ width: 382, height: 678 })
+  await expect(page.locator('main')).toHaveAttribute('data-layout', 'stack')
+  await expect(detail.locator('.sl-window')).toBeVisible()
+  expect(other).toEqual([])
 })
