@@ -31,6 +31,43 @@
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
 
+## Компоновка и перенос компонентов
+
+В каталоге найдите `Card` по названию или введите в поиск SwiftUI, Jetpack Compose либо Flutter. У карточки один параметр состояния и одно действие. Нажмите «+1» и смените язык в разделе «Код компонента». Счётчик сохраняется. В примере работает тот же Rust-код, который выводится для копирования. Остальные вкладки показывают соответствующий исходный код для платформенных проектов. Для переноса интерфейса перенесите данные, действия и порядок модификаторов. Сборка Sloy принимает Rust. Swift, Kotlin и Dart остаются в своих инструментах.
+
+| Задача | SwiftUI | Compose | Flutter | Sloy |
+| --- | --- | --- | --- | --- |
+| Строка и столбец | HStack, VStack | Row, Column | Row, Column | `View::row`, `View::column` |
+| Наложение по краю | ZStack | Box | Stack, AlignmentDirectional | `View::zstack(Anchor::TopEnd, children)` |
+| Сетка с минимальной шириной | LazyVGrid | LazyVerticalGrid | GridView | `View::grid(112, children)` |
+| Оставить свободное место | Spacer | Spacer с weight | Spacer | `View::spacer()` |
+| Занять долю пространства | frame, layoutPriority | weight | Expanded, Flexible | `.weight(2)` |
+| Расстояние и отступ | spacing, padding | spacedBy, padding | SizedBox, Padding | `.gap(12)`, `.padding(16)` |
+| Задать границы | frame | size | SizedBox | `.frame(72, 48)`, `.max_width(320)` |
+
+Пример строки для повторного использования в разных экранах
+
+```rust
+use sloy::{Align, ButtonStyle, Surface, View};
+
+pub fn item<M>(name: &str, open: M) -> View<M> {
+    View::row([
+        View::text(name).weight(1),
+        View::button("Открыть", open).button_style(ButtonStyle::Tinted),
+    ])
+    .align(Align::Center)
+    .gap(12)
+    .wrap(false)
+    .padding(16)
+    .surface(Surface::Panel)
+    .corner_radius(20)
+}
+```
+
+Родитель задаёт доступную ширину, поэтому сетка перестраивается при изменении размера панели. Она создаёт все ячейки. Для длинного списка с постоянной высотой строки используйте `windowed_list`. В строке `.align` управляет поперечной осью, `.justify` распределяет оставшееся место вдоль главной оси. Учитывается направление текста. Дочерний `.weight(n)` получает долю свободного места. `.width` и `.height` задают размеры текущего узла, `.frame` добавляет рамку с центрированием. `.padding(16).surface(Surface::Tint)` окрашивает и отступ. При обратном порядке окрашен только внутренний блок. Простые размеры, типографика и цвет меняют существующий узел. Границы `.frame` и `.padding` создают дополнительные узлы.
+
+Полезные ссылки для переноса — [стеки SwiftUI](https://developer.apple.com/documentation/swiftui/building-layouts-with-stack-views), [модификаторы Compose](https://developer.android.com/develop/ui/compose/modifiers) и [ограничения Flutter](https://docs.flutter.dev/ui/layout/constraints).
+
 ## Оформление
 
 В каталоге откройте «Оформление», измените палитру и размеры, затем раскройте «Код для проекта». Для быстрой проверки своих цветов откройте `themes.html` из SDK. [Темы, кнопки и CSS](THEMING.md) можно менять независимо от событий модели. Внутри `.style("save")` передаётся одно имя. Ему соответствует селектор `[data-sl-style="save"]` в CSS.

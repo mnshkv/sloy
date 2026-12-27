@@ -1,0 +1,12 @@
+View::row([
+    View::text("1")
+        .padding(12)
+        .surface(Surface::Tint)
+        .weight(1),
+    View::text("2")
+        .padding(12)
+        .surface(Surface::Tint)
+        .weight(2),
+])
+.wrap(false)
+.gap(8)

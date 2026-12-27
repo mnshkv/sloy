@@ -1,0 +1,10 @@
+View::row([
+    View::text("Входящие"),
+    View::spacer(),
+    View::text("12")
+        .padding(10)
+        .surface(Surface::Tint),
+])
+.align(Align::Center)
+.gap(8)
+.wrap(false)

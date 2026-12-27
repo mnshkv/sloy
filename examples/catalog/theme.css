@@ -139,3 +139,20 @@
 .sl-form-body > .sl-button[data-sl-button-style]:only-child {
   margin-block: 0;
 }
+
+[data-sl-style='example-code'] .sl-picker {
+  padding-inline: 16px;
+}
+[data-sl-style='example-code'] .sl-picker select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+[data-sl-style='example-code'] .sl-disclosure-clip .sl-column {
+  gap: 0;
+}
+.sl-form-body > :is(.sl-row, .sl-column, .sl-zstack, .sl-padding, .sl-grid):only-child {
+  margin-block: 14px;
+}
+.sl-form-body:has(> .sl-grid:only-child) {
+  display: flow-root;
+}

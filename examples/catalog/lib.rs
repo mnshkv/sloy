@@ -1,12 +1,15 @@
 //! Live reference for Sloy components. The previews and their source share
 //! the same Rust expression. This crate has no application dependencies.
+mod card {
+    include!("snippets/card.rs");
+}
 mod design;
 use Action::*;
 use design::{Appearance, Editor};
 use serde::{Deserialize, Serialize};
 use sloy::{
-    Column, Page, Placement, Scene, Search, Sheet, Split, State, ToolbarItem as Tool, Transition,
-    UiApp, UiEvent, View,
+    Align, Anchor, Column, Insets, Page, Placement, Scene, Search, Sheet, Split, State, Surface,
+    TextStyle, ToolbarItem as Tool, Transition, UiApp, UiEvent, View,
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -31,6 +34,14 @@ pub enum Example {
     Windowed,
     Code,
     Theme,
+    ColorPicker,
+    Row,
+    Column,
+    ZStack,
+    Grid,
+    Flex,
+    Padding,
+    Card,
 }
 
 #[derive(Clone, Copy)]
@@ -42,7 +53,7 @@ struct Entry {
     detail: &'static str,
 }
 
-const GROUPS: [&str; 4] = ["Выбор", "Ввод", "Представление", "Навигация"];
+const GROUPS: [&str; 5] = ["Выбор", "Ввод", "Представление", "Навигация", "Компоновка"];
 macro_rules! entry {
     ($id:ident, $section:expr, $symbol:literal, $detail:literal) => {
         Entry {
@@ -59,6 +70,7 @@ const INDEX: &[Entry] = &[
     entry!(Picker, 0, "⌄", "Выпадающий список"),
     entry!(Toggle, 0, "✓", "Флажок"),
     entry!(Switch, 0, "◐", "Переключатель настройки"),
+    entry!(ColorPicker, 0, "◈", "Цвет и ввод HEX"),
     entry!(Field, 1, "T", "Строка с подтверждением"),
     entry!(TextEditor, 1, "¶", "Многострочный текст"),
     entry!(Slider, 1, "⊶", "Ползунок"),
@@ -74,11 +86,19 @@ const INDEX: &[Entry] = &[
     entry!(Destination, 3, "→", "Строка с описанием"),
     entry!(NavigationLink, 3, "›", "Переход к разделу"),
     entry!(Modal, 3, "▣", "Модальная форма"),
+    entry!(Row, 4, "↔", "Строка и свободное место"),
+    entry!(Column, 4, "↕", "Колонка с интервалом"),
+    entry!(ZStack, 4, "▣", "Наложение слоёв"),
+    entry!(Grid, 4, "⊞", "Адаптивная сетка"),
+    entry!(Flex, 4, "⇆", "Ширина в пропорции 1 к 2"),
+    entry!(Padding, 4, "□", "Порядок модификаторов"),
+    entry!(Card, 4, "◱", "Одна карточка на четырёх языках"),
 ];
 
 #[derive(Serialize, Deserialize, Debug)]
 pub enum Input {
     Select,
+    Color,
     Text,
     Submit,
     Check,
@@ -105,6 +125,7 @@ pub enum Action {
     Cancel,
     Confirm,
     ShowCode,
+    Language,
     Rename,
     Customize,
     Design(design::Edit),
@@ -112,6 +133,8 @@ pub enum Action {
 
 struct Values {
     choice: State<String>,
+    color: State<u32>,
+    language: State<String>,
     value: State<i32>,
     text: State<String>,
     checked: State<bool>,
@@ -122,6 +145,8 @@ impl Default for Values {
     fn default() -> Self {
         Self {
             choice: State::new("day".to_owned()),
+            color: State::new(sloy::colors::hig::BLUE[0]),
+            language: State::new("rust".into()),
             value: State::new(4),
             text: State::default(),
             checked: State::new(true),
@@ -170,6 +195,18 @@ impl Catalog {
             category.is_none_or(|value| entry.section == value)
                 && (query.is_empty()
                     || entry.title.to_lowercase().contains(&query)
+                    || (!query.is_empty()
+                        && match entry.id {
+                            Example::Row => "hstack spacer",
+                            Example::Column => "vstack",
+                            Example::ZStack => "box stack positioned",
+                            Example::Grid => "lazyvgrid lazyverticalgrid gridview",
+                            Example::Flex => "expanded flexible weight",
+                            Example::Padding => "insets modifier",
+                            Example::Card => "swiftui jetpack compose flutter перенос",
+                            _ => "",
+                        }
+                        .contains(&query))
                     || entry.detail.to_lowercase().contains(&query))
         })
     }
@@ -281,6 +318,21 @@ impl Catalog {
                 0..=10,
                 Input::Value
             )),
+            Row => preview!(file "row"),
+            Column => preview!(file "column"),
+            ZStack => preview!(file "zstack"),
+            Grid => preview!(file "grid"),
+            Padding => preview!(file "padding"),
+            Flex => preview!(file "flex"),
+            Card => (
+                card::card(*values.counter.get(), Input::Increment),
+                include_str!("snippets/card.rs").trim_end(),
+            ),
+            ColorPicker => preview!(View::color_picker(
+                "Цвет",
+                *values.color.get(),
+                Input::Color
+            )),
             Progress => preview!(file "progress"),
             Button => preview!(file "button"),
             Theme => preview!(file "theme"),
@@ -387,6 +439,20 @@ impl UiApp for Catalog {
                 let n = s.parse::<i32>().map_err(|_| "Ожидалось число")?;
                 self.values.value.set(n.clamp(0, 10));
             }
+            UiEvent::Input(Language, s)
+                if matches!(s.as_str(), "rust" | "swift" | "compose" | "flutter") =>
+            {
+                self.values.language.set(s);
+            }
+            UiEvent::Input(Edit(Input::Color), s) => {
+                let hex = s
+                    .strip_prefix('#')
+                    .filter(|v| v.len() == 6)
+                    .ok_or("Неверный цвет")?;
+                self.values
+                    .color
+                    .set(u32::from_str_radix(hex, 16).map_err(|_| "Неверный HEX")?);
+            }
             UiEvent::Input(Edit(Input::Select), s) => {
                 self.values.choice.set(s);
             }
@@ -452,21 +518,49 @@ impl UiApp for Catalog {
         let preview = View::component("preview", || {
             let (sample, code) = self.show();
             let sample = sample.map(Edit);
+            let mut sources = Vec::with_capacity(2);
+            let source = if entry.id == Example::Card {
+                let language = self.values.language.get().as_str();
+                sources.push(View::picker(
+                    "Язык",
+                    language,
+                    [
+                        ("rust", "Rust · Sloy"),
+                        ("swift", "SwiftUI"),
+                        ("compose", "Jetpack Compose"),
+                        ("flutter", "Flutter"),
+                    ],
+                    Language,
+                ));
+                match language {
+                    "swift" => include_str!("snippets/card.swift").trim_end(),
+                    "compose" => include_str!("snippets/card.kt").trim_end(),
+                    "flutter" => include_str!("snippets/card.dart").trim_end(),
+                    _ => code,
+                }
+            } else {
+                code
+            };
+            sources.push(View::copyable_code(
+                source,
+                ["Копировать", "Скопировано", "Текст выделен"],
+            ));
             View::column([
                 View::text(entry.detail),
-                if entry.id == Example::Windowed {
+                if matches!(entry.id, Example::Windowed | Example::Card) {
                     sample
                 } else {
                     View::section("Пример", [sample])
                 },
                 View::disclosure(
-                    "Код на Rust",
+                    if entry.id == Example::Card {
+                        "Код компонента"
+                    } else {
+                        "Код на Rust"
+                    },
                     *self.code.get(),
                     ShowCode,
-                    [View::copyable_code(
-                        code,
-                        ["Копировать", "Скопировано", "Текст выделен"],
-                    )],
+                    sources,
                 )
                 .style("example-code"),
             ])

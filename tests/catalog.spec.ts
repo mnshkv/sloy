@@ -32,7 +32,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(19)
+  expect(routes).toHaveLength(27)
   expect(new Set(routes).size).toBe(routes.length)
   for (const entry of routes) {
     await open(entry)
@@ -112,7 +112,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(3)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(19)
+  await expect(content.locator('.sl-destination')).toHaveCount(27)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -398,7 +398,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(19)
+  await expect(page.locator('.sl-destination')).toHaveCount(27)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()
@@ -477,4 +477,48 @@ test('custom roles round trip through Rust, the standalone editor and scoped pre
   await expect(hex).toHaveValue('#211f26')
   await expect(page.locator('code')).not.toContainText('ColorRole')
   await expect(page.locator('code')).toContainText('0x02112c')
+})
+
+test('layout aliases find real Rust components and porting references keep the same state', async ({
+  page,
+}) => {
+  const { content, detail, source, open } = catalog(page)
+  const search = content.getByRole('searchbox')
+  for (const [alias, entry] of [
+    ['HStack', 'Row'],
+    ['VStack', 'Column'],
+    ['Box', 'ZStack'],
+    ['Expanded', 'Flex'],
+    ['LazyVGrid', 'Grid'],
+    ['Modifier', 'Padding'],
+    ['Flutter', 'Card'],
+  ]) {
+    await search.fill(alias)
+    await expect(content.locator('.sl-destination')).toHaveCount(1)
+    await open(entry)
+  }
+  const plus = action(detail, '+1')
+  const chip = await plus.elementHandle()
+  await plus.click()
+  const language = detail.getByRole('combobox', { name: 'Язык' })
+  for (const [key, sample] of [
+    ['swift', 'HStack(spacing: 12)'],
+    ['compose', '@Composable'],
+    ['flutter', 'extends StatelessWidget'],
+    ['rust', 'pub fn card<M>'],
+  ]) {
+    await language.selectOption(key)
+    await expect(source).toContainText(sample)
+    await expect(detail.getByText('Идей · 1')).toBeVisible()
+  }
+  expect(await chip!.evaluate(el => el.isConnected)).toBe(true)
+  await plus.click()
+  await expect(detail.getByText('Идей · 2')).toBeVisible()
+  await search.fill('hex')
+  await open('ColorPicker')
+  const input = detail.getByRole('textbox', { name: 'Цвет · HEX' })
+  await input.fill('#FF300A')
+  await expect(detail.locator('input[type=color]')).toHaveValue('#ff300a')
+  await expect(detail.locator('code').last()).toContainText('#ff300a')
+  await expect(input).toBeFocused()
 })
