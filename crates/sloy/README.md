@@ -6,7 +6,9 @@
 
 Если данные легко помещаются в маленький JSON, можно добавить `LocalState`, экспортировать `sloy::Local<MyApp>` и подключить `mountLocal`. Снимок сохраняется в открытом виде. Документы со сложным хранением лучше обрабатывать отдельно через `App` и `connect`.
 
-Поддерживаются `Page`, `Stack`, `Split`, `Sheet`, `ToolbarItem`, `View::column`, `row`, `section`, `list`, `navigation_link`, `heading`, `text`, `field`, `submit_field`, `text_editor`, `picker`, `button`, `toggle` и `switch`. Для подвижных элементов списка задавайте `.key(id)`. Ключ должен быть уникальным внутри родителя. Модель передаёт роли команд. Направление панели, доступная высота, анимация и жесты обрабатываются браузерным слоем.
+Для модели с наблюдаемым состоянием выберите `sloy::export!(MyApp, reactive)`. Прочитайте `self.count.get()` внутри `View::component("counter", || ...)`. После `self.count.set(n)` компонент заново строится при изменении значения или при отсутствии подтверждённой версии. `update` всегда отмечает состояние изменённым. Дополнительные аргументы учитывайте через `View::component_with(id, revision, build)`. Идентификаторы должны быть уникальны в области ближайшего внешнего компонента. Для самостоятельного компонента с собственным типом действий используйте `child.map(Action::Child)`.
+
+Поддерживаются `Page`, `Stack`, `Split`, `Sheet`, `ToolbarItem`, `View::column`, `row`, `section`, `list`, `navigation_link`, `heading`, `text`, `field`, `submit_field`, `text_editor`, `picker`, `button`, `toggle`, `switch`, `segmented`, `stepper`, `slider`, `progress`, `labeled`, `disclosure`, `destination` и `code`. Для подвижных элементов списка задавайте `.key(id)`. Ключ должен быть уникальным внутри родителя. Модель передаёт роли команд. Направление панели, доступная высота, анимация и жесты обрабатываются браузерным слоем.
 
 Для поиска в колонке используйте `Page::searchable(Search::new("Поиск", &self.query, Action::Query))`. Модель получает строку в `UiEvent::Input`. Кнопку возврата к списку можно пометить `.collapsed_only()`, тогда она исчезнет при размещении колонок рядом.
 

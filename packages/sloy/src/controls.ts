@@ -13,7 +13,8 @@ export type Control<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
   | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
-  | { kind: 'destination'; title: string; detail: string; symbol: string; on: M }
+  | { kind: 'code'; text: string }
+  | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: string; on: M }
 
 function text(el: Element, value: string) {
   if (el.textContent !== value) el.textContent = value
@@ -27,6 +28,8 @@ function variable(el: HTMLElement, name: string, value: string) {
 
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'code':
+      return h('pre', 'sl-code', h('code'))
     case 'labeled':
       return h('div', 'sl-labeled', h('span'), h('span'))
     case 'progress':
@@ -156,11 +159,16 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
+    case 'code':
+      text(first, view.text)
+      break
     case 'labeled':
       text(first, view.label)
       text(last, view.value)
       break
     case 'destination':
+      if (view.selected) attr(el, 'aria-current', 'page')
+      else if (el.hasAttribute('aria-current')) el.removeAttribute('aria-current')
       attr(el, 'aria-label', view.title)
       text(first, view.symbol)
       text(last.firstElementChild!, view.title)

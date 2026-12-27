@@ -140,7 +140,11 @@ pub enum View<M> {
         max: i32,
         on: M,
     },
+    Code {
+        text: String,
+    },
     Destination {
+        selected: bool,
         title: String,
         detail: String,
         symbol: String,
@@ -347,14 +351,20 @@ impl<M> View<M> {
             on,
         }
     }
+    /// Selectable, preformatted text, always rendered as plain text.
+    pub fn code(text: impl Into<String>) -> Self {
+        Self::Code { text: text.into() }
+    }
     /// A two-line navigation row. The symbol is decorative.
     pub fn destination(
         title: impl Into<String>,
         detail: impl Into<String>,
         symbol: impl Into<String>,
+        selected: bool,
         on: M,
     ) -> Self {
         Self::Destination {
+            selected,
             title: title.into(),
             detail: detail.into(),
             symbol: symbol.into(),

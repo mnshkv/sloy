@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
-const baseURL = 'http://127.0.0.1:14973/'
+const baseURL = 'http://127.0.0.1:14976/'
 export default defineConfig({
   testDir: './tests',
+  testMatch: ['**/framework.spec.ts', '**/runtime.spec.ts', '**/catalog.spec.ts'],
   workers: 2,
   retries: 0,
   timeout: 30000,
@@ -17,8 +18,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node scripts/serve.mjs',
-      env: { PORT: '14973' },
+      command: 'node scripts/serve.mjs examples/catalog/dist',
+      env: { PORT: '14976' },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 10000,

@@ -21,10 +21,8 @@
     ]
   },
   "include": [
-    "apps/**/*.ts",
     "packages/**/*.ts",
     "examples/**/*.ts",
-    "vite.config.ts",
     "playwright.config.ts",
     "tests/**/*.ts"
   ],

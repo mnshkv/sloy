@@ -126,12 +126,15 @@ impl<M> View<M> {
                 max,
                 on: f(on),
             },
+            Code { text } => Code { text },
             Destination {
+                selected,
                 title,
                 detail,
                 symbol,
                 on,
             } => Destination {
+                selected,
                 title,
                 detail,
                 symbol,

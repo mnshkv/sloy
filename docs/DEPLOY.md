@@ -20,9 +20,10 @@
 
 ```sh
 npm ci
-npm run build
+npm run notes:install
+npm run notes:build
 npm run install:mac
-npm run verify
+npm run notes:verify
 ```
 
 `install:mac` устанавливает статический сервер на `127.0.0.1:14173` в графической сессии текущего пользователя. Файлы приложения и скрипт находятся в `~/Library/Application Support/SloyNotes`. Пользовательская служба описана в `~/Library/LaunchAgents/local.sloy.notes.plist`. Она работает после закрытия терминала и стартует после входа в систему. Для доступа с телефона Mac должен быть включён, бодрствовать и иметь доступ к сети.
@@ -52,7 +53,7 @@ TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
 "$TS" serve --bg --tcp=4174 tcp://127.0.0.1:14173
 "$TS" serve status
 IP="$("$TS" ip -4 | head -n 1)"
-npm run verify -- http://127.0.0.1:14173/ "http://$IP:4174/"
+npm run notes:verify -- http://127.0.0.1:14173/ "http://$IP:4174/"
 ```
 
 В Safari введите адрес с явным `http://`, Tailscale IPv4 компьютера и портом 4174. Внутреннее доменное имя на отдельном HTTP-порту иногда приводит к попытке открыть HTTPS. Ошибка безопасного соединения в этом случае означает, что клиент ожидает TLS на HTTP-входе. Не отключайте проверку сертификатов. Для новой установки на таком входе используйте IP. Если есть старая установка с записями, сначала откройте её и сделайте копию.

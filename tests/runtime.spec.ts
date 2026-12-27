@@ -1,4 +1,4 @@
-import { test, expect, action, duo } from './fixtures'
+import { test, expect, action, duo } from './ui-fixtures'
 import { join } from 'node:path'
 import type { Scene, Stack } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
@@ -1233,4 +1233,51 @@ test('explicit transitions keep fields mounted, interrupt in place and honor red
       return x.count()
     }),
   ).toBe(0)
+})
+
+test('initial registration can claim a concurrent launch after activation, without reloading or double claims', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const meta = document.createElement('meta')
+    meta.name = 'sloy-build'
+    meta.content = 'dev'
+    document.head.append(meta)
+    const tries: string[] = []
+    const worker = Object.assign(new EventTarget(), {
+      state: 'activating',
+      postMessage: (event: string) => tries.push(event),
+    })
+    const registration = Object.assign(new EventTarget(), { active: worker })
+    let resolveReady!: (value: unknown) => void
+    const service = Object.assign(new EventTarget(), {
+      controller: null,
+      register: async () => registration,
+      ready: new Promise(resolve => {
+        resolveReady = resolve
+      }),
+    })
+    Object.defineProperty(navigator, 'serviceWorker', { value: service, configurable: true })
+    const updates = await ui.watchReleases({ onAvailable: () => tries.push('reload') })
+    const before = tries.length
+    worker.state = 'activated'
+    worker.dispatchEvent(new Event('statechange'))
+    const after = tries.length
+    resolveReady(registration)
+    await service.ready
+    await Promise.resolve()
+    updates.dispose()
+    const disposed = Object.assign(new EventTarget(), {
+      state: 'activating',
+      postMessage: () => tries.push('disposed'),
+    })
+    registration.active = disposed
+    const second = await ui.watchReleases({ onAvailable: () => tries.push('unexpected') })
+    second.dispose()
+    disposed.state = 'activated'
+    disposed.dispatchEvent(new Event('statechange'))
+    return { before, after, tries }
+  }, './index.js')
+  expect(result).toEqual({ before: 0, after: 1, tries: ['claim'] })
 })

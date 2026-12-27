@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "apps/notes/**/*.ts",
+    "vite.notes.config.ts",
+    "playwright.notes.config.ts"
+  ]
+}

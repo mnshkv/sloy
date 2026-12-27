@@ -7,14 +7,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 import { webkit, chromium } from '@playwright/test'
-import { createApp } from './new.mjs'
+import { createApp, version } from './new.mjs'
+import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
 
-async function checkBrowser(engine, url, split, directory) {
+async function checkBrowser(engine, url, template, directory) {
   const browser = await engine.launch()
   try {
     const page = await browser.newPage({
@@ -32,25 +33,41 @@ async function checkBrowser(engine, url, split, directory) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
     await page.reload()
     const open = async () => {
-      if (split) {
+      if (template === 'split') {
         const search = page.getByRole('searchbox')
-        await search.fill('паспорт')
-        await page.getByRole('button', { name: /Документы/ }).waitFor()
-        assert.equal(await page.getByRole('button', { name: /Техника/ }).count(), 0)
+        await search.fill('второй')
+        await page.getByRole('button', { name: 'Второй раздел' }).waitFor()
+        assert.equal(await page.getByRole('button', { name: 'Первый раздел' }).count(), 0)
         await search.press('Enter')
       }
     }
     await open()
-    const input = page.getByRole('textbox')
-    await input.fill('Сменная обувь')
-    await input.press('Enter')
-    let row = page.getByRole('checkbox', { name: 'Сменная обувь' })
-    await row.check()
-    assert(await row.isChecked())
-    assert.equal(await page.locator('#app').getAttribute('data-axis'), 'vertical')
-    if (!split) {
+    let row
+    const progress = page.getByRole('progressbar')
+    const checkSaved = async () => {
+      if (template === 'minimal') {
+        await progress.waitFor()
+        assert.equal(await progress.getAttribute('aria-valuenow'), '1')
+      } else assert(await row.isChecked())
+    }
+    if (template === 'minimal') {
+      await page.getByRole('button', { name: 'Значение +1' }).click()
+    } else if (template === 'split') {
+      row = page.getByRole('switch', { name: 'В избранном' })
+      await row.check()
+      await page.getByRole('button', { name: 'Назад' }).click()
+      await page.getByRole('button', { name: 'Группы' }).click()
+      await page.getByRole('button', { name: 'Избранное' }).click()
+      await page.getByRole('button', { name: 'Второй раздел' }).click()
+    } else {
+      const input = page.getByRole('textbox')
+      await input.fill('Проверка')
+      await input.press('Enter')
+      row = page.getByRole('checkbox', { name: 'Проверка' })
+      await row.check()
+      assert(await row.isChecked())
       const edit = page.getByRole('button', { name: 'Изменить список' })
-      const field = page.getByRole('textbox', { name: 'Вещь 1' })
+      const field = page.getByRole('textbox', { name: 'Пункт 1' })
       const previous = await input.elementHandle()
       const history = await page.evaluate(() => window.history.length)
       await input.fill('Ввод в первом экране')
@@ -88,12 +105,14 @@ async function checkBrowser(engine, url, split, directory) {
       await page.getByRole('button', { name: 'Назад' }).click()
       await page.locator('[data-route=edit]').waitFor({ state: 'detached' })
       await edit.click()
-      await field.fill('Кроссовки')
+      await field.fill('После изменения')
       await page.getByRole('button', { name: 'Готово' }).click()
-      row = page.getByRole('checkbox', { name: 'Кроссовки' })
+      row = page.getByRole('checkbox', { name: 'После изменения' })
       assert(await row.isChecked())
       assert.equal(await page.evaluate(() => window.history.length), history)
     }
+    await checkSaved()
+    assert.equal(await page.locator('#app').getAttribute('data-axis'), 'vertical')
     try {
       await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     } catch (error) {
@@ -125,23 +144,19 @@ async function checkBrowser(engine, url, split, directory) {
     })
     await accept.waitFor()
     assert.equal(await version(), previous)
-    assert(await row.isChecked())
+    await checkSaved()
     await Promise.all([page.waitForEvent('load'), accept.click()])
     assert.equal(await version(), hash)
     await open()
-    assert(await row.isChecked())
+    await checkSaved()
     await page.context().setOffline(true)
     await page.reload()
     assert.equal(await version(), hash)
     assert.equal(await page.evaluate(async () => (await fetch('./revision.txt')).text()), engine.name())
     await open()
-    assert(await row.isChecked())
+    await checkSaved()
     assert.deepEqual(errors, [])
-    console.log(
-      engine.name(),
-      split ? 'split' : 'single',
-      'installed, typed, saved, updated and reopened offline',
-    )
+    console.log(engine.name(), template, 'installed, typed, saved, updated and reopened offline')
   } finally {
     await browser.close()
   }
@@ -185,8 +200,34 @@ async function checkGuide(cwd) {
 try {
   const crates = new Set()
   const storageKeys = new Set()
-  for (const split of [false, true]) {
-    const cwd = createApp(join(temp, split ? 'Split example' : 'Single example'), { split })
+  const cli = resolve('scripts/sloy.mjs')
+  const run = (cwd, ...args) =>
+    execFileSync(process.execPath, [cli, ...args], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  const diagnostics = JSON.parse(run(temp, 'doctor', '--json'))
+  assert.equal(diagnostics.version, version)
+  assert(diagnostics.ok)
+  const attempt = join(temp, 'invalid')
+  assert.throws(() => run(temp, 'create', attempt, '--template', 'unknown'), /Выберите шаблон/)
+  assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
+  assert(!existsSync(attempt))
+  for (const template of ['minimal', 'stack', 'split']) {
+    const cwd = join(temp, 'Пример ' + template)
+    const title = 'Тест "UI" </title><b>& $&'
+    run(temp, 'create', cwd, '--template', template, '--name', title)
+    const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
+    assert.equal(manifest.name, title)
+    assert(readFileSync(join(cwd, 'index.html'), 'utf8').includes('&lt;/title&gt;&lt;b&gt;&amp; $&'))
+    assert(existsSync(join(cwd, '.gitignore')))
+    assert.deepEqual(JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).sloy, {
+      template,
+      version,
+    })
+    assert.throws(() => run(temp, 'create', cwd), /уже существует/)
     assert.throws(() => createApp(cwd), /уже существует/)
     // A zip extractor can give both sources the same timestamp. The two
     // templates must still build independently in a shared Cargo target.
@@ -200,13 +241,14 @@ try {
     const npm = (...args) =>
       execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, env, stdio: 'inherit' })
     npm('ci', '--no-audit', '--no-fund', '--prefer-offline')
-    npm('test')
-    npm('run', 'build')
+    for (const command of ['test', 'build'])
+      execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
     await withBuild(join(cwd, 'dist'), async url => {
-      for (const engine of [webkit, chromium]) await checkBrowser(engine, url, split, join(cwd, 'dist'))
+      for (const engine of [webkit, chromium]) await checkBrowser(engine, url, template, join(cwd, 'dist'))
     })
-    if (!split) await checkGuide(cwd)
+    if (template === 'minimal') await checkDev(cwd, env)
+    if (template === 'stack') await checkGuide(cwd)
   }
 } finally {
   rmSync(temp, { recursive: true, force: true })

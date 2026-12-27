@@ -145,12 +145,22 @@ export async function watchReleases(options: ReleaseOptions) {
       // The first Home Screen launch can race the installer tab's activation.
       // If claim() ran while this navigation was still being committed, ask the
       // active worker to cover this new client without a reload or lost input.
-      if (!sw.controller)
-        void sw.ready
-          .then(ready => {
-            if (!signal.aborted && !sw.controller) ready.active?.postMessage('claim')
-          })
-          .catch(warn)
+      if (!sw.controller) {
+        let claimed: ServiceWorker | null = null
+        const claim = (worker: ServiceWorker | null) => {
+          if (signal.aborted || sw.controller || !worker || worker === claimed) return
+          if (worker.state === 'activated') {
+            worker.postMessage('claim')
+            claimed = worker
+          } else if (worker.state === 'activating') {
+            worker.addEventListener('statechange', () => claim(worker), { once: true, signal })
+          }
+        }
+        // A navigation can already have a registration before ready resolves.
+        // Wait for activation, not just installation, before messaging it.
+        claim(registration.active)
+        void sw.ready.then(ready => claim(ready.active)).catch(warn)
+      }
       const follow = () => {
         const worker = registration?.installing
         const replaces = !!registration?.active

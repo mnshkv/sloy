@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { copyFileSync } from 'node:fs'
 import { buildOffline } from '@sloy/ui/offline'
 import { build } from 'vite'
@@ -6,7 +6,7 @@ import { wasmPaths } from './wasm-paths.mjs'
 
 if (process.argv[2] === 'wasm') {
   const target = 'wasm32-unknown-unknown'
-  const output = execFileSync(
+  const result = spawnSync(
     'cargo',
     [
       'build',
@@ -19,7 +19,11 @@ if (process.argv[2] === 'wasm') {
     ],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   )
-  const files = output
+  // Cargo already wrote the human-readable diagnostic to stderr. Don't
+  // dump its entire artifact manifest into the dev-server error overlay.
+  if (result.error) throw result.error
+  if (result.status !== 0) process.exit(result.status ?? 1)
+  const files = result.stdout
     .trim()
     .split('\n')
     .map(line => JSON.parse(line))

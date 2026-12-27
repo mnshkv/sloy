@@ -250,3 +250,40 @@
     forced-color-adjust: none;
   }
 }
+
+.sl-code {
+  margin: 0;
+  padding: 15px;
+  border-radius: 13px;
+  background: var(--sl-panel);
+  color: var(--sl-text);
+  font:
+    0.86rem/1.55 ui-monospace,
+    'SFMono-Regular',
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  text-align: left;
+  direction: ltr;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sl-code code {
+  font: inherit;
+}
+.sl-split:not([data-layout='stack']) .sl-destination::after {
+  display: none;
+}
+.sl-split:not([data-layout='stack']) .sl-destination[aria-current='page'] {
+  color: var(--sl-accent);
+}
+.sl-split:not([data-layout='stack']) .sl-destination[aria-current='page'] .sl-symbol {
+  background: var(--sl-accent);
+  color: var(--sl-panel);
+}
+@media (hover: hover) {
+  .sl-destination:hover .sl-destination-text > span:first-child {
+    color: var(--sl-accent);
+  }
+}

@@ -1,5 +1,4 @@
-// A loopback-only, read-only static server for the built PWA. Only the static
-// app shell passes through this process. Notes live in the browser.
+// A loopback-only, read-only static server for local builds and tests.
 import { createServer } from 'node:http'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'

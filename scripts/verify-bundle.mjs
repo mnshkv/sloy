@@ -3,18 +3,29 @@
 import { execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { webkit } from '@playwright/test'
 import { withBuild } from './test-server.mjs'
 
-const out = resolve('artifacts')
+import { frameworkManifest, output as out, starters } from './distribution.mjs'
 const workspace = mkdtempSync(join(tmpdir(), 'sloy-release-'))
 const offline = process.argv.includes('--offline')
 const env = { ...process.env, CARGO_TARGET_DIR: join(workspace, 'target') }
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
-if (offline) env.CARGO_NET_OFFLINE = 'true'
+if (offline) {
+  env.CARGO_NET_OFFLINE = 'true'
+  env.npm_config_offline = 'true'
+}
 const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, env, stdio: 'inherit' })
 const npm = (cwd, ...args) => run(cwd, process.platform === 'win32' ? 'npm.cmd' : 'npm', ...args)
 const read = file => readFileSync(file, 'utf8')
@@ -52,11 +63,23 @@ function checkSource(dir) {
         ),
       file,
     )
-    assert(
-      existsSync(file) && readFileSync(file).equals(readFileSync(join(dir, file))),
-      'Stale source in archive: ' + file,
-    )
-    if (!file.endsWith('.md')) continue
+    if (file === 'package.json')
+      assert.deepEqual(
+        JSON.parse(read(join(dir, file))),
+        frameworkManifest(JSON.parse(read('package.json'))),
+      )
+    else
+      assert(
+        existsSync(file) && readFileSync(file).equals(readFileSync(join(dir, file))),
+        'Stale source in archive: ' + file,
+      )
+  }
+  const packages = JSON.parse(read(join(dir, 'package-lock.json'))).packages
+  assert(!Object.keys(packages).some(path => /tiptap|tesseract|pdf-lib|pdfjs-dist/.test(path)))
+  checkLinks(dir)
+}
+function checkLinks(dir) {
+  for (const file of list(dir).filter(path => path.endsWith('.md'))) {
     for (const [, url] of read(join(dir, file)).matchAll(/\]\(([^)]+)\)/g)) {
       const path = url.split('#')[0]
       if (path && !/^https?:\/\//.test(path))
@@ -64,7 +87,7 @@ function checkSource(dir) {
     }
   }
 }
-async function testStarter(dir, split) {
+async function testStarter(dir, template) {
   build(dir)
   checkWasm(join(dir, 'dist', 'app.wasm'))
   npm(dir, 'test')
@@ -80,11 +103,22 @@ async function testStarter(dir, split) {
       page.setDefaultTimeout(10000)
       await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
       await page.goto(url)
-      if (split) await page.getByRole('button', { name: /Документы/ }).tap()
+      if (template === 'minimal') {
+        await page.getByRole('button', { name: 'Значение +1' }).tap()
+        assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '1')
+        return
+      }
+      if (template === 'split') {
+        await page.getByRole('button', { name: 'Второй раздел' }).tap()
+        const favorite = page.getByRole('switch', { name: 'В избранном' })
+        await favorite.check()
+        assert(await favorite.isChecked())
+        return
+      }
       const input = page.getByRole('textbox')
-      await input.fill('Зубная щётка')
+      await input.fill('Тестовый пункт')
       await input.press('Enter')
-      const check = page.getByRole('checkbox', { name: 'Зубная щётка' })
+      const check = page.getByRole('checkbox', { name: 'Тестовый пункт' })
       await check.check()
       assert(await check.isChecked())
     } finally {
@@ -92,15 +126,50 @@ async function testStarter(dir, split) {
     }
   })
 }
+function installCLI(file, version) {
+  const cwd = join(workspace, 'local CLI')
+  mkdirSync(cwd)
+  writeFileSync(join(cwd, 'package.json'), '{"name":"sloy-consumer","private":true}')
+  npm(cwd, 'install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', '--no-save', file)
+  const cli = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'sloy.cmd' : 'sloy')
+  const command = (...args) => execFileSync(cli, args, { cwd, env, encoding: 'utf8' }).trim()
+  assert.equal(command('--version'), version)
+  const diagnostics = JSON.parse(command('doctor', '--json'))
+  assert(diagnostics.ok)
+  assert.equal(diagnostics.version, version)
+  for (const [name, template] of starters) {
+    command('create', name, '--template', template)
+    compare(join(cwd, name), join(workspace, name))
+  }
+  console.log('Installed executable CLI from TGZ offline and reproduced all three templates')
+}
+
+async function checkCatalog(directory) {
+  await withBuild(directory, async url => {
+    const browser = await webkit.launch()
+    try {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(6000)
+      await page.goto(url)
+      await page.getByRole('radio', { name: 'Неделя' }).click()
+      assert(await page.getByRole('radio', { name: 'Неделя' }).isChecked())
+      assert.equal(await page.locator('.sl-destination').count(), 18)
+    } finally {
+      await browser.close()
+    }
+  })
+}
 try {
-  const starters = ['sloy-starter', 'sloy-split']
-  const archives = ['sloy-source', 'sloy-notes-pwa', 'sloy-sdk', ...starters].map(name => name + '.zip')
+  const archives = ['sloy-source', 'sloy-sdk', 'sloy-catalog', ...starters.keys()].map(
+    name => name + '.zip',
+  )
   const { version } = JSON.parse(read('packages/sloy/package.json'))
   const library = 'sloy-ui-' + version + '.tgz'
+  const cli = 'sloy-sdk-' + version + '.tgz'
   const expected = read(join(out, 'SHA256SUMS')).trim().split('\n')
   assert.deepEqual(
     expected,
-    [...archives, library].map(
+    [...archives, library, cli].map(
       name =>
         createHash('sha256')
           .update(readFileSync(join(out, name)))
@@ -110,49 +179,42 @@ try {
     ),
   )
   const source = join(workspace, 'sloy')
-  const pwa = join(workspace, 'pwa')
+  const catalog = join(workspace, 'catalog')
   for (const file of archives)
-    run(out, 'unzip', '-q', file, '-d', file === 'sloy-notes-pwa.zip' ? pwa : workspace)
+    run(out, 'unzip', '-q', file, '-d', file === 'sloy-catalog.zip' ? catalog : workspace)
   run(out, 'tar', '-xzf', library, '-C', workspace)
-  compare('dist', pwa)
-  checkWasm(join(pwa, 'notes.wasm'))
+  compare('examples/catalog/dist', catalog)
+  checkWasm(join(catalog, 'catalog.wasm'))
+  await checkCatalog(catalog)
   compare('packages/sloy/lib', join(workspace, 'package'))
   checkSource(source)
   const sdk = join(workspace, 'sloy-sdk')
   compare('packages/sloy/lib', join(sdk, 'packages/sloy/lib'))
   compare(join(source, 'crates/sloy'), join(sdk, 'crates/sloy'))
-  assert(
-    !list(sdk).some(path =>
-      /(^|[\\/])(notes|node_modules|target|\.tools|dist)([\\/]|$)|\.wasm$/.test(path),
-    ),
-  )
-  for (const [, url] of read(join(sdk, 'docs/FRAMEWORK.md')).matchAll(/\]\(([^)]+)\)/g)) {
-    const file = url.split('#')[0]
-    if (file && !/^https?:/.test(file))
-      assert(existsSync(resolve(sdk, 'docs', file)), 'Missing SDK link: ' + file)
+  for (const dir of [sdk, source]) {
+    assert(
+      !list(dir).some(path =>
+        /(^|[\\/])(apps|notes|node_modules|target|\.tools|dist)([\\/]|$)|\.wasm$/.test(path),
+      ),
+    )
   }
-  for (const name of starters) {
-    // Use the same basename so generated crate names and storage keys match.
+  checkLinks(sdk)
+  for (const [name, template] of starters) {
+    // The same basename must give the same crate and storage identifiers.
     const destination = join(sdk, name)
-    npm(sdk, 'run', 'create', '--', destination, ...(name === 'sloy-split' ? ['--split'] : []))
+    npm(sdk, 'run', 'create', '--', destination, ...(template === 'stack' ? [] : ['--' + template]))
     compare(join(workspace, name), destination)
   }
   assert(!existsSync(join(sdk, 'node_modules')))
-  console.log('Standalone SDK generated both archived starters without installing dependencies')
-  console.log('Verified checksums, packaged files and document links')
+  console.log('Standalone SDK generated every starter without installing dependencies')
+  installCLI(join(out, cli), version)
+  console.log('Verified checksums, packaged files, catalog and document links')
   build(source)
-  npm(source, 'run', 'build:ui')
-  npm(source, 'run', 'build:examples')
+  npm(source, 'run', 'test:rust')
+  npm(source, 'run', 'test:wire')
   compare(join(source, 'packages/sloy/lib'), join(workspace, 'package'))
-  const fresh = join(source, 'dist')
-  await withBuild(fresh, url => npm(source, 'run', 'verify', '--', url))
-  const hashes = [fresh, pwa].map(dir => JSON.parse(read(join(dir, 'release.json'))).hash)
-  console.log('Rebuilt PWA', hashes[0], 'packaged PWA', hashes[1])
-  // Bundlers can embed platform-specific paths and compiler versions. When
-  // fingerprints agree require equality of the entire application as well.
-  if (hashes[0] === hashes[1]) compare(fresh, pwa)
-  for (const name of starters) {
-    await testStarter(join(workspace, name), name === 'sloy-split')
+  for (const [name, template] of starters) {
+    await testStarter(join(workspace, name), template)
     console.log(name, 'built from archive and edited in WebKit')
   }
 } finally {

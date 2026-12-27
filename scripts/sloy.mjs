@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createApp, templates, version } from './new.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+const usage = `Sloy ${version}
+
+  sloy create <каталог> [--template minimal|stack|split] [--name "Название"]
+  sloy doctor [--json]
+  sloy dev | build | test | serve
+  sloy --version
+
+По умолчанию создаётся stack. Для split также работает --split.
+В созданном проекте сначала выполните npm ci.`
+
+function create(args) {
+  let directory, template, name
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--name' && !name) {
+      name = args[++i]
+      if (!name || name.startsWith('-')) throw new Error('Укажите название после --name')
+    } else if ((arg === '--template' || arg === '--split' || arg === '--minimal') && !template) {
+      template = arg === '--template' ? args[++i] : arg.slice(2)
+      if (!templates.includes(template)) throw new Error('Выберите шаблон: ' + templates.join(', '))
+    } else if (!directory && !arg.startsWith('-')) directory = arg
+    else throw new Error('Лишний аргумент: ' + arg)
+  }
+  if (!directory) throw new Error(usage)
+  const app = createApp(directory, { template, name })
+  const path = "'" + app.replaceAll("'", "'\\''") + "'"
+  console.log(
+    'Sloy ' + version + ' · ' + (template || 'stack') + '\n\ncd ' + path + '\nnpm ci\nnpm run dev',
+  )
+}
+
+function doctor(json) {
+  const env = { ...process.env }
+  if (existsSync(join(root, '.tools/rustup/toolchains'))) env.RUSTUP_HOME = join(root, '.tools/rustup')
+  const check = (command, ...args) => {
+    const result = spawnSync(command, args, { env, encoding: 'utf8', timeout: 8000, windowsHide: true })
+    return result.status === 0 ? result.stdout.trim() : ''
+  }
+  const toolchain = readFileSync(join(root, 'rust-toolchain.toml'), 'utf8').match(
+    /channel\s*=\s*"([^"]+)"/,
+  )[1]
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  const installed = check('rustup', 'target', 'list', '--installed', '--toolchain', toolchain).split(/\s+/)
+  const binary = join(root, 'packages/sloy/lib/package.json')
+  const ui = existsSync(binary) ? JSON.parse(readFileSync(binary, 'utf8')).version : undefined
+  const npmVersion = check(npm, '--version')
+  const checks = [
+    [
+      'Node.js',
+      major > 22 || (major === 22 && minor >= 13),
+      process.version,
+      'Установите Node.js 22.13 или новее',
+    ],
+    ['npm', !!npmVersion, npmVersion, 'Установите npm вместе с Node.js'],
+    [
+      'Rust',
+      !!check('rustup', 'which', '--toolchain', toolchain, 'rustc') &&
+        !!check('rustup', 'which', '--toolchain', toolchain, 'cargo'),
+      toolchain,
+      'rustup toolchain install ' + toolchain + ' --profile minimal',
+    ],
+    [
+      'WebAssembly',
+      installed.includes('wasm32-unknown-unknown'),
+      'wasm32-unknown-unknown',
+      'rustup target add wasm32-unknown-unknown --toolchain ' + toolchain,
+    ],
+    [
+      'UI',
+      ui === version && existsSync(join(root, 'packages/sloy/lib/index.js')),
+      ui || '—',
+      'npm run build:ui',
+    ],
+  ].map(([name, ok, detail, fix]) => ({ name, ok, detail, ...(!ok ? { fix } : {}) }))
+  const ok = checks.every(result => result.ok)
+  if (json) console.log(JSON.stringify({ version, ok, checks }))
+  else
+    for (const item of checks)
+      console.log(
+        (item.ok ? '✓ ' : '× ') + item.name + ' ' + item.detail + (item.ok ? '' : '  →  ' + item.fix),
+      )
+  if (!ok) process.exitCode = 1
+}
+function run() {
+  const [command, ...args] = process.argv.slice(2)
+  if (!command || ['-h', '--help', 'help'].includes(command)) return console.log(usage)
+  if (['-v', '--version', 'version'].includes(command)) return console.log(version)
+  if (command === 'create') return create(args)
+  if (command === 'doctor' && (!args.length || (args.length === 1 && args[0] === '--json')))
+    return doctor(args.length > 0)
+  if (!['build', 'test', 'dev', 'serve'].includes(command)) throw new Error(usage)
+  const app = existsSync('package.json') && JSON.parse(readFileSync('package.json', 'utf8'))
+  if (!app?.sloy || !existsSync('vendor/sloy/Cargo.toml'))
+    throw new Error('Запустите эту команду из папки созданного проекта Sloy.')
+  const child = spawnSync(npm, ['run', command, '--', ...args], { stdio: 'inherit' })
+  if (child.error) throw child.error
+  process.exitCode = child.status ?? 1
+}
+try {
+  run()
+} catch (error) {
+  console.error('Sloy · ' + error.message)
+  process.exitCode = 1
+}

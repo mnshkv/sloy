@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ink" x1=".25" x2=".8" y2="1">
+      <stop stop-color="#384fd6"/><stop offset="1" stop-color="#222480"/>
+    </linearGradient>
+    <path id="layer" d="M233 93q23-12 46 0l142 74q24 13 0 26l-142 74q-23 12-46 0L91 193q-24-13 0-26z"/>
+  </defs>
+  <rect width="512" height="512" fill="url(#ink)"/>
+  <use href="#layer" y="154" fill="#65c8fa"/>
+  <use href="#layer" y="77" fill="#b9bcff"/>
+  <use href="#layer" fill="white"/>
+</svg>

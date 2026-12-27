@@ -1,6 +1,8 @@
 import { Resvg } from '@resvg/resvg-js'
 import { readFileSync, writeFileSync } from 'node:fs'
-for (const root of ['apps/notes/public/', 'examples/packing/public/']) {
+for (const root of process.argv.includes('--notes')
+  ? ['apps/notes/public/']
+  : ['templates/app/public/', 'examples/packing/public/']) {
   const icon = readFileSync(root + 'icon.svg')
   for (const size of [180, 192, 512]) {
     const svg = new Resvg(icon, {

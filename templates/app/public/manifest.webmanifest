@@ -1,0 +1,16 @@
+{
+  "id":"./",
+  "name":"Мой проект",
+  "short_name":"Мой проект",
+  "lang":"ru",
+  "description":"Приложение на Sloy",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#f3f3f6",
+  "theme_color":"#f3f3f6",
+  "icons":[
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}

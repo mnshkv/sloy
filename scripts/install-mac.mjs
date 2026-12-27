@@ -64,7 +64,7 @@ const required = [
   'apple-touch-icon.png',
 ]
 for (const file of required)
-  if (!existsSync(join(source, file))) throw new Error('Сначала выполните npm run build')
+  if (!existsSync(join(source, file))) throw new Error('Сначала выполните npm run notes:build')
 if (files.some(f => f.isSymbolicLink())) throw new Error('В сборке обнаружена символическая ссылка')
 function put(from, to) {
   if (existsSync(to) && readFileSync(from).equals(readFileSync(to))) return false

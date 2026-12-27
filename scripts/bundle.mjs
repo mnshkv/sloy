@@ -12,9 +12,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { createApp } from './new.mjs'
-
-const output = resolve('artifacts')
+import { createApp, version } from './new.mjs'
+import { output, starters, frameworkManifest } from './distribution.mjs'
+const json = file => JSON.parse(readFileSync(file, 'utf8'))
+const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
 mkdirSync(output, { recursive: true })
 const staging = mkdtempSync(join(output, '.bundle-'))
 const files = []
@@ -50,6 +51,7 @@ function copySource() {
     'Cargo.lock',
     'package.json',
     'package-lock.json',
+    'gitignore',
     'tsconfig.json',
     '.gitignore',
   ])
@@ -70,27 +72,49 @@ function copySource() {
     'rust-toolchain.toml',
     'README.md',
     'package-lock.json',
-    'package.json',
     'playwright.config.ts',
-    'vite.config.ts',
+    'vite.catalog.config.mjs',
     'tsconfig.json',
     '.gitignore',
     '.prettierignore',
     '.prettierrc.json',
+    'docs/FRAMEWORK.md',
+    'docs/SDK.md',
+    'docs/COMPONENTS.md',
+    'tests/ui-fixtures.ts',
+    'tests/runtime.spec.ts',
+    'tests/framework.spec.ts',
+    'tests/catalog.spec.ts',
+    ...[
+      'benchmark-ui',
+      'build-examples',
+      'bundle',
+      'check-dev',
+      'check-reactivity',
+      'distribution',
+      'icons',
+      'library',
+      'new',
+      'rust',
+      'serve',
+      'sloy',
+      'smoke',
+      'test-server',
+      'verify-bundle',
+    ].map(name => 'scripts/' + name + '.mjs'),
   ]) {
     cpSync(name, join(dest, name))
   }
+  save(join(dest, 'package.json'), frameworkManifest(json('package.json')))
   for (const dir of [
-    'apps/notes',
-    'crates/notes',
     'crates/sloy',
-    'docs',
+    'examples/catalog',
     'examples/counter',
     'examples/packing',
     'packages/sloy',
-    'scripts',
     'templates/app',
-    'tests',
+    'templates/minimal',
+    'templates/split',
   ]) {
     cpSync(dir, join(dest, dir), {
       recursive: true,
@@ -104,81 +128,73 @@ function copySource() {
     })
   }
   for (const key of [
-    'templates/app/.gitignore',
-    'apps/notes/public/icon.svg',
+    'templates/app/gitignore',
+    'templates/app/public/icon.svg',
     'crates/sloy/src/lib.rs',
     'packages/sloy/src/scene.ts',
   ]) {
     if (!existsSync(join(dest, key))) throw new Error('Missing ' + key)
   }
 }
-// Ready-to-use generator. Take only whitelisted sources and the built ESM
-// library, so creating a project needs neither the Notes app nor npm install.
+// No dependency installation is needed to generate the first project.
 function copySDK() {
   const src = join(staging, 'sloy')
   const dest = join(staging, 'sloy-sdk')
   for (const path of [
     'scripts/new.mjs',
+    'scripts/sloy.mjs',
     'rust-toolchain.toml',
-    'templates/app',
+    'templates',
     'crates/sloy',
-    'examples/counter/lib.rs',
-    'examples/packing/lib.rs',
-    'examples/packing/main.ts',
-    'examples/packing/theme.css',
-    'examples/packing/index.html',
-    'examples/packing/public',
+    'docs/FRAMEWORK.md',
+    'docs/COMPONENTS.md',
   ])
     cpSync(join(src, path), join(dest, path), { recursive: true })
+  renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
   cpSync('packages/sloy/lib', join(dest, 'packages/sloy/lib'), { recursive: true })
-  const { version } = JSON.parse(readFileSync('packages/sloy/package.json', 'utf8'))
-  writeFileSync(
-    join(dest, 'package.json'),
-    JSON.stringify(
-      {
-        name: 'sloy-sdk',
-        version,
-        private: true,
-        type: 'module',
-        scripts: { create: 'node scripts/new.mjs' },
-      },
-      null,
-      2,
-    ) + '\n',
-  )
   cpSync('docs/SDK.md', join(dest, 'README.md'))
-  mkdirSync(join(dest, 'docs'))
-  // The full guide also refers to integration examples in the source archive.
-  const guide = readFileSync('docs/FRAMEWORK.md', 'utf8').replace(
-    /\[([^\]]+)\]\((?:\.\.\/(?:apps|crates)\/notes\/|QA\.md#)[^)]+\)/g,
-    '$1',
+  save(join(dest, 'package.json'), {
+    name: 'sloy-sdk',
+    version,
+    private: true,
+    type: 'module',
+    description: 'CLI and templates for Sloy Rust/WebAssembly projects',
+    engines: { node: '>=22.13.0' },
+    bin: { sloy: './scripts/sloy.mjs' },
+    scripts: { create: 'node scripts/sloy.mjs create', doctor: 'node scripts/sloy.mjs doctor' },
+  })
+  return dest
+}
+function pack(directory, required) {
+  const [packed] = JSON.parse(
+    run('npm', ['pack', directory, '--ignore-scripts', '--pack-destination', staging, '--json'], staging),
   )
-  writeFileSync(join(dest, 'docs/FRAMEWORK.md'), guide)
+  if (packed.version !== version) throw new Error('Version mismatch in ' + directory)
+  const names = new Set(packed.files.map(f => f.path))
+  for (const path of required)
+    if (!names.has(path)) throw new Error('Missing ' + path + ' in ' + packed.filename)
+  files.push(packed.filename)
 }
 try {
-  if (!existsSync('dist/release.json')) throw new Error('Build the production PWA first')
+  if (!existsSync('examples/catalog/dist/catalog.wasm')) throw new Error('Run npm run build first')
   copySource()
   zip('sloy-source.zip', staging, 'sloy')
-  zip('sloy-notes-pwa.zip', resolve('dist'), '.')
-  copySDK()
+  const sdk = copySDK()
   zip('sloy-sdk.zip', staging, 'sloy-sdk')
-  for (const [name, split] of [
-    ['sloy-starter', false],
-    ['sloy-split', true],
-  ]) {
-    createApp(join(staging, name), { split })
+  zip('sloy-catalog.zip', resolve('examples/catalog/dist'), '.')
+  for (const [name, template] of starters) {
+    createApp(join(staging, name), { template })
     zip(name + '.zip', staging, name)
   }
-  const [packed] = JSON.parse(
-    run(
-      'npm',
-      ['pack', './packages/sloy/lib', '--ignore-scripts', '--pack-destination', staging, '--json'],
-      process.cwd(),
-    ),
-  )
-  if (!packed.files.some(f => f.path === 'index.d.ts') || !packed.files.some(f => f.path === 'worker.js'))
-    throw new Error('Incomplete browser package')
-  files.push(packed.filename)
+  pack(resolve('packages/sloy/lib'), ['index.d.ts', 'worker.js', 'shell.css', 'base.css', 'controls.css'])
+  pack(sdk, [
+    'scripts/sloy.mjs',
+    'templates/minimal/lib.rs',
+    'templates/app/gitignore',
+    'templates/app/npm-lock.json',
+    'packages/sloy/lib/index.js',
+    'crates/sloy/src/state.rs',
+  ])
   const checks = files.map(name => {
     const bytes = readFileSync(join(staging, name))
     console.log(name, bytes.length, 'bytes')

@@ -1,4 +1,4 @@
-import { test, expect, action, duo, gesture } from './fixtures'
+import { test, expect, action, duo, gesture } from './ui-fixtures'
 import type { Page } from '@playwright/test'
 
 const counter = 'http://127.0.0.1:14974/'

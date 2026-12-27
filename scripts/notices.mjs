@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
 const read = file => readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim()
-const index = JSON.parse(read('package-lock.json')).packages
+const index = JSON.parse(read('apps/notes/package-lock.json')).packages
 const sources = new Map()
 function include(directory, component, licence, author) {
   const files = readdirSync(directory, { withFileTypes: true })
@@ -16,7 +16,7 @@ function include(directory, component, licence, author) {
   if (!texts.length) {
     // A few packages ship only a manifest-level MIT declaration.
     if (licence !== 'MIT' || !author) throw new Error('Missing license for ' + component)
-    const mit = read('node_modules/@tiptap/core/LICENSE.md')
+    const mit = read('apps/notes/node_modules/@tiptap/core/LICENSE.md')
     const start = mit.indexOf('Permission is hereby granted')
     if (start < 0) throw new Error('MIT license text is unavailable')
     texts.push('MIT License\n\nAuthor (package metadata): ' + author + '\n\n' + mit.slice(start))
@@ -30,14 +30,23 @@ function include(directory, component, licence, author) {
 
 for (const [directory, pkg] of Object.entries(index)) {
   if (!directory.startsWith('node_modules/') || pkg.link || pkg.dev || pkg.optional) continue
-  const meta = JSON.parse(read(join(directory, 'package.json')))
+  const meta = JSON.parse(read(join('apps/notes', directory, 'package.json')))
   const author = typeof meta.author === 'string' ? meta.author : meta.author?.name
-  include(directory, meta.name + ' ' + meta.version, pkg.license, author)
+  include(join('apps/notes', directory), meta.name + ' ' + meta.version, pkg.license, author)
 }
 const cargo = JSON.parse(
   execFileSync(
     process.execPath,
-    ['scripts/rust.mjs', 'metadata', '--locked', '--offline', '--format-version', '1'],
+    [
+      'scripts/rust.mjs',
+      'metadata',
+      '--locked',
+      '--offline',
+      '--format-version',
+      '1',
+      '--manifest-path',
+      'crates/notes/Cargo.toml',
+    ],
     { encoding: 'utf8' },
   ),
 )

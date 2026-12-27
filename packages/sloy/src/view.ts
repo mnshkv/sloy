@@ -70,6 +70,7 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'destination':
     case 'stepper':
     case 'slider':
+    case 'code':
     case 'labeled':
       return controlElement(kind)
     case 'row':
@@ -261,6 +262,7 @@ function patch<M>(
   switch (view.kind) {
     case 'stepper':
     case 'slider':
+    case 'code':
     case 'labeled':
     case 'segmented':
     case 'destination':
