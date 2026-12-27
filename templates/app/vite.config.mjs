@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import manifest from './package.json' with { type: 'json' }
 import { resolve, relative, sep } from 'node:path'
 
 // One compiler at a time. Edits during a build are coalesced into the next
@@ -71,6 +72,7 @@ export function rustReload({
 }
 
 export default {
+  define: { 'import.meta.env.SLOY_SHADERS': manifest.sloy?.shaders === true },
   server: { host: '127.0.0.1', watch: { ignored: ['**/target/**', '**/public/*.wasm'] } },
   plugins: [rustReload()],
 }

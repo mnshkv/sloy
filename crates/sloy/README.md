@@ -4,6 +4,8 @@
 
 Для проекта с несколькими экранами подключите `use sloy::prelude::*;` и реализуйте `Application` с методами `update` и `view`. Для запуска используйте `sloy::app!(Model)` и веб-слой `mountApplication`. В `Context` доступны хранилище, HTTP, таймеры и состояние окна. Для проверки без сети есть `sloy::testing::TestApp`. [Полный пример приложения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
 
+Команды `cx.share`, `cx.copy_text`, `cx.set_badge` и `cx.keep_screen_awake` возвращают в модель `PlatformResult` через обработчик. [Пример и условия работы](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md). Для изображений предусмотрены `View::image` и `View::avatar_image`. `View::mesh_gradient` работает с CSS и необязательным модулем анимации в веб-слое.
+
 Для компактной модели без этих возможностей в `Cargo.toml` приложения укажите `crate-type = ["cdylib", "rlib"]`. Реализуйте `UiApp` для модели с `Default`. Метод `handle` принимает `UiEvent<Action>`, метод `body` возвращает `Scene<Action>`. Добавьте в корень библиотеки `sloy::export!(MyApp)` и загрузите модуль через `mountScene` из `@sloy/ui`.
 
 Если данные легко помещаются в маленький JSON, можно добавить `LocalState`, экспортировать `sloy::Local<MyApp>` и подключить `mountLocal`. Снимок сохраняется в открытом виде. Для коллекции документов используйте `RecordState`, `Stored<MyApp>` и `mountRecords`. `Changes` описывает выборку коллекции и отдельные изменения. `Document::apply_stored` применяет правку и ставит изменённые блоки в очередь. [Пример редактора на Rust](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).

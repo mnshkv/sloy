@@ -32,7 +32,19 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(37)
+  expect(routes).toHaveLength(43)
+  expect(
+    await content
+      .locator('.sl-destination')
+      .evaluateAll(nodes =>
+        nodes
+          .filter(
+            node =>
+              !getComputedStyle(node.querySelector('.sl-symbol')!, '::before').maskImage.includes('url('),
+          )
+          .map(node => node.getAttribute('aria-label')),
+      ),
+  ).toEqual([])
   expect(new Set(routes).size).toBe(routes.length)
   for (const entry of routes) {
     await open(entry)
@@ -112,7 +124,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(4)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(37)
+  await expect(content.locator('.sl-destination')).toHaveCount(43)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -398,7 +410,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(37)
+  await expect(page.locator('.sl-destination')).toHaveCount(43)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()
@@ -411,6 +423,18 @@ test('the portable catalog loads the same Rust model from a single file without 
   const button = action(detail, 'Нажатий · 1')
   await expect(button).toHaveCSS('color', 'rgb(103, 80, 164)')
   await expect(button).toHaveAttribute('data-sl-button-style', 'plain')
+  await open('Image')
+  const poster = detail.getByRole('img', { name: 'Закат над заливом' })
+  await expect(poster).toHaveAttribute('data-loaded', '')
+  await expect(poster.locator('img')).toHaveAttribute('src', /^data:image\//)
+  await expect(poster.locator('img')).toHaveCSS('object-fit', 'cover')
+  await detail.getByRole('switch', { name: 'Заполнить рамку' }).uncheck()
+  await expect(poster.locator('img')).toHaveCSS('object-fit', 'contain')
+  await open('Avatar')
+  const field = detail.getByRole('textbox', { name: 'Имя', exact: true })
+  await field.fill('Саша Иванов')
+  await expect(detail.getByRole('img', { name: 'Саша Иванов' })).toHaveText('СИ')
+  await expect(field).toBeFocused()
   await open('Windowed')
   await expect(action(detail, 'Строка 1')).toBeVisible()
   await page.setViewportSize({ width: 382, height: 678 })
@@ -600,6 +624,53 @@ for (const theme of ['HIG', 'Material 3'] as const)
       await time.fill('14:25')
       await expect(time).toHaveValue('14:25')
       await expect(log).toContainText('Edit(Time)')
+      await open('MeshGradient')
+      const mesh = detail.locator('sloy-mesh')
+      await expect(mesh).toHaveCSS('height', '208px')
+      await expect(mesh).toHaveAttribute('aria-hidden', 'true')
+      await detail.getByRole('switch', { name: 'Движение' }).uncheck()
+      await expect(mesh).not.toHaveAttribute('data-animated')
+      await expect(mesh.locator('canvas')).toHaveCount(0)
+      await detail.getByLabel('Оттенок · HEX', { exact: true }).fill('#42c0f1')
+      await expect(mesh).toHaveAttribute('data-colors', /#42c0f1/)
+      await expect(log).toContainText('Edit(Color)')
+      await open('FilterChips')
+      const filters = detail.getByRole('group', { name: 'Темы' })
+      const design = action(filters, 'Дизайн')
+      const coding = action(filters, 'Код')
+      await expect(design).toHaveAttribute('aria-pressed', 'true')
+      await expect(coding).toHaveCSS('height', theme === 'HIG' ? '44px' : '48px')
+      await expect(coding.locator('span')).toHaveCSS('height', '32px')
+      await expect(action(filters, 'Архив')).toBeDisabled()
+      const positions = () =>
+        filters.evaluate(group =>
+          Array.from(group.querySelectorAll('button'), node => [
+            node.offsetLeft,
+            node.offsetTop,
+            node.offsetWidth,
+            node.offsetHeight,
+          ]),
+        )
+      const before = await positions()
+      await coding.press('Space')
+      await expect(coding).toBeFocused()
+      await expect(coding).toHaveAttribute('aria-pressed', 'true')
+      await expect(design).toHaveAttribute('aria-pressed', 'true')
+      await expect(log).toContainText('Tag(1)')
+      expect(await positions()).toEqual(before)
+      await design.click()
+      await expect(design).toHaveAttribute('aria-pressed', 'false')
+      expect(await positions()).toEqual(before)
+      await expect(coding).toHaveAttribute('aria-pressed', 'true')
+      await open('Notice')
+      await action(detail, 'Повторить').click()
+      await expect(detail.getByRole('status')).toHaveText('Данные обновлены')
+      await expect(action(detail, 'Повторить')).toHaveCount(0)
+      await open('EmptyState')
+      await expect(detail.getByRole('heading', { name: 'План пока пуст' })).toBeVisible()
+      await action(detail, 'Открыть программу').click()
+      await expect(page.getByRole('tablist')).toBeVisible()
+      await action(page, 'Вернуться в каталог').click()
       await open('ActivityIndicator')
       const busy = detail.getByRole('progressbar', { name: 'Загрузка…' })
       await expect(busy).toBeVisible()

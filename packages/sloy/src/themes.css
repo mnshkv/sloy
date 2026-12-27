@@ -724,3 +724,52 @@
     }
   }
 }
+
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-chips button {
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.006em;
+  }
+  .sl-chips button > span {
+    border-radius: 8px;
+    padding-inline: 23px;
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--sl-outline);
+  }
+  .sl-chips button[aria-pressed='true'] > span {
+    padding-inline: 11px 16px;
+    background: var(--sl-secondary);
+    color: var(--sl-on-secondary);
+    box-shadow: none;
+  }
+  .sl-empty-state h2 {
+    font-weight: 500;
+    letter-spacing: normal;
+    font-size: 1.375rem;
+  }
+  .sl-empty-state .sl-status-symbol {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: var(--sl-secondary);
+    color: var(--sl-on-secondary);
+    font-size: 2rem;
+  }
+  .sl-notice {
+    background: var(--sl-raised);
+    border-radius: 12px;
+    font-size: 0.875rem;
+  }
+  .sl-notice .sl-status-symbol {
+    color: var(--sl-accent);
+  }
+}
+@media (forced-colors: active) {
+  .sl-chips button > span {
+    border: 1px solid ButtonText;
+  }
+  .sl-chips button[aria-pressed='true'] > span {
+    border-color: Highlight;
+  }
+}

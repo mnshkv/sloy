@@ -9,6 +9,7 @@
 | В каталоге | Вызов Rust | Результат |
 | --- | --- | --- |
 | Segmented | `View::segmented(label, value, options, on)` | `Input(on, key)`. В группе работают стрелки, Home и End |
+| FilterChips | `View::filter_chips(label, items)` | `Toggle(on, bool)` при выборе или снятии. Для каждой кнопки задайте `FilterChip::new(id, label, selected, on)` с уникальным непустым ключом |
 | Picker | `View::picker(label, value, options, on)` | `Input(on, key)` из системного списка |
 | Toggle | `View::toggle(label, checked, on)` | `Toggle(on, bool)` от флажка |
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
@@ -25,6 +26,11 @@
 | Alert | `scene.alert(Alert::new(id, title, message, cancel).confirm(label, on))` | При закрытии приходит действие отмены. Для удаления используйте `.destructive(label, on)` |
 | Theme | `view.theme("hig")` | Меняет оформление группы вместе с дочерними элементами |
 | Label | `View::label(text, Icon::Star)` | Значок с подписью |
+| Image | `View::image(source, alt, height, ImageFit::Cover)` | Зарезервированная рамка, отложенная загрузка, текст при ошибке. `ImageFit::Contain` показывает изображение целиком |
+| Avatar | `View::avatar(name, size)` и `View::avatar_image(name, source, size)` | Инициалы по имени и последнему слову. Фотография заменяет их после загрузки |
+| EmptyState | `View::empty_state(title, detail, symbol, action)` | Поясняет, почему список пуст, и предлагает следующее действие |
+| Notice | `View::notice(text, symbol, action)` | Сообщение с ролью `status` и необязательной кнопкой, например для повтора запроса |
+| MeshGradient | `View::mesh_gradient(height, colors, animated)` | Декоративный фон из четырёх цветов. Движение включается в [настройках сборки](PLATFORM.md#анимация-градиента) |
 | Badge | `View::badge(n)` | Небольшой счётчик. У вкладок есть `tab.badge(n)` |
 | ActivityIndicator | `View::activity_indicator(label)` | Индикатор ожидания с доступным названием и учётом сокращения движения |
 | Progress | `View::progress(label, n, total)` | Значение от нуля до `total`. Нулевой предел включает неопределённый прогресс |
@@ -40,6 +46,24 @@
 | Modal | `scene.sheet(Sheet::new(id, title, body, cancel, confirm))` | Действия подтверждения и отмены, отдельные события полей формы |
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
+
+## Изображения и состояния коллекции
+
+Положите файл в `public` и передайте относительный путь. В проекте, который устанавливается под префиксом URL, начальный `./` сохраняет этот префикс. В `View::image` высота от 1 до 4096 пикселей, ширина берётся из контейнера. Размер аватара — от 16 до 512 пикселей. При пустом `alt` изображение исключается из дерева доступности.
+
+```rust
+View::column([
+    View::image("./coast.webp", "Закат над заливом", 196, ImageFit::Cover),
+    View::row([
+        View::avatar_image("Лиза Ким", "./liza.webp", 52),
+        View::text("Ведущая экскурсии"),
+    ]).align(Align::Center),
+])
+```
+
+Передавайте адрес, чтобы байты изображения оставались вне модели. Для файлов из сборщика задайте `images: { "coast.webp": url }` в параметрах `launchApp`, `mountScene` или `createView`. Ключ должен точно совпадать с первым аргументом `image`. Неизменный адрес сохраняет загруженный элемент при обновлении подписи и размера. Удалённые файлы браузер загружает по сети. Для гарантированной работы без сети положите ресурсы в собственную сборку.
+
+Для `FilterChip` можно вызвать `.disabled(true)`. Сохраняйте выбранные ключи в своей модели. Порядок и текст кнопок могут меняться. У `EmptyState` и `Notice` последний параметр принимает `None` или `Some(("Повторить", Action::Retry))`. [Пример с фильтрацией и повтором запроса](../templates/tabs/src/screens.rs).
 
 ## Переходы, формы и команды
 

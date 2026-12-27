@@ -13,6 +13,7 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 // При отключении контейнера вызывайте scene.dispose() и appearance.dispose().
 ```
 
+- Компоненты `image` и `avatar` принимают URL, а `images` в параметрах хоста позволяет связать имя из Rust с файлом сборщика. Для анимации `meshGradient` подключите `enableMeshGradients()` из `@sloy/ui/shaders` и вызовите `dispose()` при завершении. [Системные команды и ограничения графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
 - Для собственного экрана с готовой навигацией и панелями можно подключить только `@sloy/ui/shell.css`. Для `View` подключите `@sloy/ui/base.css`, он включает стили оболочки.
 - Необязательный `@sloy/ui/themes.css` добавляет палитры `hig` и `material3`. `bindAppearance()` синхронизирует светлый и тёмный режимы с системой и цветом PWA. `createThemeScope(element)` управляет палитрой отдельного поддерева. Своё оформление подключайте последним. [Примеры и переменные](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
 - Для `sloy::app!(Model)` используйте `launchApp(mountApplication, { key: 'my-app.v1' })`. При ручном запуске вызовите `await mountApplication(root, module, undefined, { key: 'my-app.v1' })`. Загрузчик передаёт в Rust локальные записи и состояние окна. При завершении вызовите `await app.dispose()`, чтобы отключить обработчики и отменить запросы. [Образец и тесты](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).

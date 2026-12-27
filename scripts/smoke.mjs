@@ -2,7 +2,15 @@
 // global JS package, previously built wasm file or running server is required.
 import { execFileSync } from 'node:child_process'
 import { withBuild } from './test-server.mjs'
-import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync, utimesSync } from 'node:fs'
+import {
+  readdirSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+  utimesSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
@@ -77,6 +85,7 @@ async function checkBrowser(engine, url, template, directory) {
       } else if (template === 'app') {
         await page.getByRole('heading', { name: title, exact: true }).waitFor()
         await page.getByRole('button', { name: 'Профиль «Я»', exact: true }).waitFor()
+        assert.equal(await page.getByRole('heading', { name: 'Первый экран' }).count(), 0)
       } else if (template === 'minimal') {
         await progress.waitFor()
         assert.equal(await progress.getAttribute('aria-valuenow'), '1')
@@ -279,6 +288,92 @@ async function checkApplicationGuide(cwd) {
   })
 }
 
+// Create the published example using only project settings and Rust. Check
+// that the optional module is in the offline build but outside the entrypoint.
+async function checkPlatformGuide(cwd) {
+  const guide = readFileSync('docs/PLATFORM.md', 'utf8')
+  const code = guide.split('```rust\n')[1]?.split('\n```')[0]
+  assert(code, 'Missing platform example')
+  writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
+  const run = (...args) =>
+    execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, env, stdio: 'inherit' })
+  run('ci', '--no-audit', '--no-fund', '--prefer-offline')
+  run('run', 'build')
+  const dist = join(cwd, 'dist')
+  const shaderFiles = () =>
+    readdirSync(join(dist, 'assets')).filter(
+      f => f.endsWith('.js') && readFileSync(join(dist, 'assets', f), 'utf8').includes('gl_Position'),
+    )
+  const shader = shaderFiles()
+  assert.equal(shader.length, 1)
+  assert(!readFileSync(join(dist, 'index.html'), 'utf8').includes(shader[0]))
+  assert(readFileSync(join(dist, 'sw.js'), 'utf8').includes(shader[0]))
+  await withBuild(dist, async url => {
+    for (const engine of [webkit, chromium]) {
+      const browser = await engine.launch()
+      try {
+        const page = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          reducedMotion: 'no-preference',
+        })
+        page.setDefaultTimeout(8000)
+        const errors = []
+        page.on('pageerror', e => errors.push(e.message))
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator, 'standalone', { value: true })
+          Object.defineProperty(navigator, 'share', { value: undefined })
+        })
+        await page.goto(url)
+        const mesh = page.locator('sloy-mesh')
+        await mesh.waitFor()
+        await page.waitForFunction(() => !!customElements.get('sloy-mesh'))
+        const webgl = await page.evaluate(() => {
+          const gl = document.createElement('canvas').getContext('webgl2')
+          gl?.getExtension('WEBGL_lose_context')?.loseContext()
+          return !!gl
+        })
+        if (webgl) await mesh.locator('canvas').waitFor()
+        await page.getByRole('switch', { name: 'Остановить анимацию' }).check()
+        await mesh.locator('canvas').waitFor({ state: 'detached' })
+        await page.getByRole('button', { name: 'Поделиться' }).click()
+        await page.getByRole('button', { name: 'Скопировать' }).waitFor()
+        await page.evaluate(async () => {
+          await navigator.serviceWorker.ready
+        })
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+        await page.context().setOffline(true)
+        await page.reload()
+        await mesh.waitFor()
+        await page.waitForFunction(() => !!customElements.get('sloy-mesh'))
+        if (webgl) await mesh.locator('canvas').waitFor()
+        assert.deepEqual(errors, [])
+      } finally {
+        await browser.close()
+      }
+    }
+  })
+  run('pkg', 'delete', 'sloy.shaders')
+  run('run', 'build')
+  assert.deepEqual(shaderFiles(), [])
+  await withBuild(dist, async url => {
+    const browser = await webkit.launch()
+    try {
+      const page = await browser.newPage()
+      await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+      await page.goto(url)
+      const mesh = page.locator('sloy-mesh')
+      await mesh.waitFor({ timeout: 6000 })
+      assert((await mesh.evaluate(el => getComputedStyle(el).backgroundImage)).includes('radial-gradient'))
+      assert.equal(await page.locator('canvas').count(), 0)
+    } finally {
+      await browser.close()
+    }
+  })
+  console.log(
+    'Optional shader guide compiled, ran offline in both engines and still worked after opting out',
+  )
+}
+
 // Compile the document guide with the unmodified generated browser host.
 async function checkDocumentGuide(cwd) {
   const guide = readFileSync('docs/DOCUMENTS.md', 'utf8')
@@ -404,6 +499,9 @@ try {
   assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
   assert.throws(() => run(temp, 'create', attempt, '--theme', '<invalid>'), /Выберите тему/)
   assert(!existsSync(attempt))
+  const invitation = join(temp, 'Invitation')
+  run(temp, 'new', invitation, '--theme', 'material3', '--shaders')
+  await checkPlatformGuide(invitation)
   for (const template of Object.keys(palettes)) {
     const cwd = join(temp, 'Пример ' + template)
     const theme = palettes[template]
@@ -451,6 +549,14 @@ try {
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
+    const assets = join(cwd, 'dist/assets')
+    const scripts = readdirSync(assets).filter(file => file.endsWith('.js'))
+    assert(scripts.length > 0)
+    for (const file of scripts)
+      assert.doesNotMatch(
+        readFileSync(join(assets, file), 'utf8'),
+        /gl_Position|KHR_parallel_shader_compile/,
+      )
     await withBuild(join(cwd, 'dist'), async url => {
       for (const engine of [webkit, chromium]) await checkBrowser(engine, url, template, join(cwd, 'dist'))
     })

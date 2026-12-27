@@ -69,15 +69,19 @@ impl<T: PartialEq> Navigation<T> {
 
 pub mod application;
 pub use application::testing;
-pub use application::{AppResult, Application, Context, Environment, HttpError, Request, Runtime};
+pub use application::{
+    AppResult, Application, Context, Environment, HttpError, PlatformError, PlatformRequest,
+    PlatformResult, Request, Runtime, ShareContent,
+};
 
 /// Common types for an application or reusable component.
 pub mod prelude {
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, ButtonStyle, ColorRole, Column, Context,
-        DateMode, Environment, HttpError, Icon, Insets, Justify, Layout, Length, ListRange,
-        MenuAction, Navigation, Page, Placement, Records, Request, Retained, Scene, Search, Sheet,
-        Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
+        DateMode, Environment, FilterChip, HttpError, Icon, ImageFit, Insets, Justify, Layout,
+        Length, ListRange, MenuAction, Navigation, Page, Placement, PlatformError, PlatformRequest,
+        PlatformResult, Records, Request, Retained, Scene, Search, ShareContent, Sheet, Split,
+        Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
         UiEvent, View, app,
     };
     pub use serde::{Deserialize, Serialize};
@@ -112,8 +116,9 @@ pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, Theme, ViewStyle};
 pub use view::{
-    Alert, AlertAction, Column, DateMode, MenuAction, Page, Placement, Scene, Search, Sheet, Split,
-    Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
+    Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
+    Search, Sheet, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent,
+    View,
 };
 
 #[derive(Serialize)]

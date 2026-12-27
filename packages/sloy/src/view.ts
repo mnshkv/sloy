@@ -1,5 +1,6 @@
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
+import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 export type { MenuAction } from './action-menu.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
@@ -10,6 +11,8 @@ import { WindowRows, type WindowSlice } from './window.js'
 import { wireParts } from './retained.js'
 import {
   bindSegments,
+  bindChips,
+  type FilterChip,
   cancelReveals,
   controlElement,
   patchControl,
@@ -18,11 +21,12 @@ import {
   type Control,
   type Transition,
 } from './controls.js'
-export type { Transition } from './controls.js'
+export type { Transition, FilterChip } from './controls.js'
 
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
 type NodeView<M> =
   | Control<M>
+  | Picture
   | MenuView<M>
   | DocumentView<M>
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
@@ -31,6 +35,12 @@ type NodeView<M> =
   | { kind: 'zStack'; anchor: Anchor; children: View<M>[] }
   | { kind: 'grid'; minCellWidth: number; children: View<M>[] }
   | { kind: 'padding'; insets: Insets; body: View<M> }
+  | {
+      kind: 'meshGradient'
+      height: number
+      colors: readonly [number, number, number, number]
+      animated: boolean
+    }
   | { kind: 'spacer' }
   | {
       kind: 'lazyList'
@@ -61,6 +71,7 @@ type WindowHost<M> = (
   slice?: WindowSlice,
 ) => void
 type ViewHost<M> = {
+  images?: ImageAssets
   windowed: WindowHost<M>
   editor: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
 }
@@ -76,6 +87,7 @@ type Mounted<M> = {
   submit?: M | null
   value?: string
   menu?: (view: MenuView<M>) => void
+  chips?: (items: readonly FilterChip<M>[]) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
 const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
@@ -109,6 +121,9 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
         'aria-haspopup': 'menu',
         'aria-expanded': 'false',
       })
+    case 'filterChips':
+    case 'emptyState':
+    case 'notice':
     case 'label':
     case 'badge':
     case 'datePicker':
@@ -121,6 +136,15 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'code':
     case 'labeled':
       return controlElement(kind)
+    case 'avatar':
+    case 'image':
+      return h('span', 'sl-' + kind, h('span', { 'aria-hidden': 'true' }))
+    case 'meshGradient': {
+      const el = document.createElement('sloy-mesh')
+      el.className = 'sl-mesh'
+      el.setAttribute('aria-hidden', 'true')
+      return el
+    }
     case 'spacer':
       return h('div', { class: 'sl-spacer', 'aria-hidden': 'true' })
     case 'zStack':
@@ -196,6 +220,17 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
     case 'navigationLink':
       el.onclick = () => sink({ action: node.on! })
       break
+    case 'filterChips':
+      node.chips = bindChips<M>(el, (on, value) => sink({ toggle: [on, value] }))
+      break
+    case 'emptyState':
+    case 'notice': {
+      const button = el.lastElementChild as HTMLButtonElement
+      button.onclick = () => {
+        if (!button.hidden) sink({ action: node.on! })
+      }
+      break
+    }
     case 'segmented':
       bindSegments(el, value => sink({ input: [node.on!, value] }))
       break
@@ -360,12 +395,37 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
   if (retained && applied.get(el) === view) return node
   if ('on' in view) node.on = view.on
   switch (view.kind) {
+    case 'avatar':
+    case 'image':
+      patchPicture(el, view, host?.images)
+      break
+    case 'meshGradient': {
+      const height = Math.min(4096, Math.max(1, view.height)) + 'px'
+      if (el.style.height !== height) el.style.height = height
+      const colors = view.colors.map(colorHex)
+      const palette = colors.join('')
+      if (el.dataset.colors !== palette) {
+        colors.forEach((value, i) => el.style.setProperty('--sl-mesh-' + i, value))
+        el.dataset.colors = palette
+      }
+      el.toggleAttribute('data-animated', view.animated)
+      break
+    }
     case 'documentEditor':
       if (!host) throw new TypeError('Document editors require createView or a scene')
       host.editor(el, view, value => sink({ input: [node.on!, value] }))
       break
     case 'menu':
       ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
+      break
+    case 'filterChips':
+      node.chips!(view.items)
+      patchControl(el, view)
+      break
+    case 'emptyState':
+    case 'notice':
+      node.on = view.action?.[1]
+      patchControl(el, view)
       break
     case 'label':
     case 'badge':
@@ -538,7 +598,7 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
 export function createView<M>(
   target: HTMLElement,
   sink: Sink<M>,
-  options: { scrollRoot?: HTMLElement; editor?: EditorFactory } = {},
+  options: { scrollRoot?: HTMLElement; editor?: EditorFactory; images?: ImageAssets } = {},
 ) {
   let root: Mounted<M> | undefined
   let last: View<M> | undefined
@@ -565,6 +625,7 @@ export function createView<M>(
     list.set(children, renderRow, height, 6, slice)
   }
   const host: ViewHost<M> = {
+    images: options.images,
     windowed,
     editor(el, view, send) {
       if (!options.editor)

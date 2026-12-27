@@ -1,3 +1,4 @@
+import type { ImageAssets } from './picture.js'
 import type { StorageOperation } from './store.js'
 import { h } from './dom.js'
 import { bindAppearance } from './style.js'
@@ -13,7 +14,11 @@ type Mount = (
   root: HTMLElement,
   source: string,
   initial: string,
-  options: { key: string; onStorageError(error: unknown, operation?: StorageOperation): void },
+  options: {
+    key: string
+    images?: ImageAssets
+    onStorageError(error: unknown, operation?: StorageOperation): void
+  },
 ) => Promise<Host>
 
 /** Shared entry point for generated projects. Passing the mount function
@@ -22,11 +27,19 @@ export async function launchApp(
   mount: Mount,
   {
     key,
+    images,
     development = false,
     source = './app.wasm',
     initial = 'Start',
     root = document.getElementById('app'),
-  }: { key: string; development?: boolean; source?: string; initial?: string; root?: HTMLElement | null },
+  }: {
+    key: string
+    images?: ImageAssets
+    development?: boolean
+    source?: string
+    initial?: string
+    root?: HTMLElement | null
+  },
 ) {
   if (!root) throw new Error('Нет корневого элемента Sloy')
   bindAppearance()
@@ -34,6 +47,7 @@ export async function launchApp(
   const start = async () => {
     app = await mount(root, source, initial, {
       key,
+      images,
       onStorageError(error, operation = 'write') {
         console.error(error)
         const retry = app?.retry

@@ -1,4 +1,5 @@
 import { button, h } from './dom.js'
+import { requestPlatform } from './platform.js'
 import { menu, sheet, toast, type Surface } from './surfaces.js'
 import type { FileRef } from './editor-model.js'
 
@@ -8,9 +9,9 @@ export function download(file: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 export function shareText(title: string, text: string) {
-  if (navigator.share) {
-    void navigator.share({ title, text }).catch(e => {
-      if (e.name !== 'AbortError') toast('Не удалось поделиться документом')
+  if (typeof navigator.share === 'function') {
+    void requestPlatform({ share: { title, text } }).then(error => {
+      if (error && error !== 'cancelled') toast('Не удалось поделиться документом')
     })
   } else {
     const area = h('textarea', {
@@ -34,10 +35,8 @@ export function shareText(title: string, text: string) {
       {
         label: 'Копировать',
         submit: async () => {
-          if (navigator.clipboard) {
-            await navigator.clipboard.writeText(text)
-            return true
-          }
+          if ((await requestPlatform({ copyText: text })) === null) return true
+          area.focus()
           area.select()
           return false
         },

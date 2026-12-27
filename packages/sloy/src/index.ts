@@ -62,6 +62,8 @@ export class Queue {
   }
 }
 export * from './pwa.js'
+export * from './platform.js'
+export type { ImageAssets } from './picture.js'
 export { launchApp } from './application.js'
 export { mountApplication, type ApplicationOptions } from './runtime.js'
 

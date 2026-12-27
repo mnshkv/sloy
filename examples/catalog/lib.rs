@@ -40,6 +40,12 @@ pub enum Example {
     Code,
     Theme,
     ColorPicker,
+    FilterChips,
+    EmptyState,
+    Notice,
+    MeshGradient,
+    Image,
+    Avatar,
     DatePicker,
     TimePicker,
     Label,
@@ -83,6 +89,7 @@ const INDEX: &[Entry] = &[
     entry!(Picker, 0, "⌄", "Выпадающий список"),
     entry!(Toggle, 0, "✓", "Флажок"),
     entry!(Switch, 0, "◐", "Переключатель настройки"),
+    entry!(FilterChips, 0, "☷", "Фильтры с множественным выбором"),
     entry!(ColorPicker, 0, "◈", "Цвет и ввод HEX"),
     entry!(DatePicker, 0, "◫", "Дата в календаре"),
     entry!(TimePicker, 0, "◷", "Выбор времени"),
@@ -94,6 +101,11 @@ const INDEX: &[Entry] = &[
     entry!(Button, 1, "↗", "Кнопка действия"),
     entry!(Menu, 1, "≡", "Меню действий"),
     entry!(Label, 2, "A", "Подпись с символом"),
+    entry!(EmptyState, 2, "▱", "Пустое состояние и действие"),
+    entry!(Image, 2, "▧", "Изображение с обрезкой или целиком"),
+    entry!(Avatar, 2, "◉", "Фото и инициалы профиля"),
+    entry!(MeshGradient, 2, "◈", "Мягкий градиент с анимацией"),
+    entry!(Notice, 2, "ⓘ", "Сообщение с повтором"),
     entry!(Badge, 2, "ⓘ", "Счётчик в строке"),
     entry!(
         ActivityIndicator,
@@ -129,6 +141,8 @@ pub enum Input {
     Date,
     Time,
     Sort(bool),
+    Tag(usize),
+    Retry,
     ShowAlert,
     ShowTabs,
     Color,
@@ -180,6 +194,7 @@ struct Values {
     document: sloy::Document,
     session: State<()>,
     checked: State<bool>,
+    tags: State<[bool; 4]>,
     expanded: State<bool>,
     counter: State<u32>,
 }
@@ -202,6 +217,7 @@ impl Default for Values {
             .unwrap(),
             session: State::default(),
             checked: State::new(true),
+            tags: State::new([true, false, false, false]),
             expanded: State::default(),
             counter: State::default(),
         }
@@ -257,6 +273,12 @@ impl Catalog {
                             Example::ActivityIndicator => {
                                 "progressview circularprogressindicator spinner"
                             }
+                            Example::EmptyState => "contentunavailableview placeholder empty state",
+                            Example::FilterChips => "filterchip choicechip chipgroup",
+                            Example::Image => "asyncimage image.network фото картинка",
+                            Example::Avatar => "circleavatar monogram аватар",
+                            Example::MeshGradient => "shader glsl webgl шейдер фон",
+                            Example::Notice => "materialbanner banner status retry",
                             Example::Alert => "alertdialog confirmationdialog",
                             Example::Menu => "dropdownmenu popupmenubutton",
                             Example::Row => "hstack spacer",
@@ -339,6 +361,12 @@ impl Catalog {
             };
         }
         match *self.example.get() {
+            FilterChips => preview!(file "filters"),
+            EmptyState => preview!(file "empty"),
+            Image => preview!(file "image"),
+            Avatar => preview!(file "avatar"),
+            MeshGradient => preview!(file "mesh"),
+            Notice => preview!(file "notice"),
             DatePicker => preview!(file "date"),
             TimePicker => preview!(View::time_picker("Начало", values.time.get(), Input::Time)),
             Label => preview!(View::label("Избранное", sloy::Icon::Star)),
@@ -567,6 +595,12 @@ impl UiApp for Catalog {
             UiEvent::Input(Edit(Input::Text), s) => {
                 self.values.text.set(s);
             }
+            UiEvent::Toggle(Edit(Input::Tag(i)), b) if i < 3 => {
+                self.values.tags.update(|tags| tags[i] = b);
+            }
+            UiEvent::Action(Edit(Input::Retry)) => {
+                self.values.checked.set(false);
+            }
             UiEvent::Toggle(Edit(Input::Check), b) => {
                 self.values.checked.set(b);
             }
@@ -660,7 +694,11 @@ impl UiApp for Catalog {
                 View::text(entry.detail),
                 if matches!(
                     entry.id,
-                    Example::Windowed | Example::LazyList | Example::Card
+                    Example::Windowed
+                        | Example::LazyList
+                        | Example::Card
+                        | Example::MeshGradient
+                        | Example::Image
                 ) {
                     sample
                 } else {

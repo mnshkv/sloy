@@ -25,6 +25,10 @@ test.describe('application', () => {
     await expect(page.getByRole('tablist')).toHaveAttribute('aria-orientation', 'horizontal')
     const search = page.getByRole('searchbox')
     const input = await search.elementHandle()
+    await search.fill('Несуществующий доклад')
+    await action(page, 'Показать все доклады').click()
+    await expect(search).toHaveValue('')
+    await expect(first(page)).toBeVisible()
     await search.fill('ти')
     await search.fill('типо')
     await expect(page.locator('.sl-destination')).toHaveCount(1)
@@ -60,6 +64,164 @@ test.describe('application', () => {
     await action(page, 'Назад').click()
     await expect(page.getByText(/Откройте выступление/)).toBeVisible()
     await expect(tab(page, 'Мой план')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('system share stays in the gesture, cancellation is silent and copying is explicit', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperties(navigator, {
+        canShare: { configurable: true, value: () => true },
+        share: {
+          configurable: true,
+          value: async (data: ShareData) => {
+            document.documentElement.dataset.share = JSON.stringify(data)
+            document.documentElement.dataset.active = String(navigator.userActivation?.isActive ?? true)
+            throw new DOMException('dismiss', 'AbortError')
+          },
+        },
+        clipboard: {
+          configurable: true,
+          value: {
+            writeText: async (text: string) => {
+              document.documentElement.dataset.copy = text
+              if (!document.documentElement.dataset.allowCopy)
+                throw new DOMException('denied', 'NotAllowedError')
+            },
+          },
+        },
+      })
+    })
+    await launch(page)
+    const html = page.locator('html')
+    await first(page).click()
+    const share = action(page, 'Поделиться')
+    await expect(html).not.toHaveAttribute('data-share', /.+/)
+    await share.tap()
+    await expect(html).toHaveAttribute('data-share', /Тихие интерфейсы/)
+    await expect(html).toHaveAttribute('data-active', 'true')
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(html).not.toHaveAttribute('data-copy', /.+/)
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }))
+    await share.tap()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toHaveAccessibleName('Поделиться текстом')
+    await expect(dialog).toContainText('Алиса Ким')
+    await expect(html).not.toHaveAttribute('data-copy', /.+/)
+    await action(dialog, 'Скопировать').tap()
+    await expect(html).toHaveAttribute('data-copy', /Алиса Ким/)
+    await expect(dialog).toHaveAccessibleName('Выделите текст и скопируйте вручную')
+    await expect(dialog.locator('p')).toHaveCSS('user-select', 'text')
+    await html.evaluate(el => el.setAttribute('data-allow-copy', 'yes'))
+    await action(dialog, 'Скопировать').tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveText('Скопировано')
+    await expect(share).toBeVisible()
+  })
+
+  test('app icon badges require an opt-in, update by count and can be cleared', async ({ page }) => {
+    await page.addInitScript(() => {
+      const calls: number[] = []
+      const record = async (n: number) => {
+        calls.push(n)
+        document.documentElement.dataset.badges = calls.join(',')
+      }
+      Object.defineProperties(navigator, {
+        setAppBadge: { configurable: true, value: record },
+        clearAppBadge: { configurable: true, value: () => record(0) },
+      })
+    })
+    await launch(page)
+    await first(page).click()
+    await action(page, 'Добавить в план').click()
+    const html = page.locator('html')
+    await expect(html).not.toHaveAttribute('data-badges', /.+/)
+    await tab(page, 'Настройки').click()
+    const enabled = page.getByRole('switch', { name: 'Счётчик на иконке' })
+    await enabled.check()
+    await expect(html).toHaveAttribute('data-badges', '1')
+    await tab(page, 'Программа').click()
+    await action(page, 'Убрать из плана').click()
+    await expect(html).toHaveAttribute('data-badges', '1,0')
+    await action(page, 'Добавить в план').click()
+    await tab(page, 'Настройки').click()
+    await enabled.uncheck()
+    await expect(html).toHaveAttribute('data-badges', '1,0,1,0')
+    await page.evaluate(() => Object.defineProperty(navigator, 'setAppBadge', { value: undefined }))
+    await enabled.click()
+    await expect(enabled).not.toBeChecked()
+    await expect(page.getByRole('status')).toHaveText('Системный счётчик недоступен')
+  })
+
+  test('screen locks end on a tab change, user cancellation, system release or page hide', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      let grants = 0,
+        releases = 0
+      const state = () => document.documentElement.dataset
+      class Lock extends EventTarget {
+        released = false
+        async release() {
+          if (this.released) throw new Error('already released')
+          this.released = true
+          state().released = String(++releases)
+          this.dispatchEvent(new Event('release'))
+        }
+      }
+      Object.defineProperty(navigator, 'wakeLock', {
+        value: {
+          async request(type: string) {
+            if (type !== 'screen') throw new Error('expected a screen lock')
+            if (state().deny) throw new DOMException('denied', 'NotAllowedError')
+            const lock = new Lock()
+            state().grants = String(++grants)
+            if (state().late)
+              await new Promise(resolve => window.addEventListener('grant', resolve, { once: true }))
+            window.addEventListener(
+              'os-release',
+              () => {
+                if (!lock.released) void lock.release()
+              },
+              { once: true },
+            )
+            return lock
+          },
+        },
+      })
+    })
+    await launch(page)
+    await first(page).click()
+    const screen = page.getByRole('switch', { name: 'Не гасить экран' })
+    const html = page.locator('html')
+    await expect(screen).not.toBeChecked()
+    await expect(html).not.toHaveAttribute('data-grants', /.+/)
+    await screen.check()
+    await expect(html).toHaveAttribute('data-grants', '1')
+    await tab(page, 'Настройки').click()
+    await expect(html).toHaveAttribute('data-released', '1')
+    await tab(page, 'Программа').click()
+    await expect(screen).not.toBeChecked()
+    await screen.check()
+    await page.evaluate(() => window.dispatchEvent(new Event('os-release')))
+    await expect(html).toHaveAttribute('data-released', '2')
+    await expect(screen).not.toBeChecked()
+    await html.evaluate(el => el.setAttribute('data-late', 'yes'))
+    await screen.check()
+    await screen.uncheck()
+    await page.evaluate(() => window.dispatchEvent(new Event('grant')))
+    await expect(html).toHaveAttribute('data-released', '3')
+    await html.evaluate(el => el.removeAttribute('data-late'))
+    await screen.check()
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await expect(screen).not.toBeChecked()
+    await expect(html).toHaveAttribute('data-released', '4')
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+    await html.evaluate(el => el.setAttribute('data-deny', 'yes'))
+    await screen.click()
+    await expect(page.getByRole('status')).toHaveText('Система не разрешила оставить экран включённым')
+    await expect(screen).not.toBeChecked()
+    await expect(html).toHaveAttribute('data-grants', '4')
   })
 
   test('a replaced fetch is aborted and a late response cannot overwrite the active view', async ({
@@ -222,7 +384,7 @@ test.describe('application', () => {
     await launch(page)
     await expect(first(page)).toBeVisible()
     await tab(page, 'Настройки').click()
-    await page.getByRole('switch').check()
+    await page.getByRole('switch', { name: 'Обновлять при возвращении' }).check()
     await page.evaluate(() => {
       for (const event of ['pagehide', 'pagehide', 'pageshow', 'pageshow'])
         window.dispatchEvent(new Event(event))

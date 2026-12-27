@@ -1,3 +1,4 @@
+import type { ImageAssets } from './picture.js'
 import { alertHost, type Alert } from './alert.js'
 export type { Alert } from './alert.js'
 import { tabHost, type Tabs } from './tabs.js'
@@ -72,6 +73,8 @@ type Underlay<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet
 type ContentScene<M> = Underlay<M> | { kind: 'alert'; base: Underlay<M>; alert: Alert<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
 export type SceneOptions = {
+  /** Maps stable Rust image names to URLs supplied by a bundler or the host. */
+  images?: ImageAssets
   editor?: EditorFactory
   axis?: () => BarPreference
   splitAt?: number
@@ -85,7 +88,7 @@ type Sink<M> = (event: UiEvent<M>) => void
 
 function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
   const content = h('div', 'sl-sheet-content')
-  const tree = createView(content, sink, { editor: options.editor })
+  const tree = createView(content, sink, { editor: options.editor, images: options.images })
   let model = initial,
     disposing = false
   const dialog = sheetForm(initial.title, [content], {
@@ -145,7 +148,7 @@ function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
 function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
-  const tree = createView<M>(content, sink, { editor: options.editor })
+  const tree = createView<M>(content, sink, { editor: options.editor, images: options.images })
   const bar = new Toolbar({ label: 'Действия', overflowLabel: options.overflowLabel ?? 'Ещё' })
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)

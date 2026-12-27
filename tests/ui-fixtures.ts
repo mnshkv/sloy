@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { test as base, expect, type Page, type Locator } from '@playwright/test'
 
 export const test = base.extend<{ uncaught: void }>({
@@ -55,4 +56,19 @@ export async function gesture(
     },
     { dx, dy, method, start },
   )
+}
+
+// Load the compiled, unbundled SDK without exposing additional server routes.
+export async function openRuntime({ page }: { page: Page }) {
+  await page.route('**/runtime/**', route => {
+    const file = new URL(route.request().url()).pathname.slice('/runtime/'.length)
+    if (file === '')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><link rel=stylesheet href=base.css><main></main>',
+      })
+    if (!/^[a-z-]+\.(?:js|css)$/.test(file)) return route.abort()
+    return route.fulfill({ path: join('packages/sloy/lib', file) })
+  })
+  await page.goto('./runtime/')
 }

@@ -4,6 +4,8 @@ use crate::{App, Changes, Records, Retained, Scene, UiEvent, retained::RetainedA
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
 
+mod platform;
+pub use platform::{PlatformError, PlatformRequest, PlatformResult, ShareContent};
 pub mod testing;
 
 pub type AppResult = Result<(), String>;
@@ -171,6 +173,7 @@ impl Request {
 #[serde(rename_all = "camelCase")]
 enum Command {
     Fetch(u32, Request),
+    Platform(u32, PlatformRequest),
     After(u32, u32),
     Cancel(u32),
     Toast(String),
@@ -181,6 +184,7 @@ enum Command {
 #[serde(rename_all = "camelCase")]
 pub enum Completion {
     Elapsed,
+    Platform(Option<PlatformError>),
     Text(String),
     Failed(HttpError),
 }
@@ -284,7 +288,7 @@ impl<A: Application> Context<A> {
             move |result| match result {
                 Completion::Text(text) => Some(action(Ok(text))),
                 Completion::Failed(error) => Some(action(Err(error))),
-                Completion::Elapsed => None,
+                Completion::Elapsed | Completion::Platform(_) => None,
             },
         );
     }

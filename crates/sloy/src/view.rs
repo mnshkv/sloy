@@ -12,6 +12,14 @@ pub enum Transition {
     Scale,
 }
 
+/// How a picture uses the frame reserved while it loads.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageFit {
+    Cover,
+    Contain,
+}
+
 /// Form input is data from the host. The action identifies which binding to write.
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +102,33 @@ impl<M> MenuAction<M> {
     }
 }
 
+/// An independent toggle in a filter group. IDs stay stable when the
+/// options are translated, sorted or filtered.
+#[derive(Debug, Serialize)]
+pub struct FilterChip<M> {
+    pub id: String,
+    pub label: String,
+    pub selected: bool,
+    pub on: M,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+}
+impl<M> FilterChip<M> {
+    pub fn new(id: impl ToString, label: impl Into<String>, selected: bool, on: M) -> Self {
+        Self {
+            id: id.to_string(),
+            label: label.into(),
+            selected,
+            on,
+            disabled: false,
+        }
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
 /// Children without a key use structural identity. Give siblings stable,
 /// unique keys when they can be added, removed, filtered or reordered.
 #[derive(Debug, Serialize)]
@@ -155,6 +190,23 @@ pub enum View<M> {
     Button {
         text: String,
         on: M,
+    },
+    FilterChips {
+        label: String,
+        items: Vec<FilterChip<M>>,
+    },
+    EmptyState {
+        title: String,
+        detail: String,
+        symbol: crate::Symbol,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        action: Option<(String, M)>,
+    },
+    Notice {
+        text: String,
+        symbol: crate::Symbol,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        action: Option<(String, M)>,
     },
     NavigationLink {
         text: String,
@@ -237,6 +289,23 @@ pub enum View<M> {
     Labeled {
         label: String,
         value: String,
+    },
+    Image {
+        source: String,
+        alt: String,
+        height: u16,
+        fit: ImageFit,
+    },
+    Avatar {
+        name: String,
+        size: u16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
+    },
+    MeshGradient {
+        height: u16,
+        colors: [u32; 4],
+        animated: bool,
     },
     Progress {
         label: String,
@@ -500,6 +569,42 @@ impl<M> View<M> {
         }
         self
     }
+    /// Multiple independent selections. Each change delivers UiEvent::Toggle.
+    pub fn filter_chips(
+        label: impl Into<String>,
+        items: impl IntoIterator<Item = FilterChip<M>>,
+    ) -> Self {
+        Self::FilterChips {
+            label: label.into(),
+            items: items.into_iter().collect(),
+        }
+    }
+    /// No results, no saved content, or an empty first launch.
+    pub fn empty_state(
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        action: Option<(&str, M)>,
+    ) -> Self {
+        Self::EmptyState {
+            title: title.into(),
+            detail: detail.into(),
+            symbol: symbol.into(),
+            action: action.map(|(title, on)| (title.to_owned(), on)),
+        }
+    }
+    /// A persistent inline status, optionally with a recovery action.
+    pub fn notice(
+        text: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        action: Option<(&str, M)>,
+    ) -> Self {
+        Self::Notice {
+            text: text.into(),
+            symbol: symbol.into(),
+            action: action.map(|(title, on)| (title.to_owned(), on)),
+        }
+    }
     pub fn menu(label: impl Into<String>, items: impl IntoIterator<Item = MenuAction<M>>) -> Self {
         Self::Menu {
             label: label.into(),
@@ -510,6 +615,46 @@ impl<M> View<M> {
         Self::Labeled {
             label: label.into(),
             value: value.to_string(),
+        }
+    }
+    /// A lazily loaded image. Empty alt text marks a decorative image.
+    /// Use a URL so image bytes never have to cross the Wasm bridge.
+    pub fn image(
+        source: impl Into<String>,
+        alt: impl Into<String>,
+        height: u16,
+        fit: ImageFit,
+    ) -> Self {
+        Self::Image {
+            source: source.into(),
+            alt: alt.into(),
+            height: height.clamp(1, 4096),
+            fit,
+        }
+    }
+    /// A circular monogram with a stable accessible name.
+    pub fn avatar(name: impl Into<String>, size: u16) -> Self {
+        Self::Avatar {
+            name: name.into(),
+            size: size.clamp(16, 512),
+            source: None,
+        }
+    }
+    /// Replaces the initials with a photo only after it has loaded.
+    pub fn avatar_image(name: impl Into<String>, source: impl Into<String>, size: u16) -> Self {
+        Self::Avatar {
+            name: name.into(),
+            size: size.clamp(16, 512),
+            source: Some(source.into()),
+        }
+    }
+    /// A decorative background with four RGB stops. The optional host shader
+    /// can animate it without issuing any per-frame updates to the application.
+    pub fn mesh_gradient(height: u16, colors: [u32; 4], animated: bool) -> Self {
+        Self::MeshGradient {
+            height: height.clamp(1, 4096),
+            colors: colors.map(|color| color & 0xffffff),
+            animated,
         }
     }
     /// Pass zero for an indeterminate total.
@@ -1175,6 +1320,63 @@ mod tests {
             value,
             json!({"kind":"datePicker","mode":"date","label":"Date",
             "value":"2027-01-01","on":2,"min":"2026-12-20","max":"2027-01-03"})
+        );
+    }
+
+    #[test]
+    fn groups_and_recovery_actions_keep_their_identifiers_and_map_child_events() {
+        let view = View::column([
+            View::filter_chips(
+                "Темы",
+                [FilterChip::new(7, "Книги", true, 1).disabled(true)],
+            ),
+            View::empty_state(
+                "Пусто",
+                "Добавьте книгу",
+                crate::Icon::Plus,
+                Some(("Новая", 2)),
+            ),
+            View::notice("Без сети", crate::Icon::Refresh, Some(("Повторить", 3))),
+            View::notice("Сохранено", crate::Icon::Done, None),
+        ])
+        .map(|n| n + 10);
+        let items = &to_value(view).unwrap()["children"];
+        assert_eq!(
+            items[0]["items"][0],
+            json!({"id":"7","label":"Книги","selected":true,"on":11,"disabled":true})
+        );
+        assert_eq!(items[1]["action"], json!(["Новая", 12]));
+        assert_eq!(items[2]["action"], json!(["Повторить", 13]));
+        assert!(items[3].get("action").is_none());
+    }
+
+    #[test]
+    fn pictures_keep_sources_and_sizing_across_mapping() {
+        let view = View::<u8>::row([
+            View::image("coast.svg", "Берег", 0, ImageFit::Contain),
+            View::avatar("Саша", 1),
+            View::avatar_image("Мария", "face.jpg", 56),
+        ])
+        .map(u32::from);
+        let children = &to_value(view).unwrap()["children"];
+        assert_eq!(
+            children[0],
+            json!({"kind":"image","source":"coast.svg","alt":"Берег","height":1,"fit":"contain"})
+        );
+        assert_eq!(
+            children[1],
+            json!({"kind":"avatar","name":"Саша","size":16})
+        );
+        assert_eq!(children[2]["source"], "face.jpg");
+    }
+
+    #[test]
+    fn gradient_is_decorative_and_limits_its_wire_values() {
+        let view: View<()> = View::<i32>::mesh_gradient(5000, [0xffffffff, 0, 1, 2], false)
+            .map(|_| panic!("no action"));
+        assert_eq!(
+            to_value(view).unwrap(),
+            json!({"kind":"meshGradient", "height":4096, "colors":[16777215,0,1,2], "animated":false})
         );
     }
 

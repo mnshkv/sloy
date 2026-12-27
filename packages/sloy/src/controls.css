@@ -486,9 +486,6 @@
 .sl-menu-trigger[aria-expanded='true']::after {
   transform: translateY(2px) rotate(225deg);
 }
-.sl-alert p {
-  overflow-wrap: anywhere;
-}
 .sl-alert button {
   min-height: 44px;
   overflow-wrap: anywhere;
@@ -498,4 +495,220 @@
   .sl-date-picker input {
     border: 1px solid ButtonText;
   }
+}
+
+/* The visible chip is smaller than its touch target. Text can grow or wrap
+   without clipping the checkmark or squeezing the tap area. */
+.sl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: center;
+  min-width: 0;
+}
+.sl-chips button {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  font-size: 0.9375rem;
+  font-weight: 550;
+  border-radius: 12px;
+  padding: 0;
+}
+.sl-chips button > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  min-width: 44px;
+  max-width: 100%;
+  line-height: 1.25;
+  /* Preserve the row layout when the 12px check and 7px gap appear. */
+  padding: 5px 22px;
+  border-radius: 999px;
+  color: var(--sl-text);
+  background: color-mix(in srgb, var(--sl-muted) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+.sl-chips button[aria-pressed='true'] > span {
+  padding-inline: 11px 14px;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+.sl-chips button[aria-pressed='true'] > span::before {
+  content: '';
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 7px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+.sl-chips button:active:not(:disabled) > span {
+  filter: brightness(0.9);
+}
+.sl-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: clamp(28px, 8vmin, 60px) 14px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.sl-empty-state :is(h2, p) {
+  margin: 0;
+  max-width: 32em;
+}
+.sl-empty-state h2 {
+  font-size: 1.3125rem;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+.sl-empty-state p {
+  font-size: 0.9375rem;
+  line-height: 1.38;
+  color: var(--sl-muted);
+}
+.sl-empty-state p:empty {
+  display: none;
+}
+.sl-empty-state .sl-button {
+  margin-top: 8px;
+  max-width: 100%;
+}
+.sl-status-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--sl-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.sl-empty-state .sl-status-symbol {
+  font-size: 2.75rem;
+  margin-bottom: 6px;
+}
+.sl-status-symbol .sl-icon {
+  width: 1em;
+  height: 1em;
+}
+.sl-empty-state .sl-icon {
+  stroke-width: 1.55;
+}
+.sl-notice {
+  display: flex;
+  align-items: center;
+  gap: 0 10px;
+  flex-wrap: wrap;
+  padding: 6px 12px 6px 16px;
+  min-height: 52px;
+  border-radius: min(var(--sl-radius, 14px), 16px);
+  background: var(--sl-panel);
+  color: var(--sl-text);
+  min-width: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.sl-notice [role='status'] {
+  flex: 1 1 8em;
+  min-width: 0;
+  padding-block: 6px;
+}
+.sl-notice .sl-button {
+  max-width: 100%;
+  margin-inline-start: auto;
+  --sl-button-padding: 8px;
+  font-size: 0.9375rem;
+}
+
+.sl-alert p {
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.sl-mesh {
+  display: block;
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--sl-radius, 16px);
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 8% 85%, var(--sl-mesh-0), transparent 72%),
+    radial-gradient(ellipse at 25% 0%, var(--sl-mesh-1), transparent 70%),
+    linear-gradient(115deg, var(--sl-mesh-2) 42%, var(--sl-mesh-3));
+}
+.sl-mesh > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sl-image,
+.sl-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  max-width: 100%;
+  text-align: center;
+}
+.sl-avatar {
+  flex: none;
+  width: var(--sl-avatar-size);
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--sl-secondary, var(--sl-soft));
+  color: var(--sl-on-secondary, var(--sl-text));
+  font-size: calc(var(--sl-avatar-size) * 0.37);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.sl-image {
+  width: 100%;
+  background: color-mix(in srgb, var(--sl-muted) 10%, transparent);
+  border-radius: var(--sl-radius, 16px);
+  font-size: 0.875rem;
+  color: var(--sl-muted);
+}
+.sl-image > span {
+  padding-inline: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+:is(.sl-image, .sl-avatar) > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.sl-image[data-fit='contain'] > img {
+  object-fit: contain;
+}
+:is(.sl-image, .sl-avatar)[data-loaded] > img {
+  opacity: 1;
+}
+:is(.sl-image, .sl-avatar)[data-loaded] > span {
+  visibility: hidden;
 }

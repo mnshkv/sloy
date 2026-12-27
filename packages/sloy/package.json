@@ -7,6 +7,7 @@
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
     "./themes.css": "./src/themes.css",
+    "./shaders": "./src/shaders.ts",
     "./offline": "./offline.mjs"
   },
   "description": "Adaptive web views, gestures and a WebAssembly host for Sloy",

@@ -33,6 +33,10 @@ npm run dev
 
 В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
 
+## Графика и возможности устройства
+
+Для статичного фона достаточно `View::mesh_gradient`. Чтобы разрешить движение, выполните `npm pkg set sloy.shaders=true --json` и перезапустите сборку или сервер разработки. Отключить модуль можно командой `npm pkg delete sloy.shaders`. [Пример системной отправки и графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
+
 ## Проверить и установить
 
 ```sh

@@ -1,0 +1,22 @@
+View::column([
+    View::mesh_gradient(
+        208,
+        [
+            0x291a63,
+            *values.color.get(),
+            0xf45a97,
+            0xffc07a,
+        ],
+        *values.checked.get(),
+    ),
+    View::switch(
+        "Движение",
+        *values.checked.get(),
+        Input::Check,
+    ),
+    View::color_picker(
+        "Оттенок",
+        *values.color.get(),
+        Input::Color,
+    ),
+])

@@ -89,8 +89,10 @@ function copySource() {
     'docs/COMPONENTS.md',
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
+    'docs/PLATFORM.md',
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
+    'tests/shaders.spec.ts',
     'tests/application.spec.ts',
     'tests/framework.spec.ts',
     'tests/catalog.spec.ts',
@@ -98,6 +100,7 @@ function copySource() {
     'tests/notebook.spec.ts',
     ...[
       'benchmark-ui',
+      'benchmark-shaders',
       'benchmark-documents',
       'notebook-fixture',
       'build-examples',
@@ -169,6 +172,7 @@ function copySDK() {
     'docs/COMPONENTS.md',
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
+    'docs/PLATFORM.md',
   ])
     cpSync(join(src, path), join(dest, path), { recursive: true })
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
@@ -214,12 +218,17 @@ try {
   }
   pack(resolve('packages/sloy/lib'), [
     'index.d.ts',
+    'shaders.js',
+    'shaders.d.ts',
     'worker.js',
     'shell.css',
     'base.css',
     'controls.css',
     'tabs.css',
     'runtime.js',
+    'picture.js',
+    'platform.js',
+    'platform.d.ts',
     'themes.css',
   ])
   pack(sdk, [
@@ -227,6 +236,7 @@ try {
     'docs/APPLICATIONS.md',
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
+    'docs/PLATFORM.md',
     'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
     'templates/app/add.mjs',
@@ -241,6 +251,8 @@ try {
     'templates/app/gitignore',
     'templates/app/npm-lock.json',
     'packages/sloy/lib/index.js',
+    'packages/sloy/lib/shaders.js',
+    'packages/sloy/lib/shaders.d.ts',
     'crates/sloy/src/state.rs',
     'crates/sloy/src/document.rs',
     'crates/sloy/src/document/order.rs',

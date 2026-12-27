@@ -3,7 +3,12 @@ import { h } from './dom.js'
 import { reconcileChildren } from './reconcile.js'
 
 export type Transition = 'fade' | 'slide' | 'scale'
+export type FilterChip<M> = { id: string; label: string; selected: boolean; on: M; disabled?: boolean }
+type StatusAction<M> = readonly [label: string, on: M]
 export type Control<M> =
+  | { kind: 'filterChips'; label: string; items: readonly FilterChip<M>[] }
+  | { kind: 'notice'; text: string; symbol: SymbolContent; action?: StatusAction<M> }
+  | { kind: 'emptyState'; title: string; detail: string; symbol: SymbolContent; action?: StatusAction<M> }
   | { kind: 'label'; text: string; symbol: SymbolContent }
   | { kind: 'badge'; text: string }
   | { kind: 'activityIndicator'; label: string }
@@ -49,6 +54,22 @@ export function syncSlider(input: HTMLInputElement) {
 
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'filterChips':
+      return h('div', { class: 'sl-chips', role: 'group' })
+    case 'notice':
+    case 'emptyState':
+      return h(
+        'div',
+        kind === 'notice' ? 'sl-notice' : 'sl-empty-state',
+        h('span', { class: 'sl-status-symbol', 'aria-hidden': true }),
+        kind === 'notice' ? h('span', { role: 'status' }) : h('h2'),
+        kind === 'emptyState' && h('p'),
+        h('button', {
+          type: 'button',
+          class: 'sl-button',
+          'data-sl-button-style': kind === 'notice' ? 'plain' : 'tinted',
+        }),
+      )
     case 'label':
       return h('span', 'sl-label', h('span', { 'aria-hidden': true }), h('span'))
     case 'badge':
@@ -147,6 +168,44 @@ function choices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'segm
     options![Math.max(current, 0)]?.el.focus({ preventScroll: true })
 }
 
+// A chip has its own action and focus stop. Reorder by stable id, never by
+// the translated label. Capture the current payload even for identical text.
+export function bindChips<M>(el: HTMLElement, toggle: (on: M, checked: boolean) => void) {
+  const buttons = new Map<string, HTMLButtonElement>()
+  let models = new Map<string, FilterChip<M>>()
+  el.onclick = event => {
+    const target = event.target instanceof Element ? event.target.closest('button') : null
+    const chip = target && models.get(target.value)
+    if (chip && !chip.disabled) toggle(chip.on, !chip.selected)
+  }
+  return (items: readonly FilterChip<M>[]) => {
+    const next = new Map(items.map(item => [item.id, item]))
+    if (next.size !== items.length || next.has('')) throw new Error('Expected unique filter ids')
+    const focused = document.activeElement
+    const wanted = items.map(item => {
+      let button = buttons.get(item.id)
+      if (!button) {
+        button = h('button', { type: 'button', value: item.id }, h('span'))
+        buttons.set(item.id, button)
+      }
+      attr(button, 'aria-pressed', String(item.selected))
+      if (button.disabled !== !!item.disabled) button.disabled = !!item.disabled
+      text(button.firstElementChild!, item.label)
+      return button
+    })
+    for (const key of buttons.keys()) if (!next.has(key)) buttons.delete(key)
+    models = next
+    reconcileChildren(el, wanted)
+    if (
+      focused instanceof HTMLButtonElement &&
+      document.activeElement !== focused &&
+      el.contains(focused) &&
+      !focused.disabled
+    )
+      focused.focus({ preventScroll: true })
+  }
+}
+
 export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
   el.onclick = e => {
     const button = e.target
@@ -242,6 +301,17 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
+    case 'filterChips':
+      attr(el, 'aria-label', view.label)
+      break
+    case 'emptyState':
+    case 'notice':
+      setSymbol(first, view.symbol)
+      text(el.children[1], view.kind === 'notice' ? view.text : view.title)
+      if (view.kind === 'emptyState') text(el.children[2], view.detail)
+      text(last, view.action?.[0] ?? '')
+      last.toggleAttribute('hidden', !view.action)
+      break
     case 'label':
       setSymbol(first, view.symbol)
       text(last, view.text)

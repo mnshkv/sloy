@@ -19,6 +19,7 @@ const publish = {
     './shell.css': './shell.css',
     './base.css': './base.css',
     './themes.css': './themes.css',
+    './shaders': { types: './shaders.d.ts', import: './shaders.js' },
     './offline': { types: './offline.d.mts', import: './offline.mjs' },
   },
 }

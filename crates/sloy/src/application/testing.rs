@@ -43,6 +43,13 @@ impl<A: Application> TestApp<A> {
             _ => None,
         }
     }
+    pub fn platform(&self, key: &str) -> Option<&PlatformRequest> {
+        let id = self.runtime.context.active.get(key)?.id;
+        match self.pending.get(&id)? {
+            Command::Platform(_, request) => Some(request),
+            _ => None,
+        }
+    }
     pub fn delay(&self, key: &str) -> Option<Duration> {
         let id = self.runtime.context.active.get(key)?.id;
         match self.pending.get(&id)? {
@@ -53,7 +60,7 @@ impl<A: Application> TestApp<A> {
     fn collect(&mut self) {
         for command in &self.last.commands {
             match command {
-                Command::Fetch(id, _) | Command::After(id, _) => {
+                Command::Fetch(id, _) | Command::After(id, _) | Command::Platform(id, _) => {
                     self.pending.insert(*id, command.clone());
                 }
                 Command::Cancel(id) => {
@@ -101,6 +108,9 @@ impl<A: Application> TestApp<A> {
     pub fn reply_text(&mut self, key: &str, text: impl Into<String>) -> AppResult {
         self.finish(key, Completion::Text(text.into()))
     }
+    pub fn reply_platform(&mut self, key: &str, result: PlatformResult) -> AppResult {
+        self.finish(key, Completion::Platform(result.err()))
+    }
     pub fn fail(&mut self, key: &str, error: HttpError) -> AppResult {
         self.finish(key, Completion::Failed(error))
     }
@@ -113,7 +123,8 @@ impl<A: Application> TestApp<A> {
             .ok_or_else(|| format!("No pending task for {key}"))?
             .id;
         match (&result, self.pending.get(&id)) {
-            (Completion::Elapsed, Some(Command::After(..)))
+            (Completion::Platform(_), Some(Command::Platform(..)))
+            | (Completion::Elapsed, Some(Command::After(..)))
             | (Completion::Text(_) | Completion::Failed(_), Some(Command::Fetch(..))) => {}
             _ => return Err(format!("Wrong response type for {key}")),
         }

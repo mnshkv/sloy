@@ -40,18 +40,15 @@ pub fn view(model: &Model) -> Scene<Action> {
 fn list(model: &Model, saved: bool) -> Page<Action> {
     let mut content = vec![];
     if !model.online {
-        content.push(View::text("Без сети").text_style(TextStyle::Caption));
+        content.push(View::notice("Без сети", Icon::Clock, None));
     }
     if !saved {
         match &model.status {
-            Status::Failed(message) => content.push(
-                View::column([
-                    View::text(message),
-                    View::button("Повторить", Action::Refresh),
-                ])
-                .padding(16)
-                .surface(Surface::Panel),
-            ),
+            Status::Failed(message) => content.push(View::notice(
+                message,
+                Icon::Refresh,
+                Some(("Повторить", Action::Refresh)),
+            )),
             Status::Loading => content.push(View::activity_indicator("Обновляем программу…")),
             Status::Ready => {}
         }
@@ -85,13 +82,28 @@ pub(super) fn rows(model: &Model, saved: bool) -> View<Action> {
     };
     let positions = results.positions.get();
     if positions.is_empty() {
-        return View::text(if saved {
-            "Откройте выступление и добавьте его в план."
+        return if saved {
+            View::empty_state(
+                "План пока пуст",
+                "Откройте выступление и добавьте его в план.",
+                Icon::Bookmark,
+                Some(("К программе", Action::Select(Section::Agenda))),
+            )
         } else if model.filter.get().is_empty() {
-            "В программе пока нет выступлений."
+            View::empty_state(
+                "Программа",
+                "В программе пока нет выступлений.",
+                Icon::Calendar,
+                Some(("Проверить ещё раз", Action::Refresh)),
+            )
         } else {
-            "По вашему запросу ничего не найдено."
-        });
+            View::empty_state(
+                "Нет результатов",
+                "По вашему запросу ничего не найдено.",
+                Icon::Search,
+                Some(("Показать все доклады", Action::ClearSearch)),
+            )
+        };
     }
     let sessions = model.sessions.get();
     let favorites = model.favorites.get();
@@ -158,7 +170,14 @@ fn detail(model: &Model, id: u32) -> Page<Action> {
             } else {
                 ButtonStyle::Prominent
             }),
+            View::switch("Не гасить экран", model.keep_awake, Action::KeepAwake),
         ])
         .gap(18),
     )
+    .toolbar([ToolbarItem::new(
+        Placement::Primary,
+        "Поделиться",
+        Icon::Share,
+        Action::Share(id),
+    )])
 }

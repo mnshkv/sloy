@@ -10,22 +10,24 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
-  sloy new <каталог> [--name "Название"] [--theme hig|material3]
+  sloy new <каталог> [--name "Название"] [--theme hig|material3] [--shaders]
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
-  sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3]
+  sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy --version
 
 new создаёт чистый проект app. create по умолчанию выбирает stack.
+--shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
 В созданном проекте сначала выполните npm ci.`
 
 function create(args, fallback = 'stack') {
-  let directory, template, name, theme
+  let directory, template, name, theme, shaders
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (arg === '--name' && !name) {
+    if (arg === '--shaders' && !shaders) shaders = true
+    else if (arg === '--name' && !name) {
       name = args[++i]
       if (!name || name.startsWith('-')) throw new Error('Укажите название после --name')
     } else if (arg === '--theme' && !theme) {
@@ -42,7 +44,7 @@ function create(args, fallback = 'stack') {
   }
   if (!directory) throw new Error(usage)
   template ??= fallback
-  const app = createApp(directory, { template, name, theme })
+  const app = createApp(directory, { template, name, theme, shaders })
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
   console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\nnpm run dev')
 }

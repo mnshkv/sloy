@@ -1,4 +1,4 @@
-import { test, expect, action, duo, phone } from './ui-fixtures'
+import { test, expect, action, duo, phone, openRuntime } from './ui-fixtures'
 import { join } from 'node:path'
 import type { Scene, Stack } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
@@ -6,19 +6,7 @@ type UI = typeof import('@sloy/ui')
 // Import the ESM files exactly as a consumer without a bundler would. Keep
 // the harness and local package routes in this Playwright context only.
 test.use({ ...duo, reducedMotion: 'reduce' })
-test.beforeEach(async ({ page }) => {
-  await page.route('**/runtime/**', route => {
-    const file = new URL(route.request().url()).pathname.slice('/runtime/'.length)
-    if (file === '')
-      return route.fulfill({
-        contentType: 'text/html',
-        body: '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><link rel=stylesheet href=base.css><main></main>',
-      })
-    if (!/^[a-z-]+\.(?:js|css)$/.test(file)) return route.abort()
-    return route.fulfill({ path: join('packages/sloy/lib', file) })
-  })
-  await page.goto('./runtime/')
-})
+test.beforeEach(openRuntime)
 
 test('an explicit cancel still works when interactive dismissal is disabled and disposal removes nested prompts', async ({
   page,
@@ -2684,4 +2672,141 @@ test.describe('Material 3 navigation and roles', () => {
     await expect(bar).toHaveCSS('width', '96px')
     await state.evaluate(s => s.dispose())
   })
+})
+
+test('platform requests validate web links and distinguish rejected, busy and unavailable operations', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { requestPlatform }: UI = await import(entry)
+    const signals: unknown[] = []
+    Object.defineProperties(navigator, {
+      share: {
+        configurable: true,
+        value: async (data: ShareData) => {
+          if (data.title) throw new DOMException('failure', data.title)
+          signals.push(data)
+        },
+      },
+      canShare: { value: (data: ShareData) => data.text !== 'blocked' },
+      setAppBadge: {
+        value: async (n: number) => {
+          signals.push(n)
+        },
+      },
+      clearAppBadge: {
+        value: async () => {
+          signals.push('cleared')
+        },
+      },
+      clipboard: { value: undefined },
+    })
+    const errors = []
+    for (const url of [
+      'javascript:alert(1)',
+      'file:///local',
+      'data:text/plain,secret',
+      'https://name@example.invalid',
+      '  ',
+    ])
+      errors.push(await requestPlatform({ share: { url, text: 'link' } }))
+    errors.push(await requestPlatform({ share: { text: 'blocked' } }))
+    errors.push(await requestPlatform({ share: { text: '' } }))
+    for (const title of [
+      'AbortError',
+      'NotAllowedError',
+      'InvalidStateError',
+      'NotSupportedError',
+      'UnknownError',
+    ])
+      errors.push(await requestPlatform({ share: { text: 'text', title } }))
+    for (const setBadge of [-1, 0.5, 0x100000000, 4, 0]) errors.push(await requestPlatform({ setBadge }))
+    errors.push(await requestPlatform({ copyText: 'message' }))
+    errors.push(await requestPlatform({ share: { text: 'relative', url: './event/42' } }))
+    return { errors, signals }
+  }, './index.js')
+  expect(result.errors).toEqual([
+    ...Array(7).fill('invalidData'),
+    'cancelled',
+    'denied',
+    'busy',
+    'unavailable',
+    'failed',
+    'invalidData',
+    'invalidData',
+    'invalidData',
+    null,
+    null,
+    'unavailable',
+    null,
+  ])
+  expect(result.signals).toEqual([
+    4,
+    'cleared',
+    { text: 'relative', url: new URL('event/42', page.url()).href },
+  ])
+})
+
+test('pictures reserve layout, use safe host assets and keep initials when a recycled photo fails', async ({
+  page,
+}) => {
+  let photos = 0
+  await page.route('**/runtime/photo.svg', async route => {
+    photos++
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="12"><rect width="16" height="12" fill="red"/></svg>',
+    })
+  })
+  await page.route('**/runtime/missing.svg', route => route.fulfill({ status: 404, body: 'missing' }))
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const view = ui.createView(document.querySelector('main')!, () => {}, {
+      images: { face: './photo.svg', other: './missing.svg' },
+    })
+    const update = (name: string, source?: string) => {
+      view.update({
+        kind: 'column',
+        children: [
+          { kind: 'avatar', name, size: 56, source },
+          {
+            kind: 'image',
+            source: 'javascript:alert(0)',
+            alt: 'Обложка меню',
+            height: 110,
+            fit: 'contain',
+          },
+          { kind: 'image', source: 'data:text/html,bad', alt: '', height: 70, fit: 'cover' },
+        ],
+      })
+    }
+    update('Мария Анна Ким')
+    return { update }
+  }, './index.js')
+  const avatar = page.locator('.sl-avatar')
+  const photo = avatar.locator('img')
+  await expect(avatar).toHaveText('МК')
+  await expect(avatar).toHaveAccessibleName('Мария Анна Ким')
+  await expect(avatar).toHaveCSS('height', '56px')
+  const position = await page.locator('.sl-image').first().boundingBox()
+  await expect(page.locator('img')).toHaveCount(0)
+  await expect(page.getByRole('img')).toHaveCount(2)
+  await expect(page.locator('.sl-image').last()).toHaveAttribute('aria-hidden', 'true')
+  await model.evaluate(m => m.update('Лиза Ким', 'face'))
+  await expect(avatar).toHaveAttribute('data-loaded', '')
+  await expect(photo).toHaveAttribute('loading', 'lazy')
+  await expect(photo).toHaveAttribute('decoding', 'async')
+  const handle = await photo.elementHandle()
+  await model.evaluate(m => m.update('Мария Ким', 'face'))
+  expect(await handle!.evaluate(node => node.isConnected)).toBe(true)
+  expect(photos).toBe(1)
+  await model.evaluate(m => m.update('éva ли', 'other'))
+  await expect(photo).toHaveCount(0)
+  await handle!.evaluate(node => node.dispatchEvent(new Event('load')))
+  await expect(avatar).not.toHaveAttribute('data-loaded')
+  await expect(avatar).toHaveText('ÉЛ')
+  await expect(avatar.locator('span')).toBeVisible()
+  await expect(avatar).toHaveCSS('height', '56px')
+  await expect(page.getByRole('img', { name: 'Обложка меню' })).toHaveText('Обложка меню')
+  expect(await page.locator('.sl-image').first().boundingBox()).toEqual(position)
 })

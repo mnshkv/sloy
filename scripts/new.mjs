@@ -13,7 +13,7 @@ export const themes = Object.keys(colors)
 /** Create a self-contained app. No package installation or registry is used. */
 export function createApp(
   directory,
-  { split = false, template = split ? 'split' : 'stack', name, theme = 'hig' } = {},
+  { split = false, template = split ? 'split' : 'stack', name, theme = 'hig', shaders = false } = {},
 ) {
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))
@@ -116,7 +116,7 @@ export function createApp(
     if (template === 'app') manifestApp.scripts.add = 'node add.mjs'
     json('package.json', {
       ...manifestApp,
-      sloy: { version, template, theme },
+      sloy: { version, template, theme, ...(shaders && { shaders: true }) },
     })
     return out
   } catch (error) {

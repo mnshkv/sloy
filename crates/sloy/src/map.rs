@@ -120,6 +120,39 @@ impl<M> View<M> {
             Heading { text } => Heading { text },
             Text { text } => Text { text },
             Button { text, on } => Button { text, on: f(on) },
+            FilterChips { label, items } => FilterChips {
+                label,
+                items: items
+                    .into_iter()
+                    .map(|chip| crate::FilterChip {
+                        id: chip.id,
+                        label: chip.label,
+                        selected: chip.selected,
+                        on: f(chip.on),
+                        disabled: chip.disabled,
+                    })
+                    .collect(),
+            },
+            EmptyState {
+                title,
+                detail,
+                symbol,
+                action,
+            } => EmptyState {
+                title,
+                detail,
+                symbol,
+                action: action.map(|(label, on)| (label, f(on))),
+            },
+            Notice {
+                text,
+                symbol,
+                action,
+            } => Notice {
+                text,
+                symbol,
+                action: action.map(|(label, on)| (label, f(on))),
+            },
             NavigationLink { text, selected, on } => NavigationLink {
                 text,
                 selected,
@@ -226,6 +259,27 @@ impl<M> View<M> {
                     .collect(),
             },
             Labeled { label, value } => Labeled { label, value },
+            Image {
+                source,
+                alt,
+                height,
+                fit,
+            } => Image {
+                source,
+                alt,
+                height,
+                fit,
+            },
+            Avatar { name, size, source } => Avatar { name, size, source },
+            MeshGradient {
+                height,
+                colors,
+                animated,
+            } => MeshGradient {
+                height,
+                colors,
+                animated,
+            },
             Progress {
                 label,
                 value,

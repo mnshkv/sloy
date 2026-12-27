@@ -2,6 +2,7 @@ import type { ModuleSource } from './bridge.js'
 import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { Records } from './record-db.js'
 import { mountRecordHost, type HostDriver, type RecordSceneOptions } from './record-host.js'
+import { requestPlatform, type PlatformRequest, type PlatformError } from './platform.js'
 import { toast } from './surfaces.js'
 
 type Environment = { online: boolean; visible: boolean }
@@ -13,11 +14,15 @@ type HttpRequest = {
   timeout: number
 }
 type Failure = 'timeout' | 'network' | 'invalidRequest' | 'tooLarge' | { status: number }
-type Completion = 'elapsed' | { text: string } | { failed: Failure }
+type Completion = { platform: PlatformError | null } | 'elapsed' | { text: string } | { failed: Failure }
 type Event<R> =
   { launch: [Records<R>, Environment] } | { environment: Environment } | { resolve: [number, Completion] }
 type Command =
-  { fetch: [number, HttpRequest] } | { after: [number, number] } | { cancel: number } | { toast: string }
+  | { platform: [number, PlatformRequest] }
+  | { fetch: [number, HttpRequest] }
+  | { after: [number, number] }
+  | { cancel: number }
+  | { toast: string }
 
 // Bound decoded bytes too. A compressed or chunked response has no reliable
 // Content-Length and the result must also fit into a single Wasm message.
@@ -119,7 +124,14 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
       for (const command of commands) {
         if ('cancel' in command) cancel(command.cancel)
         else if ('fetch' in command) start(...command.fetch)
-        else if ('after' in command) {
+        else if ('platform' in command) {
+          const [id, input] = command.platform
+          // Do not await other work before invoking a gesture-gated API.
+          // A system sheet cannot be dismissed by JS. Cancellation discards its result.
+          const controller = input === 'keepScreenAwake' ? new AbortController() : undefined
+          pending.set(id, () => controller?.abort())
+          void requestPlatform(input, controller?.signal).then(platform => resolve(id, { platform }))
+        } else if ('after' in command) {
           const [id, ms] = command.after
           const timer = window.setTimeout(() => resolve(id, 'elapsed'), ms)
           pending.set(id, () => clearTimeout(timer))

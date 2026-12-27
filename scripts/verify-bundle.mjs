@@ -115,6 +115,11 @@ async function testStarter(dir, template) {
       if (template === 'app') {
         await page.getByRole('heading', { name: 'sloy-app', exact: true }).waitFor()
         assert.equal(await page.locator('.sl-page').count(), 1)
+        await page.getByRole('heading', { name: 'Первый экран' }).waitFor()
+        assert.equal(
+          await page.locator('code').textContent(),
+          'npm run add -- screen profile --title "Профиль"',
+        )
         return
       }
       if (template === 'minimal') {
@@ -206,7 +211,7 @@ async function checkCatalog(directory) {
       await page.goto(url)
       await page.getByRole('radio', { name: 'Неделя' }).click()
       assert(await page.getByRole('radio', { name: 'Неделя' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 37)
+      assert.equal(await page.locator('.sl-destination').count(), 43)
       await page.locator('[data-column=detail]').getByRole('button', { name: 'Оформление' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('radio', { name: 'Material 3' }).click()
@@ -226,7 +231,7 @@ async function checkCatalog(directory) {
       await page.goto(pathToFileURL(portable).href)
       await page.getByRole('radio', { name: 'Месяц' }).click()
       assert(await page.getByRole('radio', { name: 'Месяц' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 37)
+      assert.equal(await page.locator('.sl-destination').count(), 43)
       await page.goto(pathToFileURL(join(sdk, 'themes.html')).href)
       await page.getByRole('button', { name: 'Material 3' }).click()
       await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('bordered')

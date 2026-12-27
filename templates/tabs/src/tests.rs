@@ -91,3 +91,80 @@ fn large_lists_keep_independent_windows_and_reindex_after_a_refresh() -> AppResu
     assert_eq!(app.model().bookmarks.positions.get(), &[98]);
     Ok(())
 }
+
+#[test]
+fn sharing_only_copies_on_a_second_action_and_badges_are_opt_in() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.reply_text("schedule", SESSIONS)?;
+    app.action(Action::Save(1))?;
+    assert!(app.platform("app-badge").is_none());
+    app.action(Action::Share(1))?;
+    let Some(PlatformRequest::Share(content)) = app.platform("share") else {
+        panic!("expected a system share request")
+    };
+    let text = content.text.clone();
+    assert!(text.contains("Тихие интерфейсы") && text.contains("Алиса Ким"));
+    assert!(app.reply_text("share", "not a platform result").is_err());
+    app.reply_platform("share", Err(PlatformError::Cancelled))?;
+    assert!(app.model().share_fallback.is_none());
+    app.action(Action::Share(1))?;
+    app.reply_platform("share", Err(PlatformError::Unavailable))?;
+    assert_eq!(
+        app.model().share_fallback.as_ref().map(|value| &value.text),
+        Some(&text)
+    );
+    assert!(app.platform("copy").is_none());
+    app.action(Action::Copy)?;
+    assert_eq!(app.platform("copy"), Some(&PlatformRequest::CopyText(text)));
+    app.reply_platform("copy", Err(PlatformError::Denied))?;
+    assert!(app.model().share_fallback.as_ref().unwrap().manual_copy);
+    app.action(Action::Copy)?;
+    app.reply_platform("copy", Ok(()))?;
+    assert!(app.model().share_fallback.is_none());
+    app.action(Action::Open(1))?;
+    app.action(Action::Share(1))?;
+    app.action(Action::Back)?;
+    assert!(app.platform("share").is_none());
+    app.toggle(Action::Settings(settings::Action::AppBadge), true)?;
+    assert_eq!(
+        app.platform("app-badge"),
+        Some(&PlatformRequest::SetBadge(1))
+    );
+    app.reply_platform("app-badge", Ok(()))?;
+    app.action(Action::Save(1))?;
+    assert_eq!(
+        app.platform("app-badge"),
+        Some(&PlatformRequest::SetBadge(0))
+    );
+    app.reply_platform("app-badge", Err(PlatformError::Unavailable))?;
+    assert!(!app.model().preferences.badge);
+    assert!(app.platform("app-badge").is_none());
+    Ok(())
+}
+
+#[test]
+fn screen_lock_only_lives_on_the_selected_detail() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.reply_text("schedule", SESSIONS)?;
+    app.toggle(Action::KeepAwake, true)?;
+    assert!(app.platform("reading").is_none());
+    app.action(Action::Open(1))?;
+    app.toggle(Action::KeepAwake, true)?;
+    assert_eq!(
+        app.platform("reading"),
+        Some(&PlatformRequest::KeepScreenAwake)
+    );
+    app.reply_platform("reading", Ok(()))?;
+    assert!(!app.model().keep_awake);
+    app.toggle(Action::KeepAwake, true)?;
+    app.action(Action::Back)?;
+    assert!(app.platform("reading").is_none());
+    assert!(!app.model().keep_awake);
+    app.action(Action::Open(1))?;
+    app.toggle(Action::KeepAwake, true)?;
+    app.action(Action::Refresh)?;
+    app.reply_text("schedule", "[]")?;
+    assert!(app.platform("reading").is_none());
+    assert!(!app.model().keep_awake);
+    Ok(())
+}
