@@ -162,14 +162,14 @@ pub enum View<M> {
     #[serde(rename = "section")]
     WindowedList {
         title: String,
-        #[serde(rename = "rowHeight")]
-        row_height: u16,
+        #[serde(flatten)]
+        row_height: crate::RowHeight,
         children: Vec<Self>,
     },
     LazyList {
         title: String,
-        #[serde(rename = "rowHeight")]
-        row_height: u16,
+        #[serde(flatten)]
+        row_height: crate::RowHeight,
         count: usize,
         start: usize,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -383,16 +383,17 @@ impl<M> View<M> {
             children: children.into_iter().collect(),
         }
     }
-    /// Only the visible fixed-height rows and a small overscan are mounted.
+    /// Only visible rows and a small overscan are mounted. Pass a fixed
+    /// height in pixels or [crate::RowHeight::estimated] for wrapping content.
     /// Keep row data in the model and give moving rows stable keys.
     pub fn windowed_list(
         title: impl Into<String>,
-        row_height: u16,
+        row_height: impl Into<crate::RowHeight>,
         children: impl IntoIterator<Item = Self>,
     ) -> Self {
         Self::WindowedList {
             title: title.into(),
-            row_height,
+            row_height: row_height.into(),
             children: children.into_iter().collect(),
         }
     }

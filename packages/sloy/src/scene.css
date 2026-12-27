@@ -502,17 +502,23 @@
 .sl-form-body.sl-window > .sl-window-row:not([aria-posinset='1']) {
   border-top: 1px solid var(--sl-line);
 }
-.sl-form-body.sl-window > .sl-window-row > * {
+.sl-form-body.sl-window.sl-measured > .sl-window-row {
+  min-height: max(44px, var(--sl-control-height, 48px));
+  padding-block: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > * {
   min-height: 0;
   min-width: 0;
 }
-.sl-form-body.sl-window > .sl-window-row > .sl-button {
+.sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > .sl-button {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   outline-offset: -3px;
 }
-.sl-form-body.sl-window > .sl-window-row > .sl-toggle > span {
+.sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > .sl-toggle > span {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;

@@ -1,9 +1,22 @@
+import { RowHeights } from './row-heights.js'
 import { h } from './dom.js'
 import { reconcileChildren, matches, type Stamp } from './reconcile.js'
 
 // Only the private scene bridge can guarantee that reused keys have not
 // changed. Public JS renderers may mutate an existing array between calls.
 export const wireRows = new WeakSet<readonly unknown[]>()
+
+// A size change in one section can move its siblings without resizing them.
+// Recheck all ranges in that scrollport once, after ResizeObserver delivery.
+const windows = new WeakMap<HTMLElement, { refresh: Set<() => void>; frame: number }>()
+function reflow(root: HTMLElement) {
+  const group = windows.get(root)
+  if (group && !group.frame)
+    group.frame = requestAnimationFrame(() => {
+      group.frame = 0
+      for (const refresh of group.refresh) refresh()
+    })
+}
 
 type Render<T, K> = {
   key: (item: T, index: number) => K
@@ -28,7 +41,7 @@ type Slot = {
   release?: (node: HTMLElement) => void
 }
 
-/** A fixed-height section keeps its full natural scroll range. The keyed
+/** A virtual section keeps its full scroll range. The keyed
  * controls inside the moving range stay attached, including native focus. */
 export class WindowRows<T, K> {
   private slots = new Map<K, Slot>()
@@ -44,19 +57,30 @@ export class WindowRows<T, K> {
   private to = -1
   private started = false
   private observer = new ResizeObserver(() => this.scroll())
+  private heights?: RowHeights
+  private sizes?: ResizeObserver
   constructor(
     private root: HTMLElement,
     private cells: HTMLElement,
   ) {}
-  set(items: readonly T[], render: Render<T, K>, rowHeight: number, overscan = 6, slice?: WindowSlice) {
+  set(
+    items: readonly T[],
+    render: Render<T, K>,
+    rowHeight: number,
+    overscan = 6,
+    slice?: WindowSlice,
+    measureRows = false,
+  ) {
     if (!Number.isFinite(rowHeight) || rowHeight <= 0)
       throw new RangeError('Expected a positive row height')
+    if (measureRows) rowHeight = Math.max(44, rowHeight)
     if (
       !slice &&
       !this.slice &&
       items === this.items &&
       render === this.render &&
       rowHeight === this.height &&
+      measureRows === !!this.heights &&
       overscan === this.extra &&
       wireRows.has(items)
     )
@@ -99,13 +123,77 @@ export class WindowRows<T, K> {
       this.cells.classList.add('sl-window')
       this.cells.setAttribute('role', 'list')
     }
+    if (measureRows && this.heights && rowHeight === this.height) {
+      this.heights.resize(count)
+    } else if (measureRows) {
+      const heights = new RowHeights(count, rowHeight)
+      this.sizes?.disconnect()
+      this.sizes = new ResizeObserver(entries => this.measure(entries))
+      this.heights = heights
+      this.cells.classList.add('sl-measured')
+      this.observer.unobserve(this.cells)
+      for (const slot of this.slots.values()) this.sizes.observe(slot.el, { box: 'border-box' })
+    } else if (!measureRows && this.heights) {
+      this.stopMeasuring()
+      this.observer.observe(this.cells)
+    }
     this.slice = slice
     this.items = items
     this.render = render
     this.height = rowHeight
     this.extra = overscan
-    const total = count * rowHeight + 'px'
+    const total = this.offset(count) + 'px'
     if (this.cells.style.height !== total) this.cells.style.height = total
+  }
+  private offset(index: number) {
+    return this.heights?.offset(index) ?? index * this.height
+  }
+  private stopMeasuring() {
+    this.sizes?.disconnect()
+    this.sizes = undefined
+    this.heights = undefined
+    this.cells.classList.remove('sl-measured')
+  }
+  // Read border boxes in one delivery, then position the bounded set of
+  // mounted rows. Keep the first visible row anchored as its predecessors
+  // wrap, or the bottom edge when the user is reading the end of a feed.
+  private measure(entries: ResizeObserverEntry[] | undefined, reveal?: number) {
+    const heights = this.heights
+    if (!heights || !this.started) return
+    const top = this.top()
+    const scroll = this.root.scrollTop
+    const atEnd = scroll > 0 && this.root.scrollHeight - this.root.clientHeight - scroll <= 1
+    const anchor = atEnd ? heights.count : heights.at(top)
+    const before = heights.offset(anchor)
+    let changed = false
+    if (entries) {
+      for (const { target, borderBoxSize } of entries) {
+        if (target.parentElement !== this.cells) continue
+        const index = Number(target.getAttribute('aria-posinset')) - 1
+        const height = borderBoxSize?.[0]?.blockSize ?? (target as HTMLElement).offsetHeight
+        if (heights.measure(index, height)) changed = true
+      }
+    } else {
+      // Programmatic reveal must finish synchronously. Read only the current
+      // window once, including freshly mounted rows, before writing offsets.
+      for (const slot of this.slots.values()) {
+        if (heights.measure(slot.index, slot.el.getBoundingClientRect().height)) changed = true
+      }
+    }
+    if (!changed) return
+    let delta = heights.offset(anchor) - before
+    if (reveal !== undefined) {
+      const start = heights.offset(reveal) - top
+      const end = heights.offset(reveal + 1) - top - this.root.clientHeight
+      delta = start < 0 || end > start ? start : Math.max(0, end)
+    }
+    this.cells.style.height = heights.offset(heights.count) + 'px'
+    for (const slot of this.slots.values()) {
+      const y = heights.offset(slot.index) + 'px'
+      if (slot.el.style.top !== y) slot.el.style.top = y
+    }
+    if (delta) this.root.scrollTop = Math.round(scroll + delta)
+    reflow(this.root)
   }
   private top() {
     return (
@@ -151,17 +239,23 @@ export class WindowRows<T, K> {
   paint(update = true) {
     if (!this.started) {
       this.started = true
+      let group = windows.get(this.root)
+      if (!group) {
+        group = { refresh: new Set(), frame: 0 }
+        windows.set(this.root, group)
+      }
+      group.refresh.add(this.scroll)
       this.root.addEventListener('scroll', this.scroll, { passive: true })
       this.observer.observe(this.root)
-      this.observer.observe(this.cells)
+      if (!this.heights) this.observer.observe(this.cells)
     }
     const top = this.top(),
       count = this.slice?.count ?? this.items.length
-    const from = Math.min(count, Math.max(0, Math.floor(top / this.height) - this.extra))
-    const to = Math.max(
-      0,
-      Math.min(count, Math.ceil((top + this.root.clientHeight) / this.height) + this.extra),
-    )
+    const bottom = top + this.root.clientHeight
+    const first = this.heights ? this.heights.first(top) : Math.floor(top / this.height)
+    const end = this.heights && bottom > 0 ? this.heights.at(bottom) + 1 : Math.ceil(bottom / this.height)
+    const from = Math.min(count, Math.max(0, first - this.extra))
+    const to = Math.max(0, Math.min(count, end + this.extra))
     if (!update && this.from === from && this.to === to) return
     if (this.slice) this.request(from, to)
     this.from = from
@@ -194,11 +288,21 @@ export class WindowRows<T, K> {
         }
       }
       const el = slot.el
-      if (slot.index !== index || el.style.height !== this.height + 'px') {
-        el.style.top = index * this.height + 'px'
-        el.style.height = this.height + 'px'
-        el.setAttribute('aria-posinset', String(index + 1))
-        slot.index = index
+      if (el.style.width && (!this.heights || (index >= from && index < to)))
+        el.style.removeProperty('width')
+      const height = this.heights ? '' : this.height + 'px'
+      if (this.heights || slot.index !== index || el.style.height !== height) {
+        const y = this.offset(index) + 'px'
+        if (el.style.top !== y) el.style.top = y
+        if (el.style.height !== height) el.style.height = height
+        if (slot.index !== index) {
+          el.setAttribute('aria-posinset', String(index + 1))
+          if (this.sizes) {
+            this.sizes.unobserve(el)
+            this.sizes.observe(el, { box: 'border-box' })
+          }
+          slot.index = index
+        }
       }
       if (el.getAttribute('aria-setsize') !== String(count)) el.setAttribute('aria-setsize', String(count))
       next.set(key, slot)
@@ -212,6 +316,18 @@ export class WindowRows<T, K> {
       for (const [key, slot] of this.slots)
         if (slot.el.contains(active)) {
           focused = this.positions.get(key)
+          // WebKit scrolls a resized input's caret back into view even when
+          // the user has scrolled far away. Defer reflow for this one row.
+          if (
+            this.heights &&
+            focused !== undefined &&
+            (focused < from || focused >= to) &&
+            !slot.el.style.width &&
+            active.matches('input,textarea,[contenteditable]')
+          ) {
+            const width = slot.el.offsetWidth
+            if (width) slot.el.style.width = width + 'px'
+          }
           break
         }
     }
@@ -221,16 +337,20 @@ export class WindowRows<T, K> {
     reconcileChildren(this.cells, nodes)
     const previous = this.slots
     this.slots = next
-    for (const [key, slot] of previous)
+    for (const [key, slot] of previous) {
+      if (this.sizes && !next.has(key)) this.sizes.unobserve(slot.el)
       if (slot.release && next.get(key)?.node !== slot.node) slot.release(slot.node)
+    }
   }
   reveal(key: K) {
     const index = this.positions.get(key)
     if (index === undefined) return
-    const top = index * this.height - this.top()
-    const bottom = top + this.height - this.root.clientHeight
+    const offset = this.top()
+    const top = this.offset(index) - offset
+    const bottom = this.offset(index + 1) - offset - this.root.clientHeight
     if (top < 0 || bottom > 0) this.root.scrollTop += top < 0 ? top : bottom
     this.scroll()
+    if (this.heights) this.measure(undefined, index)
     return this.slots.get(key)?.node
   }
   dispose() {
@@ -238,8 +358,14 @@ export class WindowRows<T, K> {
     this.pending = undefined
     this.slice = undefined
     this.requested = ''
+    const group = windows.get(this.root)
+    if (group?.refresh.delete(this.scroll) && !group.refresh.size) {
+      cancelAnimationFrame(group.frame)
+      windows.delete(this.root)
+    }
     this.root.removeEventListener('scroll', this.scroll)
     this.observer.disconnect()
+    if (this.heights) this.stopMeasuring()
     this.cells.style.removeProperty('height')
     this.cells.classList.remove('sl-window')
     this.cells.removeAttribute('role')

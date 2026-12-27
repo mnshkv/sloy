@@ -80,8 +80,8 @@ pub mod prelude {
         Alert, Align, Anchor, AppResult, Application, ButtonStyle, ColorRole, Column, Context,
         DateMode, Environment, FilterChip, HttpError, Icon, ImageFit, Insets, Justify, Layout,
         Length, ListRange, MenuAction, Navigation, Page, Placement, PlatformError, PlatformRequest,
-        PlatformResult, Records, Request, Retained, Scene, Search, ShareContent, Sheet, Split,
-        Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
+        PlatformResult, Records, Request, Retained, RowHeight, Scene, Search, ShareContent, Sheet,
+        Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
         UiEvent, View, app,
     };
     pub use serde::{Deserialize, Serialize};
@@ -93,7 +93,7 @@ mod document;
 mod icon;
 mod layout;
 mod lazy;
-pub use lazy::ListRange;
+pub use lazy::{ListRange, RowHeight};
 mod local;
 mod map;
 mod retained;

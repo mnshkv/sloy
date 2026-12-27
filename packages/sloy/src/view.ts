@@ -46,13 +46,14 @@ type NodeView<M> =
       kind: 'lazyList'
       title: string
       rowHeight: number
+      measureRows?: boolean
       start: number
       count: number
       focus?: number
       on: M
       children: View<M>[]
     }
-  | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
+  | { kind: 'section'; title: string; rowHeight?: number; measureRows?: boolean; children: View<M>[] }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; on: M }
   | { kind: 'navigationLink'; text: string; selected?: boolean; on: M }
@@ -68,12 +69,13 @@ type WindowHost<M> = (
   cells: HTMLElement,
   children: View<M>[],
   rowHeight: number,
+  measureRows?: boolean,
   slice?: WindowSlice,
 ) => void
 type ViewHost<M> = {
   images?: ImageAssets
-  windowed: WindowHost<M>
-  editor: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
+  windowed?: WindowHost<M>
+  editor?: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
 }
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
@@ -381,7 +383,8 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
   const key = tree.kind === 'keyed' ? tree.key : undefined
   // Changing from an ordinary section to a window must release the old
   // children and listeners, even when the public section key is unchanged.
-  const kind = view.kind === 'section' && host && view.rowHeight !== undefined ? 'windowedList' : view.kind
+  const kind =
+    view.kind === 'section' && host?.windowed && view.rowHeight !== undefined ? 'windowedList' : view.kind
   const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
   const el = node.el
   // A style outside a retained builder may change even while the inner
@@ -412,7 +415,7 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       break
     }
     case 'documentEditor':
-      if (!host) throw new TypeError('Document editors require createView or a scene')
+      if (!host?.editor) throw new TypeError('Document editors require createView or a scene')
       host.editor(el, view, value => sink({ input: [node.on!, value] }))
       break
     case 'menu':
@@ -475,9 +478,9 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       patchChildren(el, node, [view.body], sink, host)
       break
     case 'lazyList': {
-      if (!host) throw new TypeError('Lazy lists require createView or a scene')
+      if (!host?.windowed) throw new TypeError('Lazy lists require createView or a scene')
       if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
-      host.windowed(el.lastElementChild as HTMLElement, view.children, view.rowHeight, {
+      host.windowed(el.lastElementChild as HTMLElement, view.children, view.rowHeight, view.measureRows, {
         start: view.start,
         count: view.count,
         focus: view.focus,
@@ -497,8 +500,8 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       if (section && node.text !== (view.title ?? ''))
         el.firstElementChild!.textContent = node.text = view.title ?? ''
       const parent = section ? (el.lastElementChild as HTMLElement) : el
-      if (section && host && view.rowHeight !== undefined)
-        host.windowed(parent, view.children, view.rowHeight)
+      if (section && host?.windowed && view.rowHeight !== undefined)
+        host.windowed(parent, view.children, view.rowHeight, view.measureRows)
       else patchChildren(parent, node, view.children, sink, host)
       break
     }
@@ -605,15 +608,18 @@ export function createView<M>(
   let editors: Map<HTMLElement, EditorHandle> | undefined
   let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
+  // Assets also belong to recycled rows. Lists and document editors have
+  // separate lifetimes and remain owned by the enclosing view.
+  const rowHost = { images: options.images }
   const renderRow = {
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
     cell: (item: View<M>, previous?: HTMLElement) => {
-      const row = patch(item, sink, previous && controls.get(previous))
+      const row = patch(item, sink, previous && controls.get(previous), rowHost)
       controls.set(row.el, row)
       return row.el
     },
   }
-  const windowed: WindowHost<M> = (cells, children, height, slice) => {
+  const windowed: WindowHost<M> = (cells, children, height, measureRows, slice) => {
     lists ??= new Map()
     let list = lists.get(cells)
     if (!list) {
@@ -622,7 +628,7 @@ export function createView<M>(
       list = new WindowRows(scroller, cells)
       lists.set(cells, list)
     }
-    list.set(children, renderRow, height, 6, slice)
+    list.set(children, renderRow, height, 6, slice, measureRows)
   }
   const host: ViewHost<M> = {
     images: options.images,

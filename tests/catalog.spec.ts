@@ -32,7 +32,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(43)
+  expect(routes).toHaveLength(44)
   expect(
     await content
       .locator('.sl-destination')
@@ -124,7 +124,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(4)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(43)
+  await expect(content.locator('.sl-destination')).toHaveCount(44)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -410,7 +410,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(43)
+  await expect(page.locator('.sl-destination')).toHaveCount(44)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()
@@ -545,6 +545,45 @@ test('layout aliases find real Rust components and porting references keep the s
   await expect(detail.locator('input[type=color]')).toHaveValue('#ff300a')
   await expect(detail.locator('code').last()).toContainText('#ff300a')
   await expect(input).toBeFocused()
+})
+
+test('measured Rust rows expand, wrap and stay aligned across a distant jump', async ({ page }) => {
+  const { open, detail, log, source } = catalog(page)
+  await open('MeasuredList')
+  await expect(source).toContainText('RowHeight::estimated')
+  const rows = detail.locator('.sl-measured > .sl-window-row')
+  const first = action(detail, 'Запись 1'),
+    second = action(detail, 'Запись 2')
+  await expect(first).toHaveAttribute('aria-expanded', 'true')
+  const aligned = async () =>
+    rows.evaluateAll(elements =>
+      elements.every((el, i) => {
+        const next = elements[i + 1]
+        if (
+          !next ||
+          Number(next.getAttribute('aria-posinset')) !== Number(el.getAttribute('aria-posinset')) + 1
+        )
+          return true
+        return Math.abs(el.getBoundingClientRect().bottom - next.getBoundingClientRect().top) < 1
+      }),
+    )
+  await expect.poll(aligned).toBe(true)
+  const firstHeight = await rows.first().evaluate(el => el.clientHeight)
+  await second.click()
+  await expect(second).toHaveAttribute('aria-expanded', 'true')
+  await expect(first).toHaveAttribute('aria-expanded', 'false')
+  await expect(log).toContainText('ExpandRow(2)')
+  await expect.poll(() => rows.first().evaluate(el => el.clientHeight)).toBeLessThan(firstHeight)
+  await expect.poll(aligned).toBe(true)
+  const scroll = detail.locator('.sl-page-scroll')
+  await scroll.evaluate(el => (el.scrollTop = el.scrollHeight))
+  await expect(rows.last()).toHaveAttribute('aria-posinset', '10000')
+  await expect(rows.last()).toHaveAttribute('aria-setsize', '10000')
+  await expect.poll(aligned).toBe(true)
+  expect(await rows.count()).toBeLessThan(45)
+  await scroll.evaluate(el => (el.scrollTop = 0))
+  await expect(second).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(aligned).toBe(true)
 })
 
 test('lazy rendering crosses a 100,000 item list without creating the gap or losing focus', async ({

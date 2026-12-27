@@ -39,10 +39,12 @@ export interface SectionRenderer<T, K> {
   empty: () => HTMLElement
 }
 type Cell = { stamp?: Stamp; node: HTMLElement; release?: (node: HTMLElement) => void }
-/** Values in CSS pixels. Use only for uniform rows with state in the model.
+/** Values in CSS pixels. Keep row state in the model.
  * Offscreen rows are released, except for the active keyboard control. */
 export type RowWindow = {
   rowHeight: number
+  /** Use rowHeight as an estimate and measure rows as they enter the viewport. */
+  measureRows?: boolean
   /** Extra rows above and below the viewport. Default 6. */
   overscan?: number
   /** Use a normal list for sections shorter than this. Default 64. */
@@ -132,7 +134,14 @@ export class SectionList<T, K = T> {
           section.window = new WindowRows(this.root, section.cells)
         }
         if (section.cells.style.height !== window.rowHeight * group.items.length + 'px') remember()
-        section.window.set(group.items, render, window.rowHeight, window.overscan)
+        section.window.set(
+          group.items,
+          render,
+          window.rowHeight,
+          window.overscan,
+          undefined,
+          window.measureRows,
+        )
       } else if (!collapsed) {
         // Most edits replace just one row. Use the previous array to locate
         // replacements without walking live DOM siblings on either side.

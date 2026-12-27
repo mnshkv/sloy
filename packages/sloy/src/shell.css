@@ -634,7 +634,7 @@ svg {
 }
 
 /* The scroll container belongs to the host. Keep a full-height section
-   while mounting only its visible, fixed-height rows and overscan. */
+   while mounting only its visible rows and overscan. */
 .sl-window {
   position: relative;
   display: block;
@@ -647,4 +647,8 @@ svg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+}
+.sl-window.sl-measured > .sl-window-row {
+  grid-template-rows: auto;
+  min-height: 44px;
 }

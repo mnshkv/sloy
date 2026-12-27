@@ -1,7 +1,36 @@
-//! A fixed-height list whose offscreen rows stay in Rust. The host supplies
+//! A virtual list whose offscreen rows stay in Rust. The host supplies
 //! viewport requests, so no platform geometry enters the application model.
 use crate::View;
 use serde::{Deserialize, Serialize};
+
+/// Numeric heights remain fixed. Use `RowHeight::estimated(72)` for
+/// multiline items that the host should measure as they enter the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowHeight {
+    row_height: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    measure_rows: bool,
+}
+
+impl RowHeight {
+    /// The estimate seeds scroll geometry until a row is rendered.
+    pub fn estimated(pixels: u16) -> Self {
+        Self {
+            row_height: pixels.max(44),
+            measure_rows: true,
+        }
+    }
+}
+
+impl From<u16> for RowHeight {
+    fn from(row_height: u16) -> Self {
+        Self {
+            row_height,
+            measure_rows: false,
+        }
+    }
+}
 
 const FIRST: usize = 32;
 const MAX: usize = 512;
@@ -47,21 +76,24 @@ impl ListRange {
 }
 
 impl<M> View<M> {
-    /// Build only the requested rows. The list has its full scroll height.
+    /// Build only the requested rows. Pass a fixed size in pixels or a
+    /// [RowHeight::estimated] size for content that wraps or expands.
     /// Use a stable key on each row that can move or be deleted.
     pub fn lazy_list(
         title: impl Into<String>,
-        row_height: u16,
+        row_height: impl Into<RowHeight>,
         count: usize,
         range: ListRange,
         on: M,
         row: impl FnMut(usize) -> Self,
     ) -> Self {
+        let mut row_height = row_height.into();
+        row_height.row_height = row_height.row_height.max(44);
         let ListRange { start, end, focus } = range.clamped(count);
         let children = (start..end).chain(focus).map(row).collect();
         Self::LazyList {
             title: title.into(),
-            row_height: row_height.max(44),
+            row_height,
             count,
             start,
             focus,
@@ -75,6 +107,34 @@ impl<M> View<M> {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+    #[test]
+    fn height_policy_survives_mapping_and_fixed_heights_keep_their_wire_format() {
+        let fixed = View::<()>::windowed_list("", 58, []);
+        assert_eq!(
+            to_value(fixed).unwrap(),
+            json!({"kind":"section","title":"","rowHeight":58,"children":[]})
+        );
+        let measured = View::<()>::windowed_list("Feed", RowHeight::estimated(72), []);
+        assert_eq!(
+            to_value(measured.map(|_| 0)).unwrap(),
+            json!({"kind":"section","title":"Feed","rowHeight":72,"measureRows":true,"children":[]})
+        );
+        let lazy = View::lazy_list(
+            "Chat",
+            RowHeight::estimated(1),
+            10_000,
+            ListRange::default(),
+            7,
+            |i| View::button(i.to_string(), 9),
+        );
+        let frame = to_value(lazy.map(|n| n + 1)).unwrap();
+        assert_eq!(frame["measureRows"], true);
+        assert_eq!(frame["rowHeight"], 44);
+        assert_eq!(frame["on"], 8);
+        assert_eq!(frame["children"].as_array().unwrap().len(), FIRST);
+        assert_eq!(frame["children"][0]["on"], 10);
+    }
+
     #[test]
     fn never_builds_the_gap_and_routes_row_and_range_events() {
         let mut built = vec![];

@@ -37,6 +37,7 @@ pub enum Example {
     Modal,
     Windowed,
     LazyList,
+    MeasuredList,
     Code,
     Theme,
     ColorPicker,
@@ -118,6 +119,7 @@ const INDEX: &[Entry] = &[
     entry!(Labeled, 2, "≡", "Подпись и значение"),
     entry!(Disclosure, 2, "⌄", "Раскрывающийся блок"),
     entry!(LazyList, 2, "☰", "Список из 100 000 строк"),
+    entry!(MeasuredList, 2, "↕", "Список с переменной высотой строк"),
     entry!(Windowed, 2, "▤", "Список из 1 000 строк"),
     entry!(Theme, 2, "◑", "Оформление одной секции"),
     entry!(Code, 2, "{}", "Фрагмент исходного кода"),
@@ -150,6 +152,7 @@ pub enum Input {
     Submit,
     Check,
     Expand,
+    ExpandRow(u32),
     Value,
     Increment,
     Present,
@@ -188,6 +191,7 @@ struct Values {
     time: State<String>,
     color: State<u32>,
     range: State<sloy::ListRange>,
+    open_row: State<Option<u32>>,
     language: State<String>,
     value: State<i32>,
     text: State<String>,
@@ -205,6 +209,7 @@ impl Default for Values {
             date: State::new("2027-03-18".into()),
             time: State::new("09:30".into()),
             range: State::default(),
+            open_row: State::new(Some(1)),
             color: State::new(sloy::colors::hig::BLUE[0]),
             language: State::new("rust".into()),
             value: State::new(4),
@@ -284,6 +289,9 @@ impl Catalog {
                             Example::Row => "hstack spacer",
                             Example::Column => "vstack",
                             Example::ZStack => "box stack positioned",
+                            Example::MeasuredList => {
+                                "rowheight estimated lazycolumn listview.builder переносы"
+                            }
                             Example::Grid => "lazyvgrid lazyverticalgrid gridview",
                             Example::Flex => "expanded flexible weight",
                             Example::Padding => "insets modifier",
@@ -453,6 +461,7 @@ impl Catalog {
             )),
             Modal => preview!(View::button("Показать форму", Input::Present)),
             LazyList => preview!(file "lazy"),
+            MeasuredList => preview!(file "measured"),
             Windowed => preview!(file "windowed"),
             Motion => preview!(file "motion"),
         }
@@ -604,6 +613,9 @@ impl UiApp for Catalog {
             UiEvent::Toggle(Edit(Input::Check), b) => {
                 self.values.checked.set(b);
             }
+            UiEvent::Toggle(Edit(Input::ExpandRow(n)), b) => {
+                self.values.open_row.set(b.then_some(n));
+            }
             UiEvent::Toggle(Edit(Input::Expand), b) => {
                 self.values.expanded.set(b);
             }
@@ -696,6 +708,7 @@ impl UiApp for Catalog {
                     entry.id,
                     Example::Windowed
                         | Example::LazyList
+                        | Example::MeasuredList
                         | Example::Card
                         | Example::MeshGradient
                         | Example::Image

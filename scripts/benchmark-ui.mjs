@@ -219,7 +219,7 @@ await withBuild(join(root, 'examples/packing/dist'), async base => {
             if (!previous || previous === side()) throw new Error('Window did not change sides')
             if (i >= 0) swaps.push(performance.now() - start)
           }
-          let windowed
+          let windowed, measured
           if (virtual) {
             for (const frame of [model, other]) {
               const rows = frame.detail.body.children[1]
@@ -230,6 +230,21 @@ await withBuild(join(root, 'examples/packing/dist'), async base => {
             if (Number(size) !== count) throw new Error('Invalid window size')
             toggle = false
             windowed = await measure(() => scene.update((toggle = !toggle) ? other : model))
+            // Keep the same data and navigation path. This time rowHeight
+            // is only an estimate, and native measurements settle first.
+            for (const frame of [model, other]) frame.detail.body.children[1].measureRows = true
+            scene.update(model)
+            await tick()
+            await tick()
+            const mounted = target.querySelectorAll('.sl-measured > .sl-window-row').length
+            if (mounted && count >= 100 && mounted >= count) throw new Error('Measured list not windowed')
+            toggle = false
+            // Earlier SDKs being compared via SLOY_BENCH_ROOT lack this mode.
+            if (mounted)
+              measured = {
+                ...(await measure(() => scene.update((toggle = !toggle) ? other : model))),
+                mounted,
+              }
           }
           scene.dispose()
           swaps.sort((a, b) => a - b)
@@ -248,6 +263,7 @@ await withBuild(join(root, 'examples/packing/dist'), async base => {
             navigation,
             swap,
             windowed,
+            measured,
           }
         },
         { count, samples, rustOnly },

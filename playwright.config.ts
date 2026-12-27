@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: [
     '**/framework.spec.ts',
     '**/runtime.spec.ts',
+    '**/measured.spec.ts',
     '**/shaders.spec.ts',
     '**/application.spec.ts',
     '**/document.spec.ts',
