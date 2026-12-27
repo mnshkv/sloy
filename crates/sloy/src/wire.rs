@@ -117,11 +117,11 @@ impl<'a> Reader<'a> {
     }
 
     fn code_unit(&mut self) -> Result<u32> {
-        let digits = self.rest.get(..4).ok_or_else(invalid)?;
+        let (digits, rest) = self.rest.split_at_checked(4).ok_or_else(invalid)?;
         if !digits.as_bytes().iter().all(u8::is_ascii_hexdigit) {
             return Err(invalid());
         }
-        self.rest = &self.rest[4..];
+        self.rest = rest;
         u32::from_str_radix(digits, 16).map_err(|_| invalid())
     }
 
@@ -130,7 +130,7 @@ impl<'a> Reader<'a> {
         if b == 0 || !b.is_ascii() {
             return Err(invalid());
         }
-        self.rest = &self.rest[1..];
+        self.rest = self.rest.get(1..).ok_or_else(invalid)?;
         match b {
             b'"' | b'/' | b'\\' => Ok(b as char),
             b'b' => Ok('\x08'),
@@ -175,8 +175,8 @@ impl<'a> Reader<'a> {
                 .bytes()
                 .position(|b| b < 32 || b == b'"' || b == b'\\')
                 .ok_or_else(invalid)?;
-            let (run, rest) = self.rest.split_at(n);
-            self.rest = &rest[1..];
+            let (run, rest) = self.rest.split_at_checked(n).ok_or_else(invalid)?;
+            self.rest = rest.get(1..).ok_or_else(invalid)?;
             match rest.as_bytes()[0] {
                 b'"' => return Ok(run),
                 b'\\' => {
@@ -196,7 +196,7 @@ impl<'a> Reader<'a> {
         if n == 0 {
             return Err(invalid());
         }
-        self.rest = &self.rest[n..];
+        self.rest = self.rest.get(n..).ok_or_else(invalid)?;
         Ok(())
     }
 
@@ -220,7 +220,9 @@ impl<'a> Reader<'a> {
             }
             self.digits()?;
         }
-        let literal = &start[..start.len() - self.rest.len()];
+        let literal = start
+            .get(..start.len() - self.rest.len())
+            .ok_or_else(invalid)?;
         if self.key {
             self.expect("\"")?;
         }

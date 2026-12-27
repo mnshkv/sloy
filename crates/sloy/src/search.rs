@@ -79,10 +79,14 @@ impl LiteralFilter {
         if query.is_empty() {
             self.matches.clear();
         } else {
-            let matches = |item: &T| contains(label(item), &query);
+            let mut find = matcher(&query);
+            let mut matches = |item: &T| find(label(item));
             // Pop back to the longest known prefix shared by both queries.
             let mut prefix_len = if same { self.query.len() } else { 0 };
-            while !query.starts_with(&self.query[..prefix_len]) {
+            while !query
+                .as_bytes()
+                .starts_with(&self.query.as_bytes()[..prefix_len])
+            {
                 let Some((prefix, rows)) = self.prefixes.pop() else {
                     prefix_len = 0;
                     break;
@@ -152,22 +156,29 @@ impl LiteralFilter {
     }
 }
 
-// Avoid repeating substring searcher setup for short labels. A match of
-// complete UTF-8 bytes is also a character-aligned substring. Keep the
-// standard search algorithm for long needles and multi-line bodies.
-fn contains(label: &str, query: &str) -> bool {
+// Whole UTF-8 queries can only match on character boundaries. For larger
+// inputs, build one two-way searcher on first use. Keep it together with
+// its original needle so the two cannot diverge during an update.
+fn matcher(query: &str) -> impl FnMut(&str) -> bool + '_ {
     let bytes = query.as_bytes();
-    let value = label.as_bytes();
-    match bytes {
-        [] => true,
-        [ch] => value.contains(ch),
-        [_, _] if value.len() <= 128 => value.windows(2).any(|s| s == bytes),
-        [_, _, _] if value.len() <= 128 => value.windows(3).any(|s| s == bytes),
-        [_, _, _, _] if value.len() <= 128 => value.windows(4).any(|s| s == bytes),
-        [first, tail @ ..] if bytes.len() <= 8 && value.len() <= 128 => value
-            .windows(bytes.len())
-            .any(|s| s[0] == *first && &s[1..] == tail),
-        _ => label.contains(query),
+    let mut finder = None;
+    move |label| {
+        let value = label.as_bytes();
+        match bytes {
+            [] => true,
+            [ch] => value.contains(ch),
+            [_, _] if value.len() <= 128 => value.windows(2).any(|s| s == bytes),
+            [_, _, _] if value.len() <= 128 => value.windows(3).any(|s| s == bytes),
+            [_, _, _, _] if value.len() <= 128 => value.windows(4).any(|s| s == bytes),
+            [first, tail @ ..] if bytes.len() <= 8 && value.len() <= 128 => value
+                .windows(bytes.len())
+                .any(|s| s[0] == *first && &s[1..] == tail),
+            _ if value.len() < bytes.len() => false,
+            _ => finder
+                .get_or_insert_with(|| memchr::arch::all::twoway::Finder::new(bytes))
+                .find(value, bytes)
+                .is_some(),
+        }
     }
 }
 
@@ -329,8 +340,31 @@ mod tests {
                 assert_eq!(filter.source_index(position), Some(index));
             }
         }
-        assert!(contains(&"abc".repeat(50), "cab"));
+        assert!(matcher("cab")(&"abc".repeat(50)));
     }
+
+    #[test]
+    fn reuses_a_literal_across_short_and_long_unicode_labels() {
+        let periodic = "ab".repeat(96);
+        let text = format!("{periodic}🎧 café {periodic}b");
+        for query in [
+            "ab",
+            "🎧",
+            "🎧 café",
+            "é",
+            "é ",
+            "ababababab",
+            "ababababb",
+            &periodic,
+            &text,
+        ] {
+            let mut find = matcher(query);
+            for value in ["", "é", &text, "🎧 café", &periodic, "x", &text] {
+                assert_eq!(find(value), value.contains(query), "{query:?} in {value:?}");
+            }
+        }
+    }
+
     #[test]
     fn compares_only_whole_substrings_with_unicode_lowercase() {
         let key = SearchKey::new("Ёжики 🦔 и еда");
