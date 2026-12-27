@@ -80,6 +80,17 @@ pub enum View<M> {
         row_height: u16,
         children: Vec<Self>,
     },
+    LazyList {
+        title: String,
+        #[serde(rename = "rowHeight")]
+        row_height: u16,
+        count: usize,
+        start: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        focus: Option<usize>,
+        on: M,
+        children: Vec<Self>,
+    },
     Section {
         title: String,
         children: Vec<Self>,

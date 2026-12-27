@@ -3,7 +3,7 @@ import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from '.
 import { colorHex, styleBinding, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
-import { WindowRows } from './window.js'
+import { WindowRows, type WindowSlice } from './window.js'
 import { wireParts } from './retained.js'
 import {
   bindSegments,
@@ -26,6 +26,16 @@ type NodeView<M> =
   | { kind: 'grid'; minCellWidth: number; children: View<M>[] }
   | { kind: 'padding'; insets: Insets; body: View<M> }
   | { kind: 'spacer' }
+  | {
+      kind: 'lazyList'
+      title: string
+      rowHeight: number
+      start: number
+      count: number
+      focus?: number
+      on: M
+      children: View<M>[]
+    }
   | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; on: M }
@@ -38,7 +48,12 @@ type NodeView<M> =
 type ElementView<M> = NodeView<M> | { kind: 'styled'; style: ViewStyle; body: NodeView<M> }
 export type View<M> = ElementView<M> | { kind: 'keyed'; key: string; body: ElementView<M> }
 type Sink<M> = (event: UiEvent<M>) => void
-type WindowHost<M> = (cells: HTMLElement, children: View<M>[], rowHeight: number) => void
+type WindowHost<M> = (
+  cells: HTMLElement,
+  children: View<M>[],
+  rowHeight: number,
+  slice?: WindowSlice,
+) => void
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
   el: HTMLElement
@@ -91,6 +106,7 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'row':
     case 'column':
       return h('div', 'sl-' + kind)
+    case 'lazyList':
     case 'windowedList':
     case 'section':
       return h('section', 'sl-form-section', h('h2'), h('div', 'sl-form-body'))
@@ -367,6 +383,17 @@ function patch<M>(
       patchInsets(el, view.insets)
       patchChildren(el, node, [view.body], sink, windows)
       break
+    case 'lazyList': {
+      if (!windows) throw new TypeError('Lazy lists require createView or a scene')
+      if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
+      windows(el.lastElementChild as HTMLElement, view.children, view.rowHeight, {
+        start: view.start,
+        count: view.count,
+        focus: view.focus,
+        request: range => sink({ input: [node.on!, JSON.stringify(range)] }),
+      })
+      break
+    }
     case 'zStack':
     case 'grid':
     case 'section':
@@ -482,6 +509,7 @@ export function createView<M>(
   options: { scrollRoot?: HTMLElement } = {},
 ) {
   let root: Mounted<M> | undefined
+  let last: View<M> | undefined
   let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
   const renderRow = {
@@ -492,7 +520,7 @@ export function createView<M>(
       return row.el
     },
   }
-  const windowed: WindowHost<M> = (cells, children, height) => {
+  const windowed: WindowHost<M> = (cells, children, height, slice) => {
     lists ??= new Map()
     let list = lists.get(cells)
     if (!list) {
@@ -501,11 +529,15 @@ export function createView<M>(
       list = new WindowRows(scroller, cells)
       lists.set(cells, list)
     }
-    list.set(children, renderRow, height)
+    list.set(children, renderRow, height, 6, slice)
   }
   return {
     update(tree: View<M>) {
+      // An unchanged acknowledged root has already been reconciled. Visible
+      // ranges still track scrolling and resizing through WindowRows.
+      if (last === tree && root && applied.has(root.el) && root.el.parentNode === target) return
       root = patch(tree, sink, root, windowed)
+      last = tree
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
       cancelReveals()
       // Measure only once the tree, including preceding siblings, is in place.
@@ -524,6 +556,7 @@ export function createView<M>(
       if (root) cancelReveals(root.el)
       root?.el.remove()
       root = undefined
+      last = undefined
     },
   }
 }

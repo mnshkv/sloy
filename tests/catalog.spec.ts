@@ -32,7 +32,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(27)
+  expect(routes).toHaveLength(28)
   expect(new Set(routes).size).toBe(routes.length)
   for (const entry of routes) {
     await open(entry)
@@ -112,7 +112,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(3)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(27)
+  await expect(content.locator('.sl-destination')).toHaveCount(28)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -398,7 +398,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(27)
+  await expect(page.locator('.sl-destination')).toHaveCount(28)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()
@@ -521,4 +521,32 @@ test('layout aliases find real Rust components and porting references keep the s
   await expect(detail.locator('input[type=color]')).toHaveValue('#ff300a')
   await expect(detail.locator('code').last()).toContainText('#ff300a')
   await expect(input).toBeFocused()
+})
+
+test('lazy rendering crosses a 100,000 item list without creating the gap or losing focus', async ({
+  page,
+}) => {
+  const { open, detail, log } = catalog(page)
+  await open('LazyList')
+  const first = action(detail, 'Строка 1')
+  const scroll = detail.locator('.sl-page-scroll')
+  const rows = detail.locator('.sl-window-row')
+  await first.focus()
+  const old = await first.elementHandle()
+  const last = action(detail, 'Строка 100000')
+  await scroll.evaluate(el => (el.scrollTop = el.scrollHeight))
+  await expect(last).toBeVisible()
+  await expect(first).toBeFocused()
+  expect(await old!.evaluate(el => el.isConnected)).toBe(true)
+  await expect(rows.last()).toHaveAttribute('aria-setsize', '100000')
+  await expect(rows.last()).toHaveAttribute('aria-posinset', '100000')
+  expect(await rows.count()).toBeLessThan(40)
+  await last.click()
+  await expect(log).toContainText('Choose(100000)')
+  await scroll.evaluate(el => (el.scrollTop = 56 * 50000))
+  await expect(action(detail, 'Строка 50002')).toBeVisible()
+  await scroll.evaluate(el => (el.scrollTop = 0))
+  await expect(first).toBeVisible()
+  await open('Button')
+  await expect(rows).toHaveCount(0)
 })

@@ -76,10 +76,24 @@ action('Confirm')
 action('Customize')
 step({ input: [{ Design: 'Radius' }, '24'] })
 action('Cancel')
+const lazy = open('LazyList')
+assert(lazy.full < 14000, 'initial lazy slice was not bounded')
+const jump = { input: [{ Edit: 'Range' }, JSON.stringify({ start: 99966, end: 100000, focus: 1 })] }
+const far = step(jump)
+assert(far.observed < 9500, 'lazy jump serialized the gap')
+assert.deepEqual(step(jump).rebuilt, [])
+assert.deepEqual(action({ Edit: { Choose: 100000 } }).rebuilt, [])
 // Dropping all host acknowledgements must force a self-contained rebuild.
 views = {}
 observed.clear()
 assert.equal(action('Start').rebuilt.length, 2)
 console.log(
-  JSON.stringify({ events, rows: 1000, fullSceneBytes: choice.full, observedSceneBytes: choice.observed }),
+  JSON.stringify({
+    events,
+    rows: 1000,
+    fullSceneBytes: choice.full,
+    observedSceneBytes: choice.observed,
+    lazyCount: 100000,
+    lazyJumpBytes: far.observed,
+  }),
 )

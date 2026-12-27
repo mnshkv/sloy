@@ -53,6 +53,23 @@ impl<M> View<M> {
                 title,
                 children: children_of(children, f),
             },
+            LazyList {
+                title,
+                row_height,
+                count,
+                start,
+                focus,
+                on,
+                children,
+            } => LazyList {
+                title,
+                row_height,
+                count,
+                start,
+                focus,
+                on: f(on),
+                children: children_of(children, f),
+            },
             WindowedList {
                 title,
                 row_height,

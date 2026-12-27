@@ -69,6 +69,8 @@ impl<T: PartialEq> Navigation<T> {
 
 pub mod colors;
 mod layout;
+mod lazy;
+pub use lazy::ListRange;
 mod local;
 mod map;
 mod retained;

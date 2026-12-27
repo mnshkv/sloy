@@ -32,6 +32,7 @@ pub enum Example {
     Motion,
     Modal,
     Windowed,
+    LazyList,
     Code,
     Theme,
     ColorPicker,
@@ -79,6 +80,7 @@ const INDEX: &[Entry] = &[
     entry!(Progress, 2, "◔", "Индикатор прогресса"),
     entry!(Labeled, 2, "≡", "Подпись и значение"),
     entry!(Disclosure, 2, "⌄", "Раскрывающийся блок"),
+    entry!(LazyList, 2, "☰", "Список из 100 000 строк"),
     entry!(Windowed, 2, "▤", "Список из 1 000 строк"),
     entry!(Theme, 2, "◑", "Оформление одной секции"),
     entry!(Code, 2, "{}", "Фрагмент исходного кода"),
@@ -108,6 +110,7 @@ pub enum Input {
     Present,
     Open,
     Choose(u32),
+    Range,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -134,6 +137,7 @@ pub enum Action {
 struct Values {
     choice: State<String>,
     color: State<u32>,
+    range: State<sloy::ListRange>,
     language: State<String>,
     value: State<i32>,
     text: State<String>,
@@ -145,6 +149,7 @@ impl Default for Values {
     fn default() -> Self {
         Self {
             choice: State::new("day".to_owned()),
+            range: State::default(),
             color: State::new(sloy::colors::hig::BLUE[0]),
             language: State::new("rust".into()),
             value: State::new(4),
@@ -350,6 +355,7 @@ impl Catalog {
                 Input::Open
             )),
             Modal => preview!(View::button("Показать форму", Input::Present)),
+            LazyList => preview!(file "lazy"),
             Windowed => preview!(file "windowed"),
             Motion => preview!(file "motion"),
         }
@@ -393,10 +399,12 @@ impl UiApp for Catalog {
             }
             return Ok(());
         }
-        if matches!(
-            event,
-            UiEvent::Input(Edit(_), _) | UiEvent::Toggle(Edit(_), _) | UiEvent::Action(Edit(_))
-        ) {
+        if !matches!(event, UiEvent::Input(Edit(Input::Range), _))
+            && matches!(
+                event,
+                UiEvent::Input(Edit(_), _) | UiEvent::Toggle(Edit(_), _) | UiEvent::Action(Edit(_))
+            )
+        {
             self.event = format!("{event:?}").chars().take(180).collect();
         }
         match event {
@@ -434,6 +442,9 @@ impl UiApp for Catalog {
             }
             UiEvent::Toggle(ShowCode, expand) => {
                 self.code.set(expand);
+            }
+            UiEvent::Input(Edit(Input::Range), s) => {
+                self.values.range.set(sloy::ListRange::parse(&s)?);
             }
             UiEvent::Input(Edit(Input::Value), s) => {
                 let n = s.parse::<i32>().map_err(|_| "Ожидалось число")?;
@@ -547,7 +558,10 @@ impl UiApp for Catalog {
             ));
             View::column([
                 View::text(entry.detail),
-                if matches!(entry.id, Example::Windowed | Example::Card) {
+                if matches!(
+                    entry.id,
+                    Example::Windowed | Example::LazyList | Example::Card
+                ) {
                     sample
                 } else {
                     View::section("Пример", [sample])
