@@ -6,6 +6,9 @@ use serde::Serialize;
 pub enum Icon {
     Home,
     Person,
+    Camera,
+    Photo,
+    Palette,
     Settings,
     Calendar,
     Bookmark,

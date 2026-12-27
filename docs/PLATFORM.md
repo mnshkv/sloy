@@ -20,14 +20,21 @@ use sloy::prelude::*;
 const INVITE: &str = "Экскурсия по набережной · суббота, 11:00";
 
 #[derive(Default)]
-struct Model {
+pub struct Model {
+    hig: bool,
     still: bool,
     show_text: bool,
+    cover: Option<PickedPhoto>,
 }
 
 #[derive(Serialize, Deserialize)]
-enum Action {
+pub enum Action {
+    Appearance,
     Still,
+    Pick(PhotoSource),
+    Clear,
+    #[serde(skip)]
+    Picked(PhotoResult),
     Share,
     #[serde(skip)]
     Shared(PlatformResult),
@@ -40,7 +47,22 @@ impl Application for Model {
     fn update(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
         use Action::*;
         match event {
+            UiEvent::Action(Appearance) => self.hig = !self.hig,
             UiEvent::Toggle(Still, value) => self.still = value,
+            UiEvent::Action(Pick(source)) => {
+                cx.pick_photo("cover", source, Picked);
+                cx.preserve_scene();
+            }
+            UiEvent::Action(Picked(Ok(photo))) => self.cover = Some(photo),
+            UiEvent::Action(Picked(Err(PlatformError::Cancelled))) => cx.preserve_scene(),
+            UiEvent::Action(Picked(Err(_))) => {
+                cx.toast("Не удалось открыть фото");
+                cx.preserve_scene();
+            }
+            UiEvent::Action(Clear) => {
+                self.cover = None;
+                cx.release_photo("cover");
+            }
             UiEvent::Action(Share) => {
                 cx.share("invite", ShareContent::new(INVITE), Shared);
                 cx.preserve_scene();
@@ -55,26 +77,50 @@ impl Application for Model {
     }
 
     fn view(&self) -> Scene<Action> {
+        use PhotoSource::*;
+        let mut choices = vec![
+            MenuAction::new("Выбрать фото", Action::Pick(Library)).symbol(Icon::Photo),
+            MenuAction::new("Снять фото", Action::Pick(RearCamera)).symbol(Icon::Camera),
+        ];
+        let cover = if let Some(photo) = &self.cover {
+            choices.push(MenuAction::new("Вернуть градиент", Action::Clear).symbol(Icon::Restore));
+            View::image(&photo.url, "Обложка экскурсии", 184, ImageFit::Cover)
+        } else {
+            View::mesh_gradient(184, [0x302566, 0x197cce, 0xec728f, 0xffcf86], !self.still)
+        };
         let mut items = vec![
-            View::mesh_gradient(156, [0x302566, 0x197cce, 0xec728f, 0xffcf86], !self.still),
+            cover,
             View::heading("Экскурсия по набережной"),
             View::label("Суббота, 11:00", Icon::Calendar),
-            View::switch("Остановить анимацию", self.still, Action::Still),
-            View::button("Поделиться", Action::Share).button_style(ButtonStyle::Prominent),
+            View::menu("Обложка", choices).button_style(ButtonStyle::Tinted),
         ];
+        if self.cover.is_none() {
+            items.push(View::switch("Остановить анимацию", self.still, Action::Still));
+        }
+        items.push(View::button("Поделиться текстом", Action::Share)
+            .button_style(ButtonStyle::Prominent));
         if self.show_text {
-            items.push(View::copyable_code(INVITE, [
+            items.push(View::copyable_text(INVITE, [
                 "Скопировать", "Скопировано", "Текст выделен",
             ]));
         }
-        Page::new("Приглашение", View::column(items)).into()
+        let theme = if self.hig { Theme::hig() } else { Theme::material3() };
+        let page = Page::new("Приглашение", View::column(items)).toolbar([
+            ToolbarItem::new(
+                Placement::Primary,
+                if self.hig { "Включить Material 3" } else { "Включить HIG" },
+                Icon::Palette,
+                Action::Appearance,
+            ),
+        ]);
+        Scene::from(page).theme(theme)
     }
 }
 
 sloy::app!(Model);
 ```
 
-Если отправка недоступна, появляется текст с кнопкой копирования. Закрытие системного меню ничего не копирует. Пример в [шаблоне с вкладками](../templates/tabs/src/lib.rs) дополнительно показывает обработку отказа буфера обмена, системный счётчик и удержание экрана.
+Кнопка с палитрой переключает тему между HIG и Material 3. В меню «Обложка» можно выбрать своё фото или снять новое. Оно остаётся в текущем сеансе. Кнопка «Поделиться текстом» передаёт только текст приглашения. Если отправка недоступна, появляется текст с кнопкой копирования. Закрытие системного меню ничего не копирует. Пример в [шаблоне с вкладками](../templates/tabs/src/lib.rs) дополнительно показывает обработку отказа буфера обмена, системный счётчик и удержание экрана.
 
 ## Команды из Rust
 
@@ -92,6 +138,24 @@ sloy::app!(Model);
 У `keep_screen_awake` обработчик вызывается при отказе или **по окончании** удержания. Операционная система может освободить экран досрочно. Веб-слой освобождает его при скрытии окна и при завершении приложения, включая разрешение, полученное уже после отмены. После возврата новое включение требует нового запроса. Не сохраняйте этот выбор в настройках по умолчанию.
 
 [Тесты на Rust](../templates/tabs/src/tests.rs) используют `app.platform("share")` и `app.reply_platform("share", Err(PlatformError::Cancelled))?`. Они работают без устройства, подключения к сети и доступа к личным данным. При проверке на телефоне отдельно проверьте запуск с иконки, разрешения, сворачивание, отмену и режим энергосбережения.
+
+## Медиатека и камера
+
+Вызовите `cx.pick_photo("cover", source, Action::Picked)` в обработчике кнопки или пункта меню. Обработчик результата пометьте `#[serde(skip)]`. Тип `PhotoResult` содержит `PickedPhoto` или `PlatformError`. При успехе доступны поля `url`, `name`, `mime`, `size` в байтах, `width` и `height` в пикселях.
+
+| Источник | Запрос к системе |
+| --- | --- |
+| `PhotoSource::Library` | Выбор одного изображения |
+| `PhotoSource::RearCamera` | Основная камера |
+| `PhotoSource::FrontCamera` | Фронтальная камера |
+
+Предпочтение камеры задаёт [атрибут capture](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/capture). Конкретное меню выбирает браузер. Вызывайте команду прямо из события пользователя. После таймера или ответа сервера браузер может отказать в открытии. На старте запросов доступа нет. [При отмене выбора](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/cancel_event) результат — `Cancelled`. `Busy` означает, что в приложении уже открыт выбор фото. Пока активен один ключ, другой не открывает второе окно. Новый запрос с тем же ключом отменяет обработку старого ответа.
+
+Браузер проверяет MIME-тип и загрузку изображения. Повреждённый или неподдерживаемый файл даёт `InvalidData`. Фильтр [accept](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/file) помогает выбрать тип файла. Для загрузки файлов на сервер нужна отдельная проверка на принимающей стороне.
+
+Для предпросмотра передайте `&photo.url` в `View::image` или `View::avatar_image`. Файл остаётся в браузере, через Wasm проходят только метаданные и временная ссылка `blob:`. Не сохраняйте её в базе и не пересылайте другому человеку. Успешная замена освобождает прошлую ссылку того же ключа. При отказе или выходе из диалога прежняя ссылка продолжает работать. Убирая фото из модели, вызывайте `cx.release_photo("cover")`. При закрытии приложения хост сам освобождает оставшиеся ссылки.
+
+Для тестов на Rust используйте `app.photo_source("cover")`, `app.reply_photo("cover", Err(PlatformError::Cancelled))?` и `app.released_photos()`.
 
 ## Анимация градиента
 

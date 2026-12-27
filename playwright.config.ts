@@ -7,6 +7,7 @@ export default defineConfig({
     '**/runtime.spec.ts',
     '**/measured.spec.ts',
     '**/shaders.spec.ts',
+    '**/photos.spec.ts',
     '**/application.spec.ts',
     '**/document.spec.ts',
     '**/notebook.spec.ts',

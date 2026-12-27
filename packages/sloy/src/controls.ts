@@ -31,6 +31,7 @@ export type Control<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
   | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
+  | { kind: 'copyableText'; text: string; copy: readonly [string, string, string] }
   | { kind: 'code'; text: string; copy?: readonly [string, string, string] }
   | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: SymbolContent; on: M }
 
@@ -83,6 +84,8 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
       )
     case 'datePicker':
       return h('label', 'sl-date-picker', h('span'), h('input'))
+    case 'copyableText':
+      return h('div', 'sl-copyable-text', h('p', { dir: 'auto' }))
     case 'code':
       return h('pre', 'sl-code', h('code'))
     case 'labeled':
@@ -248,9 +251,9 @@ export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
   }
 }
 
-type Code = Extract<Control<never>, { kind: 'code' }>
+type Copyable = Extract<Control<never>, { kind: 'code' | 'copyableText' }>
 const copying = new WeakMap<HTMLElement, { text: string; labels: readonly string[] }>()
-function patchCode(el: HTMLElement, view: Code) {
+function patchCopyable(el: HTMLElement, view: Copyable) {
   const source = el.firstElementChild as HTMLElement
   text(source, view.text)
   const before = copying.get(el)
@@ -269,7 +272,7 @@ function patchCode(el: HTMLElement, view: Code) {
     ? (el.lastElementChild as HTMLButtonElement)
     : h('button', { type: 'button', class: 'sl-copy', 'aria-live': 'polite' })
   if (!before) {
-    source.tabIndex = 0
+    if (view.kind === 'code') source.tabIndex = 0
     el.append(button)
   }
   const [label, success, selected] = entry.labels
@@ -333,8 +336,9 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       if (input.value !== view.value) input.value = view.value
       break
     }
+    case 'copyableText':
     case 'code':
-      patchCode(el, view)
+      patchCopyable(el, view)
       break
     case 'labeled':
       text(first, view.label)

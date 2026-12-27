@@ -326,6 +326,10 @@ pub enum View<M> {
         max: i32,
         on: M,
     },
+    CopyableText {
+        text: String,
+        copy: Box<[String; 3]>,
+    },
     Code {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -693,6 +697,15 @@ impl<M> View<M> {
             on,
         }
     }
+    /// A selectable, wrapping message. The copy, success and selection
+    /// labels follow the same order as [Self::copyable_code].
+    pub fn copyable_text(text: impl Into<String>, labels: [&str; 3]) -> Self {
+        Self::CopyableText {
+            text: text.into(),
+            copy: Box::new(labels.map(str::to_owned)),
+        }
+    }
+
     /// Selectable, preformatted text, always rendered as plain text.
     pub fn code(text: impl Into<String>) -> Self {
         Self::Code {

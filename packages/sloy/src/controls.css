@@ -254,6 +254,7 @@
   }
 }
 
+.sl-copyable-text,
 .sl-code {
   min-width: 0;
   max-width: 100%;
@@ -262,17 +263,25 @@
   border-radius: var(--sl-control-radius, var(--sl-radius, 13px));
   background: var(--sl-panel);
   color: var(--sl-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sl-copyable-text p {
+  margin: 0;
+  line-height: 1.42;
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+.sl-code {
   font:
     0.86rem/1.55 ui-monospace,
     'SFMono-Regular',
     Consolas,
     monospace;
-  white-space: pre-wrap;
   text-align: left;
   direction: ltr;
-  overflow-wrap: anywhere;
-  -webkit-user-select: text;
-  user-select: text;
 }
 .sl-code code {
   font: inherit;
@@ -310,7 +319,13 @@
 
 .sl-copy {
   display: block;
-  margin: 6px 0 -6px auto;
+  margin-block: 6px -6px;
+  margin-inline: auto 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
   min-height: 44px;
   min-width: 44px;
   color: var(--sl-action, var(--sl-accent));

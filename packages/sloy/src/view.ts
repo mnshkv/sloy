@@ -135,6 +135,7 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'destination':
     case 'stepper':
     case 'slider':
+    case 'copyableText':
     case 'code':
     case 'labeled':
       return controlElement(kind)
@@ -436,6 +437,7 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
     case 'datePicker':
     case 'stepper':
     case 'slider':
+    case 'copyableText':
     case 'code':
     case 'labeled':
     case 'segmented':

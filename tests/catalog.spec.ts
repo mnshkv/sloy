@@ -32,7 +32,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(44)
+  expect(routes).toHaveLength(45)
   expect(
     await content
       .locator('.sl-destination')
@@ -124,7 +124,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(4)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(44)
+  await expect(content.locator('.sl-destination')).toHaveCount(45)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -410,7 +410,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(44)
+  await expect(page.locator('.sl-destination')).toHaveCount(45)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()
@@ -545,6 +545,47 @@ test('layout aliases find real Rust components and porting references keep the s
   await expect(detail.locator('input[type=color]')).toHaveValue('#ff300a')
   await expect(detail.locator('code').last()).toContainText('#ff300a')
   await expect(input).toBeFocused()
+})
+
+test('normal copyable text wraps on narrow screens and preserves the exact clipboard value', async ({
+  page,
+}) => {
+  const { open, detail, source } = catalog(page)
+  await open('CopyableText')
+  await expect(source).toContainText('View::copyable_text')
+  const sample = detail.locator('.sl-copyable-text')
+  const body = sample.locator('p')
+  const original = 'Прогулка по набережной\nВстречаемся в субботу в 11:00 у фонтана.'
+  await expect(body).toHaveText(original)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const fits = await body.evaluate(
+    el =>
+      el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(el).lineHeight),
+  )
+  expect(fits).toBe(true)
+  const get = await page.evaluateHandle(() => {
+    let copied = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          copied = text
+        },
+      },
+      configurable: true,
+    })
+    return () => copied
+  })
+  await action(sample, 'Скопировать').click()
+  await expect(action(sample, 'Скопировано')).toBeVisible()
+  expect(await get.evaluate(read => read())).toBe(original)
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }),
+  )
+  await sample.getByRole('button').click()
+  await expect(action(sample, 'Текст выделен')).toBeVisible()
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(original)
+  await get.dispose()
 })
 
 test('measured Rust rows expand, wrap and stay aligned across a distant jump', async ({ page }) => {

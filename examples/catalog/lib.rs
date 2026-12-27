@@ -39,6 +39,7 @@ pub enum Example {
     LazyList,
     MeasuredList,
     Code,
+    CopyableText,
     Theme,
     ColorPicker,
     FilterChips,
@@ -122,6 +123,7 @@ const INDEX: &[Entry] = &[
     entry!(MeasuredList, 2, "↕", "Список с переменной высотой строк"),
     entry!(Windowed, 2, "▤", "Список из 1 000 строк"),
     entry!(Theme, 2, "◑", "Оформление одной секции"),
+    entry!(CopyableText, 2, "⧉", "Текст с кнопкой копирования"),
     entry!(Code, 2, "{}", "Фрагмент исходного кода"),
     entry!(Motion, 2, "◈", "Анимация изменения"),
     entry!(Destination, 3, "→", "Строка с описанием"),
@@ -448,6 +450,7 @@ impl Catalog {
             Theme => preview!(file "theme"),
             Labeled => preview!(View::labeled("Версия", env!("CARGO_PKG_VERSION"))),
             Disclosure => preview!(file "disclosure"),
+            CopyableText => preview!(file "copyable"),
             Code => preview!(View::code("let n = 42;")),
             NavigationLink => {
                 preview!(View::navigation_link("Открыть Stepper", false, Input::Open))

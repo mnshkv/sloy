@@ -225,7 +225,7 @@
 :is(.sl-form-list, .sl-form-body) > .sl-disclosure {
   padding-block: 4px;
 }
-:is(.sl-form-list, .sl-form-body) > .sl-code {
+:is(.sl-form-list, .sl-form-body) > :is(.sl-code, .sl-copyable-text) {
   background: transparent;
   border-radius: 0;
   padding-inline: 0;

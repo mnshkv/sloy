@@ -315,6 +315,7 @@ impl<M> View<M> {
                 max,
                 on: f(on),
             },
+            CopyableText { text, copy } => CopyableText { text, copy },
             Code { text, copy } => Code { text, copy },
             Destination {
                 selected,

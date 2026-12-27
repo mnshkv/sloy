@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
 
 mod platform;
-pub use platform::{PlatformError, PlatformRequest, PlatformResult, ShareContent};
+pub use platform::{
+    PhotoResult, PhotoSource, PickedPhoto, PlatformError, PlatformRequest, PlatformResult,
+    ShareContent,
+};
 pub mod testing;
 
 pub type AppResult = Result<(), String>;
@@ -174,6 +177,8 @@ impl Request {
 enum Command {
     Fetch(u32, Request),
     Platform(u32, PlatformRequest),
+    PickPhoto(u32, String, PhotoSource),
+    ReleasePhoto(String),
     After(u32, u32),
     Cancel(u32),
     Toast(String),
@@ -185,6 +190,7 @@ enum Command {
 pub enum Completion {
     Elapsed,
     Platform(Option<PlatformError>),
+    Photo(PhotoResult),
     Text(String),
     Failed(HttpError),
 }
@@ -288,7 +294,7 @@ impl<A: Application> Context<A> {
             move |result| match result {
                 Completion::Text(text) => Some(action(Ok(text))),
                 Completion::Failed(error) => Some(action(Err(error))),
-                Completion::Elapsed | Completion::Platform(_) => None,
+                Completion::Elapsed | Completion::Platform(_) | Completion::Photo(_) => None,
             },
         );
     }

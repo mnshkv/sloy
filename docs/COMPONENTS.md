@@ -39,6 +39,7 @@
 | LazyList | `View::lazy_list(title, 56, count, range, on, build)` | В Rust создаются строки запрошенного диапазона и отдельно строка с фокусом |
 | MeasuredList | `View::lazy_list(title, RowHeight::estimated(72), count, range, on, build)` | Высота строк уточняется после переноса текста, раскрытия или изменения ширины |
 | Windowed | `View::windowed_list(title, 56, rows)` | DOM содержит видимый диапазон, соседние строки и строку с фокусом |
+| CopyableText | `View::copyable_text(text, [copy, done, selected])` | Обычный текст с переносами. При запрете записи в буфер выделяет содержимое для ручного копирования |
 | Code | `View::code(text)` или `View::copyable_code(text, [copy, done, selected])` | Выделяемый текст с переносами. Во втором варианте у кнопки копирования три подписи для разных состояний |
 | Motion | `view.transition(Transition::Slide, value)` | Мягкое появление при изменении значения. Также доступны `Fade` и `Scale` |
 | Destination | `View::destination(title, detail, symbol, selected, on)` | `Action(on)`. На широком экране отмечает выбранную строку |

@@ -43,6 +43,19 @@ impl<A: Application> TestApp<A> {
             _ => None,
         }
     }
+    pub fn photo_source(&self, key: &str) -> Option<PhotoSource> {
+        let id = self.runtime.context.active.get(key)?.id;
+        match self.pending.get(&id)? {
+            Command::PickPhoto(_, _, source) => Some(*source),
+            _ => None,
+        }
+    }
+    pub fn released_photos(&self) -> impl Iterator<Item = &str> {
+        self.last.commands.iter().filter_map(|c| match c {
+            Command::ReleasePhoto(key) => Some(key.as_str()),
+            _ => None,
+        })
+    }
     pub fn platform(&self, key: &str) -> Option<&PlatformRequest> {
         let id = self.runtime.context.active.get(key)?.id;
         match self.pending.get(&id)? {
@@ -60,13 +73,16 @@ impl<A: Application> TestApp<A> {
     fn collect(&mut self) {
         for command in &self.last.commands {
             match command {
-                Command::Fetch(id, _) | Command::After(id, _) | Command::Platform(id, _) => {
+                Command::Fetch(id, _)
+                | Command::After(id, _)
+                | Command::Platform(id, _)
+                | Command::PickPhoto(id, ..) => {
                     self.pending.insert(*id, command.clone());
                 }
                 Command::Cancel(id) => {
                     self.pending.remove(id);
                 }
-                Command::Toast(_) => (),
+                Command::Toast(_) | Command::ReleasePhoto(_) => (),
             }
         }
     }
@@ -108,6 +124,9 @@ impl<A: Application> TestApp<A> {
     pub fn reply_text(&mut self, key: &str, text: impl Into<String>) -> AppResult {
         self.finish(key, Completion::Text(text.into()))
     }
+    pub fn reply_photo(&mut self, key: &str, result: PhotoResult) -> AppResult {
+        self.finish(key, Completion::Photo(result))
+    }
     pub fn reply_platform(&mut self, key: &str, result: PlatformResult) -> AppResult {
         self.finish(key, Completion::Platform(result.err()))
     }
@@ -123,7 +142,8 @@ impl<A: Application> TestApp<A> {
             .ok_or_else(|| format!("No pending task for {key}"))?
             .id;
         match (&result, self.pending.get(&id)) {
-            (Completion::Platform(_), Some(Command::Platform(..)))
+            (Completion::Photo(_), Some(Command::PickPhoto(..)))
+            | (Completion::Platform(_), Some(Command::Platform(..)))
             | (Completion::Elapsed, Some(Command::After(..)))
             | (Completion::Text(_) | Completion::Failed(_), Some(Command::Fetch(..))) => {}
             _ => return Err(format!("Wrong response type for {key}")),

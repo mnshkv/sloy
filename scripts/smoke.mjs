@@ -335,7 +335,28 @@ async function checkPlatformGuide(cwd) {
         if (webgl) await mesh.locator('canvas').waitFor()
         await page.getByRole('switch', { name: 'Остановить анимацию' }).check()
         await mesh.locator('canvas').waitFor({ state: 'detached' })
-        await page.getByRole('button', { name: 'Поделиться' }).click()
+        await page.getByRole('button', { name: 'Включить HIG' }).click()
+        assert(await page.getByRole('switch', { name: 'Остановить анимацию' }).isChecked())
+        await page.getByRole('button', { name: 'Включить Material 3' }).click()
+        await mesh.locator('canvas').waitFor({ state: 'detached' })
+        // Exercise the real Wasm command and the OS file input with a
+        // local test image, without touching the user's camera or photos.
+        const cover = page.getByRole('button', { name: 'Обложка', exact: true })
+        await cover.click()
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser'),
+          page.getByRole('menuitem', { name: 'Выбрать фото' }).click(),
+        ])
+        await chooser.setFiles(join(cwd, 'public/icon-192.png'))
+        const photo = page.getByRole('img', { name: 'Обложка экскурсии' })
+        await photo.waitFor()
+        await page.waitForFunction(() => !!document.querySelector('[data-loaded] img[src^="blob:"]'))
+        assert.equal(await mesh.count(), 0)
+        await cover.click()
+        await page.getByRole('menuitem', { name: 'Вернуть градиент' }).click()
+        await mesh.waitFor()
+        assert.equal(await photo.count(), 0)
+        await page.getByRole('button', { name: 'Поделиться текстом' }).click()
         await page.getByRole('button', { name: 'Скопировать' }).waitFor()
         await page.evaluate(async () => {
           await navigator.serviceWorker.ready

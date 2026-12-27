@@ -113,3 +113,57 @@ impl<A: Application> Context<A> {
         self.platform(key, PlatformRequest::SetBadge(count), action);
     }
 }
+
+/// Preferred source for the system image chooser. Web hosts may show
+/// the normal picker even when a particular camera was requested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoSource {
+    Library,
+    RearCamera,
+    FrontCamera,
+}
+
+/// A session-local preview. The URL belongs to one mounted application
+/// and one key. Do not save it in a durable record or send it to a server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PickedPhoto {
+    pub url: String,
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub type PhotoResult = Result<PickedPhoto, PlatformError>;
+
+impl<A: Application> Context<A> {
+    /// Open the system picker from a user action. The host owns the photo.
+    /// A successful replacement retires this key's previous URL. Cancelling
+    /// the picker or choosing an unreadable image leaves that preview intact.
+    pub fn pick_photo(
+        &mut self,
+        key: impl Into<String>,
+        source: PhotoSource,
+        action: impl FnOnce(PhotoResult) -> A::Action + 'static,
+    ) {
+        let key = key.into();
+        self.schedule(
+            key.clone(),
+            |id| Command::PickPhoto(id, key, source),
+            move |result| match result {
+                Completion::Photo(value) => Some(action(value)),
+                _ => None,
+            },
+        );
+    }
+
+    /// Cancel the task and release the preview owned by this key.
+    /// Remove it from the model in the same update.
+    pub fn release_photo(&mut self, key: impl Into<String>) {
+        let key = key.into();
+        self.cancel(key.clone());
+        self.commands.push(Command::ReleasePhoto(key));
+    }
+}

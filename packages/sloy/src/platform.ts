@@ -73,21 +73,25 @@ export async function requestPlatform(
     }
     return null
   } catch (error) {
-    switch ((error as { name?: string } | null)?.name) {
-      case 'AbortError':
-        return 'cancelled'
-      case 'NotAllowedError':
-      case 'SecurityError':
-        return 'denied'
-      case 'InvalidStateError':
-        return 'busy'
-      case 'NotSupportedError':
-        return 'unavailable'
-      case 'TypeError':
-      case 'SyntaxError':
-        return 'invalidData'
-      default:
-        return 'failed'
-    }
+    return platformError(error)
+  }
+}
+
+export function platformError(error: unknown): PlatformError {
+  switch ((error as { name?: string } | null)?.name) {
+    case 'AbortError':
+      return 'cancelled'
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'denied'
+    case 'InvalidStateError':
+      return 'busy'
+    case 'NotSupportedError':
+      return 'unavailable'
+    case 'TypeError':
+    case 'SyntaxError':
+      return 'invalidData'
+    default:
+      return 'failed'
   }
 }

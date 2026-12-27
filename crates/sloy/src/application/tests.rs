@@ -6,6 +6,7 @@ use serde_json::{json, to_value};
 struct Model {
     number: u32,
     error: Option<HttpError>,
+    photo: Option<PhotoResult>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -14,6 +15,10 @@ enum Action {
     Reject,
     Save,
     Stop,
+    Pick(PhotoSource),
+    RemovePhoto,
+    #[serde(skip)]
+    Picked(PhotoResult),
     #[serde(skip)]
     Result(Result<u32, HttpError>),
 }
@@ -48,6 +53,12 @@ impl Application for Model {
                 cx.toast("never");
                 cx.records.put("n", 11);
                 return Err("reject".into());
+            }
+            Action::Pick(source) => cx.pick_photo("portrait", source, Action::Picked),
+            Action::Picked(value) => self.photo = Some(value),
+            Action::RemovePhoto => {
+                self.photo = None;
+                cx.release_photo("portrait");
             }
             Action::Stop => cx.cancel("work"),
             Action::Result(Ok(n)) => {
@@ -147,5 +158,40 @@ fn error_variants_and_request_validation() -> AppResult {
     assert!(Request::get("./item").json(&7).is_err());
     assert_eq!(milliseconds(Duration::ZERO), 1);
     assert_eq!(milliseconds(Duration::MAX), i32::MAX as u32);
+    Ok(())
+}
+#[test]
+fn photo_selection_is_typed_replaced_and_released_per_slot() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.action(Action::Pick(PhotoSource::Library))?;
+    assert_eq!(app.photo_source("portrait"), Some(PhotoSource::Library));
+    assert!(app.reply_platform("portrait", Ok(())).is_err());
+    app.action(Action::Pick(PhotoSource::RearCamera))?;
+    assert_eq!(app.photo_source("portrait"), Some(PhotoSource::RearCamera));
+    let actions = to_value(&app.frame().commands).unwrap();
+    assert!(actions[0]["cancel"].is_number());
+    assert_eq!(actions[1]["pickPhoto"][1], "portrait");
+    assert_eq!(actions[1]["pickPhoto"][2], "rearCamera");
+    let value: Completion = serde_json::from_value(json!({"photo":{"Ok":{
+        "name":"lake.jpg","size":4_000_000,"mime":"image/jpeg",
+        "url":"blob:preview","width":2000,"height":1333
+    }}}))
+    .unwrap();
+    let Completion::Photo(Ok(photo)) = value else {
+        panic!("invalid photo result")
+    };
+    app.reply_photo("portrait", Ok(photo.clone()))?;
+    assert_eq!(app.model().photo, Some(Ok(photo)));
+    app.action(Action::Pick(PhotoSource::FrontCamera))?;
+    app.reply_photo("portrait", Err(PlatformError::Cancelled))?;
+    assert_eq!(app.model().photo, Some(Err(PlatformError::Cancelled)));
+    app.action(Action::Pick(PhotoSource::Library))?;
+    app.action(Action::RemovePhoto)?;
+    assert_eq!(app.released_photos().collect::<Vec<_>>(), ["portrait"]);
+    assert!(app.photo_source("portrait").is_none());
+    assert!(
+        app.reply_photo("portrait", Err(PlatformError::Denied))
+            .is_err()
+    );
     Ok(())
 }

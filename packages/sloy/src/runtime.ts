@@ -3,6 +3,7 @@ import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { Records } from './record-db.js'
 import { mountRecordHost, type HostDriver, type RecordSceneOptions } from './record-host.js'
 import { requestPlatform, type PlatformRequest, type PlatformError } from './platform.js'
+import { PhotoPicker, type PhotoResult, type PhotoSource } from './photos.js'
 import { toast } from './surfaces.js'
 
 type Environment = { online: boolean; visible: boolean }
@@ -14,11 +15,18 @@ type HttpRequest = {
   timeout: number
 }
 type Failure = 'timeout' | 'network' | 'invalidRequest' | 'tooLarge' | { status: number }
-type Completion = { platform: PlatformError | null } | 'elapsed' | { text: string } | { failed: Failure }
+type Completion =
+  | { photo: PhotoResult }
+  | { platform: PlatformError | null }
+  | 'elapsed'
+  | { text: string }
+  | { failed: Failure }
 type Event<R> =
   { launch: [Records<R>, Environment] } | { environment: Environment } | { resolve: [number, Completion] }
 type Command =
   | { platform: [number, PlatformRequest] }
+  | { pickPhoto: [number, string, PhotoSource] }
+  | { releasePhoto: string }
   | { fetch: [number, HttpRequest] }
   | { after: [number, number] }
   | { cancel: number }
@@ -70,6 +78,7 @@ async function execute(input: HttpRequest, signal: AbortSignal): Promise<Complet
 
 function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Command> {
   const pending = new Map<number, () => void>()
+  let photos: PhotoPicker | undefined
   let hidden = false
   const environment = () => ({ online: navigator.onLine, visible: !hidden && !document.hidden })
   let current = environment()
@@ -124,7 +133,14 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
       for (const command of commands) {
         if ('cancel' in command) cancel(command.cancel)
         else if ('fetch' in command) start(...command.fetch)
-        else if ('platform' in command) {
+        else if ('releasePhoto' in command) photos?.release(command.releasePhoto)
+        else if ('pickPhoto' in command) {
+          const [id, key, source] = command.pickPhoto
+          const controller = new AbortController()
+          pending.set(id, () => controller.abort())
+          photos ??= new PhotoPicker()
+          void photos.pick(key, source, controller.signal).then(photo => resolve(id, { photo }))
+        } else if ('platform' in command) {
           const [id, input] = command.platform
           // Do not await other work before invoking a gesture-gated API.
           // A system sheet cannot be dismissed by JS. Cancellation discards its result.
@@ -145,6 +161,7 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
       window.removeEventListener('pageshow', show)
       document.removeEventListener('visibilitychange', update)
       for (const id of pending.keys()) cancel(id)
+      photos?.dispose()
     },
   }
 }
