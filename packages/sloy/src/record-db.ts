@@ -69,28 +69,44 @@ async function scan(db: IDBDatabase, query: RecordQuery, signal?: AbortSignal) {
       if (matches((value as Record<string, unknown>)[k], fields.has(k))) return true
     return false
   }
-  const found = new Set<string>()
-  const pageSize = 256
+  const found: string[] = []
+  let pageSize = 256
   let range = IDBKeyRange.lowerBound(prefix ? [prefix] : ['', []], !prefix)
   while (!signal?.aborted) {
-    const [keys, rows] = await new Promise<[IDBValidKey[], unknown[]]>((ok, fail) => {
-      const tx = db.transaction('rows', 'readonly')
-      const store = tx.objectStore('rows')
-      const keys = store.getAllKeys(range, pageSize)
-      const rows = store.getAll(range, pageSize)
-      tx.oncomplete = () => ok([keys.result, rows.result])
-      tx.onabort = () => fail(tx.error || new Error('Failed to search records'))
-    })
+    const [keyRequest, rowRequest] = await new Promise<[IDBRequest<IDBValidKey[]>, IDBRequest<unknown[]>]>(
+      (ok, fail) => {
+        const tx = db.transaction('rows', 'readonly')
+        const store = tx.objectStore('rows')
+        const keys = store.getAllKeys(range, pageSize)
+        const rows = store.getAll(range, pageSize)
+        tx.oncomplete = () => ok([keys, rows])
+        tx.onabort = () => fail(tx.error || new Error('Failed to search records'))
+      },
+    )
+    // A newer query may have arrived during the read. Don't materialize the
+    // structured clones or walk their text once the caller has moved on.
     if (signal?.aborted) return []
+    const start = performance.now()
+    const keys = keyRequest.result as string[][]
+    const rows = rowRequest.result
     for (let i = 0; i < keys.length; i++) {
-      const name = (keys[i] as string[])[0]
-      if (!name.startsWith(prefix)) return [...found]
-      if (!found.has(name) && matches(rows[i])) found.add(name)
+      const name = keys[i][0]
+      if (!name.startsWith(prefix)) return found
+      if (name !== found[found.length - 1] && matches(rows[i])) found.push(name)
     }
     if (keys.length < pageSize) break
-    range = IDBKeyRange.lowerBound(keys[keys.length - 1], true)
+    const last = keys[keys.length - 1]
+    // Collections are contiguous. Once we have a hit, skip the rest of
+    // this collection, preserving names such as "body/10" after "body/1".
+    const matched = last[0] === found[found.length - 1]
+    range = IDBKeyRange.lowerBound(matched ? [last[0], []] : last, true)
+    // Only time work on the main thread. A slow disk shouldn't shrink the
+    // batch, while long paragraphs on a slower phone should.
+    const elapsed = performance.now() - start
+    if (elapsed > 2) pageSize = Math.max(32, pageSize / 2)
+    else if (elapsed < 1) pageSize = Math.min(512, pageSize * 2)
   }
-  return [...found]
+  return found
 }
 
 function conflict() {

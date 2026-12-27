@@ -2016,6 +2016,76 @@ test('paged text lookup ignores file bytes, order rows and other collections', a
   expect(result).toEqual({ matches: ['pages/1', 'pages/3'], aborted: [], remaining: ['pages/1'] })
 })
 
+test('a body hit skips unread pages of that document but not adjacent names', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const store = await ui.openRecordStore<{ text: string }>('prefix')
+    const docs = Array.from({ length: 2000 }, (_, i) => ({
+      put: ['body/1', String(i), { text: i === 0 ? 'есть' : 'пусто' }] as [
+        string,
+        string,
+        { text: string },
+      ],
+    }))
+    store.enqueue([
+      ...docs,
+      { put: ['body/1', '\\uffff', { text: 'есть' }] },
+      { put: ['body/10', 'id', { text: 'есть' }] },
+      { put: ['body/11', 'id', { text: 'пусто' }] },
+      { put: ['body/2', 'id', { text: 'есть' }] },
+    ])
+    await store.flush()
+    const pages: unknown[] = []
+    const get = IDBObjectStore.prototype.getAll
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
+      if (this.name === 'rows') pages.push((args[0] as IDBKeyRange).lower)
+      return get.apply(this, args)
+    }
+    try {
+      const hits = await store.search({ prefix: 'body/', fields: ['text'], text: 'Есть' })
+      return { hits, pages }
+    } finally {
+      IDBObjectStore.prototype.getAll = get
+      await store.close()
+    }
+  }, './index.js')
+  expect(result.hits).toEqual(['body/1', 'body/10', 'body/2'])
+  expect(result.pages).toEqual([['body/'], ['body/1', []]])
+})
+
+test('a search superseded during an IDB read leaves the result objects untouched', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const store = await ui.openRecordStore<{ text: string }>('abandoned')
+    store.enqueue([{ put: ['body/1', 'id', { text: 'есть' }] }])
+    await store.flush()
+    const controller = new AbortController()
+    const get = IDBObjectStore.prototype.getAll
+    const descriptor = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'result')!
+    let reads = 0
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
+      const req = get.apply(this, args)
+      req.addEventListener('success', () => controller.abort())
+      Object.defineProperty(req, 'result', {
+        get() {
+          reads++
+          return descriptor.get!.call(req)
+        },
+      })
+      return req
+    }
+    try {
+      const q = { prefix: 'body/', fields: ['text'], text: 'есть' }
+      const hits = await store.search(q, controller.signal)
+      return { hits, reads, cancelled: controller.signal.aborted }
+    } finally {
+      IDBObjectStore.prototype.getAll = get
+      await store.close()
+    }
+  }, './index.js')
+  expect(result).toEqual({ hits: [], reads: 0, cancelled: true })
+})
+
 test('onAppear observes actual page visibility, never dispatching into a disposed host', async ({
   page,
 }) => {

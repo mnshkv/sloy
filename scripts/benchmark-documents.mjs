@@ -291,6 +291,14 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           const bodySearchMs = Math.round(performance.now() - searchStart)
           if (matches.length !== 1 || matches[0] !== 'body/' + count)
             throw Error('Incorrect full-text search')
+          const hitStart = performance.now()
+          const early = await saved.search({
+            text: 'Запланировать встречу',
+            fields: ['text', 'name', 'cells'],
+            prefix: 'body/',
+          })
+          const earlyMatchMs = Math.round(performance.now() - hitStart)
+          if (early.length !== 1 || early[0] !== 'body/1') throw Error('Incorrect early document match')
           await saved.close()
           return {
             indexMs: Math.round(indexMs),
@@ -307,6 +315,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             search,
             firstSearchMs,
             bodySearchMs,
+            earlyMatchMs,
             visibleRows,
             mountedBlocks,
             pageNodes,
