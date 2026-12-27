@@ -16,7 +16,14 @@
   border-radius: 22%;
   box-shadow: 0 5px 18px #24285922;
 }
-.sl-install p {
+.sl-install ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-inline-start: 1.35em;
+}
+.sl-install p,
+.sl-install li {
   line-height: 1.5;
 }
 .sl-install p:last-child {

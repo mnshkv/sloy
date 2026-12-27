@@ -20,6 +20,18 @@ const folders = async (p: Page, name: string) => {
 }
 test.use(duo)
 
+test('Safari install guide exposes the hidden action without opening a database', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: false }))
+  await page.goto(url)
+  const guide = page.locator('.sl-install')
+  await expect(guide.locator('li')).toHaveCount(3)
+  await expect(guide).toContainText('Показать больше')
+  await expect(guide).toContainText('Открыть как веб-приложение')
+  await expect(page.locator('.sl-page')).toHaveCount(0)
+  await expect(guide.locator('li').last()).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0)
+})
+
 test('installed app only, a native editing session survives saving, gestures and offline launch', async ({
   page,
 }) => {

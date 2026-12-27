@@ -143,7 +143,11 @@ export function bindAppearance(mode: Appearance = 'system') {
   let disposed = false
   function refresh() {
     if (disposed || !meta) return
-    const color = getComputedStyle(meta).color
+    const style = getComputedStyle(meta)
+    // A module can run before its CSS. Preserve the declared launch color
+    // until the stylesheet supplies a background, even on a black theme.
+    if (!style.getPropertyValue('--sl-soft')) return
+    const color = style.color
     if (color && color !== meta.content) meta.content = color
   }
   function apply() {
@@ -165,6 +169,7 @@ export function bindAppearance(mode: Appearance = 'system') {
     : undefined
   observer?.observe(root, { attributes: true, attributeFilter: ['data-sl-theme', 'style'] })
   system.addEventListener('change', apply)
+  if (meta && document.readyState !== 'complete') window.addEventListener('load', refresh, { once: true })
   apply()
   return {
     setMode(next: Appearance) {
@@ -177,6 +182,7 @@ export function bindAppearance(mode: Appearance = 'system') {
       disposed = true
       observer?.disconnect()
       system.removeEventListener('change', apply)
+      window.removeEventListener('load', refresh)
       if (previous === null) root.removeAttribute('data-theme')
       else root.setAttribute('data-theme', previous)
       if (meta) {

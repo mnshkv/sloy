@@ -1446,6 +1446,39 @@ test('copying code treats markup as text and ignores a late clipboard result for
   })
 })
 
+test('appearance bound before the first stylesheet keeps the launch color and resolves on load', async ({
+  page,
+}) => {
+  // A host can start loading its theme through a module. When the module
+  // runs first, the meta element still has the user agent's default color.
+  await page.route('**/runtime/launch.html*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html data-sl-theme="material3">
+        <meta charset=utf-8><meta name=theme-color content="#123456">
+        <script type=module>
+          import {bindAppearance} from './index.js'
+          const meta = document.querySelector('[name=theme-color]')
+          const appearance = bindAppearance('light')
+          document.documentElement.dataset.first = meta.content
+          if (location.search) appearance.dispose()
+          for (const href of ['base.css', 'themes.css']) {
+            const sheet = document.createElement('link')
+            sheet.rel = 'stylesheet'
+            sheet.href = href
+            document.head.append(sheet)
+          }
+        </script></html>`,
+    }),
+  )
+  const meta = page.locator('meta[name=theme-color]')
+  await page.goto('./runtime/launch.html')
+  expect(await page.locator('html').getAttribute('data-first')).toBe('#123456')
+  expect(await meta.getAttribute('content')).toBe('rgb(254, 247, 255)')
+  await page.goto('./runtime/launch.html?dispose')
+  expect(await meta.getAttribute('content')).toBe('#123456')
+})
+
 test('appearance syncs the PWA theme color with system, app and custom palettes, then releases ownership', async ({
   page,
 }) => {
