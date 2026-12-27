@@ -36,13 +36,21 @@ export function card(s, engine) {
   const renderer = rows.flatMap(r => r.graphics).join(' ')
   const graphics = /SwiftShader/i.test(renderer)
     ? 'SwiftShader'
-    : /Apple/i.test(renderer)
-      ? 'Apple GPU'
-      : ''
+    : /Metal Renderer/i.test(renderer)
+      ? 'Metal'
+      : /Apple/i.test(renderer)
+        ? 'Apple GPU'
+        : ''
   text(
     1526,
     90,
-    [browserName(engine) + ' ' + version, graphics, cpu].filter(Boolean).join('   /   '),
+    [
+      browserName(engine === 'chromium-gpu' && graphics ? 'chromium' : engine) + ' ' + version,
+      graphics,
+      cpu,
+    ]
+      .filter(Boolean)
+      .join('   /   '),
     27,
     500,
     muted,

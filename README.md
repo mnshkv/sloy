@@ -107,7 +107,7 @@ Page::new("Мой проект", counter).into()
 
 ## Сравнение веб-приложений
 
-[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK.
+[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK. В [результатах на Apple M3](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) доступны таблицы, карточки PNG, CSV и исходные наблюдения.
 
 ## Сборка и тесты
 

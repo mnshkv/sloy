@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { verifyGraphics } from './launch.mjs'
 
 export const actions = {
   lazy: ['toggle', 'preview', 'rail'],
@@ -98,10 +99,19 @@ export function summarize(raw) {
         assert.equal(row.version, version)
         assert.equal(row.backend, backend)
         assert.deepEqual(row.assets, assets)
+        if (engine === 'chromium-gpu') {
+          if (!plan.effects) verifyGraphics(row.renderer)
+          else for (const p of profiles) if (p !== 'static') verifyGraphics(row.effects[p].graphics)
+        }
       }
       const startup = entries(modes, mode =>
         describe(
-          batch.map(r => r.startup[mode].map(x => x[0])),
+          batch.map(r =>
+            r.startup[mode].map(([ready, first]) => {
+              assert(first >= 0 && ready >= first, 'Invalid startup checkpoints')
+              return ready
+            }),
+          ),
           plan.cold,
         ),
       )
@@ -191,18 +201,24 @@ export function compare(sets) {
       extra.plan.engines.every(k => !out.plan.engines.includes(k)),
       'Duplicate browser profile',
     )
-    if (extra.plan.engines.includes('chromium-gpu') && first.plan.engines.includes('chromium')) {
-      for (const r of item.runs.filter(r => r.engine === 'chromium-gpu')) {
-        const original = first.runs.find(a => a.engine === 'chromium' && a.id === r.id)
-        assert.equal(r.version, original.version)
-        assert.equal(r.backend, original.backend)
-        assert.deepEqual(r.assets, original.assets, 'Different downloads in GPU comparison')
-      }
-    }
     out.plan = { ...out.plan, engines: [...out.plan.engines, ...extra.plan.engines] }
     out.rows.push(...extra.rows)
     out.sources.push(extra.source)
-    out.completedAt = extra.completedAt
+    if (extra.startedAt < out.startedAt) out.startedAt = extra.startedAt
+    if (extra.completedAt > out.completedAt) out.completedAt = extra.completedAt
+  }
+  // Also handle reversed files, a third profile and single-file runs with both
+  // Chromium modes. summarize has checked all rounds within each profile.
+  if (out.plan.engines.includes('chromium') && out.plan.engines.includes('chromium-gpu')) {
+    const runs = sets.flatMap(set => set.runs)
+    for (const id of out.plan.apps) {
+      const find = engine => runs.find(r => r.engine === engine && r.id === id)
+      const base = find('chromium')
+      const gpu = find('chromium-gpu')
+      assert.equal(gpu.version, base.version)
+      assert.equal(gpu.backend, base.backend)
+      assert.deepEqual(gpu.assets, base.assets, 'Different downloads in GPU comparison')
+    }
   }
   return out
 }

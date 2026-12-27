@@ -78,14 +78,23 @@ test('reject incomplete runs, duplicate cells, invalid event times or a changed 
   const gpu = structuredClone(alternate)
   gpu.plan.engines = ['chromium-gpu']
   for (const r of gpu.runs) r.engine = 'chromium-gpu'
+  assert.throws(() => compare([alternate, gpu]), /Hardware WebGL/)
+  for (const r of gpu.runs) r.renderer = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3)'
   assert.equal(compare([alternate, gpu]).rows.length, 2)
   for (const r of gpu.runs) r.assets[0].bytes++
   assert.throws(() => compare([alternate, gpu]), /Different downloads/)
+  assert.throws(() => compare([gpu, alternate]), /Different downloads/)
+  assert.throws(() => compare([data, alternate, gpu]), /Different downloads/)
+  const both = structuredClone(alternate)
+  both.plan.engines.push('chromium-gpu')
+  both.runs.push(...gpu.runs)
+  assert.throws(() => compare([both]), /Different downloads/)
   for (const corrupt of [
     t => delete t.completedAt,
     t => t.runs.pop(),
     t => (t.runs[1].round = 0),
     t => t.runs[1].assets[0].bytes++,
+    t => (t.runs[0].startup.lazy[0][1] = 89),
     t => (t.runs[0].input.lazy.preview[0][1] = 11),
   ]) {
     const copy = structuredClone(data)

@@ -282,7 +282,7 @@
       const names = {
         sloy: 'Sloy',
         react: 'React + TS',
-        expo: 'Expo Web',
+        expo: 'Expo · RN Web',
         flutter: 'Flutter JS',
         'flutter-wasm': 'Flutter Wasm',
       }
@@ -372,7 +372,7 @@
               unit: 'мс',
               stats: r => r.startup[mode],
               field: cold,
-              note: 'Новый контекст, локальная сеть. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта. Flutter также ждёт первого сигнала отрисовки движка.',
+              note: 'Новый контекст, локальный сервер. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта. Flutter также ждёт первого сигнала отрисовки движка.',
             }
           }
           return {
@@ -440,7 +440,10 @@
         const stat = c.stats?.(selected)
         const rate = c.field === 'drawsPerSecond'
         const n = stat?.n
-        const parts = [browser[state.engine] + ' ' + selected.version.split('.').slice(0, 2).join('.')]
+        const engine = state.engine === 'webkit' ? 'WebKit' : 'Chromium'
+        const parts = [engine + ' ' + selected.version.split('.').slice(0, 2).join('.')]
+        if (selected.graphics.some(x => x.includes('SwiftShader'))) parts.push('SwiftShader')
+        else if (selected.graphics.some(x => x.includes('Metal Renderer'))) parts.push('Metal')
         if (n)
           parts.push(
             n.toLocaleString('ru-RU') +
@@ -481,7 +484,9 @@
             : selected.id === 'react'
               ? 'React DOM + TypeScript'
               : 'React Native Web + Metro'
-        detail.append(el('strong', '', title(selected) + ' · ' + backend))
+        const versions = s.versions
+        const release = selected.id.startsWith('flutter') ? versions.flutter : versions[selected.id]
+        detail.append(el('strong', '', title(selected) + (release ? ' ' + release : '') + ' · ' + backend))
         if (!stat) {
           const b = selected.bytes
           const breakdown = [

@@ -28,7 +28,7 @@ for (const engine of [webkit, chromium]) {
       assert.deepEqual(errors, [])
       // Exercise every combination locally, including switching from a dynamic
       // effect to static while the WebGL-only metric is selected.
-      const views = await page.evaluate(({ apps, engines }) => {
+      const views = await page.evaluate(({ plan: { apps, engines }, rows }) => {
         let checked = 0
         const all = selector => [...document.querySelectorAll(selector)]
         const select = (key, value) => {
@@ -38,7 +38,7 @@ for (const engine of [webkit, chromium]) {
           field.dispatchEvent(new Event('change'))
         }
         const options = key => all('#select-' + key + ' option').map(opt => opt.value)
-        function check() {
+        function check(engine, id) {
           const bars = all('.bar')
           if (bars.length !== apps.length || !document.getElementById('metric').textContent)
             throw Error('Empty bars')
@@ -47,34 +47,57 @@ for (const engine of [webkit, chromium]) {
           const values = bars.map(b => b.querySelector('.value').getBoundingClientRect().width)
           if (!values.every(v => v >= 0 && v <= innerWidth)) throw Error('Invalid bar width')
           if (/undefined|NaN|Infinity/.test(document.body.innerText)) throw Error('Missing numbers')
-          if (!all('.bar[aria-pressed=true]').length) throw Error('No selected detail')
+          const selected = document.querySelector('.bar[aria-pressed=true]')
+          if (selected?.dataset.app !== id) throw Error('Wrong selected detail')
+          const current = rows.find(r => r.id === id && r.engine === engine)
+          const value = key => document.getElementById('select-' + key)?.value
+          const mode = value('mode')
+          const profile = value('profile')
+          const action = value('action')
+          let expected
+          if (value('start') === 'ready') expected = current.startup[mode][value('cold')]
+          else if (value('start') === 'gzip') expected = current.bytes.gzip / 1000
+          else if (value('start') === 'js') expected = (current.bytes.js + current.bytes.wasm) / 1000
+          else if (action) expected = current.input[mode ?? action][action][value('pct')]
+          else expected = (profile ? current.effects[profile] : current.scroll[mode])[value('interval')]
+          const printed = selected.querySelector('.number').textContent.replace(/\s/g, '').replace(',', '.')
+          const tolerance = printed.match(/\.(\d+)/)?.[1].length === 2 ? 0.00501 : 0.05001
+          if (!(Math.abs(parseFloat(printed) - expected) < tolerance))
+            throw Error([engine, id, printed, expected].join(' '))
           checked++
+        }
+        // Changing one selector can add or remove the others. Enumerate the
+        // live options at each level, including both eager and lazy actions.
+        function exercise(engine, depth = 0) {
+          const field = all('#filters select')[depth]
+          if (field) {
+            const key = field.id.slice('select-'.length)
+            for (const value of options(key)) {
+              select(key, value)
+              exercise(engine, depth + 1)
+            }
+          } else {
+            for (const id of apps) {
+              document.querySelector('.bar[data-app="' + id + '"]').click()
+              check(engine, id)
+            }
+          }
         }
         if (all('#engines button').length !== engines.length) throw Error('Missing engine')
         for (let j = 0; j < engines.length; j++) {
           all('#engines button')[j].click()
           for (let i = 0; i < all('#areas button').length; i++) {
             all('#areas button')[i].click()
-            check()
-            for (const key of ['start', 'action', 'profile', 'mode', 'cold', 'pct', 'interval']) {
-              for (const value of options(key)) {
-                select(key, value)
-                check()
-              }
-            }
+            exercise(engines[j])
             if (options('interval').includes('drawsPerSecond')) {
               select('interval', 'drawsPerSecond')
               select('profile', 'static')
-              check()
-            }
-            for (const id of apps) {
-              document.querySelector('.bar[data-app="' + id + '"]').click()
-              check()
+              check(engines[j], apps.at(-1))
             }
           }
         }
         return checked
-      }, data.plan)
+      }, data)
       assert.deepEqual(errors, [])
       console.log('OK report', engine.name(), width, colorScheme, views, 'states')
       await page.close()

@@ -4,7 +4,12 @@ export const browserName = id =>
   ({ webkit: 'WebKit', chromium: 'Chromium', 'chromium-gpu': 'Chromium с аппаратным ускорением' })[id]
 export const appName = r =>
   r.id === 'flutter-wasm' && r.backend.startsWith('JS') ? 'Flutter --wasm¹' : labels[r.id]
-const fmt = (v, places = 1) => v.toFixed(places).replace('.', ',')
+const fmt = (v, places = 1) =>
+  v.toLocaleString('ru-RU', {
+    useGrouping: false,
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  })
 function table(rows, metrics) {
   const line = cells => '| ' + cells.join(' | ') + ' |'
   return [
@@ -64,7 +69,9 @@ export function markdown(s) {
         ['Загрузка, КБ', r => fmt(r.bytes.gzip / 1000)],
         ['Из них JS, КБ', r => fmt(r.bytes.js / 1000)],
         ['Wasm, КБ', r => fmt(r.bytes.wasm / 1000)],
+        ['CSS, КБ', r => fmt(r.bytes.css / 1000)],
         ['Шрифты, КБ', r => fmt(r.bytes.fonts / 1000)],
+        ['Прочее, КБ', r => fmt(r.bytes.other / 1000)],
         ['Окно строк p50, мс', r => fmt(r.startup.lazy.p50)],
         ['Окно строк p95, мс', r => fmt(r.startup.lazy.p95)],
         ['Все 1 000 p50, мс', r => fmt(r.startup.eager.p50)],
@@ -137,6 +144,7 @@ export function csv(s) {
       rows.push([r.engine, r.version, r.id, r.backend, mode, metric, unit, ...columns])
     }
     line('startup', 'transfer', 'gzip B', r.bytes.gzip)
+    for (const key of ['js', 'wasm', 'css', 'fonts', 'other']) line('startup', key, 'gzip B', r.bytes[key])
     for (const [mode, timing] of Object.entries(r.startup)) line(mode, 'ready', 'ms', null, timing)
     for (const [mode, actions] of Object.entries(r.input))
       for (const [name, timing] of Object.entries(actions)) line(mode, name, 'ms', null, timing)
@@ -150,7 +158,6 @@ export function csv(s) {
     }
   }
   return (
-    rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(',')).join('\r\n') +
-    '\r\n'
+    rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(',')).join('\n') + '\n'
   )
 }

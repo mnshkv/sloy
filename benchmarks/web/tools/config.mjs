@@ -8,8 +8,8 @@ export const apps = ['sloy', 'react', 'expo', 'flutter', 'flutter-wasm']
 export const engines = ['webkit', 'chromium']
 export const labels = {
   sloy: 'Sloy',
-  react: 'React TS',
-  expo: 'Expo Web',
+  react: 'React + TS',
+  expo: 'Expo · RN Web',
   flutter: 'Flutter JS',
   'flutter-wasm': 'Flutter Wasm',
 }
