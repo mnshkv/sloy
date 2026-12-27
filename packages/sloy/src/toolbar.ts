@@ -146,7 +146,12 @@ export class Toolbar {
   private showMenu() {
     if (this.popup) return
     const rest = this.config.menu?.(this.more) || []
-    const extra = this.overflow.map(({ button: b, overflow }): MenuItem => ({
+    // Opening the modal can blur the editor, and closing it can restore
+    // focus. Both may rebuild the buttons synchronously. Keep the commands
+    // the user saw and check the lifetime of the bar that owns them.
+    const commands = this.overflow
+    const available = () => this.el.isConnected && !this.el.closest('[inert],[hidden]')
+    const extra = commands.map(({ button: b, overflow }): MenuItem => ({
       text: b.getAttribute('aria-label') || b.title,
       icon:
         b.querySelector('svg')?.cloneNode(true) ??
@@ -156,7 +161,7 @@ export class Toolbar {
       danger: b.classList.contains('sl-danger'),
       disabled: b.disabled,
       action: () => {
-        if (b.disabled || !b.isConnected || this.el.closest('[inert],[hidden]')) return
+        if (b.disabled || !available()) return
         if (overflow) overflow(this.more)
         else b.click()
       },
@@ -173,9 +178,10 @@ export class Toolbar {
         this.popup = undefined
       },
     )
+    if (!available()) return this.popup.close()
     for (let owner: HTMLElement | null = this.el; owner; owner = owner.parentElement)
       watch.observe(owner, { attributeFilter: ['inert', 'hidden'] })
-    for (const item of this.overflow) watch.observe(item.button, { attributeFilter: ['disabled'] })
+    for (const item of commands) watch.observe(item.button, { attributeFilter: ['disabled'] })
   }
   private fit(focused: Element | null = document.activeElement) {
     const vertical = this.el.getAttribute('aria-orientation') === 'vertical'

@@ -83,6 +83,61 @@ test('a viewport callback can replace a stack including its sheet and alert', as
   }
 })
 
+test('overflow keeps the invoked editing command when modal focus rebuilds the buttons', async ({
+  page,
+}) => {
+  const panel = await page.evaluateHandle(async entry => {
+    const { Toolbar, button }: typeof import('@sloy/ui') = await import(entry)
+    const bar = new Toolbar({ label: 'Правка', overflowLabel: 'Ещё' })
+    bar.el.style.cssText = 'height:260px;width:44px;'
+    const field = document.createElement('input')
+    document.querySelector('main')!.append(field, bar.el)
+    const events: string[] = []
+    const command = button('Таблица', '+', () => events.push('plain'))
+    const change = () =>
+      bar.set([
+        {
+          button: button('Печать', 'P', () => events.push('other')),
+          placement: 'secondary',
+          menuOnly: true,
+        },
+      ])
+    field.onblur = change
+    const open = () => {
+      field.focus()
+      bar.set([
+        {
+          button: command,
+          placement: 'secondary',
+          menuOnly: true,
+          overflow: () => events.push('table'),
+        },
+      ])
+      bar.el.querySelector<HTMLButtonElement>('.sl-more')!.click()
+      return command.isConnected
+    }
+    return { open, events, command, bar, field }
+  }, './index.js')
+  const item = page.getByRole('menuitem', { name: 'Таблица' })
+  expect(await panel.evaluate(p => p.open())).toBe(false)
+  await item.tap()
+  expect(await panel.evaluate(p => p.events)).toEqual(['table'])
+  expect(await panel.evaluate(p => p.open())).toBe(false)
+  await expect(item).toBeVisible()
+  await panel.evaluate(p => {
+    p.command.disabled = true
+  })
+  await expect(item).toHaveCount(0)
+  expect(await panel.evaluate(p => p.events)).toEqual(['table'])
+  await panel.evaluate(p => {
+    p.field.onblur = () => p.bar.dispose()
+    p.command.disabled = false
+    p.open()
+  })
+  await expect(page.locator('dialog.sl-popup')).toHaveCount(0)
+  await panel.dispose()
+})
+
 for (const entry of ['./index.js', './stack.js']) {
   test(entry + ' owns its overflow menu through editing, navigation and disposal', async ({ page }) => {
     if (entry === './stack.js') {
