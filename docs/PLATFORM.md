@@ -36,6 +36,7 @@ pub enum Action {
     #[serde(skip)]
     Picked(PhotoResult),
     Share,
+    HideText,
     #[serde(skip)]
     Shared(PlatformResult),
 }
@@ -63,6 +64,7 @@ impl Application for Model {
                 self.cover = None;
                 cx.release_photo("cover");
             }
+            UiEvent::Action(HideText) => self.show_text = false,
             UiEvent::Action(Share) => {
                 cx.share("invite", ShareContent::new(INVITE), Shared);
                 cx.preserve_scene();
@@ -92,20 +94,22 @@ impl Application for Model {
             cover,
             View::heading("Экскурсия по набережной"),
             View::label("Суббота, 11:00", Icon::Calendar),
-            View::menu("Обложка", choices).button_style(ButtonStyle::Tinted),
         ];
-        if self.cover.is_none() {
-            items.push(View::switch("Остановить анимацию", self.still, Action::Still));
-        }
-        items.push(View::button("Поделиться текстом", Action::Share)
-            .button_style(ButtonStyle::Prominent));
         if self.show_text {
             items.push(View::copyable_text(INVITE, [
                 "Скопировать", "Скопировано", "Текст выделен",
             ]));
+            items.push(View::button("Скрыть текст", Action::HideText));
+        } else {
+            items.push(View::button("Поделиться текстом", Action::Share)
+                .button_style(ButtonStyle::Prominent));
+        }
+        items.push(View::menu("Обложка", choices).button_style(ButtonStyle::Tinted));
+        if self.cover.is_none() {
+            items.push(View::switch("Остановить анимацию", self.still, Action::Still));
         }
         let theme = if self.hig { Theme::hig() } else { Theme::material3() };
-        let page = Page::new("Приглашение", View::column(items)).toolbar([
+        let page = Page::new("Приглашение", View::column(items).gap(12)).toolbar([
             ToolbarItem::new(
                 Placement::Primary,
                 if self.hig { "Включить Material 3" } else { "Включить HIG" },

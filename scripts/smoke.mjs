@@ -356,8 +356,24 @@ async function checkPlatformGuide(cwd) {
         await page.getByRole('menuitem', { name: 'Вернуть градиент' }).click()
         await mesh.waitFor()
         assert.equal(await photo.count(), 0)
-        await page.getByRole('button', { name: 'Поделиться текстом' }).click()
-        await page.getByRole('button', { name: 'Скопировать' }).waitFor()
+        await page.setViewportSize({ width: 320, height: 570 })
+        const share = page.getByRole('button', { name: 'Поделиться текстом' })
+        const copy = page.getByRole('button', { name: 'Скопировать' })
+        await share.click()
+        await copy.waitFor()
+        // A button below the fold would pass a plain visibility check.
+        // Do this before Playwright can auto-scroll the copy action into view.
+        const rect = await copy.boundingBox()
+        assert(rect && rect.y >= 0 && rect.y + rect.height <= 570)
+        assert(
+          await copy.evaluate(el => {
+            const { x, y, width, height } = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+          }),
+        )
+        await page.getByRole('button', { name: 'Скрыть текст' }).click()
+        await share.waitFor()
+        await page.setViewportSize({ width: 390, height: 844 })
         await page.evaluate(async () => {
           await navigator.serviceWorker.ready
         })
