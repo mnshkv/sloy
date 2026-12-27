@@ -239,7 +239,7 @@ function pageTools<M>(
     const active = document.activeElement
     // Tab and a pointer down may move focus to a command before its click.
     // Keep the same slots under the finger until the action runs.
-    if (editing && bar.el.contains(active)) return
+    if (editing && (bar.el.contains(active) || bar.menuOpen)) return
     const next =
       !!active &&
       el.contains(active) &&
@@ -367,7 +367,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   }
 }
 
-function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
+function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, features: typeof fullPage) {
   type Layer = {
     id: string
     host: ReturnType<typeof pageHost<M>>
@@ -439,7 +439,7 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
       for (const [i, { id, page }] of next.pages.entries()) {
         const top = i === next.pages.length - 1
         if (i >= shared) {
-          const host = pageHost(sink, options, fullPage)
+          const host = pageHost(sink, options, features)
           const layer: Layer = { id, host }
           if (i > 0)
             layer.release = backSwipe(host.el, () => layers.at(-1) === layer, pop, layers[i - 1].host.el)
@@ -487,16 +487,44 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
   }
 }
 
-// Assign the page before observing the viewport. The first onChange
-// callback runs synchronously and can itself cause a scene update.
-function showPage<M>(root: HTMLElement, page: ReturnType<typeof pageHost<M>>, options: SceneOptions) {
+// Measure immediately, but let application code replace or dispose this scene
+// only after we own its observer and have applied the entire first frame.
+function sceneChanges(options: SceneOptions) {
+  if (!options.onChange) return
+  let ready = false
+  let initial: SceneTraits | undefined
+  return {
+    change(traits: SceneTraits) {
+      if (ready) options.onChange?.(traits)
+      else initial = traits
+    },
+    commit() {
+      if (ready) return
+      ready = true
+      const first = initial
+      initial = undefined
+      if (first) options.onChange?.(first)
+    },
+    reset() {
+      ready = false
+      initial = undefined
+    },
+  }
+}
+
+function showPage<M>(
+  root: HTMLElement,
+  page: ReturnType<typeof pageHost<M>>,
+  options: SceneOptions,
+  changes: ReturnType<typeof sceneChanges>,
+) {
   root.classList.add('sl-single')
   root.replaceChildren(page.el)
   return observeViewport(
     root,
     traits => {
       page.axis(traits.axis)
-      options.onChange?.(traits)
+      changes?.change(traits)
     },
     options,
   )
@@ -522,6 +550,7 @@ function clearScene(root: HTMLElement) {
 // route, presentation and split-view state into the application bundle.
 export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
   const theme = sceneTheme()
+  const changes = sceneChanges(options)
   let page: ReturnType<typeof pageHost<M>> | undefined
   let viewport: ReturnType<typeof observeViewport> | undefined
   return {
@@ -535,9 +564,10 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
       if (!page) {
         root.classList.add('sl-scene')
         page = pageHost(sink, options)
-        viewport = showPage(root, page, options)
+        viewport = showPage(root, page, options, changes)
       }
       page.update(outer)
+      changes?.commit()
     },
     refresh() {
       viewport?.refresh()
@@ -546,12 +576,75 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
       viewport?.swapSide()
     },
     dispose() {
+      changes?.reset()
       theme()
       viewport?.dispose()
       page?.dispose()
       page = viewport = undefined
       clearScene(root)
     },
+  }
+}
+
+// Keep the same navigation, toolbar and input lifetimes as the full scene.
+// Passing the basic view factory explicitly leaves extended controls, sheets,
+// split views and tabs outside the stack entry's dependency graph.
+const stackPage = { createView: createViewHost, pageTools }
+export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
+  const theme = sceneTheme()
+  const changes = sceneChanges(options)
+  let single: ReturnType<typeof pageHost<M>> | undefined
+  let stack: ReturnType<typeof stackHost<M>> | undefined
+  let viewport: ReturnType<typeof observeViewport> | undefined
+  const needsEditor = (page: Page<M>) => page.toolbar?.some(tool => tool.editorCommand)
+  const reset = () => {
+    changes?.reset()
+    theme()
+    viewport?.dispose()
+    single?.dispose()
+    stack?.dispose()
+    single = stack = viewport = undefined
+    clearScene(root)
+  }
+  return {
+    update(frame: Scene<M>) {
+      const scene = frame.kind === 'themed' ? frame.base : frame
+      if (scene.kind !== 'page' && scene.kind !== 'stack')
+        throw new TypeError('Use @sloy/ui and base.css for ' + scene.kind)
+      if (scene.kind === 'page' ? needsEditor(scene) : scene.pages.some(p => needsEditor(p.page)))
+        throw new TypeError('Use @sloy/ui and base.css for editor commands')
+      if (scene.kind === 'page' ? stack : single) reset()
+      theme(frame.kind === 'themed' ? frame.theme : undefined)
+      if (!single && !stack) root.classList.add('sl-scene')
+      if (scene.kind === 'page') {
+        if (!single) {
+          single = pageHost(sink, options, stackPage)
+          viewport = showPage(root, single, options, changes)
+        }
+        single.update(scene)
+      } else {
+        if (!stack) {
+          stack = stackHost(root, sink, options, stackPage)
+          viewport = observeViewport(
+            root,
+            traits => {
+              stack?.axis(traits.axis)
+              changes?.change(traits)
+            },
+            options,
+          )
+        }
+        stack.update(scene)
+      }
+      changes?.commit()
+    },
+    refresh() {
+      viewport?.refresh()
+    },
+    swapSide() {
+      viewport?.swapSide()
+    },
+    dispose: reset,
   }
 }
 
@@ -565,6 +658,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   let stack: ReturnType<typeof stackHost<M>> | undefined
   let tabs: ReturnType<typeof tabHost<M>> | undefined
   const theme = sceneTheme()
+  const changes = sceneChanges(options)
   let current: BaseScene<M> | undefined
   let form: ReturnType<typeof sheetHost<M>> | undefined
   let prompt: ReturnType<typeof alertHost<M>> | undefined
@@ -577,9 +671,10 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
       panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
     }
-    options.onChange?.(traits)
+    changes?.change(traits)
   }
   const reset = () => {
+    changes?.reset()
     theme()
     prompt?.dispose()
     prompt = undefined
@@ -627,18 +722,18 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       if (scene.kind === 'page') {
         if (!single) {
           single = pageHost(sink, options, fullPage)
-          viewport = showPage(root, single, options)
+          viewport = showPage(root, single, options, changes)
         }
         single.update(scene)
       } else if (scene.kind === 'tabs') {
         if (!tabs) {
-          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options))
+          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options, fullPage))
           viewport = observeViewport(root, layout, options)
         }
         tabs.update(scene)
       } else if (scene.kind === 'stack') {
         if (!stack) {
-          stack = stackHost(root, sink, options)
+          stack = stackHost(root, sink, options, fullPage)
           viewport = observeViewport(root, layout, options)
         }
         stack.update(scene)
@@ -672,6 +767,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         if (prompt) prompt.update(alert)
         else prompt = alertHost(alert, sink)
       }
+      changes?.commit()
     },
     swapSide() {
       viewport?.swapSide()

@@ -20,7 +20,9 @@ npm run dev
 
 В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
 
-В варианте `--compact` поддерживаются формы, поиск и виртуальные списки. Для панели команд, дополнительных экранов, изображений и графики в `main.ts` замените `@sloy/ui/page.css` на `@sloy/ui/base.css` и `@sloy/ui/page` на `@sloy/ui`. Затем выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища. [Состав облегчённого варианта](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#одна-страница).
+В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page` и `@sloy/ui/page.css` на `@sloy/ui/stack` и `@sloy/ui/stack.css`.
+
+Для вкладок, диалогов, изображений, редактора документов и графики используйте `@sloy/ui` и `@sloy/ui/base.css`. После смены импортов на полную версию выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
 
 Для форматированного текста дополнительно укажите `editor: documentEditor()` в `launchApp` с `mountLocal`. Вариант `Stored` и `mountRecords` подключает редактор автоматически. [Готовые примеры](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).
 

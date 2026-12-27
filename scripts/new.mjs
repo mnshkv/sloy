@@ -7,6 +7,34 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
 export const templates = ['app', 'tabs', 'minimal', 'stack', 'split', 'notes']
+const compactHosts = new Map([
+  ['minimal', '@sloy/ui/page'],
+  ['stack', '@sloy/ui/stack'],
+])
+// Check the same entry points and shared styles in doctor and both npm packages.
+export const uiFiles = [
+  'index.js',
+  'index.d.ts',
+  'base.css',
+  'page.js',
+  'page.d.ts',
+  'page.css',
+  'stack.js',
+  'stack.d.ts',
+  'stack.css',
+  'toolbar.css',
+  'stack-layout.css',
+  'page-toolbar.css',
+  'popup.css',
+  'tool-surface.css',
+  'scene-tools.css',
+  'foundation.css',
+  'scene.css',
+  'layout.css',
+  'install.css',
+  'themes.css',
+  'offline.mjs',
+]
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
@@ -15,19 +43,7 @@ export function bundledUI() {
   const fix = existsSync(join(root, 'scripts/library.mjs'))
     ? 'Выполните npm run build:ui'
     : 'Распакуйте SDK заново из архива этой версии'
-  const entries = [
-    'index.js',
-    'index.d.ts',
-    'base.css',
-    'page.js',
-    'page.d.ts',
-    'page.css',
-    'foundation.css',
-    'install.css',
-    'themes.css',
-    'offline.mjs',
-  ]
-  const missing = entries.find(file => !existsSync(join(lib, file)))
+  const missing = uiFiles.find(file => !existsSync(join(lib, file)))
   if (missing) return { ok: false, detail: 'Нет файла ' + missing, fix }
   try {
     const detail = JSON.parse(readFileSync(join(lib, 'package.json'), 'utf8')).version
@@ -52,8 +68,9 @@ export function createApp(
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))
   if (!templates.includes(template)) throw new Error('Неизвестный шаблон: ' + template)
-  if (compact && (template !== 'minimal' || shaders))
-    throw new Error('Режим --compact поддерживает шаблон minimal без --shaders.')
+  const compactHost = compact && compactHosts.get(template)
+  if (compact && (!compactHost || split || shaders))
+    throw new Error('Режим --compact поддерживает шаблоны minimal и stack без --shaders.')
   const out = resolve(directory)
   const title = (name ?? basename(out)).trim()
   if (!title || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Укажите однострочное название проекта')
@@ -73,6 +90,7 @@ export function createApp(
       'build.mjs',
       'size.mjs',
       'wasm-paths.mjs',
+      'web-targets.mjs',
       'README.md',
       'tsconfig.json',
       'theme.css',
@@ -136,10 +154,10 @@ export function createApp(
     let entry = read('templates/app/main.ts')
       .replaceAll('mountLocal', host)
       .replace('sloy.example.v1', crate + '.v1')
-    if (compact)
+    if (compactHost)
       entry = entry
-        .replace('@sloy/ui/base.css', '@sloy/ui/page.css')
-        .replace("from '@sloy/ui'", "from '@sloy/ui/page'")
+        .replace('@sloy/ui/base.css', compactHost + '.css')
+        .replace("from '@sloy/ui'", "from '" + compactHost + "'")
     put('main.ts', entry)
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     let html = read('templates/app/index.html').replace('Мой проект', () => safe)

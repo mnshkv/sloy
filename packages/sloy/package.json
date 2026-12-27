@@ -6,6 +6,8 @@
     ".": "./src/index.ts",
     "./page": "./src/page.ts",
     "./page.css": "./src/page.css",
+    "./stack": "./src/stack.ts",
+    "./stack.css": "./src/stack.css",
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
     "./themes.css": "./src/themes.css",

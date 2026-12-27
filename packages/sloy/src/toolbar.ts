@@ -58,6 +58,7 @@ export class Toolbar {
   private overflow: ToolbarItem[] = []
   private groups: HTMLElement[] = []
   private compressedFocus?: HTMLButtonElement
+  private popup?: ReturnType<typeof menu>
   constructor(config: Config) {
     this.config = config
     this.el = h('div', {
@@ -89,6 +90,7 @@ export class Toolbar {
     this.observer.observe(this.el)
   }
   set(items: (ToolbarItem | false | undefined | null)[]) {
+    this.popup?.close()
     this.items = items.filter((item): item is ToolbarItem => !!item)
     this.render()
   }
@@ -138,7 +140,11 @@ export class Toolbar {
     reconcileChildren(this.el, nodes)
     this.fit(focused)
   }
+  get menuOpen() {
+    return !!this.popup
+  }
   private showMenu() {
+    if (this.popup) return
     const rest = this.config.menu?.(this.more) || []
     const extra = this.overflow.map(({ button: b, overflow }): MenuItem => ({
       text: b.getAttribute('aria-label') || b.title,
@@ -149,9 +155,27 @@ export class Toolbar {
           : undefined),
       danger: b.classList.contains('sl-danger'),
       disabled: b.disabled,
-      action: () => (overflow ? overflow(this.more) : b.click()),
+      action: () => {
+        if (b.disabled || !b.isConnected || this.el.closest('[inert],[hidden]')) return
+        if (overflow) overflow(this.more)
+        else b.click()
+      },
     }))
-    menu(this.more, [...extra, extra.length > 0 && rest.length > 0 && 'line', ...rest], this.more.title)
+    // A popup lives in document.body, outside its owning page. Invalidate
+    // only that popup when the page leaves or its command snapshot expires.
+    const watch = new MutationObserver(() => this.popup?.close())
+    this.popup = menu(
+      this.more,
+      [...extra, extra.length > 0 && rest.length > 0 && 'line', ...rest],
+      this.more.title,
+      () => {
+        watch.disconnect()
+        this.popup = undefined
+      },
+    )
+    for (let owner: HTMLElement | null = this.el; owner; owner = owner.parentElement)
+      watch.observe(owner, { attributeFilter: ['inert', 'hidden'] })
+    for (const item of this.overflow) watch.observe(item.button, { attributeFilter: ['disabled'] })
   }
   private fit(focused: Element | null = document.activeElement) {
     const vertical = this.el.getAttribute('aria-orientation') === 'vertical'
@@ -205,6 +229,7 @@ export class Toolbar {
     if (target && document.activeElement !== target) target.focus({ preventScroll: true })
   }
   dispose() {
+    this.popup?.close()
     this.observer.disconnect()
     this.el.remove()
   }

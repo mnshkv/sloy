@@ -18,6 +18,8 @@ const publish = {
     '.': { types: './index.d.ts', import: './index.js' },
     './page': { types: './page.d.ts', import: './page.js' },
     './page.css': './page.css',
+    './stack': { types: './stack.d.ts', import: './stack.js' },
+    './stack.css': './stack.css',
     './shell.css': './shell.css',
     './base.css': './base.css',
     './themes.css': './themes.css',

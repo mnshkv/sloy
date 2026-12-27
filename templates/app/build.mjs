@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync } from 'node:fs'
 import { buildOffline } from '@sloy/ui/offline'
 import { build } from 'vite'
+import { webTargets } from './web-targets.mjs'
 import { wasmPaths } from './wasm-paths.mjs'
 
 if (process.argv[2] === 'wasm') {
@@ -33,7 +34,7 @@ if (process.argv[2] === 'wasm') {
   const [from] = files
   copyFileSync(from, 'public/app.wasm')
 } else if (process.argv[2] === 'web') {
-  await build({ base: './', build: { target: 'es2022' } })
+  await build({ base: './', build: webTargets })
   const { hash } = buildOffline()
   console.log('PWA', hash)
 } else throw new Error('Use npm run build')

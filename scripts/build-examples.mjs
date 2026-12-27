@@ -2,10 +2,11 @@ import { resolve, join } from 'node:path'
 import { createApp } from './new.mjs'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { build } from 'vite'
+import { webTargets } from '../templates/app/web-targets.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 for (const app of ['counter', 'packing', 'catalog']) {
   const root = 'examples/' + app
-  await build({ configFile: false, root, base: './', build: { target: 'es2022', emptyOutDir: true } })
+  await build({ configFile: false, root, base: './', build: { ...webTargets, emptyOutDir: true } })
   if (app === 'packing') buildOffline(root + '/dist')
 }
 
@@ -24,7 +25,7 @@ for (const [example, template, name] of [
       configFile: false,
       root: app,
       base: './',
-      build: { target: 'es2022', outDir, emptyOutDir: true },
+      build: { ...webTargets, outDir, emptyOutDir: true },
     })
     buildOffline(outDir)
   } finally {
@@ -43,7 +44,7 @@ const portable = await build({
   configFile: false,
   define: { 'import.meta.env.SLOY_CATALOG_MODULE': JSON.stringify(moduleUrl) },
   build: {
-    target: 'es2022',
+    ...webTargets,
     write: false,
     minify: true,
     lib: { entry: catalog + '/main.ts', formats: ['es'] },
@@ -72,7 +73,7 @@ writeFileSync(catalog + '/dist/catalog.html', html)
 const bundle = await build({
   configFile: false,
   build: {
-    target: 'es2022',
+    ...webTargets,
     write: false,
     minify: true,
     lib: { entry: 'examples/catalog/themes.ts', formats: ['iife'], name: 'SloyThemes' },

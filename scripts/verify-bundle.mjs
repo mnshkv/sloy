@@ -23,7 +23,11 @@ import { withBuild } from './test-server.mjs'
 import { frameworkManifest, output as out, references, starters } from './distribution.mjs'
 const workspace = mkdtempSync(join(tmpdir(), 'sloy-release-'))
 const consumer = join(workspace, 'local CLI')
-const compact = join(consumer, 'compact', 'sloy-minimal')
+const compactRoot = join(consumer, 'compact')
+const compactHosts = new Map([
+  ['sloy-minimal', 'page'],
+  ['sloy-starter', 'stack'],
+])
 const offline = process.argv.includes('--offline')
 const env = { ...process.env, CARGO_TARGET_DIR: join(workspace, 'target') }
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
@@ -239,30 +243,40 @@ function installCLI(file, version) {
     else command('create', name, '--template', template)
     compare(join(cwd, name), join(workspace, name))
   }
-  mkdirSync(dirname(compact))
-  command('create', compact, '--compact')
-  const entry = read(join(compact, 'main.ts'))
-  assert.match(entry, /from '@sloy\/ui\/page'/)
-  // Switching the documented imports must restore the full host, including
-  // the lazy shader loader, without copying any additional code.
-  assert.equal(
-    entry.replace('@sloy/ui/page.css', '@sloy/ui/base.css').replace('@sloy/ui/page', '@sloy/ui'),
-    read(join(workspace, 'sloy-minimal/main.ts')),
-  )
-  compare(join(workspace, 'sloy-minimal/src'), join(compact, 'src'))
-  const stylesheet = join(cwd, 'node_modules/sloy-sdk/packages/sloy/lib/page.css')
-  const css = read(stylesheet)
-  rmSync(stylesheet)
-  try {
-    const doctor = spawnSync(program, [...prefix, 'doctor', '--json'], { cwd, env, encoding: 'utf8' })
-    assert.equal(doctor.status, 1)
-    const ui = JSON.parse(doctor.stdout).checks.find(check => check.name === 'UI')
-    assert.equal(ui.ok, false)
-    assert.match(ui.detail, /page\.css/)
-    assert.throws(() => command('create', 'broken', '--compact'), /page\.css/)
-    assert(!existsSync(join(cwd, 'broken')))
-  } finally {
-    writeFileSync(stylesheet, css)
+  mkdirSync(compactRoot)
+  for (const [name, host] of compactHosts) {
+    const compact = join(compactRoot, name)
+    const args = host === 'page' ? ['--compact'] : ['--template', 'stack', '--compact']
+    command('create', compact, ...args)
+    const entry = read(join(compact, 'main.ts'))
+    const path = '@sloy/ui/' + host
+    assert(entry.includes("import '" + path + ".css'"))
+    assert(entry.includes("from '" + path + "'"))
+    // Switching the documented imports must restore the full host, including
+    // the lazy shader loader, without copying any additional code.
+    assert.equal(
+      entry.replace(path + '.css', '@sloy/ui/base.css').replace(path, '@sloy/ui'),
+      read(join(workspace, name, 'main.ts')),
+    )
+    compare(join(workspace, name, 'src'), join(compact, 'src'))
+    const file = host + '.css'
+    const stylesheet = join(cwd, 'node_modules/sloy-sdk/packages/sloy/lib', file)
+    const css = read(stylesheet)
+    rmSync(stylesheet)
+    try {
+      const doctor = spawnSync(program, [...prefix, 'doctor', '--json'], { cwd, env, encoding: 'utf8' })
+      assert.equal(doctor.status, 1)
+      const ui = JSON.parse(doctor.stdout).checks.find(check => check.name === 'UI')
+      assert.equal(ui.ok, false)
+      assert(ui.detail.includes(file))
+      assert.throws(
+        () => command('create', 'broken', ...args),
+        error => error.stderr.includes(file),
+      )
+      assert(!existsSync(join(cwd, 'broken')))
+    } finally {
+      writeFileSync(stylesheet, css)
+    }
   }
   console.log('Installed executable CLI from TGZ offline and reproduced all templates')
 }
@@ -398,24 +412,22 @@ try {
     writeFileSync(lib, read(lib) + '\n#[allow(dead_code)]\nmod ' + moduleName + ' {\n' + code + '\n}\n')
   }
   // Use the very same source, including the copied theme examples, in both hosts.
+  const compact = join(compactRoot, 'sloy-minimal')
   writeFileSync(join(compact, 'src/lib.rs'), read(lib))
-  let minimal
-  for (const [name, template] of starters) {
-    const sizes = await testStarter(join(workspace, name), template)
-    if (template === 'minimal') minimal = sizes
-    console.log(name, 'built from archive and edited in WebKit')
-  }
-  const slim = await testStarter(compact, 'minimal')
-  assert(
-    readFileSync(join(compact, 'dist/app.wasm')).equals(
-      readFileSync(join(workspace, 'sloy-minimal/dist/app.wasm')),
-    ),
-    'The same Rust source must produce identical Wasm in the CLI and archive directories',
-  )
   const webBytes = sizes => sizes.js.gzip + sizes.css.gzip
-  assert(webBytes(slim) < webBytes(minimal), 'The compact import must reduce JS + CSS')
-  console.log('Minimal JS + CSS gzip, full and compact:', webBytes(minimal), webBytes(slim))
-  console.log('Compact project built from the installed CLI and edited in WebKit')
+  for (const [name, template] of starters) {
+    const full = await testStarter(join(workspace, name), template)
+    console.log(name, 'built from archive and edited in WebKit')
+    if (!compactHosts.has(name)) continue
+    const dir = join(compactRoot, name)
+    const slim = await testStarter(dir, template)
+    assert(
+      readFileSync(join(dir, 'dist/app.wasm')).equals(readFileSync(join(workspace, name, 'dist/app.wasm'))),
+      name + ' must produce identical Wasm in the CLI and archive directories',
+    )
+    assert(webBytes(slim) < webBytes(full), name + ' compact import must reduce JS + CSS')
+    console.log(name, 'JS + CSS gzip, full and compact:', webBytes(full), webBytes(slim))
+  }
   // A downstream Cargo profile may keep debug symbols. Compressed relocations
   // would make rust-lld reject this combination. Only touch the disposable app.
   const manifest = join(compact, 'Cargo.toml')

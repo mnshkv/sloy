@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 import { npmCommand } from './npm.mjs'
-import { createApp, version } from './new.mjs'
+import { createApp, uiFiles, version } from './new.mjs'
 import { output, references, starters, frameworkManifest } from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
@@ -94,6 +94,8 @@ function copySource() {
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
     'tests/page.spec.ts',
+    'tests/stack-compact.spec.ts',
+    'tests/scene-lifetime.spec.ts',
     'tests/measured.spec.ts',
     'tests/photos.spec.ts',
     'tests/shaders.spec.ts',
@@ -231,24 +233,17 @@ try {
     zip(name + '.zip', staging, name)
   }
   pack(resolve('packages/sloy/lib'), [
-    'index.d.ts',
-    'page.js',
-    'page.d.ts',
-    'page.css',
-    'foundation.css',
-    'install.css',
+    ...uiFiles,
     'shaders.js',
     'shaders.d.ts',
     'worker.js',
     'shell.css',
-    'base.css',
     'controls.css',
     'tabs.css',
     'runtime.js',
     'picture.js',
     'platform.js',
     'platform.d.ts',
-    'themes.css',
   ])
   pack(sdk, [
     ...references,
@@ -256,7 +251,6 @@ try {
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
     'docs/PLATFORM.md',
-    'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
     'scripts/npm.mjs',
     'templates/app/add.mjs',
@@ -271,12 +265,7 @@ try {
     'templates/notebook/screens.rs',
     'templates/app/gitignore',
     'templates/app/npm-lock.json',
-    'packages/sloy/lib/index.js',
-    'packages/sloy/lib/page.js',
-    'packages/sloy/lib/page.d.ts',
-    'packages/sloy/lib/page.css',
-    'packages/sloy/lib/foundation.css',
-    'packages/sloy/lib/install.css',
+    ...uiFiles.map(file => 'packages/sloy/lib/' + file),
     'packages/sloy/lib/shaders.js',
     'packages/sloy/lib/shaders.d.ts',
     'crates/sloy/src/state.rs',

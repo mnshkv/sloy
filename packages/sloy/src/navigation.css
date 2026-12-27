@@ -86,8 +86,7 @@
 .sl-split[data-layout='stack'] > .sl-pane[data-column='detail'] {
   z-index: 2;
 }
-.sl-split[data-layout='stack'] > .sl-pane,
-.sl-stack > .sl-page {
+.sl-split[data-layout='stack'] > .sl-pane {
   --sl-page-transform: none;
   transform: var(--sl-page-transform);
 }
@@ -131,103 +130,5 @@
   }
   .sl-scrim {
     display: none !important;
-  }
-}
-
-.sl-stack {
-  position: fixed;
-  inset: var(--sl-top) 0 auto;
-  height: var(--sl-height);
-  overflow: hidden;
-  isolation: isolate;
-  overscroll-behavior: none;
-  --sl-slide: 0.33s cubic-bezier(0.22, 0.75, 0.2, 1);
-}
-.sl-stack > .sl-page {
-  position: absolute;
-  inset: 0;
-  transition:
-    transform var(--sl-slide),
-    visibility var(--sl-slide);
-}
-.sl-stack > .sl-page[inert] {
-  --sl-page-transform: translate3d(-23%, 0, 0);
-  visibility: hidden;
-  pointer-events: none;
-}
-.sl-stack > .sl-page[data-exiting] {
-  --sl-page-transform: translate3d(101%, 0, 0);
-  box-shadow: -12px 0 40px #14142114;
-}
-.sl-stack > .sl-page:is([data-dragging], [data-underlay]) {
-  transition: none !important;
-  visibility: visible !important;
-  will-change: transform;
-}
-.sl-stack > .sl-page:not([inert]) {
-  transition-property: transform;
-}
-
-/* A side toolbar is stationary. Clip the moving sheet at the inner edge of
-   its rail, including the underlay during an interactive pop. Using a single
-   transform value keeps the path identical to horizontal navigation. */
-@media screen {
-  :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical'] {
-    background: var(--sl-soft);
-  }
-  :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical']
-    > :is(.sl-page, .sl-pane):has(> .sl-motion-clip) {
-    transform: none;
-    transition: none;
-    will-change: auto;
-    box-shadow: none;
-    background: transparent;
-
-    & > .sl-motion-clip,
-    & > .sl-motion-clip > .sl-motion-body {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      min-height: 0;
-      min-width: 0;
-    }
-    & > .sl-motion-clip {
-      overflow: clip;
-    }
-    & > .sl-motion-clip > .sl-motion-body {
-      position: relative;
-      background: var(--sl-page-fill, var(--sl-soft));
-      transform: var(--sl-page-transform);
-      visibility: visible;
-      transition: transform var(--sl-slide);
-    }
-    &[inert] > .sl-toolbar {
-      visibility: hidden;
-    }
-    &[inert]:not([data-underlay]) > .sl-motion-clip > .sl-motion-body {
-      visibility: hidden;
-      transition-property: transform, visibility;
-    }
-    &:is([data-dragging], [data-underlay]) > .sl-motion-clip > .sl-motion-body {
-      transition: none;
-      will-change: transform;
-    }
-    &:is([data-dragging], [data-exiting]) > .sl-motion-clip > .sl-motion-body {
-      box-shadow: -12px 0 40px #14142114;
-    }
-  }
-  /* Starting styles on a parent aren't inherited by a new child's
-     transition. Apply the starting transform to the layer that moves. */
-  @starting-style {
-    .sl-stack:not([data-axis='vertical']) > .sl-page[data-pushed]:not([inert]),
-    .sl-stack[data-axis='vertical']
-      > .sl-page[data-pushed]:not([inert])
-      > .sl-motion-clip
-      > .sl-motion-body {
-      transform: translate3d(101%, 0, 0);
-    }
-  }
-  .sl-split:not(.sl-mounted) > .sl-pane > .sl-motion-clip > .sl-motion-body {
-    transition: none !important;
   }
 }

@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const usage = `Sloy ${version}
 
   sloy new <каталог> [--name "Название"] [--theme hig|material3] [--shaders]
-  sloy create <каталог> --compact [--name "Название"] [--theme hig|material3]
+  sloy create <каталог> --compact [--stack] [--name "Название"] [--theme hig|material3]
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
   sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
@@ -22,6 +22,8 @@ const usage = `Sloy ${version}
 
 new создаёт чистый проект app. create по умолчанию выбирает stack.
 --compact создаёт одноэкранный проект minimal с @sloy/ui/page.
+--compact --stack создаёт проект с навигацией на @sloy/ui/stack.
+Оба варианта --compact работают без --shaders.
 --shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
 В созданном проекте сначала выполните npm ci.`
 

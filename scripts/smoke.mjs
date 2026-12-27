@@ -37,7 +37,7 @@ const runNpm = (cwd, ...args) =>
   execFileSync(npmFile, [...npmArgs, ...args], { cwd, env, stdio: 'inherit' })
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
 
-async function checkBrowser(engine, url, template, directory) {
+async function checkBrowser(engine, url, template, directory, compact) {
   const browser = await engine.launch()
   try {
     const context = await browser.newContext({
@@ -64,23 +64,38 @@ async function checkBrowser(engine, url, template, directory) {
       return color
     })
     assert.equal(preset, palettes[template] === 'material3' ? 'rgb(103, 80, 164)' : 'rgb(0, 136, 255)')
+    // A control's direction can differ from the document language.
+    // Run against the emitted CSS, including both compact variants.
+    const arrows = await installer.evaluate(() => {
+      const link = document.createElement('button')
+      link.className = 'sl-link'
+      link.lang = 'en'
+      document.body.append(link)
+      const signs = ['ltr', 'rtl'].map(dir => {
+        link.dir = dir
+        return Math.sign(new DOMMatrix(getComputedStyle(link, '::after').transform).a)
+      })
+      link.remove()
+      return signs
+    })
+    assert.deepEqual(arrows, [1, -1])
     assert.equal(await installer.title(), title)
     assert.equal(await installer.locator('.sl-page').count(), 0)
-    // Exercise both paths. Switch immediately for most templates. For one
-    // project, finish installing and leave the network before first launch.
-    if (template === 'minimal') {
+    // Switch immediately for full hosts. Leave the network before first
+    // launch for both compact hosts to catch missing precached assets.
+    if (compact) {
       await installer.waitForFunction(
         async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated',
       )
       assert.equal(await installer.evaluate(() => navigator.serviceWorker.controller), null)
       await context.setOffline(true)
     }
-    const page = template === 'minimal' ? await context.newPage() : installer
+    const page = compact ? await context.newPage() : installer
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
     if (page === installer) await page.reload()
     else {
       await page.goto(url)
-      await page.getByRole('progressbar').waitFor()
+      await page.getByRole(template === 'minimal' ? 'progressbar' : 'textbox').waitFor()
       assert(await page.evaluate(() => !!navigator.serviceWorker.controller))
       await context.setOffline(false)
     }
@@ -256,8 +271,18 @@ async function checkBrowser(engine, url, template, directory) {
     assert.equal(await page.evaluate(async () => (await fetch('./revision.txt')).text()), engine.name())
     await open()
     await checkSaved()
+    if (template === 'stack' && compact) {
+      await row.uncheck()
+      await page.reload()
+      assert.equal(await row.isChecked(), false)
+    }
     assert.deepEqual(errors, [])
-    console.log(engine.name(), template, 'installed, typed, saved, updated and reopened offline')
+    console.log(
+      engine.name(),
+      template,
+      compact ? 'compact' : 'full',
+      'installed, typed, saved, updated and reopened offline',
+    )
   } finally {
     await browser.close()
   }
@@ -678,14 +703,18 @@ try {
   assert.throws(() => run(temp, 'create', attempt, '--template', 'unknown'), /Выберите шаблон/)
   assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
   assert.throws(() => run(temp, 'create', attempt, '--theme', '<invalid>'), /Выберите тему/)
-  assert.throws(() => run(temp, 'create', attempt, '--compact', '--tabs'), /--compact/)
-  assert.throws(() => run(temp, 'create', attempt, '--compact', '--shaders'), /--compact/)
+  for (const flag of ['--app', '--tabs', '--notes', '--split', '--shaders'])
+    assert.throws(() => run(temp, 'create', attempt, '--compact', flag), /--compact/)
+  assert.throws(() => run(temp, 'create', attempt, '--stack', '--compact', '--shaders'), /--compact/)
   assert(!existsSync(attempt))
   const invitation = join(temp, 'Invitation')
   run(temp, 'new', invitation, '--theme', 'material3', '--shaders')
   await checkPlatformGuide(invitation)
-  for (const template of Object.keys(palettes)) {
-    const cwd = join(temp, 'Пример ' + template)
+  const variants = Object.keys(palettes).map(template => ({ template, compact: template === 'minimal' }))
+  variants.push({ template: 'stack', compact: true })
+  let fullStackBytes
+  for (const { template, compact } of variants) {
+    const cwd = join(temp, 'Пример ' + template + (compact ? ' compact' : ''))
     const theme = palettes[template]
     if (template === 'app') {
       run(temp, 'new', cwd, '--name', title, '--theme', theme)
@@ -704,9 +733,13 @@ try {
         source.replace('View::column([])', 'crate::components::profile_card::view("Элемент интерфейса")'),
       )
       assert(!readFileSync(join(cwd, 'main.ts'), 'utf8').includes('mountRecords'))
-    } else if (template === 'minimal') {
-      run(temp, 'create', cwd, '--compact', '--name', title, '--theme', theme)
-      assert.match(readFileSync(join(cwd, 'main.ts'), 'utf8'), /from '@sloy\/ui\/page'/)
+    } else if (compact) {
+      const args = template === 'stack' ? ['--stack'] : []
+      run(temp, 'create', cwd, '--compact', ...args, '--name', title, '--theme', theme)
+      const host = template === 'stack' ? '@sloy/ui/stack' : '@sloy/ui/page'
+      const entry = readFileSync(join(cwd, 'main.ts'), 'utf8')
+      assert(entry.includes("from '" + host + "'"))
+      assert(entry.includes("import '" + host + ".css'"))
     } else run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
     const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.name, title)
@@ -716,7 +749,7 @@ try {
       template,
       version,
       theme,
-      ...(template === 'minimal' && { compact: true }),
+      ...(compact && { compact: true }),
     })
     assert.throws(() => run(temp, 'create', cwd), /уже существует/)
     assert.throws(() => createApp(cwd), /уже существует/)
@@ -733,6 +766,14 @@ try {
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
+    if (template === 'stack') {
+      const { groups } = JSON.parse(run(cwd, 'size', '--json'))
+      const bytes = groups.js.gzip + groups.css.gzip
+      if (compact) {
+        assert(bytes < fullStackBytes, 'Compact stack must reduce JS + CSS')
+        console.log('Stack JS + CSS gzip, full and compact:', fullStackBytes, bytes)
+      } else fullStackBytes = bytes
+    }
     const assets = join(cwd, 'dist/assets')
     const scripts = readdirSync(assets).filter(file => file.endsWith('.js'))
     assert(scripts.length > 0)
@@ -742,7 +783,8 @@ try {
         /gl_Position|KHR_parallel_shader_compile/,
       )
     await withBuild(join(cwd, 'dist'), async url => {
-      for (const engine of [webkit, chromium]) await checkBrowser(engine, url, template, join(cwd, 'dist'))
+      for (const engine of [webkit, chromium])
+        await checkBrowser(engine, url, template, join(cwd, 'dist'), compact)
     })
     if (template === 'minimal') {
       await checkDev(cwd, env)
@@ -751,7 +793,7 @@ try {
       await checkDocumentGuide(cwd, true)
     }
     if (template === 'app') await checkApplicationGuide(cwd)
-    if (template === 'stack') await checkGuide(cwd)
+    if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)
   }
 } finally {

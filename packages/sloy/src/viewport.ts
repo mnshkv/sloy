@@ -133,8 +133,11 @@ export function observeViewport(
     html = document.documentElement
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')
+  // The border box tracks the viewport. Encode the two side insets on
+  // different axes of the observed content box so swapping equal insets
+  // still delivers a resize, without a layout read on every tap.
   probe.style.cssText =
-    'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+    'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px) 0 0'
   document.body.append(probe)
   const media = matchMedia('(pointer:coarse)')
   const segments = matchMedia('(horizontal-viewport-segments: 2)')
@@ -166,6 +169,8 @@ export function observeViewport(
   const set = (name: string, value: string) => {
     if (html.style.getPropertyValue(name) !== value) html.style.setProperty(name, value)
   }
+  const editable = (el: EventTarget | null) =>
+    el instanceof Element && el.matches('input,textarea,[contenteditable=true]')
   const measure = () => {
     pending = 0
     // WebKit can resize a fixed layer before it extends hit testing to the
@@ -191,9 +196,7 @@ export function observeViewport(
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
     const top = vv && !zoom ? Math.max(0, Math.min(vv.offsetTop, h - visible)) : 0
-    const focus = document.activeElement
-    const input = !!focus?.matches('input,textarea,[contenteditable=true]')
-    if (!input || layoutWidth !== w || !baseline) baseline = h
+    if (!editable(document.activeElement) || layoutWidth !== w || !baseline) baseline = h
     else baseline = Math.max(baseline, h)
     layoutWidth = w
     const keyboard = baseline - visible > 96
@@ -204,7 +207,7 @@ export function observeViewport(
     const origin = windowOrigin()
     if (origin !== lastOrigin || previous?.width !== w) touchOrigin = undefined
     lastOrigin = origin
-    const leftInset = parseFloat(css.paddingLeft)
+    const leftInset = parseFloat(css.paddingTop)
     const rightInset = parseFloat(css.paddingRight)
     const geometry = {
       width: w,
@@ -272,8 +275,13 @@ export function observeViewport(
   const opts = { passive: true, signal }
   vv?.addEventListener('resize', request, opts)
   vv?.addEventListener('scroll', request, opts)
-  for (const event of ['resize', 'scroll', 'pageshow', 'orientationchange', 'focus', 'focusin', 'focusout'])
+  for (const event of ['resize', 'scroll', 'pageshow', 'orientationchange', 'focus'])
     window.addEventListener(event, request, opts)
+  const focusChange = (event: Event) => {
+    if (editable(event.target)) request()
+  }
+  window.addEventListener('focusin', focusChange, opts)
+  window.addEventListener('focusout', focusChange, opts)
   for (const m of [media, segments, verticalSegments]) m.addEventListener('change', request, opts)
   // Swapping equal windows can change the screen origin or the insets
   // without resizing this viewport. Recheck on foregrounding and interaction.
@@ -285,9 +293,11 @@ export function observeViewport(
       // Some hosts mask window.screenX but give touch events screen coordinates.
       // Trust a zero offset only after seeing physical coordinates on the right.
       const offset = event.screenX - event.clientX
-      if (Math.abs(offset - previous.width - 13) < 18) touchOrigin = offset
+      const right = previous.width + 13
+      const before = touchOrigin
+      if (Math.abs(offset - right) < 18) touchOrigin = right
       else if (touchOrigin != null && Math.abs(offset) <= 1) touchOrigin = 0
-      request()
+      if (touchOrigin !== before || lastOrigin !== windowOrigin()) request()
     },
     opts,
   )

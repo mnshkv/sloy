@@ -1,89 +1,10 @@
 @import './toolbar.css';
+@import './tool-surface.css';
 @import './navigation.css';
+@import './stack-layout.css';
 @import './foundation.css';
+@import './popup.css';
 
-.sl-surface {
-  z-index: 90;
-  border: 0;
-  padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  max-width: calc(var(--sl-width, 100vw) - 20px);
-  max-height: calc(var(--sl-height) - var(--sl-safe) - 20px);
-  color: var(--sl-text);
-  background: var(--sl-panel);
-  box-shadow:
-    0 15px 52px #0002,
-    0 2px 14px #0001;
-  border-radius: var(--sl-surface-radius, var(--sl-radius, 24px));
-  animation: sl-open 0.22s var(--sl-ease);
-  scrollbar-width: thin;
-}
-.sl-surface::backdrop {
-  background: #11131d44;
-  animation: sl-in 0.18s;
-}
-.sl-popup {
-  position: fixed;
-  margin: 0;
-  border-radius: var(--sl-surface-radius, var(--sl-radius, 18px));
-  background: var(--sl-glass);
-  -webkit-backdrop-filter: blur(32px) saturate(155%);
-  backdrop-filter: blur(32px) saturate(155%);
-  box-shadow:
-    0 12px 48px #10102024,
-    0 1px 7px #10102012,
-    inset 0 0 0 1px #80808b1c;
-}
-.sl-popup:focus {
-  /* The dialog itself is a passive focus target after a tap. Its keyboard
-     navigable items retain their individual focus indicators. */
-  outline: none;
-}
-.sl-popup::backdrop {
-  background: transparent;
-}
-.sl-menu {
-  padding: 6px;
-  width: 277px;
-  max-width: calc(100vw - 20px);
-}
-.sl-menu button {
-  display: flex;
-  width: 100%;
-  gap: 12px;
-  align-items: center;
-  text-align: left;
-  border-radius: 11px;
-  min-height: 40px;
-  padding: 9px 12px;
-  font-size: 15px;
-}
-.sl-menu-symbol {
-  flex: 0 0 22px;
-  font-size: 16px;
-  font-weight: 590;
-  text-align: center;
-}
-.sl-menu-text {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.sl-mark {
-  font-weight: 600;
-  color: var(--sl-action, var(--sl-accent));
-}
-.sl-menu hr {
-  height: 1px;
-  border: 0;
-  background: var(--sl-line);
-  margin: 5px 10px;
-}
-.sl-menu small {
-  font-size: 12px;
-  color: var(--sl-muted);
-}
 .sl-sheet {
   width: 440px;
   background: var(--sl-soft);
@@ -136,9 +57,6 @@
 .sl-error:empty {
   display: none;
 }
-.sl-danger {
-  color: var(--sl-critical, var(--sl-danger)) !important;
-}
 .sl-confirm {
   width: 310px;
   overflow: hidden;
@@ -167,24 +85,12 @@
   border-left: 1px solid var(--sl-line);
   font-weight: 600;
 }
-/* Keep the animation name fixed so a fold never replays sheet entrance. */
-@keyframes sl-open {
-  from {
-    opacity: var(--sl-from-opacity, 0);
-    transform: var(--sl-from-transform, scale(0.96) translateY(8px));
-  }
-}
 @media (hover: hover) {
-  .sl-menu button:enabled:hover,
   .sl-confirm button:hover {
     background: var(--sl-hover);
   }
 }
 @media (max-width: 680px) {
-  .sl-menu button {
-    min-height: 46px;
-    font-size: 16px;
-  }
   .sl-sheet {
     position: fixed;
     width: 100%;
@@ -199,9 +105,6 @@
   }
   .sl-sheet-head {
     min-height: 64px;
-  }
-  .sl-popup::backdrop {
-    background: #14151e19;
   }
 }
 
@@ -381,16 +284,6 @@
 :root[data-sl-side-bar='shared'][data-sl-layout='stack']
   .sl-sheet:not(.sl-sheet-adaptive, .sl-sheet-single) {
   max-width: calc(100% - var(--sl-rail-width));
-}
-:root[data-sl-side-bar='shared'] .sl-popup {
-  max-width: calc(var(--sl-width) - var(--sl-rail-width) - 20px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .sl-popup {
-    background: var(--sl-panel);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 [data-context-actions] {
   -webkit-touch-callout: none;

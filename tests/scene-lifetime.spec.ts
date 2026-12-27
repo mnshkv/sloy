@@ -1,0 +1,256 @@
+import { action, duo, expect, openRuntime, test } from './ui-fixtures'
+
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+
+test('the first synchronous viewport change may update or dispose any page host', async ({ page }) => {
+  for (const entry of ['./index.js', './page.js', './stack.js']) {
+    const result = await page.evaluate(async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const root = document.querySelector('main')!
+      const frame = { kind: 'page', title: 'Начало', body: { kind: 'text', text: 'Текст' } } as const
+      const calls: string[] = []
+      const host = createScene<string>(root, () => {}, {
+        onChange() {
+          calls.push(root.querySelector('h1')?.textContent ?? '')
+          if (calls.length === 1) host.update({ ...frame, title: 'Замена' })
+          else host.dispose()
+        },
+      })
+      const count = document.body.childElementCount
+      host.update(frame)
+      const title = root.querySelector('h1')?.textContent
+      host.dispose()
+      host.update(frame)
+      return {
+        calls,
+        title,
+        empty: !root.childElementCount,
+        clean: document.body.childElementCount === count,
+      }
+    }, entry)
+    expect(result).toEqual({ calls: ['Начало', 'Начало'], title: 'Замена', empty: true, clean: true })
+  }
+})
+
+test('a viewport callback can replace a stack including its sheet and alert', async ({ page }) => {
+  for (const entry of ['./index.js', './stack.js']) {
+    const result = await page.evaluate(async entry => {
+      const { createScene }: typeof import('@sloy/ui') = await import(entry)
+      const root = document.querySelector('main')!
+      const count = document.body.childElementCount
+      const changes: (string | null)[][] = []
+      const actions: string[] = []
+      const first = { title: 'Список', body: { kind: 'text', text: 'Маршрут' } } as const
+      const stack = { kind: 'stack', pages: [{ id: 'home', page: first }], back: 'pop' } as const
+      const host = createScene<string>(
+        root,
+        event => {
+          if ('action' in event) actions.push(event.action)
+        },
+        {
+          onChange() {
+            changes.push(
+              [...document.querySelectorAll('dialog[open]')].map(el => el.getAttribute('aria-label')),
+            )
+            if (changes.length === 1) host.update({ kind: 'page', ...first, title: 'Итог' })
+          },
+        },
+      )
+      host.update(
+        entry === './stack.js'
+          ? stack
+          : {
+              kind: 'alert',
+              base: {
+                kind: 'presented',
+                base: stack,
+                sheet: { ...first, id: 'edit', title: 'Правка', cancel: 'cancel', confirm: 'ok' },
+              },
+              alert: { id: 'prompt', title: 'Подтверждение', message: 'Закрыть?', dismiss: 'dismiss' },
+            },
+      )
+      const title = root.querySelector('h1')?.textContent
+      host.dispose()
+      return { changes, actions, title, clean: document.body.childElementCount === count }
+    }, entry)
+    expect(result).toEqual({
+      changes: [entry === './index.js' ? ['Правка', 'Подтверждение'] : [], []],
+      actions: [],
+      title: 'Итог',
+      clean: true,
+    })
+  }
+})
+
+for (const entry of ['./index.js', './stack.js']) {
+  test(entry + ' owns its overflow menu through editing, navigation and disposal', async ({ page }) => {
+    if (entry === './stack.js') {
+      await page.locator('link[rel=stylesheet]').evaluate(link => link.remove())
+      await page.addStyleTag({ url: './stack.css' })
+    }
+    const api = await page.evaluateHandle(async entry => {
+      const { createScene }: typeof import('@sloy/ui/stack') = await import(entry)
+      const events: string[] = []
+      const host = createScene<string>(document.querySelector('main')!, event => {
+        if ('action' in event) events.push(event.action)
+      })
+      function show(mode: 'home' | 'editing' | 'disabled' | 'push') {
+        const home = {
+          id: 'home',
+          page: {
+            title: 'Список',
+            body: { kind: 'field' as const, label: 'Название', value: '', on: 'name' },
+            toolbar: [
+              {
+                placement: 'secondary' as const,
+                label: 'В архив',
+                symbol: '↓',
+                menuOnly: true,
+                whenEditing: mode === 'editing' ? true : undefined,
+                disabled: mode === 'disabled',
+                on: mode,
+              },
+            ],
+          },
+        }
+        const detail = {
+          id: 'note',
+          page: { title: 'Запись', body: { kind: 'text', text: 'Текст' } },
+        } as const
+        host.update({ kind: 'stack', pages: mode === 'push' ? [home, detail] : [home], back: 'pop' })
+      }
+      show('editing')
+      return { show, events, dispose: host.dispose }
+    }, entry)
+    const more = action(page, 'Ещё')
+    const item = page.getByRole('menuitem', { name: 'В архив' })
+    const popup = page.locator('dialog.sl-popup')
+    await page.getByRole('textbox').focus()
+    await more.tap()
+    // Moving focus to the menu must not hide its editing-only command on blur.
+    await page.evaluate(
+      () =>
+        new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    await item.tap()
+    expect(await api.evaluate(a => a.events)).toEqual(['editing'])
+    await api.evaluate(a => a.show('home'))
+    await more.tap()
+    await api.evaluate(a => a.show('disabled'))
+    await expect(popup).toHaveCount(0)
+    await api.evaluate(a => a.show('home'))
+    await more.tap()
+    await api.evaluate(a => a.show('push'))
+    await expect(popup).toHaveCount(0)
+    await expect(action(page, 'Назад')).toBeVisible()
+    await api.evaluate(a => a.show('home'))
+    await more.tap()
+    const result = await api.evaluate(a => {
+      const other = document.createElement('dialog')
+      document.body.append(other)
+      other.showModal()
+      a.dispose()
+      const result = {
+        other: other.open,
+        dialogs: document.querySelectorAll('dialog').length,
+        events: a.events,
+      }
+      other.close()
+      other.remove()
+      return result
+    })
+    expect(result).toEqual({ other: true, dialogs: 1, events: ['editing'] })
+    await api.dispose()
+  })
+}
+
+test('unchanged Duo taps skip measurement while insets, physical edges and inputs stay live', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 469, height: 669 })
+  const model = await page.evaluateHandle(async () => {
+    const entry = './index.js'
+    const { observeViewport }: typeof import('@sloy/ui') = await import(entry)
+    const root = document.querySelector('main')!
+    const input = document.createElement('input')
+    const button = document.createElement('button')
+    root.append(button, input)
+    let origin = 0
+    Object.defineProperty(window, 'screenX', { get: () => origin, configurable: true })
+    let reads = 0
+    const viewport = observeViewport(root, () => {}, {
+      axis: () => {
+        reads++
+        return 'automatic'
+      },
+    })
+    const probe = document.body.lastElementChild as HTMLElement
+    return {
+      button,
+      input,
+      reads: () => reads,
+      move: (x: number) => (origin = x),
+      // Move the same amount of reserved space without resizing the window.
+      inset(left: number, right: number) {
+        probe.style.padding = left + 'px ' + right + 'px 0 0'
+      },
+      tap(offset: number) {
+        button.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerType: 'touch',
+            clientX: 80,
+            screenX: 80 + offset,
+            bubbles: true,
+          }),
+        )
+      },
+      dispose: viewport.dispose,
+    }
+  })
+  const frames = () =>
+    page.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
+    })
+  const reads = () => model.evaluate(m => m.reads())
+  const side = (value: string) => expect(page.locator('html')).toHaveAttribute('data-sl-window-side', value)
+  await side('left')
+  await frames()
+  const base = await reads()
+  await model.evaluate(m => {
+    m.button.focus()
+    for (let i = 0; i < 20; i++) m.tap(0)
+  })
+  await frames()
+  expect(await reads()).toBe(base)
+  await model.evaluate(m => m.tap(482))
+  await side('right')
+  await frames()
+  const right = await reads()
+  await model.evaluate(m => {
+    m.tap(481)
+    m.tap(483)
+  })
+  await frames()
+  expect(await reads()).toBe(right)
+  await model.evaluate(m => m.tap(0))
+  await side('left')
+  await model.evaluate(m => m.inset(84, 0))
+  await frames()
+  await model.evaluate(m => m.inset(0, 84))
+  await side('right')
+  await model.evaluate(m => m.inset(84, 0))
+  await side('left')
+  await model.evaluate(m => {
+    m.inset(0, 0)
+    m.move(482)
+    m.tap(0)
+  })
+  await side('right')
+  await frames()
+  const before = await reads()
+  await model.evaluate(m => m.input.focus())
+  await expect.poll(reads).toBeGreaterThan(before)
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
