@@ -137,6 +137,8 @@ pub struct Library {
     pub pinned: Vec<Id>,
     pub regular: Vec<Id>,
     pub tags: Vec<String>,
+    // Only the open editor can own an uncommitted draft.
+    pub draft: Option<Id>,
     pub next: Id,
     pub rank: u64,
     pub changes: Changes<Record>,
@@ -226,12 +228,18 @@ impl Library {
         self.changes.remove(format!("folder/{id}"));
         for note in self.notes.values_mut().filter(|n| n.folder == id) {
             note.folder = 0;
+            if self.draft == Some(note.id) {
+                continue;
+            }
             self.changes
                 .put(format!("note/{}", note.id), Record::Note(note.clone()));
         }
         self.filter = Filter::All;
     }
     pub fn save(&mut self, id: Id) {
+        if self.draft == Some(id) {
+            return;
+        }
         self.changes
             .put(format!("note/{id}"), Record::Note(self.notes[&id].clone()));
     }
@@ -252,12 +260,20 @@ impl Library {
             note.tags.push(tag.clone())
         }
         self.notes.insert(id, note);
-        body.save(&scope(id), &mut self.changes, Record::Part);
-        self.save(id);
+        if body.is_blank() {
+            self.draft = Some(id);
+        } else {
+            body.save(&scope(id), &mut self.changes, Record::Part);
+            self.save(id);
+        }
         id
     }
     pub fn erase(&mut self, id: Id) {
         self.notes.remove(&id);
+        if self.draft == Some(id) {
+            self.draft = None;
+            return;
+        }
         self.changes.remove(format!("note/{id}"));
         self.changes.clear(scope(id));
     }

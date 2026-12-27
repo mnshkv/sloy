@@ -209,6 +209,13 @@ impl Document {
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
     }
+    /// Empty text and formatting alone do not turn a draft into a document.
+    /// An attachment or a table always counts as content.
+    pub fn is_blank(&self) -> bool {
+        self.blocks
+            .iter()
+            .all(|b| b.text.trim().is_empty() && b.file.is_none() && b.cells.is_empty())
+    }
     pub fn text(&self) -> String {
         self.blocks
             .iter()

@@ -168,14 +168,10 @@ impl Notebook {
         self.auto_select = false;
         self.requested = None;
         if let Some(active) = self.active.take() {
-            if active.fresh
-                && active
-                    .doc
-                    .blocks()
-                    .iter()
-                    .all(|b| b.text.trim().is_empty() && b.file.is_none() && b.cells.is_empty())
-            {
+            if active.fresh && active.doc.is_blank() {
                 self.lib.erase(active.id);
+                self.lib.refresh_tags();
+                self.folders_version += 1;
                 self.lib.filter();
             } else {
                 if active.files_changed {
@@ -236,21 +232,34 @@ impl Notebook {
         if self.lib.notes[&id].deleted {
             return Err("Заметка в корзине".into());
         }
-        let receipt =
+        let receipt = if self.lib.draft == Some(id) {
+            let receipt = active.doc.apply(text)?;
+            if active.doc.is_blank() {
+                self.lib.changes.preserve_scene();
+                return Ok(());
+            }
+            // First nonempty edit commits index, order, blocks and files together.
+            self.lib.draft = None;
             active
                 .doc
-                .apply_stored(text, &scope(id), &mut self.lib.changes, Record::Part)?;
+                .save(&scope(id), &mut self.lib.changes, Record::Part);
+            receipt
+        } else {
+            active
+                .doc
+                .apply_stored(text, &scope(id), &mut self.lib.changes, Record::Part)?
+        };
         let note = self.lib.notes.get_mut(&id).unwrap();
+        let first = !active.dirty;
         let before = (receipt.at < 8).then(|| (note.title.clone(), note.preview.clone()));
         let media = (note.checks, note.files);
         if receipt.at < 8 {
             note.excerpt(&active.doc)
         }
-        if receipt.style_changed {
+        if receipt.style_changed || (active.fresh && first) {
             note.media(&active.doc);
             active.files_changed |= media.1 || note.files;
         }
-        let first = !active.dirty;
         if first {
             self.lib.rank += 1;
             note.rank = self.lib.rank;
@@ -361,15 +370,22 @@ impl UiApp for Notebook {
             UiEvent::Action(Start) => self.start()?,
             UiEvent::Action(Back) => {
                 if self.current == Column::Detail {
-                    if self.active.as_ref().is_some_and(|a| a.fresh) {
+                    if self.requested.is_some()
+                        || self
+                            .active
+                            .as_ref()
+                            .is_some_and(|a| a.fresh && a.doc.is_blank())
+                    {
                         self.close();
-                        self.refresh(false);
                     } else if let Some(active) = &mut self.active
                         && active.dirty
                     {
+                        // Keep selection, scroll and undo alive for a return
+                        // to the same document or a switch to split layout.
                         active.dirty = false;
+                        active.fresh = false;
                         self.lib.search(self.lib.query.clone());
-                        self.refresh(false);
+                        self.refresh_list(false);
                     }
                 }
                 self.current = match self.current {
@@ -527,3 +543,108 @@ impl RecordState for Notebook {
 }
 
 sloy::export!(sloy::Stored<Notebook>, retained);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sloy::DocumentRecord;
+    const SET_TITLE: &str = r#"{"at":0,"remove":["1"],"insert":[{"id":"1","style":"title","text":"Встреча"}],"time":1700000000000}"#;
+    const CLEAR_TITLE: &str = r#"{"at":0,"remove":["1"],"insert":[{"id":"1","style":"title","text":"   "}],"time":1700000000010}"#;
+
+    #[test]
+    fn blank_drafts_never_reach_storage_even_if_pinned_or_abandoned() {
+        let mut app = Notebook::default();
+        app.create();
+        let id = app.selected().unwrap();
+        app.edit(id, CLEAR_TITLE).unwrap();
+        app.handle(UiEvent::Action(Action::Pin)).unwrap();
+        assert!(app.changes().is_empty());
+        app.create();
+        assert!(!app.lib.notes.contains_key(&id));
+        app.handle(UiEvent::Action(Action::Back)).unwrap();
+        assert!(app.lib.notes.is_empty());
+        assert!(app.lib.draft.is_none());
+        assert!(app.changes().is_empty());
+    }
+
+    #[test]
+    fn first_input_commits_a_draft_then_back_preserves_the_edit_session() {
+        let mut app = Notebook::default();
+        app.create();
+        let id = app.selected().unwrap();
+        app.edit(id, SET_TITLE).unwrap();
+        assert_eq!(app.lib.draft, None);
+        assert_eq!(app.lib.notes[&id].name(), "Встреча");
+        assert!(!std::mem::take(app.changes()).is_empty());
+        let session = app.session;
+        app.handle(UiEvent::Action(Action::Back)).unwrap();
+        app.open(id);
+        assert_eq!(app.session, session);
+        assert!(app.changes().is_empty());
+        assert_eq!(app.active.unwrap().doc.text(), "Встреча");
+    }
+
+    #[test]
+    fn ignoring_a_late_read_cannot_replace_the_new_selection() {
+        let mut app = Notebook::default();
+        app.start().unwrap();
+        let a = app.lib.regular[0];
+        let b = app.lib.regular[1];
+        app.open(a);
+        app.open(b);
+        app.loaded(scope(a), vec![]).unwrap();
+        assert_eq!(app.requested, Some(b));
+        assert!(app.loaded(scope(b), vec![]).is_err());
+        assert_eq!(app.requested, Some(b));
+        app.loaded(
+            scope(b),
+            vec![
+                (
+                    "b/1".into(),
+                    Record::Part(DocumentRecord::Block(Block::text(1, "Выбрано"))),
+                ),
+                (
+                    "order".into(),
+                    Record::Part(DocumentRecord::Order(vec!["1".into()])),
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(app.active.as_ref().unwrap().doc.text(), "Выбрано");
+        app.edit(a, SET_TITLE).unwrap();
+        assert_eq!(app.active.unwrap().doc.text(), "Выбрано");
+    }
+
+    #[test]
+    fn duplicate_folders_and_bad_restore_leave_an_existing_library_intact() {
+        let mut app = Notebook::default();
+        app.start().unwrap();
+        let _ = std::mem::take(app.changes());
+        let ids = app.lib.regular.clone();
+        assert!(app.lib.folder(None, " ЛИЧНОЕ ".into()).is_err());
+        assert!(
+            app.restore(vec![("folder/9".into(), Record::Folder(7, "A".into()))])
+                .is_err()
+        );
+        assert_eq!(app.lib.regular, ids);
+        assert!(app.changes().is_empty());
+    }
+
+    #[test]
+    fn search_tracks_edits_and_rejects_late_matches() {
+        let mut app = Notebook::default();
+        app.create();
+        let id = app.selected().unwrap();
+        app.edit(id, SET_TITLE).unwrap();
+        app.handle(UiEvent::Action(Action::Back)).unwrap();
+        app.handle(UiEvent::Input(Action::Query, "вСТР".into()))
+            .unwrap();
+        assert_eq!(app.lib.regular, [id]);
+        app.handle(UiEvent::Input(Action::Query, "скрыто".into()))
+            .unwrap();
+        app.matches("вСТР".into(), vec![scope(id)]).unwrap();
+        assert!(app.lib.regular.is_empty());
+        app.matches("скрыто".into(), vec![scope(id)]).unwrap();
+        assert_eq!(app.lib.regular, [id]);
+    }
+}
