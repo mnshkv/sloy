@@ -26,7 +26,8 @@ impl TextQuery {
 
 /// Case-sensitive, literal search over a collection in source order. Only
 /// matching indices are stored. Appending to a query narrows the previous
-/// matches. Shortening it or changing the source searches the full collection.
+/// matches. Edits can reuse shorter prefixes with fewer than one additional
+/// index per source row in total. A new source revision drops all prefixes.
 ///
 /// ```
 /// use sloy::LiteralFilter;
@@ -44,6 +45,9 @@ pub struct LiteralFilter {
     revision: u64,
     query: String,
     matches: Vec<usize>,
+    // Byte lengths refer to UTF-8 boundaries in the current query. Only
+    // indices are saved, never labels or copies of earlier search strings.
+    prefixes: Vec<(usize, Vec<usize>)>,
 }
 
 impl LiteralFilter {
@@ -69,13 +73,24 @@ impl LiteralFilter {
         if same && self.query == query {
             return false;
         }
+        if !same || query.is_empty() {
+            self.prefixes.clear();
+        }
         if query.is_empty() {
             self.matches.clear();
         } else {
             let matches = |item: &T| contains(label(item), &query);
-            if same && !self.query.is_empty() && query.starts_with(&self.query) {
-                self.matches.retain(|&index| matches(&source[index]));
-            } else {
+            // Pop back to the longest known prefix shared by both queries.
+            let mut prefix_len = if same { self.query.len() } else { 0 };
+            while !query.starts_with(&self.query[..prefix_len]) {
+                let Some((prefix, rows)) = self.prefixes.pop() else {
+                    prefix_len = 0;
+                    break;
+                };
+                prefix_len = prefix;
+                self.matches = rows;
+            }
+            if prefix_len == 0 {
                 self.matches.clear();
                 self.matches.extend(
                     source
@@ -83,6 +98,17 @@ impl LiteralFilter {
                         .enumerate()
                         .filter_map(|(index, item)| matches(item).then_some(index)),
                 );
+            } else if query.len() != prefix_len {
+                // Geometric spacing bounds every saved list combined by
+                // n/2 + n/4 + ... < n, even for very long, common prefixes.
+                let previous = self
+                    .prefixes
+                    .last()
+                    .map_or(source.len(), |(_, rows)| rows.len());
+                if !self.matches.is_empty() && self.matches.len() <= previous / 2 {
+                    self.prefixes.push((prefix_len, self.matches.clone()));
+                }
+                self.matches.retain(|&index| matches(&source[index]));
             }
         }
         self.revision = revision;
@@ -135,6 +161,9 @@ fn contains(label: &str, query: &str) -> bool {
     match bytes {
         [] => true,
         [ch] => value.contains(ch),
+        [_, _] if value.len() <= 128 => value.windows(2).any(|s| s == bytes),
+        [_, _, _] if value.len() <= 128 => value.windows(3).any(|s| s == bytes),
+        [_, _, _, _] if value.len() <= 128 => value.windows(4).any(|s| s == bytes),
         [first, tail @ ..] if bytes.len() <= 8 && value.len() <= 128 => value
             .windows(bytes.len())
             .any(|s| s[0] == *first && &s[1..] == tail),
@@ -148,7 +177,7 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
-    fn narrowing_reuses_matches_but_new_data_and_backspace_scan_all_labels() {
+    fn narrowing_and_backspace_reuse_matches_until_the_source_changes() {
         let mut labels = ["beet", "berry", "apple", "peach"];
         let mut filter = LiteralFilter::new(labels.len());
         let calls = Cell::new(0);
@@ -170,11 +199,17 @@ mod tests {
         assert_eq!(filter.position(1), Some(0));
         assert_eq!(filter.position(3), None);
         assert!(update(&mut filter, &labels, 0, "be"));
-        assert_eq!(calls.replace(0), 4);
+        assert_eq!(calls.replace(0), 0);
+        assert_eq!(filter.len(), 2);
+        assert!(update(&mut filter, &labels, 0, "ber"));
+        assert_eq!(calls.replace(0), 2);
         labels[3] = "beret";
         assert!(update(&mut filter, &labels, 1, "ber"));
         assert_eq!(calls.replace(0), 4);
         assert_eq!(filter.position(3), Some(1));
+        assert!(update(&mut filter, &labels, 1, "be"));
+        assert_eq!(calls.replace(0), 4);
+        assert_eq!(filter.position(3), Some(2));
         assert!(update(&mut filter, &labels[..2], 1, "ber"));
         assert_eq!(filter.len(), 1);
         assert!(update(&mut filter, &labels, 1, " "));
@@ -183,6 +218,65 @@ mod tests {
         assert_eq!(filter.query(), "");
         assert_eq!(filter.len(), 4);
         assert_eq!(filter.source_index(4), None);
+    }
+
+    #[test]
+    fn prefix_history_is_bounded_and_preserves_positions_across_edits() {
+        let labels: Vec<_> = (0..1024).map(|i| format!("猫{i:010b}")).collect();
+        let mut filter = LiteralFilter::new(labels.len());
+        let mut query = String::from("猫");
+        let mut edits = vec![query.clone()];
+        for _ in 0..32 {
+            query.push('0');
+            edits.push(query.clone());
+        }
+        edits.extend(
+            [
+                "猫0000001",
+                "猫000",
+                "猫00",
+                "猫01",
+                "猫",
+                "猫1",
+                "猫11",
+                "猫10",
+                "猫101",
+                "猫0",
+                "猫00",
+                "",
+                "猫0",
+                "🐾",
+                "",
+            ]
+            .map(String::from),
+        );
+        for text in edits {
+            filter.update(&labels, 0, &text, String::as_str);
+            let expected: Vec<_> = labels
+                .iter()
+                .enumerate()
+                .filter_map(|(i, label)| label.contains(&text).then_some(i))
+                .collect();
+            assert_eq!(filter.query(), text);
+            assert_eq!(filter.len(), expected.len());
+            for (position, &index) in expected.iter().enumerate() {
+                assert_eq!(filter.position(index), Some(position));
+                assert_eq!(filter.source_index(position), Some(index));
+            }
+            let mut saved = 0;
+            let mut previous = labels.len();
+            for (len, rows) in &filter.prefixes {
+                assert!(text.is_char_boundary(*len));
+                assert!(*len < text.len());
+                assert!(rows.len() <= previous / 2);
+                saved += rows.len();
+                previous = rows.len();
+            }
+            assert!(saved < labels.len());
+            if text.is_empty() {
+                assert!(filter.prefixes.is_empty());
+            }
+        }
     }
 
     #[test]
