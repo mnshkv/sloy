@@ -86,6 +86,7 @@ function copySource() {
     'docs/SDK.md',
     'docs/COMPONENTS.md',
     'docs/THEMING.md',
+    'docs/DOCUMENTS.md',
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
     'tests/framework.spec.ts',
@@ -160,6 +161,7 @@ function copySDK() {
     'docs/FRAMEWORK.md',
     'docs/COMPONENTS.md',
     'docs/THEMING.md',
+    'docs/DOCUMENTS.md',
   ])
     cpSync(join(src, path), join(dest, path), { recursive: true })
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
@@ -210,6 +212,7 @@ try {
   pack(sdk, [
     ...references,
     'docs/THEMING.md',
+    'docs/DOCUMENTS.md',
     'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
     'templates/minimal/lib.rs',
@@ -221,6 +224,7 @@ try {
     'packages/sloy/lib/index.js',
     'crates/sloy/src/state.rs',
     'crates/sloy/src/document.rs',
+    'crates/sloy/src/document/order.rs',
     'packages/sloy/lib/editor.js',
   ])
   const checks = files.map(name => {

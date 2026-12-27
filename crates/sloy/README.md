@@ -4,11 +4,11 @@
 
 В `Cargo.toml` приложения укажите `crate-type = ["cdylib", "rlib"]`. Реализуйте `UiApp` для модели с `Default`. Метод `handle` принимает `UiEvent<Action>`, метод `body` возвращает `Scene<Action>`. Добавьте в корень библиотеки `sloy::export!(MyApp)` и загрузите модуль через `mountScene` из `@sloy/ui`.
 
-Если данные легко помещаются в маленький JSON, можно добавить `LocalState`, экспортировать `sloy::Local<MyApp>` и подключить `mountLocal`. Снимок сохраняется в открытом виде. Документы со сложным хранением лучше обрабатывать отдельно через `App` и `connect`.
+Если данные легко помещаются в маленький JSON, можно добавить `LocalState`, экспортировать `sloy::Local<MyApp>` и подключить `mountLocal`. Снимок сохраняется в открытом виде. Для коллекции документов используйте `RecordState`, `Stored<MyApp>` и `mountRecords`. `Changes` описывает выборку коллекции и отдельные изменения. `Document::apply_stored` применяет правку и ставит изменённые блоки в очередь. [Пример редактора на Rust](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).
 
 Для модели с наблюдаемым состоянием выберите `sloy::export!(MyApp, reactive)`. Прочитайте `self.count.get()` внутри `View::component("counter", || ...)`. После `self.count.set(n)` компонент заново строится при изменении значения или при отсутствии подтверждённой версии. `update` всегда отмечает состояние изменённым. Дополнительные аргументы учитывайте через `View::component_with(id, revision, build)`. Идентификаторы должны быть уникальны в области ближайшего внешнего компонента. Для самостоятельного компонента с собственным типом действий используйте `child.map(Action::Child)`.
 
-Поддерживаются `Page`, `Stack`, `Split`, `Sheet`, `ToolbarItem`, `View::column`, `row`, `section`, `list`, `navigation_link`, `heading`, `text`, `field`, `submit_field`, `text_editor`, `picker`, `button`, `toggle`, `switch`, `segmented`, `stepper`, `slider`, `progress`, `labeled`, `disclosure`, `destination`, `code` и `copyable_code`. Для подвижных элементов списка задавайте `.key(id)`. Ключ должен быть уникальным внутри родителя. Модель передаёт роли команд. Направление панели, доступная высота, анимация и жесты обрабатываются браузерным слоем.
+Поддерживаются `Page`, `Stack`, `Split`, `Sheet`, `ToolbarItem`, `View::column`, `row`, `grid`, `zstack`, `spacer`, `section`, `list`, `navigation_link`, `heading`, `text`, `field`, `submit_field`, `text_editor`, `document_editor`, `color_picker`, `picker`, `button`, `toggle`, `switch`, `segmented`, `stepper`, `slider`, `progress`, `labeled`, `disclosure`, `destination`, `code` и `copyable_code`. Для подвижных элементов списка задавайте `.key(id)`. Ключ должен быть уникальным внутри родителя. Модель передаёт роли команд. Направление панели, доступная высота, анимация и жесты обрабатываются браузерным слоем.
 
 Для темы сцены используйте `scene.theme(Theme::material3().radius(16))`. Для отдельной группы есть `view.theme("hig")`. Кнопка `View::button("Сохранить", action).button_style(ButtonStyle::Prominent).style("save")` получает селектор `[data-sl-style="save"]`. Имена палитр определяются в CSS. [Пример оформления](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
 
@@ -16,7 +16,7 @@
 
 Для формы с изменениями добавьте `.confirm_discard("Правки будут потеряны.")` при построении `Sheet`. Если жест закрытия и Escape не подходят, укажите `.interactive_dismiss_disabled(true)`. Кнопка отмены остаётся доступна.
 
-Для большой секции с одинаковой высотой строк есть `View::windowed_list("Список", 56, items)`. Число задаёт высоту одной строки в CSS-пикселях. Для текста переменной длины используйте обычную секцию.
+Для большой секции с одинаковой высотой строк есть `View::windowed_list("Список", 56, items)`. Число задаёт высоту одной строки в CSS-пикселях. Чтобы ограничить построение и объём обмена с Wasm, используйте `View::lazy_list` с `ListRange`. Для текста переменной длины используйте обычную секцию. Поля для частой фильтрации можно хранить как `SearchKey`. Примените один `TextQuery` ко всем ключам.
 
 Чтобы при вводе текста не строить неизменившиеся части экрана заново, включите `sloy::export!(MyApp, retained)` и реализуйте `UiApp::body_with`. Вызов `retained.view("items", version, || self.items_view())` пропустит вычисление, когда браузер уже применил эту версию. Используйте уникальное имя в сцене и меняйте версию при любом изменении данных или привязанных действий. В `body` вызовите `self.body_with(&sloy::Retained::default())` для полного кадра.
 

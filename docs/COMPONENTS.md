@@ -14,6 +14,7 @@
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
+| DocumentEditor | `View::document_editor(collection, label, &doc, edit)` | `Input(edit, patch)`. Передайте изменение в `Document::apply` или `apply_stored` |
 | ColorPicker | `View::color_picker(label, 0x0088ff, on)` | `Input(on, "#0088ff")` при выборе цвета или полном вводе HEX |
 | Slider | `View::slider(label, n, 0..=10, on)` | `Input(on, text)`. Преобразуйте текст в `i32` |
 | Stepper | `View::stepper(label, n, 0..=10, on)` | `Input(on, text)` со следующим допустимым значением |
@@ -31,6 +32,16 @@
 | Modal | `scene.sheet(Sheet::new(id, title, body, cancel, confirm))` | Действия подтверждения и отмены, отдельные события полей формы |
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
+
+## Команды и ввод
+
+`Icon` задаёт системную роль рисунка у `View::destination` или `ToolbarItem::new`. Например, `Icon::Back`, `Icon::Share` и `Icon::Compose`. Можно передать собственный текстовый символ. У команды всегда должна быть читаемая подпись.
+
+- `.when_editing(true)` показывает команду при фокусе в поле или редакторе. `.when_editing(false)` показывает её при чтении. Остальные команды доступны в обоих состояниях.
+- `.editor_command(EditorCommand::Checklist)` применяет действие к текущему выделению. `.destructive()` помечает опасное действие и в панели, и в меню. Подтверждение удаления определяет приложение.
+- `.on_appear(action)` у страницы подходит для отложенной загрузки видимой колонки. `.read_only_editor(true)` позволяет показать удалённую запись для чтения. Правила изменения данных также проверяйте в модели.
+
+[Документы, поиск и локальное хранение](DOCUMENTS.md) содержат полноценный пример редактора.
 
 ## Компоновка и перенос компонентов
 

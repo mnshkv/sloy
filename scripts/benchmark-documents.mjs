@@ -6,7 +6,13 @@ import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { withBuild } from './test-server.mjs'
 const root = process.env.SLOY_BENCH_ROOT ?? '.'
-const [count = 10000, blocks = 1000, samples = 40] = process.argv.slice(2).map(Number)
+// When profiling a historical build, retain correctness checks but report
+// its counters even if it predates this release's performance budgets.
+const reference = process.argv.includes('--reference')
+const [count = 10000, blocks = 1000, samples = 40] = process.argv
+  .slice(2)
+  .filter(arg => arg !== '--reference')
+  .map(Number)
 for (const [n, min, max] of [
   [count, 100, 100000],
   [blocks, 12, 10000],
@@ -270,17 +276,24 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
         { count, blocks, samples },
       )
       assert.deepEqual(errors, [])
-      assert(result.visibleRows > 0 && result.visibleRows < 40)
-      assert(result.mountedBlocks <= 128)
-      assert(result.pageNodes < 16, 'Offscreen page wrappers leaked into the DOM')
-      if (blocks >= 1024)
-        assert(result.oneBreak.received < result.oneBreak.sent + 3072, 'A line break leaked the full order')
-      assert.equal(result.oneEdit.elsewhere, 0)
-      assert(result.oneEdit.received < result.oneEdit.sent + 128, 'Unrelated scene in the reply')
+      assert(result.visibleRows > 0)
+      if (!reference) {
+        assert(result.visibleRows < 40)
+        assert(result.mountedBlocks <= 128)
+        assert(result.pageNodes < 16, 'Offscreen page wrappers leaked into the DOM')
+        if (blocks >= 1024)
+          assert(
+            result.oneBreak.received < result.oneBreak.sent + 3072,
+            'A line break leaked the full order',
+          )
+        assert.equal(result.oneEdit.elsewhere, 0)
+        assert(result.oneEdit.received < result.oneEdit.sent + 128, 'Unrelated scene in the reply')
+      }
       assert.equal(result.oneEdit.rows.filter(r => r === 'body/1/b/' + blocks).length, 1)
       console.log(
         JSON.stringify({
           engine: engine.name(),
+          reference,
           version: browser.version(),
           count,
           blocks,

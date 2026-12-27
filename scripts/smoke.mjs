@@ -215,6 +215,46 @@ async function checkGuide(cwd) {
   })
 }
 
+// Compile the document guide with the unmodified generated browser host.
+async function checkDocumentGuide(cwd) {
+  const guide = readFileSync('docs/DOCUMENTS.md', 'utf8')
+  const code = guide.split('```rust\n')[1]?.split('\n```')[0]
+  assert(code, 'Missing document editor example')
+  writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
+    cwd,
+    env,
+    stdio: 'inherit',
+  })
+  await withBuild(join(cwd, 'dist'), async url => {
+    const browser = await webkit.launch()
+    try {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      })
+      page.setDefaultTimeout(6000)
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+      await page.goto(url)
+      await page.getByRole('textbox', { name: 'Черновик' }).locator('[data-text]').first().tap()
+      await page.keyboard.insertText('Сверить даты')
+      await page.getByRole('button', { name: 'Чек-лист', exact: true }).tap()
+      const check = page.getByRole('checkbox', { name: 'Сверить даты' })
+      await check.tap()
+      assert(await check.isChecked())
+      await page.reload()
+      assert(await check.isChecked())
+      assert.deepEqual(errors, [])
+      console.log('webkit document guide built, checked and restored with generated host')
+    } finally {
+      await browser.close()
+    }
+  })
+}
+
 // Use the same Rust, TypeScript and CSS that the reader copies. Exercise
 // scoped variables in a production build, including the browser's meta color.
 async function checkThemeGuide(cwd) {
@@ -338,6 +378,7 @@ try {
       await checkThemeGuide(cwd)
     }
     if (template === 'stack') await checkGuide(cwd)
+    if (template === 'notes') await checkDocumentGuide(cwd)
   }
 } finally {
   rmSync(temp, { recursive: true, force: true })
