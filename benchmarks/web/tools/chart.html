@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sloy · Сравнение веб-приложений</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#14211f, #ecf3f1));
+        --dim: var(--muted-foreground, light-dark(#56645f, #a6b5b0));
+        --stroke: var(--border, light-dark(#d5deda, #38413e));
+        --track: var(--muted, light-dark(#eaf0ed, #252e2b));
+        --fill: var(--card, light-dark(#fff, #1c2422));
+        --hot: var(--chart-1, light-dark(#04735d, #4ed3a2));
+        --secondary-bar: var(--chart-2, light-dark(#5168a8, #92aaf1));
+        --mono: var(--font-mono, ui-monospace, monospace);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      button,
+      select {
+        appearance: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        touch-action: manipulation;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--ring, var(--hot));
+        outline-offset: 2px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+      }
+      .switch {
+        display: flex;
+        align-items: stretch;
+        background: var(--track);
+        padding: 3px;
+        border-radius: 10px;
+        gap: 2px;
+      }
+      .switch button {
+        font-size: 13px;
+        min-height: 36px;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--dim);
+        padding: 4px 11px;
+        border-radius: 8px;
+        flex: auto;
+      }
+      .switch button[aria-pressed='true'] {
+        background: var(--fill);
+        color: var(--ink);
+        box-shadow: 0 1px 4px #101e281c;
+      }
+      header {
+        margin-bottom: 17px;
+      }
+      #filters {
+        justify-content: flex-start;
+        gap: 6px;
+        margin-bottom: 15px;
+      }
+      .select {
+        position: relative;
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+      }
+      .select:after {
+        content: '';
+        position: absolute;
+        top: calc(50% - 5px);
+        right: 13px;
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid currentColor;
+        border-bottom: 1.5px solid currentColor;
+        transform: rotate(45deg);
+        pointer-events: none;
+      }
+      select {
+        padding: 7px 30px 7px 10px;
+        border: 1px solid var(--stroke);
+        border-radius: 9px;
+        min-height: 35px;
+        width: 100%;
+        font-size: 13px;
+      }
+      option {
+        color: var(--ink);
+        background: var(--fill);
+      }
+      .metric {
+        font-size: 16px;
+        font-weight: 650;
+        line-height: 1.25;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .small {
+        font-size: 12px;
+        color: var(--dim);
+        line-height: 1.5;
+      }
+      #hint {
+        margin: 4px 0 7px;
+      }
+      .metricRow {
+        padding-top: 3px;
+        border-top: 1px solid var(--stroke);
+        margin-top: 6px;
+      }
+      #bars {
+        display: grid;
+        gap: 0;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        align-items: baseline;
+        width: 100%;
+        text-align: left;
+        gap: 7px 8px;
+        padding: 9px 0 10px;
+      }
+      .bar .name {
+        font-weight: 540;
+        line-height: 1.35;
+      }
+      .bar .number {
+        font-family: var(--mono);
+        font-weight: 560;
+        font-size: 14px;
+      }
+      .bar .track {
+        grid-column: 1/-1;
+        background: var(--track);
+        border-radius: 4px;
+        height: 10px;
+        display: block;
+        overflow: hidden;
+      }
+      .bar .value {
+        background: var(--secondary-bar);
+        height: 100%;
+        display: block;
+        border-radius: 4px;
+      }
+      .bar[data-app='sloy'] .value {
+        background: var(--hot);
+      }
+      .bar[aria-pressed='true'] .name {
+        font-weight: 720;
+      }
+      .bar[aria-pressed='true'] .name:after {
+        content: ' •';
+        color: var(--dim);
+      }
+      .bar:hover .name {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .bar[aria-pressed='false'] .value {
+        opacity: 0.7;
+      }
+      .bar[data-app='sloy'] .value {
+        opacity: 1;
+      }
+      #detail {
+        margin: 9px 0;
+        padding: 14px 16px;
+        background: var(--track);
+        border-radius: var(--radius, 13px);
+        font-size: 13px;
+      }
+      #detail strong {
+        line-height: 1.5;
+      }
+      #detail p {
+        margin: 4px 0 0;
+        line-height: 1.5;
+      }
+      #detail .dist {
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+      }
+      #caveat {
+        margin: 11px 0 0;
+      }
+      footer {
+        margin: 8px 0 0;
+        border-top: 1px solid var(--stroke);
+        padding-top: 9px;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 655px) {
+        .switch {
+          width: 100%;
+        }
+        .switch button {
+          min-height: 38px;
+          padding: 4px 6px;
+        }
+        .row {
+          gap: 6px;
+        }
+        .select {
+          flex-grow: 1;
+        }
+        .bar .number {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 355px) {
+        .switch {
+          flex-wrap: wrap;
+        }
+        .switch button {
+          font-size: 12px;
+          padding: 4px;
+        }
+        .bar .name {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="row">
+        <nav class="switch" id="areas" aria-label="Сравнение"></nav>
+        <div class="switch" role="group" aria-label="Браузер" id="engines"></div>
+      </header>
+      <div class="row" id="filters"></div>
+      <section aria-live="polite">
+        <h1 id="metric" class="metric"></h1>
+        <p class="small" id="hint"></p>
+        <div id="bars" aria-label="Значения на общей линейной шкале"></div>
+        <div id="detail"></div>
+        <p class="small" id="caveat"></p>
+      </section>
+      <footer class="small" id="environment"></footer>
+    </main>
+    <script type="application/json" id="results">
+      "ATLAS_RESULTS"
+    </script>
+    <script>
+      const s = JSON.parse(document.getElementById('results').textContent)
+      const $ = id => document.getElementById(id)
+      const el = (tag, className = '', text = '') => {
+        const element = document.createElement(tag)
+        element.className = className
+        element.textContent = text
+        return element
+      }
+      const fmt = (v, decimals = 1) =>
+        v.toLocaleString('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+      const names = {
+        sloy: 'Sloy',
+        react: 'React + TS',
+        expo: 'Expo Web',
+        flutter: 'Flutter JS',
+        'flutter-wasm': 'Flutter Wasm',
+      }
+      const browser = { webkit: 'WebKit', chromium: 'Chromium', 'chromium-gpu': 'Chromium GPU' }
+      if (
+        s.plan.engines.includes('chromium-gpu') &&
+        s.rows.find(r => r.engine === 'chromium')?.graphics.some(x => x.includes('SwiftShader'))
+      )
+        browser.chromium = 'SwiftShader'
+      const fallback = r => r.id === 'flutter-wasm' && r.backend.startsWith('JS')
+      const title = r => (fallback(r) ? 'Flutter --wasm → JS' : names[r.id])
+      const state = {
+        area: 'start',
+        engine: s.plan.engines[0],
+        app: s.plan.apps[0],
+        start: 'gzip',
+        mode: 'lazy',
+        action: 'preview',
+        profile: 'default',
+        interval: 'p95',
+        pct: 'p95',
+        cold: 'p50',
+      }
+      const areas = { start: 'Старт', input: 'Отклик', list: 'Прокрутка' }
+      if (s.plan.effects) areas.effect = 'WebGL'
+      const listModes = { lazy: 'Окно строк', eager: 'Все 1 000' }
+      const times = { p50: 'Медиана', p95: 'p95' }
+      const inputNames = {
+        toggle: 'Выбор строки',
+        preview: 'Карточка',
+        rail: 'Панель Duo',
+        editor: 'Набор текста',
+        search: 'Поиск',
+      }
+      const profiles = {
+        static: 'Статичный слой',
+        low: '48 тыс. · 24 Гц',
+        default: '96 тыс. · 30 Гц',
+        full: '390 × 844 · 60 Гц',
+      }
+      function choose(key, value) {
+        state[key] = value
+        if (key === 'area') state.interval = 'p95'
+        draw()
+      }
+      function tabs(host, key, choices) {
+        const node = $(host)
+        node.replaceChildren()
+        for (const [id, label] of Object.entries(choices)) {
+          const button = el('button', '', label)
+          button.setAttribute('aria-pressed', String(state[key] === id))
+          button.onclick = () => {
+            choose(key, id)
+            $(host).querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+          }
+          node.append(button)
+        }
+      }
+      function filter(key, label, choices) {
+        const wrap = el('div', 'select')
+        const input = el('select')
+        input.setAttribute('aria-label', label)
+        input.id = 'select-' + key
+        for (const [id, text] of Object.entries(choices)) input.add(new Option(text, id))
+        input.value = state[key]
+        input.onchange = () => {
+          choose(key, input.value)
+          $(input.id)?.focus({ preventScroll: true })
+        }
+        wrap.append(input)
+        $('filters').append(wrap)
+      }
+      function config() {
+        const { start, area, mode, action, pct, cold, profile, interval } = state
+        $('filters').replaceChildren()
+        if (area === 'start') {
+          filter('start', 'Показатель', {
+            gzip: 'Загрузка gzip',
+            ready: 'Первый экран',
+            js: 'JavaScript + Wasm',
+          })
+          if (start === 'ready') {
+            filter('mode', 'Вариант списка', listModes)
+            filter('cold', 'Перцентиль', times)
+            return {
+              heading: 'Холодное открытие',
+              unit: 'мс',
+              stats: r => r.startup[mode],
+              field: cold,
+              note: 'Новый контекст, локальная сеть. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта. Flutter также ждёт первого сигнала отрисовки движка.',
+            }
+          }
+          return {
+            heading: start === 'gzip' ? 'Объём при первом открытии' : 'Только файлы JS и Wasm',
+            unit: 'КБ',
+            value: r => (start === 'gzip' ? r.bytes.gzip : r.bytes.js + r.bytes.wasm) / 1000,
+            note: 'Фактически запрошенные тела ответов, gzip уровня 6. Включены движки. 1 КБ = 1 000 байт. Нажмите на строку для разбивки.',
+          }
+        }
+        if (area === 'input') {
+          filter('action', 'Действие', inputNames)
+          const separate = action === 'editor' || action === 'search'
+          if (!separate) filter('mode', 'Вариант списка', listModes)
+          filter('pct', 'Перцентиль', times)
+          const heading = {
+            toggle: 'Выделение и снятие выделения',
+            preview: 'Показ и закрытие карточки',
+            rail: 'Перенос панели Duo',
+            editor: 'Ввод в первый блок из 1 000',
+            search: 'Поиск по 10 000 записям',
+          }[action]
+          return {
+            heading,
+            unit: 'мс',
+            digits: 2,
+            field: pct,
+            stats: r => r.input[separate ? action : mode][action],
+            note: 'От доставки касания или клавиши до контрольной задачи после rAF с подтверждённым состоянием. Физический показ пикселей и INP здесь не измеряются.',
+          }
+        }
+        const fx = area === 'effect'
+        if (fx) filter('profile', 'Фон', profiles)
+        else filter('mode', 'Вариант списка', listModes)
+        const samples = { p95: 'p95 интервала', p50: 'Медиана', over25Pct: 'Дольше 25 мс' }
+        if (fx && profile !== 'static') samples.drawsPerSecond = 'Отрисовок / с'
+        if (!samples[interval]) state.interval = 'p95'
+        filter('interval', 'Метрика', samples)
+        const field = state.interval
+        const rate = field === 'drawsPerSecond'
+        const slow = field === 'over25Pct'
+        const heading = rate
+          ? 'Частота вызовов WebGL2'
+          : slow
+            ? 'Доля интервалов rAF свыше 25 мс'
+            : 'Интервалы при прокрутке'
+        return {
+          heading,
+          field,
+          unit: rate ? 'Гц' : slow ? '%' : 'мс',
+          digits: rate ? 1 : 2,
+          stats: r => (fx ? r.effects[profile] : r.scroll[mode]),
+          note: fx
+            ? 'Один и тот же слой Sloy поверх списка, 390 × 844 CSS-пикселя, DPR 3. Тест измеряет влияние общей нагрузки. Вызов WebGL не гарантирует показ кадра.'
+            : 'Список сдвигается на 56 CSS-пикселей за rAF. Измеряется ритм вызовов браузера. Промежуточные пропуски строк не определяются.',
+        }
+      }
+      function draw() {
+        tabs('areas', 'area', areas)
+        tabs('engines', 'engine', Object.fromEntries(s.plan.engines.map(k => [k, browser[k]])))
+        const c = config()
+        const rows = s.rows.filter(r => r.engine === state.engine)
+        const selected = rows.find(r => r.id === state.app)
+        const val = r => (c.value ? c.value(r) : c.stats(r)[c.field])
+        const maximum = Math.max(...rows.map(val), 0.00001)
+        const stat = c.stats?.(selected)
+        const rate = c.field === 'drawsPerSecond'
+        const n = stat?.n
+        const parts = [browser[state.engine] + ' ' + selected.version.split('.').slice(0, 2).join('.')]
+        if (n)
+          parts.push(
+            n.toLocaleString('ru-RU') +
+              (state.area === 'start' ? ' открытий' : state.area === 'input' ? ' событий' : ' интервалов'),
+          )
+        if (c.field === 'p50' || c.field === 'p95') parts.push(c.field)
+        if (!rate) parts.push('меньше — лучше')
+        $('metric').textContent = c.heading
+        $('hint').textContent = parts.join(' · ')
+        $('bars').replaceChildren()
+        for (const row of rows) {
+          const b = el('button', 'bar')
+          const v = val(row)
+          b.dataset.app = row.id
+          b.setAttribute('aria-pressed', String(row.id === state.app))
+          b.append(
+            el('span', 'name', title(row)),
+            el('span', 'number', fmt(v, c.digits ?? 1) + ' ' + c.unit),
+          )
+          const track = el('span', 'track')
+          const bar = el('span', 'value')
+          bar.style.width = (100 * v) / maximum + '%'
+          track.append(bar)
+          b.append(track)
+          b.onclick = () => {
+            state.app = row.id
+            draw()
+            $('bars').querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+          }
+          $('bars').append(b)
+        }
+        const detail = $('detail')
+        detail.replaceChildren()
+        const backend = selected.id.startsWith('flutter')
+          ? selected.backend
+          : selected.id === 'sloy'
+            ? 'Rust → Wasm + DOM'
+            : selected.id === 'react'
+              ? 'React DOM + TypeScript'
+              : 'React Native Web + Metro'
+        detail.append(el('strong', '', title(selected) + ' · ' + backend))
+        if (!stat) {
+          const b = selected.bytes
+          const breakdown = [
+            ['JS', b.js],
+            ['Wasm', b.wasm],
+            ['CSS', b.css],
+            ['шрифты', b.fonts],
+            ['прочее', b.other],
+          ]
+          detail.append(
+            el(
+              'p',
+              'dist',
+              breakdown
+                .filter(([, v]) => v)
+                .map(([k, v]) => k + ' ' + fmt(v / 1000) + ' КБ')
+                .join(' · '),
+            ),
+          )
+          detail.append(el('p', 'small', fmt(b.gzip, 0) + ' байт после gzip из ' + fmt(b.raw, 0) + ' байт'))
+        } else {
+          const percent = c.field === 'p50' ? 0 : 1
+          const digits = state.area === 'start' ? 1 : 2
+          const series = stat.byRound.map(t => fmt(t[percent], digits))
+          let line =
+            'p50 ' +
+            fmt(stat.p50, digits) +
+            ' мс · p95 ' +
+            fmt(stat.p95, digits) +
+            ' мс · максимум ' +
+            fmt(stat.max, digits) +
+            ' мс'
+          if (state.area === 'effect' || state.area === 'list')
+            line += ' · свыше 25 мс ' + stat.over25 + ' из ' + stat.n
+          detail.append(el('p', 'dist', line))
+          if (state.area === 'input')
+            detail.append(
+              el(
+                'p',
+                'small',
+                'До первого rAF, медиана ' +
+                  fmt(stat.firstRafP50, 2) +
+                  ' мс · на первой проверке подтверждено ' +
+                  fmt(stat.firstCheckPct) +
+                  ' % событий',
+              ),
+            )
+          if (state.area === 'effect' && stat.pixels)
+            detail.append(
+              el(
+                'p',
+                'small',
+                fmt(stat.pixels, 0) +
+                  ' пикселей · ' +
+                  fmt(stat.drawsPerSecond) +
+                  ' вызова/с · ' +
+                  fmt(stat.mpixPerSecond, 2) +
+                  ' Мпикс/с',
+              ),
+            )
+          detail.append(
+            el('p', 'small', (percent ? 'p95' : 'p50') + ' по раундам в мс · ' + series.join(' / ')),
+          )
+        }
+        const note = rows.some(fallback) ? ' Flutter --wasm в этом браузере загрузил JS и CanvasKit.' : ''
+        const sw = rows.some(r => r.graphics.some(x => x.includes('SwiftShader')))
+        $('caveat').textContent =
+          c.note + note + (sw ? ' Chromium использовал программный SwiftShader.' : '')
+        const run = 'раундов ' + s.plan.rounds + ' · сборок ' + s.plan.apps.length
+        const size = state.area === 'effect' ? '390 × 844, DPR 3' : '469 × 669, DPR 1'
+        $('environment').textContent = [s.host.cpu, s.host.os, size, run, s.startedAt.slice(0, 10)].join(
+          ' · ',
+        )
+      }
+      draw()
+    </script>
+  </body>
+</html>

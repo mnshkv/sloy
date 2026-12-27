@@ -6,9 +6,12 @@
   "main": "expo/index.tsx",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node tools/check.mjs",
+    "test": "node --test tools/statistics.test.mjs && node tools/check.mjs",
     "build": "node tools/build.mjs",
-    "bench": "node tools/bench.mjs"
+    "bench": "node tools/bench.mjs",
+    "report": "node tools/report.mjs",
+    "test:stats": "node --test tools/statistics.test.mjs",
+    "test:report": "node tools/check-report.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/roboto": "0.4.3",

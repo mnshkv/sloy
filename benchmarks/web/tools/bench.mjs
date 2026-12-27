@@ -1,4 +1,4 @@
-import { chromium, webkit } from '@playwright/test'
+import { launch, verifyGraphics, checkHardware } from './launch.mjs'
 import { source, version, read } from './provenance.mjs'
 import { writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -28,7 +28,7 @@ const choose = (text, defaults) => {
 }
 const plan = {
   apps: choose(args.apps, apps),
-  engines: choose(args.engines, engines),
+  engines: args.engines ? choose(args.engines, [...engines, 'chromium-gpu']) : engines,
   isolated: !args['no-isolation'],
   effects: !args['no-effects'],
   rounds: Number(args.rounds ?? (args.smoke ? 1 : 5)),
@@ -81,15 +81,23 @@ for (let round = 0; round < plan.rounds; round++) {
       const id = plan.apps[(slot + round) % plan.apps.length]
       const server = await serve(prepared.get(id), plan.isolated)
       console.log('Measuring', round + 1, engine, id)
-      const browser = await { chromium, webkit }[engine].launch()
+      let browser
       try {
+        browser = await launch(engine)
         const run = await workloads(browser, server, id, plan, round)
+        if (engine === 'chromium-gpu') {
+          if (run.effects)
+            for (const [profile, entry] of Object.entries(run.effects)) {
+              if (profile !== 'static') verifyGraphics(entry.graphics)
+            }
+          else run.renderer = await checkHardware(browser)
+        }
         const bytes = run.assets.reduce((total, r) => total + r.bytes, 0)
         data.runs.push({ round, engine, version: browser.version(), id, ...run })
         checkpoint()
         console.log('OK', engine, id, run.backend, bytes, 'gzip bytes')
       } finally {
-        await browser.close()
+        await browser?.close()
         await server.close()
       }
     }
