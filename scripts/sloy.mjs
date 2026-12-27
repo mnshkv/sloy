@@ -5,28 +5,32 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { npmCommand } from './npm.mjs'
 import { add } from '../templates/app/add.mjs'
-import { createApp, templates, themes, version } from './new.mjs'
+import { bundledUI, createApp, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const usage = `Sloy ${version}
 
   sloy new <каталог> [--name "Название"] [--theme hig|material3] [--shaders]
+  sloy create <каталог> --compact [--name "Название"] [--theme hig|material3]
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
   sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
   sloy dev | build | test | serve
+  sloy size [--json] [--max-gzip BYTES]
   sloy --version
 
 new создаёт чистый проект app. create по умолчанию выбирает stack.
+--compact создаёт одноэкранный проект minimal с @sloy/ui/page.
 --shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
 В созданном проекте сначала выполните npm ci.`
 
 function create(args, fallback = 'stack') {
-  let directory, template, name, theme, shaders
+  let directory, template, name, theme, shaders, compact
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--shaders' && !shaders) shaders = true
+    else if (arg === '--compact' && !compact) compact = true
     else if (arg === '--name' && !name) {
       name = args[++i]
       if (!name || name.startsWith('-')) throw new Error('Укажите название после --name')
@@ -43,8 +47,8 @@ function create(args, fallback = 'stack') {
     else throw new Error('Лишний аргумент: ' + arg)
   }
   if (!directory) throw new Error(usage)
-  template ??= fallback
-  const app = createApp(directory, { template, name, theme, shaders })
+  template ??= compact ? 'minimal' : fallback
+  const app = createApp(directory, { template, name, theme, shaders, compact })
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
   console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\nnpm run dev')
 }
@@ -61,8 +65,7 @@ function doctor(json) {
   )[1]
   const [major, minor] = process.versions.node.split('.').map(Number)
   const installed = check('rustup', 'target', 'list', '--installed', '--toolchain', toolchain).split(/\s+/)
-  const binary = join(root, 'packages/sloy/lib/package.json')
-  const ui = existsSync(binary) ? JSON.parse(readFileSync(binary, 'utf8')).version : undefined
+  const ui = bundledUI()
   const npmVersion = check(...npmCommand(), '--version')
   const checks = [
     [
@@ -85,12 +88,7 @@ function doctor(json) {
       'wasm32-unknown-unknown',
       'rustup target add wasm32-unknown-unknown --toolchain ' + toolchain,
     ],
-    [
-      'UI',
-      ui === version && existsSync(join(root, 'packages/sloy/lib/index.js')),
-      ui || '—',
-      'npm run build:ui',
-    ],
+    ['UI', ui.ok, ui.detail, ui.fix],
   ].map(([name, ok, detail, fix]) => ({ name, ok, detail, ...(!ok ? { fix } : {}) }))
   const ok = checks.every(result => result.ok)
   if (json) console.log(JSON.stringify({ version, ok, checks }))
@@ -110,11 +108,12 @@ function run() {
   if (command === 'create') return create(args)
   if (command === 'doctor' && (!args.length || (args.length === 1 && args[0] === '--json')))
     return doctor(args.length > 0)
-  if (!['build', 'test', 'dev', 'serve'].includes(command)) throw new Error(usage)
+  if (!['build', 'test', 'dev', 'serve', 'size'].includes(command)) throw new Error(usage)
   const app = existsSync('package.json') && JSON.parse(readFileSync('package.json', 'utf8'))
   if (!app?.sloy || !existsSync('vendor/sloy/Cargo.toml'))
     throw new Error('Запустите эту команду из папки созданного проекта Sloy.')
   const [npm, ...prefix] = npmCommand()
+  if (command === 'size') prefix.push('--silent')
   const child = spawnSync(npm, [...prefix, 'run', command, '--', ...args], { stdio: 'inherit' })
   if (child.error) throw child.error
   process.exitCode = child.status ?? 1

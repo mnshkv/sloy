@@ -441,11 +441,19 @@ async function checkPlatformGuide(cwd) {
   )
 }
 
-// Compile the document guide with the unmodified generated browser host.
-async function checkDocumentGuide(cwd) {
-  const guide = readFileSync('docs/DOCUMENTS.md', 'utf8')
+// The records sample uses the generated host. The local sample opts in to
+// document editing explicitly after upgrading a compact project.
+async function checkDocumentGuide(cwd, local = false) {
+  const docs = readFileSync('docs/DOCUMENTS.md', 'utf8')
+  const guide = local ? docs.split('## Небольшой документ с LocalState')[1] : docs
   const code = guide.split('```rust\n')[1]?.split('\n```')[0]
   assert(code, 'Missing document editor example')
+  if (local) {
+    const entry = guide.split('```ts\n')[1]?.split('\n```')[0]
+    assert(entry, 'Missing local editor host')
+    runNpm(cwd, 'pkg', 'delete', 'sloy.compact')
+    writeFileSync(join(cwd, 'main.ts'), entry + '\n')
+  }
   writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
   runNpm(cwd, 'run', 'build')
   await withBuild(join(cwd, 'dist'), async url => {
@@ -463,6 +471,16 @@ async function checkDocumentGuide(cwd) {
       await page.goto(url)
       await page.getByRole('textbox', { name: 'Черновик' }).locator('[data-text]').first().tap()
       await page.keyboard.insertText('Сверить даты')
+      if (local) {
+        await page.waitForFunction(() =>
+          localStorage.getItem('draft.document.v1')?.includes('Сверить даты'),
+        )
+        await page.reload()
+        await page.getByText('Сверить даты', { exact: true }).waitFor()
+        assert.deepEqual(errors, [])
+        console.log('webkit local document guide edited and restored after compact upgrade')
+        return
+      }
       await page.getByRole('button', { name: 'Чек-лист', exact: true }).tap()
       const check = page.getByRole('checkbox', { name: 'Сверить даты' })
       await check.tap()
@@ -557,6 +575,8 @@ try {
   assert.throws(() => run(temp, 'create', attempt, '--template', 'unknown'), /Выберите шаблон/)
   assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
   assert.throws(() => run(temp, 'create', attempt, '--theme', '<invalid>'), /Выберите тему/)
+  assert.throws(() => run(temp, 'create', attempt, '--compact', '--tabs'), /--compact/)
+  assert.throws(() => run(temp, 'create', attempt, '--compact', '--shaders'), /--compact/)
   assert(!existsSync(attempt))
   const invitation = join(temp, 'Invitation')
   run(temp, 'new', invitation, '--theme', 'material3', '--shaders')
@@ -581,6 +601,9 @@ try {
         source.replace('View::column([])', 'crate::components::profile_card::view("Элемент интерфейса")'),
       )
       assert(!readFileSync(join(cwd, 'main.ts'), 'utf8').includes('mountRecords'))
+    } else if (template === 'minimal') {
+      run(temp, 'create', cwd, '--compact', '--name', title, '--theme', theme)
+      assert.match(readFileSync(join(cwd, 'main.ts'), 'utf8'), /from '@sloy\/ui\/page'/)
     } else run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
     const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.name, title)
@@ -590,6 +613,7 @@ try {
       template,
       version,
       theme,
+      ...(template === 'minimal' && { compact: true }),
     })
     assert.throws(() => run(temp, 'create', cwd), /уже существует/)
     assert.throws(() => createApp(cwd), /уже существует/)
@@ -620,6 +644,7 @@ try {
     if (template === 'minimal') {
       await checkDev(cwd, env)
       await checkThemeGuide(cwd)
+      await checkDocumentGuide(cwd, true)
     }
     if (template === 'app') await checkApplicationGuide(cwd)
     if (template === 'stack') await checkGuide(cwd)

@@ -5,6 +5,10 @@ import { reconcileChildren } from './reconcile.js'
 export type Transition = 'fade' | 'slide' | 'scale'
 export type FilterChip<M> = { id: string; label: string; selected: boolean; on: M; disabled?: boolean }
 type StatusAction<M> = readonly [label: string, on: M]
+export type ValueControl<M> =
+  | { kind: 'labeled'; label: string; value: string }
+  | { kind: 'progress'; label: string; value: number; total: number }
+  | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
 export type Control<M> =
   | { kind: 'filterChips'; label: string; items: readonly FilterChip<M>[] }
   | { kind: 'notice'; text: string; symbol: SymbolContent; action?: StatusAction<M> }
@@ -28,9 +32,6 @@ export type Control<M> =
       options: readonly (readonly [string, string])[]
       on: M
     }
-  | { kind: 'labeled'; label: string; value: string }
-  | { kind: 'progress'; label: string; value: number; total: number }
-  | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
   | { kind: 'copyableText'; text: string; copy: readonly [string, string, string] }
   | { kind: 'code'; text: string; copy?: readonly [string, string, string] }
   | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: SymbolContent; on: M }
@@ -51,6 +52,99 @@ export function syncSlider(input: HTMLInputElement) {
     span = Number(input.max) - min
   variable(input, '--sl-slider-value', String(span > 0 ? (input.valueAsNumber - min) / span : 0))
   text(input.previousElementSibling!, input.value)
+}
+
+export function valueElement(kind: ValueControl<never>['kind']): HTMLElement {
+  switch (kind) {
+    case 'labeled':
+      return h('div', 'sl-labeled', h('span'), h('span'))
+    case 'progress':
+      return h(
+        'div',
+        { class: 'sl-progress', role: 'progressbar', 'aria-valuemin': 0 },
+        h('div', 'sl-labeled', h('span'), h('span')),
+        h('div', 'sl-track', h('div', 'sl-fill')),
+      )
+    case 'stepper':
+      return h(
+        'div',
+        { class: 'sl-stepper', role: 'group' },
+        h('span'),
+        h('output'),
+        h(
+          'div',
+          'sl-stepper-controls',
+          h('button', { type: 'button' }, '−'),
+          h('button', { type: 'button' }, '+'),
+        ),
+      )
+    case 'slider':
+      return h(
+        'label',
+        'sl-slider',
+        h('span'),
+        h('span', { 'aria-hidden': 'true' }),
+        h('input', { type: 'range' }),
+      )
+  }
+}
+
+export function patchValue<M>(el: HTMLElement, view: ValueControl<M>) {
+  const first = el.firstElementChild!,
+    last = el.lastElementChild!
+  switch (view.kind) {
+    case 'labeled':
+      text(first, view.label)
+      text(last, view.value)
+      break
+    case 'progress': {
+      const total = Math.max(0, view.total)
+      const value = Math.min(total, Math.max(0, view.value))
+      attr(el, 'aria-label', view.label)
+      text(first.firstElementChild!, view.label)
+      text(first.lastElementChild!, total ? Math.round((value / total) * 100) + '%' : '')
+      if (total) {
+        attr(el, 'aria-valuenow', String(value))
+        attr(el, 'aria-valuemax', String(total))
+        variable(el, '--sl-fraction', String(value / total))
+      } else if (el.hasAttribute('aria-valuenow')) {
+        el.removeAttribute('aria-valuenow')
+        el.removeAttribute('aria-valuemax')
+        el.style.removeProperty('--sl-fraction')
+      }
+      break
+    }
+    case 'slider':
+    case 'stepper': {
+      const min = Math.ceil(view.min)
+      const max = Math.max(min, Math.floor(view.max))
+      const n = Math.min(max, Math.max(min, Math.round(view.value)))
+      text(first, view.label)
+      if (view.kind === 'slider') {
+        const input = last as HTMLInputElement
+        attr(input, 'aria-label', view.label)
+        attr(input, 'min', String(min))
+        attr(input, 'max', String(max))
+        if (input.disabled !== (min === max)) input.disabled = min === max
+        if (input.value !== String(n)) input.value = String(n)
+        syncSlider(input)
+      } else {
+        attr(el, 'aria-label', view.label)
+        text(first.nextElementSibling!, String(n))
+        const minus = last.firstElementChild as HTMLButtonElement,
+          plus = last.lastElementChild as HTMLButtonElement
+        attr(minus, 'aria-label', view.label + ' −1')
+        attr(plus, 'aria-label', view.label + ' +1')
+        const atStart = n <= min,
+          atEnd = n >= max
+        if (minus.disabled !== atStart) minus.disabled = atStart
+        if (plus.disabled !== atEnd) plus.disabled = atEnd
+        attr(minus, 'value', String(Math.max(min, n - 1)))
+        attr(plus, 'value', String(Math.min(max, n + 1)))
+      }
+      break
+    }
+  }
 }
 
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
@@ -88,38 +182,8 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
       return h('div', 'sl-copyable-text', h('p', { dir: 'auto' }))
     case 'code':
       return h('pre', 'sl-code', h('code'))
-    case 'labeled':
-      return h('div', 'sl-labeled', h('span'), h('span'))
-    case 'progress':
-      return h(
-        'div',
-        { class: 'sl-progress', role: 'progressbar', 'aria-valuemin': 0 },
-        h('div', 'sl-labeled', h('span'), h('span')),
-        h('div', 'sl-track', h('div', 'sl-fill')),
-      )
     case 'segmented':
       return h('div', { class: 'sl-segmented', role: 'radiogroup' })
-    case 'stepper':
-      return h(
-        'div',
-        { class: 'sl-stepper', role: 'group' },
-        h('span'),
-        h('output'),
-        h(
-          'div',
-          'sl-stepper-controls',
-          h('button', { type: 'button' }, '−'),
-          h('button', { type: 'button' }, '+'),
-        ),
-      )
-    case 'slider':
-      return h(
-        'label',
-        'sl-slider',
-        h('span'),
-        h('span', { 'aria-hidden': 'true' }),
-        h('input', { type: 'range' }),
-      )
     case 'destination':
       return h(
         'button',
@@ -340,10 +404,6 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
     case 'code':
       patchCopyable(el, view)
       break
-    case 'labeled':
-      text(first, view.label)
-      text(last, view.value)
-      break
     case 'destination':
       if (view.selected) attr(el, 'aria-current', 'page')
       else if (el.hasAttribute('aria-current')) el.removeAttribute('aria-current')
@@ -354,53 +414,6 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       if (view.detail) attr(el, 'aria-description', view.detail)
       else if (el.hasAttribute('aria-description')) el.removeAttribute('aria-description')
       break
-    case 'progress': {
-      const total = Math.max(0, view.total)
-      const value = Math.min(total, Math.max(0, view.value))
-      attr(el, 'aria-label', view.label)
-      text(first.firstElementChild!, view.label)
-      text(first.lastElementChild!, total ? Math.round((value / total) * 100) + '%' : '')
-      if (total) {
-        attr(el, 'aria-valuenow', String(value))
-        attr(el, 'aria-valuemax', String(total))
-        variable(el, '--sl-fraction', String(value / total))
-      } else if (el.hasAttribute('aria-valuenow')) {
-        el.removeAttribute('aria-valuenow')
-        el.removeAttribute('aria-valuemax')
-        el.style.removeProperty('--sl-fraction')
-      }
-      break
-    }
-    case 'slider':
-    case 'stepper': {
-      const min = Math.ceil(view.min)
-      const max = Math.max(min, Math.floor(view.max))
-      const n = Math.min(max, Math.max(min, Math.round(view.value)))
-      text(first, view.label)
-      if (view.kind === 'slider') {
-        const input = last as HTMLInputElement
-        attr(input, 'aria-label', view.label)
-        attr(input, 'min', String(min))
-        attr(input, 'max', String(max))
-        if (input.disabled !== (min === max)) input.disabled = min === max
-        if (input.value !== String(n)) input.value = String(n)
-        syncSlider(input)
-      } else {
-        attr(el, 'aria-label', view.label)
-        text(first.nextElementSibling!, String(n))
-        const minus = last.firstElementChild as HTMLButtonElement,
-          plus = last.lastElementChild as HTMLButtonElement
-        attr(minus, 'aria-label', view.label + ' −1')
-        attr(plus, 'aria-label', view.label + ' +1')
-        const atStart = n <= min,
-          atEnd = n >= max
-        if (minus.disabled !== atStart) minus.disabled = atStart
-        if (plus.disabled !== atEnd) plus.disabled = atEnd
-        attr(minus, 'value', String(Math.max(min, n - 1)))
-        attr(plus, 'value', String(Math.min(max, n + 1)))
-      }
-      break
-    }
     case 'segmented':
       choices(el, view)
       break

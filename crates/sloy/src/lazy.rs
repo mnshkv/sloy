@@ -57,7 +57,8 @@ impl Default for ListRange {
 
 impl ListRange {
     pub fn parse(payload: &str) -> Result<Self, String> {
-        let range: Self = serde_json::from_str(payload).map_err(|_| "Invalid list range")?;
+        let range: Self =
+            serde_json::from_slice(payload.as_bytes()).map_err(|_| "Invalid list range")?;
         if range.start >= range.end || range.end - range.start > MAX {
             return Err("Invalid list range".into());
         }

@@ -1,9 +1,11 @@
 {
   "name": "@sloy/ui",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./page": "./src/page.ts",
+    "./page.css": "./src/page.css",
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
     "./themes.css": "./src/themes.css",

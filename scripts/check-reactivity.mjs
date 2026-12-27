@@ -1,6 +1,7 @@
 // Replay the same events against three isolated instances of one compiled
 // module. Compare the real host's reconstructed scene to a full projection
 // and bound redundant wire traffic without timing-sensitive assertions.
+import { mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { openBridge } from '../packages/sloy/lib/bridge.js'
@@ -104,3 +105,74 @@ console.log(
     lazyJumpBytes: far.observed,
   }),
 )
+
+// Drive the real serializer with scripted frames that include user-defined
+// names and failed applications. Only module instantiation is substituted.
+const memory = new WebAssembly.Memory({ initial: 1 })
+let request, response, length
+const instantiate = mock.method(WebAssembly, 'instantiate', async () => ({
+  exports: {
+    memory,
+    reserve(n) {
+      length = n
+      return 0
+    },
+    send: assert.fail,
+    send_retained() {
+      request = JSON.parse(Buffer.from(memory.buffer, 0, length).toString()).retained
+      const data = Buffer.from(JSON.stringify({ ok: response }))
+      new Uint8Array(memory.buffer).set(data)
+      length = data.length
+      return 0
+    },
+    output_len: () => length,
+  },
+}))
+const fixture = await sceneBridge(module, true).finally(() => instantiate.mock.restore())
+const row = (name, version, text) => ({
+  kind: 'retained',
+  name,
+  version,
+  body: text === undefined ? undefined : { kind: 'text', text },
+})
+function render(children, apply = () => {}) {
+  response = { kind: 'page', body: { kind: 'column', children } }
+  return fixture.update(null, apply).body.children
+}
+const names = ['__proto__', 'constructor', 'toJSON', 'hasOwnProperty', '0', '', 'книга 📖']
+const versions = Object.fromEntries(names.map(name => [name, '1']))
+const first = render(names.map(name => row(name, '1', name)))
+assert.deepEqual(request, { views: {} })
+const second = render(names.map(name => row(name, '1')))
+assert.deepEqual(request, { views: versions, scene: true })
+first.forEach((view, i) => assert.equal(second[i], view))
+fixture.saved('saved')
+response = { unchanged: true }
+fixture.update(null, assert.fail)
+assert.deepEqual(request, { views: versions, scene: true, snapshot: 'saved' })
+assert.throws(
+  () =>
+    render([row('__proto__', '2', 'discard')], () => {
+      throw Error('apply failed')
+    }),
+  /apply failed/,
+)
+response = { unchanged: true }
+assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged scene/)
+assert.equal(render([row('constructor', '1')])[0], first[1])
+assert.deepEqual(request, { views: versions, snapshot: 'saved' })
+const changed = render([row('constructor', '2', 'new')])
+assert.deepEqual(request.views, { constructor: '1' })
+assert.throws(() => render([row('__proto__', '1')]), /Missing retained view/)
+assert.throws(() => render([row('constructor', '1')]), /Missing retained view/)
+assert.throws(() => render([row('', '1', 'a'), row('', '2', 'b')]), /Duplicate retained view/)
+assert.throws(
+  () => render([{ ...row('outer', '1'), body: row('outer', '1', 'nested') }]),
+  /Duplicate retained view/,
+)
+assert.equal(render([row('constructor', '2')])[0], changed[0])
+assert.deepEqual(request.views, { constructor: '2' })
+fixture.clear()
+assert.throws(() => render([row('constructor', '2')]), /Missing retained view/)
+render([])
+assert.deepEqual(request, { views: {} })

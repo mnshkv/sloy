@@ -2,17 +2,7 @@ import { defineConfig } from '@playwright/test'
 const baseURL = 'http://127.0.0.1:14976/'
 export default defineConfig({
   testDir: './tests',
-  testMatch: [
-    '**/framework.spec.ts',
-    '**/runtime.spec.ts',
-    '**/measured.spec.ts',
-    '**/shaders.spec.ts',
-    '**/photos.spec.ts',
-    '**/application.spec.ts',
-    '**/document.spec.ts',
-    '**/notebook.spec.ts',
-    '**/catalog.spec.ts',
-  ],
+  testMatch: '**/*.spec.ts',
   workers: 2,
   retries: 0,
   timeout: 30000,

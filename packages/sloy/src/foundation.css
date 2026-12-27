@@ -1,0 +1,288 @@
+/* All vertical surfaces use the same outer column. Its top and bottom
+   are measured from the window, not from the document's safe text area. */
+:root {
+  --sl-rail-width: calc(61px + env(safe-area-inset-right, 0px));
+  --sl-rail-end: calc(10px + env(safe-area-inset-right, 0px));
+  --sl-rail-top: max(14px, var(--sl-safe));
+  --sl-rail-bottom: max(14px, var(--sl-bottom));
+  --sl-rail-button: 44px;
+}
+:root[data-sl-keyboard] {
+  --sl-rail-top: 7px;
+  --sl-rail-bottom: 7px;
+}
+:root[data-sl-side-bar] {
+  --sl-rail-rest-top: 174px;
+  --sl-rail-top: var(--sl-rail-rest-top);
+  --sl-rail-bottom: 24px;
+  --sl-rail-button: 48px;
+}
+:root[data-sl-side-bar='shared'] {
+  /* 84 pt status column, with the clock centred 48 pt from the edge.
+     The inset protects content. Adding it to the button offset a second
+     time would put the controls in a separate column. */
+  --sl-rail-width: max(84px, env(safe-area-inset-right, 0px));
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+/* On the inner display the status cluster is 50 pt higher. Only the
+   right-hand window shares that cluster. The left rail has no clock. */
+:root[data-sl-side-bar]:is([data-sl-window-side='right'], [data-sl-layout='split']) {
+  --sl-rail-rest-top: 124px;
+}
+:root[data-sl-side-bar][data-sl-window-side='left'] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-width: max(84px, env(safe-area-inset-left, 0px));
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+:root[data-sl-side-bar='reserved'] {
+  /* WebKit clips both painting and hit testing beyond the viewport. */
+  --sl-rail-width: 60px;
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2);
+}
+:root[data-sl-side-bar][data-sl-outer-landscape] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-bottom: 74px;
+  --sl-tools-reserve: 70px;
+}
+:root[data-sl-side-bar][data-sl-keyboard] {
+  --sl-rail-button: 44px;
+  --sl-rail-bottom: 6px;
+  --sl-rail-top: min(var(--sl-rail-rest-top), max(158px, var(--sl-height) - 148px));
+}
+:root[data-sl-side-bar='reserved'][data-sl-keyboard] {
+  --sl-rail-top: 8px;
+}
+
+/* The bar is a sibling of the scrolling layer. Stop its two changing
+   offsets here so a window swap doesn't restyle every row and text run. */
+.sl-motion-clip {
+  --sl-rail-rest-top: initial;
+  --sl-rail-top: initial;
+}
+.sl-motion-clip,
+.sl-motion-body {
+  display: contents;
+}
+
+:root {
+  color-scheme: light;
+  --sl-accent: #976000;
+  --sl-bright: #ffca28;
+  --sl-on-accent: #fff;
+  --sl-danger: #d52c27;
+  --sl-text: #1d1d20;
+  --sl-muted: #717178;
+  --sl-panel: #fff;
+  --sl-soft: #f3f3f6;
+  --sl-line: #dedee3;
+  --sl-glass: rgb(250 250 252/0.95);
+  --sl-hover: #0a0a160b;
+  --sl-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
+  --sl-height: 100dvh;
+  --sl-top: 0px;
+  --sl-bottom: env(safe-area-inset-bottom, 0px);
+  --sl-safe: env(safe-area-inset-top, 0px);
+  font-size: var(--sl-font-size, 16px);
+  line-height: 1.35;
+  font-family: var(
+    --sl-font,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    'Segoe UI',
+    Arial,
+    sans-serif
+  );
+  color: var(--sl-text);
+  background: var(--sl-panel);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --sl-text: #f8f8fa;
+  --sl-panel: #19191b;
+  --sl-soft: #28282c;
+  --sl-muted: #acacb3;
+  --sl-line: #3d3d41;
+  --sl-hover: #fff1;
+  --sl-glass: #262629f2;
+  --sl-accent: #ffd34a;
+  --sl-on-accent: #16161a;
+  --sl-danger: #ff6964;
+}
+/* The browser resolves color functions for this non-rendered element.
+   bindAppearance reads the result without inserting measurement nodes. */
+head > meta[name='theme-color']:not([media]) {
+  color: var(--sl-soft);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+input,
+button,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  padding: 0;
+  border: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:active:not(:disabled) {
+  opacity: 0.68;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 1px;
+}
+svg {
+  flex: none;
+  vertical-align: middle;
+}
+[hidden] {
+  display: none !important;
+}
+.sl-row,
+.sl-column {
+  display: flex;
+  gap: var(--sl-spacing, 14px);
+  align-items: center;
+}
+.sl-column {
+  flex-direction: column;
+}
+.sl-button {
+  min-height: max(44px, var(--sl-control-height, 44px));
+  background: var(--sl-button-fill, var(--sl-bright));
+  color: var(--sl-button-ink, var(--sl-on-bright, #17130b));
+  font-weight: var(--sl-button-weight, 600);
+  padding: var(--sl-button-padding, 12px 22px);
+  border-radius: var(--sl-button-radius, var(--sl-radius, 25px));
+  overflow-wrap: anywhere;
+}
+:where([data-sl-theme]:not(:root)) {
+  color: var(--sl-text);
+  font-family: var(--sl-font, inherit);
+}
+.sl-button[data-sl-button-style='prominent'] {
+  background: var(--sl-button-fill, var(--sl-accent));
+  color: var(--sl-button-ink, var(--sl-on-accent));
+}
+.sl-button[data-sl-button-style='tinted'] {
+  background: var(
+    --sl-button-fill,
+    var(--sl-secondary, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)))
+  );
+  color: var(--sl-button-ink, var(--sl-on-secondary, var(--sl-accent)));
+}
+.sl-button[data-sl-button-style='bordered'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.sl-button:is([data-sl-button-style='plain'], [data-sl-button-style='bordered']) {
+  background: var(--sl-button-fill, transparent);
+  color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
+}
+.sl-button[data-sl-button-style='destructive'] {
+  color: var(--sl-button-ink, var(--sl-critical, var(--sl-danger)));
+  background: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 6%, var(--sl-panel)));
+}
+@media (forced-colors: active) {
+  .sl-button[data-sl-button-style] {
+    border: 1px solid ButtonText;
+  }
+}
+/* A fixed element can extend beyond the document's hit-test area. */
+:is(.sl-split, .sl-stack, .sl-single) {
+  max-width: var(--sl-width, 100%);
+}
+
+.sl-toast {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(24px + var(--sl-bottom) + var(--sl-covered, 0px));
+  z-index: 110;
+  background: #262627f5;
+  color: white;
+  box-shadow: 0 4px 16px #0002;
+  border-radius: 22px;
+  padding: 12px 19px;
+  font-size: 14px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  animation: sl-in 0.2s;
+  overflow-wrap: anywhere;
+}
+.sl-toast button {
+  pointer-events: auto;
+  min-height: 44px;
+  min-width: 44px;
+  margin-block: -4px;
+  font-weight: 600;
+  color: var(--sl-toast-action, #ffda55);
+}
+@keyframes sl-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The scroll container belongs to the host. Keep a full-height section
+   while mounting only its visible rows and overscan. */
+.sl-window {
+  position: relative;
+  display: block;
+  overflow-anchor: none;
+  flex: none;
+}
+.sl-window-row {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.sl-window.sl-measured > .sl-window-row {
+  grid-template-rows: auto;
+  min-height: 44px;
+}

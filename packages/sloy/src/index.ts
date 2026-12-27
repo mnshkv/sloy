@@ -2,7 +2,16 @@ export * from './surfaces.js'
 export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
-export * from './view.js'
+export {
+  createView,
+  render,
+  mount,
+  type MenuAction,
+  type Transition,
+  type FilterChip,
+  type UiEvent,
+  type View,
+} from './view.js'
 export type {
   Align,
   Anchor as StackAnchor,
@@ -28,7 +37,21 @@ export {
   type ButtonStyle,
 } from './style.js'
 export { bindSearch, type Search } from './search.js'
-export * from './scene.js'
+export {
+  createScene,
+  mountScene,
+  mountLocal,
+  type Alert,
+  type Tab,
+  type Tabs,
+  type Tool,
+  type Page,
+  type Sheet,
+  type Stack,
+  type Scene,
+  type SceneOptions,
+  type LocalSceneOptions,
+} from './scene.js'
 export { setSymbol, type Icon, type SymbolContent } from './symbol.js'
 export * from './record-db.js'
 export * from './store.js'

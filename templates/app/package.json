@@ -8,6 +8,7 @@
     "dev": "npm run wasm && vite --host 127.0.0.1",
     "check":"tsc --noEmit",
     "build":"npm run wasm && npm run check && node build.mjs web",
+    "size":"node size.mjs",
     "serve":"vite preview --host 127.0.0.1",
     "test":"cargo test --locked"
   },

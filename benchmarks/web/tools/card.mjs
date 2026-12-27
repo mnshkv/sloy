@@ -1,12 +1,13 @@
 import { Resvg } from '@resvg/resvg-js'
 import { join } from 'node:path'
 import { web } from './config.mjs'
-import { appName, browserName } from './tables.mjs'
+import { appName, appVersion, browserName, comparesSloy } from './tables.mjs'
 
 // Draw text, numbers and linear bars from the same summary as the HTML and
 // GitHub tables. Only the PNG leaves the build, never the font binaries.
 export function card(s, engine) {
   const rows = s.rows.filter(row => row.engine === engine)
+  const compare = comparesSloy(s)
   const hasFallback = rows.some(row => row.id === 'flutter-wasm' && row.backend.startsWith('JS'))
   const { cpu } = s.host
   const ink = '#f6faf9',
@@ -56,7 +57,7 @@ export function card(s, engine) {
     muted,
     'end',
   )
-  text(72, 197, 'Один экран на разных фреймворках', 68, 700)
+  text(72, 197, compare ? 'Один экран в разных сборках' : 'Один экран на разных фреймворках', 68, 700)
   text(
     74,
     256,
@@ -79,10 +80,14 @@ export function card(s, engine) {
   const y = 424
   rows.forEach((r, i) => {
     const top = y + i * 114
-    const accent = r.id === 'sloy'
+    const accent = r.id.startsWith('sloy')
     if (accent) box(48, top, 1504, 110, 20, '#18362d')
     else if (i > 1) box(76, top, 1448, 1, 0, line)
-    text(76, top + 67, appName(r), 34, 600, accent ? hot : ink)
+    text(76, top + (compare ? 49 : 67), appName(r), 34, 600, accent ? hot : ink)
+    if (compare) {
+      const details = [appVersion(s, r.id), accent && 'Wasm + DOM'].filter(Boolean)
+      text(76, top + 82, details.join(' · '), 22, 400, muted)
+    }
     for (const c of cols) {
       const max = Math.max(...rows.map(c.value))
       const v = c.value(r)

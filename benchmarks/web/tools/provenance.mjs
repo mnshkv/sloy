@@ -47,7 +47,7 @@ export function buildInfo(selected, env) {
     vite: pkg(repo, 'vite'),
     typescript: pkg(web, 'typescript'),
     sloy: read(join(repo, 'packages/sloy/package.json')).version,
-    rust: selected.includes('sloy') ? run('rustc', '--version') : undefined,
+    rust: selected.some(id => id.startsWith('sloy')) ? run('rustc', '--version') : undefined,
     ...Object.fromEntries(Object.keys(deps).map(key => [key, pkg(web, key)])),
     flutter: flutter?.frameworkVersion,
     dart: flutter?.dartSdkVersion,

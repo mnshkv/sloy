@@ -15,10 +15,10 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 
 - `watchDisplay(settings => …)` сообщает о настройках темы, контраста, движения, экономии трафика и состоянии модуля градиентов. Вызовите возвращённую функцию для отписки. В Rust используйте `cx.watch_display` и `cx.cancel`.
 - `mountApplication` обрабатывает `cx.pick_photo` из Rust. Для предпросмотра передайте временный URL в `View::image`. При удалении фото вызовите `cx.release_photo` с тем же ключом. После закрытия приложения URL становится недоступен.
-- Компоненты `image` и `avatar` принимают URL, а `images` в параметрах хоста позволяет связать имя из Rust с файлом сборщика. Для анимации `meshGradient` подключите `enableMeshGradients()` из `@sloy/ui/shaders` и вызовите `dispose()` при завершении. [Системные команды и ограничения графики](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/PLATFORM.md).
+- Компоненты `image` и `avatar` принимают URL, а `images` в параметрах хоста позволяет связать имя из Rust с файлом сборщика. Для анимации `meshGradient` подключите `enableMeshGradients()` из `@sloy/ui/shaders` и вызовите `dispose()` при завершении. [Системные команды и ограничения графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
 - Для собственного экрана с готовой навигацией и панелями можно подключить только `@sloy/ui/shell.css`. Для `View` подключите `@sloy/ui/base.css`, он включает стили оболочки.
-- Необязательный `@sloy/ui/themes.css` добавляет палитры `hig` и `material3`. `bindAppearance()` синхронизирует светлый и тёмный режимы с системой и цветом PWA. `createThemeScope(element)` управляет палитрой отдельного поддерева. Своё оформление подключайте последним. [Примеры и переменные](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/THEMING.md).
-- Для `sloy::app!(Model)` используйте `launchApp(mountApplication, { key: 'my-app.v1' })`. При ручном запуске вызовите `await mountApplication(root, module, undefined, { key: 'my-app.v1' })`. Загрузчик передаёт в Rust локальные записи и состояние окна. При завершении вызовите `await app.dispose()`, чтобы отключить обработчики и отменить запросы. [Образец и тесты](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/APPLICATIONS.md).
+- Необязательный `@sloy/ui/themes.css` добавляет палитры `hig` и `material3`. `bindAppearance()` синхронизирует светлый и тёмный режимы с системой и цветом PWA. `createThemeScope(element)` управляет палитрой отдельного поддерева. Своё оформление подключайте последним. [Примеры и переменные](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+- Для `sloy::app!(Model)` используйте `launchApp(mountApplication, { key: 'my-app.v1' })`. При ручном запуске вызовите `await mountApplication(root, module, undefined, { key: 'my-app.v1' })`. Загрузчик передаёт в Rust локальные записи и состояние окна. При завершении вызовите `await app.dispose()`, чтобы отключить обработчики и отменить запросы. [Образец и тесты](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
 - `mountScene` монтирует Rust-модель `UiApp`. Для `sloy::Local<T>` используйте `mountLocal` с уникальным `key` и версией схемы.
 - `compileModule(url)` позволяет загружать Wasm параллельно с интерфейсом. Передайте готовый модуль в `mount`, `mountScene`, `mountLocal`, `mountRecords` или `connect`. Каждый вызов создаёт независимую модель.
 - `connect<Event, Frame>` даёт функцию синхронной отправки событий после загрузки модуля. Рендерить кадры можно через `createScene` или собственным кодом.
@@ -28,7 +28,7 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 - `sheet` поддерживает свайп вниз за заголовок и проверку `beforeDismiss`. Для разметки и просмотра документов есть `toolSurface` с собственной адаптивной панелью. В `perform` можно дождаться завершения сохранения перед закрытием окна.
 - `requireStandalone` выбирает запуск установленного приложения или экран установки. `watchReleases` предлагает обновление после успешной установки. Для подготовки кэша вызовите `buildOffline('dist')` из `@sloy/ui/offline` под Node.js после сборки.
 
-Снимки `mountLocal` предназначены для небольших несекретных данных. Для больших документов и вложений есть `mountRecords(root, source, initial, { key, onStorageError })` и `sloy::Stored<T>`. Коллекции, абзацы и двоичные данные хранятся в IndexedDB. После записи доступны `flush()`, `retry()` и `dispose()`. Для редактора без хранилища подключите `{ editor: documentEditor() }` к `mountScene` или `createView`. [Руководство по документам](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/DOCUMENTS.md).
+Снимки `mountLocal` предназначены для небольших несекретных данных. Для больших документов и вложений есть `mountRecords(root, source, initial, { key, onStorageError })` и `sloy::Stored<T>`. Коллекции, абзацы и двоичные данные хранятся в IndexedDB. После записи доступны `flush()`, `retry()` и `dispose()`. Для редактора без хранилища подключите `{ editor: documentEditor() }` к `mountScene` или `createView`. [Руководство по документам](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).
 
 Для длинных секций с одинаковыми строками укажите `window: {rowHeight: 56}` в настройках `SectionList`. Для строк разной высоты задайте `window: {rowHeight: 72, measureRows: true}`. Браузер уточняет исходную оценку в 72 пикселя при появлении и изменении строк. Корень списка должен прокручиваться. По умолчанию окно применяется с 64 строк и оставляет 6 дополнительных строк с каждой стороны. Храните изменения в модели. Для перехода по ключу используйте `list.reveal(key)`. Функция `release(node)` освобождает ресурсы при уходе строки. При завершении работы вызовите `list.clear()`.
 
@@ -37,3 +37,26 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 Режим `sloy::export!(MyApp, reactive)` передаёт через Wasm только изменившиеся компоненты и остальную структуру сцены. Имена компонентов должны быть уникальны в области ближайшего наблюдаемого родителя. При работе с `mountLocal` версия локального снимка подтверждается только после успешной записи.
 
 В Rust можно включить `sloy::export!(MyApp, retained)` и `UiApp::body_with` для повторного использования частей сцены. Среда `mountScene` или `mountLocal` сама сообщает сохранённые версии. Обычный `connect` и модули без `send_retained` по-прежнему работают с полными кадрами.
+
+## Одна страница
+
+Для небольших приложений на `UiApp` можно подключить `@sloy/ui/page` и `@sloy/ui/page.css`. Используйте сборщик с удалением неиспользуемого кода, например Vite из SDK. Распространяется тот же пакет с полным API. При прямой загрузке модулей ESM без сборки браузер может запросить дополнительные модули.
+
+```ts
+import '@sloy/ui/page.css'
+import '@sloy/ui/themes.css'
+import { launchApp, mountLocal } from '@sloy/ui/page'
+
+await launchApp(mountLocal, { key: 'counter.v1', development: import.meta.env.DEV })
+```
+
+Точка входа экспортирует `launchApp`, `mount`, `createView`, `createScene`, `mountScene` и `mountLocal` с тем же протоколом Wasm. Типы `View`, `Page` и `Scene` отражают ограничения. Обозначения в таблице относятся к объектам TypeScript.
+
+| Назначение | Поддерживается |
+| --- | --- |
+| Экран | Одна сцена `page` или `themed` с `page`, поиск, `onAppear`, адаптация к размеру окна и клавиатуре |
+| Компоновка | `row`, `column`, `list`, `zStack`, `grid`, `padding`, `spacer`, `section`, `lazyList`, `styled`, `keyed` |
+| Содержимое | `heading`, `text`, `labeled`, `progress` |
+| Действия и ввод | `button`, `navigationLink`, `field`, `textEditor`, `picker`, `toggle`, `switch`, `slider`, `stepper` |
+
+`navigationLink` отправляет событие модели. Для стека страниц, панелей действий, меню, модальных окон, вкладок, документов, изображений и шейдеров вернитесь к `@sloy/ui` и `@sloy/ui/base.css`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.

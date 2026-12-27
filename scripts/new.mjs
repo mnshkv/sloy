@@ -10,20 +10,56 @@ export const templates = ['app', 'tabs', 'minimal', 'stack', 'split', 'notes']
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
+export function bundledUI() {
+  const lib = join(root, 'packages/sloy/lib')
+  const fix = existsSync(join(root, 'scripts/library.mjs'))
+    ? 'Выполните npm run build:ui'
+    : 'Распакуйте SDK заново из архива этой версии'
+  const entries = [
+    'index.js',
+    'index.d.ts',
+    'base.css',
+    'page.js',
+    'page.d.ts',
+    'page.css',
+    'foundation.css',
+    'install.css',
+    'themes.css',
+    'offline.mjs',
+  ]
+  const missing = entries.find(file => !existsSync(join(lib, file)))
+  if (missing) return { ok: false, detail: 'Нет файла ' + missing, fix }
+  try {
+    const detail = JSON.parse(readFileSync(join(lib, 'package.json'), 'utf8')).version
+    return { ok: detail === version, detail: detail || 'Версия не указана', fix }
+  } catch {
+    return { ok: false, detail: 'Не удалось прочитать версию @sloy/ui', fix }
+  }
+}
+
 /** Create a self-contained app. No package installation or registry is used. */
 export function createApp(
   directory,
-  { split = false, template = split ? 'split' : 'stack', name, theme = 'hig', shaders = false } = {},
+  {
+    split = false,
+    compact = false,
+    template = split ? 'split' : compact ? 'minimal' : 'stack',
+    name,
+    theme = 'hig',
+    shaders = false,
+  } = {},
 ) {
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))
   if (!templates.includes(template)) throw new Error('Неизвестный шаблон: ' + template)
+  if (compact && (template !== 'minimal' || shaders))
+    throw new Error('Режим --compact поддерживает шаблон minimal без --shaders.')
   const out = resolve(directory)
   const title = (name ?? basename(out)).trim()
   if (!title || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Укажите однострочное название проекта')
   if (existsSync(out)) throw new Error('Выберите новый каталог. Путь уже существует: ' + out)
-  if (!existsSync(join(root, 'packages/sloy/lib/index.js')))
-    throw new Error('Сначала выполните npm run build:ui')
+  const ui = bundledUI()
+  if (!ui.ok) throw new Error('Несовместимая сборка @sloy/ui (' + ui.detail + '). ' + ui.fix)
   // Fail atomically on a pre-existing directory, including an empty one.
   mkdirSync(out, { recursive: false })
   const copy = (from, to) => cpSync(join(root, from), join(out, to), { recursive: true })
@@ -35,6 +71,7 @@ export function createApp(
     copy('templates/app/gitignore', '.gitignore')
     for (const file of [
       'build.mjs',
+      'size.mjs',
       'wasm-paths.mjs',
       'README.md',
       'tsconfig.json',
@@ -96,12 +133,14 @@ export function createApp(
         : template === 'notes'
           ? 'mountRecords'
           : 'mountLocal'
-    put(
-      'main.ts',
-      read('templates/app/main.ts')
-        .replaceAll('mountLocal', host)
-        .replace('sloy.example.v1', crate + '.v1'),
-    )
+    let entry = read('templates/app/main.ts')
+      .replaceAll('mountLocal', host)
+      .replace('sloy.example.v1', crate + '.v1')
+    if (compact)
+      entry = entry
+        .replace('@sloy/ui/base.css', '@sloy/ui/page.css')
+        .replace("from '@sloy/ui'", "from '@sloy/ui/page'")
+    put('main.ts', entry)
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     let html = read('templates/app/index.html').replace('Мой проект', () => safe)
     if (theme)
@@ -116,7 +155,7 @@ export function createApp(
     if (template === 'app') manifestApp.scripts.add = 'node add.mjs'
     json('package.json', {
       ...manifestApp,
-      sloy: { version, template, theme, ...(shaders && { shaders: true }) },
+      sloy: { version, template, theme, ...(shaders && { shaders: true }), ...(compact && { compact }) },
     })
     return out
   } catch (error) {

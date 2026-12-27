@@ -1,0 +1,193 @@
+import { test, expect, action, duo, openRuntime } from './ui-fixtures'
+import type { Scene } from '@sloy/ui'
+import type { Page } from '@playwright/test'
+
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+
+async function loadProfile(page: Page, compact: boolean) {
+  if (!compact) return './index.js'
+  // Discard the previous document and its full stylesheet before testing the subset.
+  await page.reload()
+  await page.locator('link[rel=stylesheet]').evaluate(link => link.remove())
+  await page.addStyleTag({ url: './page.css' })
+  return './page.js'
+}
+
+test('page.js with page.css matches the full form layout and keeps a focused keyed field', async ({
+  page,
+}) => {
+  const layouts = []
+  for (const compact of [false, true]) {
+    const entry = await loadProfile(page, compact)
+    const model = await page.evaluateHandle(async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const inputs: [string, string][] = []
+      const scene = createScene<string>(document.querySelector('main')!, event => {
+        if ('input' in event) inputs.push(event.input)
+      })
+      const show = (reorder: boolean) => {
+        const field = {
+          kind: 'keyed',
+          key: 'name',
+          body: {
+            kind: 'field',
+            label: 'Имя',
+            value: inputs.at(-1)?.[1] ?? '',
+            on: reorder ? 'after' : 'before',
+          },
+        } as const
+        const count = {
+          kind: 'keyed',
+          key: 'count',
+          body: { kind: 'stepper', label: 'Мест', value: 1, min: 1, max: 3, on: 'count' },
+        } as const
+        scene.update({
+          kind: 'page',
+          title: 'Профиль',
+          body: { kind: 'column', children: reorder ? [count, field] : [field, count] },
+        })
+      }
+      show(false)
+      return { show, inputs, dispose: scene.dispose }
+    }, entry)
+    const field = page.getByRole('textbox', { name: 'Имя' })
+    const plus = action(page, 'Мест +1')
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await expect(plus).toBeInViewport({ ratio: 1 })
+    await expect(action(page, 'Мест −1')).toBeDisabled()
+    const layout = await page.locator('main input, main button').evaluateAll(nodes =>
+      nodes.map(node => {
+        const { x, y, width, height } = node.getBoundingClientRect()
+        const { fontSize, backgroundColor, borderRadius } = getComputedStyle(node)
+        return { x, y, width, height, fontSize, backgroundColor, borderRadius }
+      }),
+    )
+    expect(layout).toHaveLength(3)
+    for (const box of layout) expect(box.height).toBeGreaterThanOrEqual(44)
+    layouts.push(layout)
+
+    const original = await field.elementHandle()
+    await field.fill('Ира')
+    await model.evaluate(m => {
+      m.show(true)
+      m.show(true)
+    })
+    await expect(field).toBeFocused()
+    expect(await original.evaluate(node => node === document.activeElement)).toBe(true)
+    expect((await plus.boundingBox())!.y).toBeLessThan((await field.boundingBox())!.y)
+    await page.keyboard.insertText('!')
+    await expect(field).toHaveValue('Ира!')
+    await plus.click()
+    expect(await model.evaluate(m => m.inputs)).toEqual([
+      ['before', 'Ира'],
+      ['after', 'Ира!'],
+      ['count', '2'],
+    ])
+    await model.evaluate(m => m.dispose())
+    await model.dispose()
+  }
+  expect(layouts[1]).toEqual(layouts[0])
+})
+
+test('page.js points unsupported controls and navigation to the full SDK', async ({ page }) => {
+  const errors = await page.evaluate(async entry => {
+    // Rust can send a full scene at runtime, outside TypeScript's checks.
+    const { createScene }: typeof import('@sloy/ui') = await import(entry)
+    const frame = { title: 'Статус', body: { kind: 'badge', text: 'Новый' } } as const
+    const cases: Scene<string>[] = [
+      { kind: 'page', ...frame },
+      { kind: 'stack', pages: [{ id: 'status', page: frame }], back: 'back' },
+    ]
+    return cases.map(input => {
+      const host = createScene<string>(document.querySelector('main')!, () => {})
+      try {
+        host.update(input)
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error
+        return error.message
+      } finally {
+        host.dispose()
+      }
+    })
+  }, './page.js')
+  expect(errors).toEqual([
+    expect.stringMatching(/@sloy\/ui.*base\.css.*badge/),
+    expect.stringMatching(/@sloy\/ui.*base\.css.*stack/),
+  ])
+})
+
+test('single-page controls retain their layout, theme and search in both profiles', async ({ page }) => {
+  const layouts = []
+  for (const compact of [false, true]) {
+    const entry = await loadProfile(page, compact)
+    await page.addStyleTag({ url: './themes.css' })
+    const signatures = await page.evaluate(async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const events: string[] = []
+      const root = document.querySelector('main')!
+      const host = createScene<string>(root, event => {
+        if ('action' in event) events.push(event.action)
+      })
+      const frames = []
+      for (const name of ['hig', 'material3']) {
+        host.update({
+          kind: 'themed',
+          theme: { name },
+          base: {
+            kind: 'page',
+            title: 'Настройки',
+            onAppear: 'ready',
+            search: { label: 'Поиск', value: '', on: 'filter' },
+            body: {
+              kind: 'list',
+              children: [
+                { kind: 'navigationLink', text: 'Профиль', on: 'open' },
+                { kind: 'slider', label: 'Громкость', value: 4, min: 0, max: 10, on: 'set' },
+                { kind: 'progress', label: 'Загрузка', value: 1, total: 2 },
+                { kind: 'toggle', label: 'Выбран', checked: true, on: 'select' },
+                { kind: 'switch', label: 'Звук', checked: false, on: 'sound' },
+                {
+                  kind: 'picker',
+                  label: 'День',
+                  value: 'sun',
+                  options: [
+                    ['sun', 'Вс'],
+                    ['mon', 'Пн'],
+                  ],
+                  on: 'day',
+                },
+                { kind: 'textEditor', label: 'Описание', value: 'Привет', on: 'edit' },
+                {
+                  kind: 'styled',
+                  style: { buttonStyle: 'prominent' },
+                  body: { kind: 'button', text: 'Сохранить', on: 'save' },
+                },
+              ],
+            },
+          },
+        })
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        const scroller = root.querySelector<HTMLElement>('.sl-page-scroll')!
+        if (scroller.scrollWidth > scroller.clientWidth) throw Error('Horizontal overflow')
+        frames.push(
+          Array.from(
+            scroller.querySelectorAll('button, input, select, textarea, [role=progressbar]'),
+            el => {
+              const { x, y, width, height } = el.getBoundingClientRect()
+              const { color, backgroundColor, borderRadius, fontSize } = getComputedStyle(el)
+              return { x, y, width, height, color, backgroundColor, borderRadius, fontSize }
+            },
+          ),
+        )
+      }
+      host.dispose()
+      return { events, frames }
+    }, entry)
+    expect(signatures.events).toEqual(['ready'])
+    expect(signatures.frames[0].length).toBeGreaterThanOrEqual(9)
+    expect(signatures.frames[0]).not.toEqual(signatures.frames[1])
+    layouts.push(signatures.frames)
+  }
+  expect(layouts[1]).toEqual(layouts[0])
+})

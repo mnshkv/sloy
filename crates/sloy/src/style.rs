@@ -2,7 +2,6 @@
 //! container, an HTML class list, or a string of arbitrary CSS declarations.
 use crate::{Scene, View};
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 /// Optional color overrides. Each role has a light and a dark value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -22,6 +21,13 @@ pub enum ColorRole {
     OnSecondaryContainer,
 }
 
+fn serialize_colors<S: serde::Serializer>(
+    colors: &[(ColorRole, [u32; 2])],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_map(colors.iter().copied())
+}
+
 /// A named palette from the app's stylesheet, with optional local metrics.
 /// Values are CSS pixels. Use the same theme on a scene or just one subtree.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
@@ -35,8 +41,13 @@ pub struct Theme {
     spacing: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     control_height: Option<u8>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    colors: BTreeMap<ColorRole, [u32; 2]>,
+    // There are only twelve color roles. A sorted vector preserves deterministic
+    // JSON and equality, and keeps tree machinery out of the Wasm serializer.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_colors"
+    )]
+    colors: Vec<(ColorRole, [u32; 2])>,
 }
 impl Theme {
     pub fn new(name: impl Into<String>) -> Self {
@@ -62,8 +73,11 @@ impl Theme {
     }
     /// Only the low 24 bits of each color are used.
     pub fn color(mut self, role: ColorRole, light: u32, dark: u32) -> Self {
-        self.colors
-            .insert(role, [light & 0xffffff, dark & 0xffffff]);
+        let pair = [light & 0xffffff, dark & 0xffffff];
+        match self.colors.binary_search_by_key(&role, |&(key, _)| key) {
+            Ok(i) => self.colors[i].1 = pair,
+            Err(i) => self.colors.insert(i, (role, pair)),
+        }
         self
     }
     pub fn radius(mut self, px: u8) -> Self {
@@ -193,6 +207,22 @@ mod tests {
         assert_eq!(
             to_value(theme).unwrap(),
             json!({"name":"material3","colors":{"accent":[0x102030,0x345678],"onAccent":[0xffffff,0]}})
+        );
+    }
+
+    #[test]
+    fn color_order_and_replacement_keep_the_same_wire_map() {
+        let theme = Theme::default()
+            .color(ColorRole::Text, 1, 2)
+            .accent(3, 4)
+            .color(ColorRole::Text, 5, 6);
+        assert_eq!(
+            theme,
+            Theme::default().accent(3, 4).color(ColorRole::Text, 5, 6)
+        );
+        assert_eq!(
+            serde_json::to_string(&theme).unwrap(),
+            r#"{"colors":{"accent":[3,4],"text":[5,6]}}"#,
         );
     }
 

@@ -307,7 +307,7 @@ impl Document {
             remove,
             insert,
             time,
-        } = serde_json::from_str(payload).map_err(|e| e.to_string())?;
+        } = serde_json::from_slice(payload.as_bytes()).map_err(|e| e.to_string())?;
         let end = at.checked_add(remove.len()).ok_or("Invalid edit")?;
         let before = self.blocks.get(at..end).ok_or("Invalid edit range")?;
         if !before.iter().map(|b| &b.id).eq(remove.iter()) {

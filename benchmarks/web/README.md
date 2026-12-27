@@ -59,6 +59,28 @@ npm run bench -- --smoke --apps=sloy,react --engines=webkit
 
 `--smoke` проверяет работоспособность. Для публикации используйте полную серию. Доступны `--rounds=5`, `--out=results/run`, `--no-effects` и `--no-isolation`. При повторном запуске в тот же каталог предыдущий `raw.json` заменяется. Не смешивайте замеры разных профилей и версий. Выполняйте замеры без параллельной компиляции, в одном режиме питания и при стабильной частоте экрана.
 
+## Сравнить версии Sloy
+
+Для сравнения с выпуском понадобятся две сборки. Начните в корне `next` после установки зависимостей в нём и в `benchmarks/web`. Следующие команды предполагают пустой соседний путь `../sloy-alpha1`. При необходимости подставьте абсолютный путь к другому каталогу. Flutter для этой серии не нужен.
+
+```sh
+git clone --branch v0.2.0-alpha.1 --depth 1 https://github.com/mnshkv/sloy.git ../sloy-alpha1
+baseline="$(cd ../sloy-alpha1 && pwd)"
+(cd "$baseline" && npm ci && cd benchmarks/web && npm ci && npm run build -- sloy)
+cd benchmarks/web
+npm run build -- sloy sloy-page react --baseline="$baseline/benchmarks/web/dist"
+npm test -- sloy-base sloy sloy-page react
+npm test -- --gpu sloy-base sloy sloy-page react
+npm run bench -- --apps=sloy-base,sloy,sloy-page,react --engines=webkit,chromium-gpu --no-effects --rounds=8 --out=results/versions
+npm run report -- results/versions/raw.json
+npm run test:report -- results/versions
+```
+
+- `sloy-base` копируется из переданного каталога `dist` вместе со сведениями о сборке. Нужна чистая копия исходников с Git. Используйте сборку с тем же экраном и сценариями. Её код не перекомпилируется с новой библиотекой.
+- `sloy` и `sloy-page` собираются из одного Rust-модуля и одного файла `main.ts`. Во втором варианте Vite подменяет только импорты `@sloy/ui` и `@sloy/ui/base.css` на `@sloy/ui/page` и `@sloy/ui/page.css`. На стенде используется одна страница, панель и карточка составлены из кнопок, текста и контейнеров.
+- Если при проверке выбрано несколько сборок Sloy, сравниваются пиксели каждого снимка в пределах одного браузера. Размер загрузки берётся из запросов браузера. Размер всей публикации выводит отдельная команда `npm run size` в созданном приложении.
+- Результат `*_signal` в CSV фиксирует изменение строки статуса через общий `MutationObserver` только в вариантах Sloy. Основной показатель включает ожидание контрольной задачи после rAF. Для проверки без аппаратного ускорения пропустите команду с `--gpu` и замените `chromium-gpu` на `chromium`.
+
 ## Как сверить два режима Chromium
 
 [Playwright запускает отдельный headless shell](https://playwright.dev/docs/browsers#chromium-headless-shell). Фактический рендерер WebGL записывается в результат. Если по умолчанию используется SwiftShader, это программная отрисовка. Для дополнительной серии с запросом аппаратного рендеринга предусмотрен [флаг Chromium `--enable-gpu`](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/gpu/using-gpu-hardware-in-headless-chrome.md). При неподтверждённом ускорении серия прерывается.

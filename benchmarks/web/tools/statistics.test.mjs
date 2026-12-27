@@ -64,6 +64,9 @@ test('reject incomplete runs, duplicate cells, invalid event times or a changed 
   const [result] = summarize(data).rows
   assert.equal(result.input.lazy.rail.n, 4)
   assert.equal(result.input.lazy.rail.firstCheckPct, 50)
+  assert.equal(result.input.lazy.rail.signal.p50, 2)
+  assert.equal(result.input.lazy.rail.signal.p95, 9)
+  assert.equal(result.input.lazy.rail.p95, 20)
   assert.equal(result.bytes.gzip, 110)
   assert.equal(result.bytes.fonts, 100)
   assert.equal(result.scroll.eager.callbacksPerSecond, 60.606)

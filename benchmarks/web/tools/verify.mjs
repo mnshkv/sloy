@@ -48,6 +48,7 @@ export function verifyImage(buffer, { left = false, preview = false, selected = 
       ink(main + 11, y + 10, 125, 30)
     }
   }
+  return data
 }
 
 export const status = (count = 1000, selected = 0, side = 'R') => `${count} entries / ${selected} / ${side}`
@@ -58,13 +59,14 @@ export async function focusField(page) {
   await frames(page, 5)
 }
 
-export async function verify(browser, server, id, directory) {
+export async function verify(browser, server, id, directory, capture) {
   if (directory) mkdirSync(directory, { recursive: true })
   async function check(page, name, state) {
     await frames(page, 5)
     const buffer = await page.screenshot()
     if (directory) writeFileSync(join(directory, name + '.png'), buffer)
-    verifyImage(buffer, state)
+    const pixels = verifyImage(buffer, state)
+    capture?.(name, pixels)
   }
   const proofs = []
   for (const mode of ['lazy', 'eager', 'editor']) {

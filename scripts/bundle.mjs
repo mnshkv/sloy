@@ -93,6 +93,7 @@ function copySource() {
     'docs/PLATFORM.md',
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
+    'tests/page.spec.ts',
     'tests/measured.spec.ts',
     'tests/photos.spec.ts',
     'tests/shaders.spec.ts',
@@ -154,6 +155,7 @@ function copySource() {
   }
   for (const key of [
     'templates/app/gitignore',
+    'templates/app/size.mjs',
     'templates/app/public/icon.svg',
     'crates/sloy/src/lib.rs',
     'packages/sloy/src/scene.ts',
@@ -228,6 +230,11 @@ try {
   }
   pack(resolve('packages/sloy/lib'), [
     'index.d.ts',
+    'page.js',
+    'page.d.ts',
+    'page.css',
+    'foundation.css',
+    'install.css',
     'shaders.js',
     'shaders.d.ts',
     'worker.js',
@@ -251,6 +258,7 @@ try {
     'scripts/sloy.mjs',
     'scripts/npm.mjs',
     'templates/app/add.mjs',
+    'templates/app/size.mjs',
     'templates/project/lib.rs',
     'templates/tabs/src/lib.rs',
     'templates/tabs/public/sessions.json',
@@ -262,6 +270,11 @@ try {
     'templates/app/gitignore',
     'templates/app/npm-lock.json',
     'packages/sloy/lib/index.js',
+    'packages/sloy/lib/page.js',
+    'packages/sloy/lib/page.d.ts',
+    'packages/sloy/lib/page.css',
+    'packages/sloy/lib/foundation.css',
+    'packages/sloy/lib/install.css',
     'packages/sloy/lib/shaders.js',
     'packages/sloy/lib/shaders.d.ts',
     'crates/sloy/src/state.rs',

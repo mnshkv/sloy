@@ -170,7 +170,7 @@
         display: block;
         border-radius: 4px;
       }
-      .bar[data-app='sloy'] .value {
+      .bar[data-app^='sloy'] .value {
         background: var(--hot);
       }
       .bar[aria-pressed='true'] .name {
@@ -187,7 +187,7 @@
       .bar[aria-pressed='false'] .value {
         opacity: 0.7;
       }
-      .bar[data-app='sloy'] .value {
+      .bar[data-app^='sloy'] .value {
         opacity: 1;
       }
       #detail {
@@ -281,6 +281,8 @@
         v.toLocaleString('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
       const names = {
         sloy: 'Sloy',
+        'sloy-base': 'Sloy · база',
+        'sloy-page': 'Sloy · Page',
         react: 'React + TS',
         expo: 'Expo · RN Web',
         flutter: 'Flutter JS',
@@ -294,6 +296,13 @@
         browser.chromium = 'SwiftShader'
       const fallback = r => r.id === 'flutter-wasm' && r.backend.startsWith('JS')
       const title = r => (fallback(r) ? 'Flutter --wasm → JS' : names[r.id])
+      const hasFlutter = s.plan.apps.some(id => id.startsWith('flutter'))
+      const compareSloy = s.plan.apps.some(id => id.startsWith('sloy-'))
+      const release = id =>
+        id.startsWith('sloy')
+          ? (s.builds?.[id]?.sloy ?? s.versions[id])
+          : s.versions[id.startsWith('flutter') ? 'flutter' : id]
+      const versionedTitle = row => [title(row), release(row.id)].filter(Boolean).join(' ')
       const state = {
         area: 'start',
         engine: s.plan.engines[0],
@@ -372,7 +381,9 @@
               unit: 'мс',
               stats: r => r.startup[mode],
               field: cold,
-              note: 'Новый контекст, локальный сервер. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта. Flutter также ждёт первого сигнала отрисовки движка.',
+              note:
+                'Новый контекст, локальный сервер. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта.' +
+                (hasFlutter ? ' Flutter также ждёт первого сигнала отрисовки движка.' : ''),
             }
           }
           return {
@@ -460,7 +471,7 @@
           b.dataset.app = row.id
           b.setAttribute('aria-pressed', String(row.id === state.app))
           b.append(
-            el('span', 'name', title(row)),
+            el('span', 'name', compareSloy ? versionedTitle(row) : title(row)),
             el('span', 'number', fmt(v, c.digits ?? 1) + ' ' + c.unit),
           )
           const track = el('span', 'track')
@@ -479,14 +490,12 @@
         detail.replaceChildren()
         const backend = selected.id.startsWith('flutter')
           ? selected.backend
-          : selected.id === 'sloy'
+          : selected.id.startsWith('sloy')
             ? 'Rust → Wasm + DOM'
             : selected.id === 'react'
               ? 'React DOM + TypeScript'
               : 'React Native Web + Metro'
-        const versions = s.versions
-        const release = selected.id.startsWith('flutter') ? versions.flutter : versions[selected.id]
-        detail.append(el('strong', '', title(selected) + (release ? ' ' + release : '') + ' · ' + backend))
+        detail.append(el('strong', '', versionedTitle(selected) + ' · ' + backend))
         if (!stat) {
           const b = selected.bytes
           const breakdown = [

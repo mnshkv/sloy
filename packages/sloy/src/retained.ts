@@ -3,7 +3,14 @@ import type { Scene, Page } from './scene.js'
 import type { View } from './view.js'
 import { wireRows } from './window.js'
 
-type Part<M> = { version: string; body: View<M> }
+type Parts<M> = { versions: Record<string, string>; bodies: Map<string, View<M>> }
+
+// Keep the wire acknowledgements alongside their resolved bodies. View
+// names can be arbitrary strings, including "__proto__" and "constructor".
+function emptyParts<M>(): Parts<M> {
+  return { versions: Object.create(null), bodies: new Map() }
+}
+
 // Only bodies reconstructed by this bridge are immutable. Plain JS users
 // can mutate a View and pass the same object to createView again.
 export const wireParts = new WeakSet<object>()
@@ -11,21 +18,22 @@ type WireView<M> = View<M> | { kind: 'retained'; name: string; version: string; 
 
 // Walk only actual view nodes. A user's action or snapshot can itself be
 // an arbitrary JSON object with the same field names as a protocol marker.
-function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
-  const next = new Map<string, Part<M>>()
+function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
+  const next = emptyParts<M>()
   const expand = (view: WireView<M>): View<M> => {
     if (view.kind === 'retained') {
       const { name, version } = view
-      if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
-      const old = previous.get(name)
-      if (!view.body && old?.version !== version) throw new Error('Missing retained view: ' + name)
-      const body = view.body ? expand(view.body) : old!.body
+      if (next.bodies.has(name)) throw new Error('Duplicate retained view: ' + name)
+      const body = view.body ? expand(view.body) : previous.bodies.get(name)
+      if (!body || (!view.body && previous.versions[name] !== version))
+        throw new Error('Missing retained view: ' + name)
       if (view.body) {
         const inner = body.kind === 'keyed' ? body.body : body
         wireParts.add(inner.kind === 'styled' ? inner.body : inner)
       }
-      if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
-      next.set(name, { version, body })
+      if (next.bodies.has(name)) throw new Error('Duplicate retained view: ' + name)
+      next.bodies.set(name, body)
+      next.versions[name] = version
       return body
     }
     if (view.kind === 'keyed') {
@@ -84,7 +92,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
   acceptDeltas = false,
 ) {
   const bridge = await openBridge<E, F>(source)
-  let views = new Map<string, Part<M>>()
+  let parts = emptyParts<M>()
   let snapshot: string | undefined
   let acknowledged = false
   return {
@@ -93,7 +101,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
         event,
         bridge.retained
           ? {
-              views: Object.fromEntries(Array.from(views, ([name, part]) => [name, part.version])),
+              views: parts.versions,
               snapshot,
               scene: (acceptDeltas && acknowledged) || undefined,
             }
@@ -105,10 +113,10 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
         return frame
       }
       const scene = sceneOf<M>(frame)
-      const next = bridge.retained ? resolve(scene, views) : undefined
+      const next = bridge.retained ? resolve(scene, parts) : undefined
       acknowledged = false
       apply(scene)
-      if (next) views = next
+      if (next) parts = next
       acknowledged = true
       return frame
     },
@@ -117,7 +125,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
     },
     clear() {
       acknowledged = false
-      views.clear()
+      parts = emptyParts<M>()
       snapshot = undefined
     },
   }

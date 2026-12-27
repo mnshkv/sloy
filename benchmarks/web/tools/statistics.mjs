@@ -132,6 +132,10 @@ export function summarize(raw) {
           return {
             ...times,
             firstCheckPct: round((100 * first) / times.n),
+            signal: describe(
+              groups.map(g => g.map(x => x[1])),
+              plan.samples,
+            ),
             firstRafP50: describe(
               groups.map(g => g.map(x => x[2])),
               plan.samples,

@@ -17,6 +17,9 @@ import {
   controlElement,
   patchControl,
   syncSlider,
+  valueElement,
+  patchValue,
+  type ValueControl,
   reveal,
   type Control,
   type Transition,
@@ -24,23 +27,13 @@ import {
 export type { Transition, FilterChip } from './controls.js'
 
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
-type NodeView<M> =
-  | Control<M>
-  | Picture
-  | MenuView<M>
-  | DocumentView<M>
-  | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
-  | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
-  | { kind: 'row' | 'column' | 'list'; children: View<M>[] }
-  | { kind: 'zStack'; anchor: Anchor; children: View<M>[] }
-  | { kind: 'grid'; minCellWidth: number; children: View<M>[] }
-  | { kind: 'padding'; insets: Insets; body: View<M> }
-  | {
-      kind: 'meshGradient'
-      height: number
-      colors: readonly [number, number, number, number]
-      animated: boolean
-    }
+type ChildView<M, Simple extends boolean> = Simple extends true ? PageView<M> : View<M>
+type Primitive<M, Simple extends boolean = false> =
+  | ValueControl<M>
+  | { kind: 'row' | 'column' | 'list'; children: Array<ChildView<M, Simple>> }
+  | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, Simple>> }
+  | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, Simple>> }
+  | { kind: 'padding'; insets: Insets; body: ChildView<M, Simple> }
   | { kind: 'spacer' }
   | {
       kind: 'lazyList'
@@ -51,19 +44,41 @@ type NodeView<M> =
       count: number
       focus?: number
       on: M
-      children: View<M>[]
+      children: Array<ChildView<M, Simple>>
     }
-  | { kind: 'section'; title: string; rowHeight?: number; measureRows?: boolean; children: View<M>[] }
+  | {
+      kind: 'section'
+      title: string
+      rowHeight?: number
+      measureRows?: boolean
+      children: Array<ChildView<M, Simple>>
+    }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; on: M }
   | { kind: 'navigationLink'; text: string; selected?: boolean; on: M }
   | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
   | { kind: 'textEditor'; label: string; value: string; on: M }
-  | { kind: 'colorPicker'; label: string; value: number; on: M }
   | { kind: 'picker'; label: string; value: string; options: readonly (readonly [string, string])[]; on: M }
   | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
-type ElementView<M> = NodeView<M> | { kind: 'styled'; style: ViewStyle; body: NodeView<M> }
-export type View<M> = ElementView<M> | { kind: 'keyed'; key: string; body: ElementView<M> }
+type ElementView<N> = N | { kind: 'styled'; style: ViewStyle; body: N }
+type Tree<N> = ElementView<N> | { kind: 'keyed'; key: string; body: ElementView<N> }
+export type PageView<M> = Tree<Primitive<M, true>>
+type ExtendedView<M> =
+  | Control<M>
+  | Picture
+  | MenuView<M>
+  | DocumentView<M>
+  | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
+  | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
+  | {
+      kind: 'meshGradient'
+      height: number
+      colors: readonly [number, number, number, number]
+      animated: boolean
+    }
+  | { kind: 'colorPicker'; label: string; value: number; on: M }
+type NodeView<M> = Primitive<M> | ExtendedView<M>
+export type View<M> = Tree<NodeView<M>>
 type Sink<M> = (event: UiEvent<M>) => void
 type WindowHost<M> = (
   cells: HTMLElement,
@@ -72,7 +87,17 @@ type WindowHost<M> = (
   measureRows?: boolean,
   slice?: WindowSlice,
 ) => void
+// Only the complete renderer owns these imports. Keep this object out of
+// default parameters so the standalone page entry can drop it entirely.
+const extendedControls = {
+  create: createExtended,
+  bind: bindExtended,
+  patch: patchExtended,
+  cancelReveals,
+}
+type Extensions = typeof extendedControls
 type ViewHost<M> = {
+  extensions?: Extensions
   images?: ImageAssets
   windowed?: WindowHost<M>
   editor?: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
@@ -103,7 +128,7 @@ function label(el: HTMLElement, text: string) {
   if (el.textContent !== text) el.textContent = text
 }
 
-function create(kind: Mounted<unknown>['kind']): HTMLElement {
+function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
     case 'documentEditor':
       return h('div', 'sl-document-host')
@@ -131,13 +156,9 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'datePicker':
     case 'activityIndicator':
     case 'segmented':
-    case 'progress':
     case 'destination':
-    case 'stepper':
-    case 'slider':
     case 'copyableText':
     case 'code':
-    case 'labeled':
       return controlElement(kind)
     case 'avatar':
     case 'image':
@@ -148,6 +169,26 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
       el.setAttribute('aria-hidden', 'true')
       return el
     }
+    case 'colorPicker':
+      return h(
+        'div',
+        { class: 'sl-color-picker', role: 'group' },
+        h('span'),
+        h('input', { type: 'color' }),
+        h('input', {
+          type: 'text',
+          autocomplete: 'off',
+          autocapitalize: 'none',
+          spellcheck: 'false',
+          maxlength: 7,
+          dir: 'ltr',
+        }),
+      )
+  }
+}
+
+function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLElement {
+  switch (kind) {
     case 'spacer':
       return h('div', { class: 'sl-spacer', 'aria-hidden': 'true' })
     case 'zStack':
@@ -187,34 +228,32 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
       })
       return input
     }
-    case 'colorPicker':
-      return h(
-        'div',
-        { class: 'sl-color-picker', role: 'group' },
-        h('span'),
-        h('input', { type: 'color' }),
-        h('input', {
-          type: 'text',
-          autocomplete: 'off',
-          autocapitalize: 'none',
-          spellcheck: 'false',
-          maxlength: 7,
-          dir: 'ltr',
-        }),
-      )
     case 'picker':
       return h('label', 'sl-picker', h('span'), h('select'))
     case 'toggle':
       return h('label', 'sl-toggle', h('input', { type: 'checkbox' }), h('span'))
     case 'switch':
       return h('label', 'sl-switch', h('span'), h('input', { type: 'checkbox', role: 'switch' }))
+    case 'labeled':
+    case 'progress':
+    case 'stepper':
+    case 'slider':
+      return valueElement(kind)
+    default:
+      if (!extensions) throw new TypeError('Use @sloy/ui and base.css for ' + kind)
+      return extensions.create(kind)
   }
 }
 
 // Bind once per control. Always dispatch the latest action and model value,
 // including when Rust changes the action without changing the visible label.
-function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: Sink<M>): Mounted<M> {
-  const el = create(kind)
+function mountNode<M>(
+  kind: Mounted<M>['kind'],
+  key: string | undefined,
+  sink: Sink<M>,
+  extensions?: Extensions,
+): Mounted<M> {
+  const el = create(kind, extensions)
   const node: Mounted<M> = { kind, key, el }
   if (key !== undefined) el.dataset.key = key
   switch (kind) {
@@ -224,18 +263,12 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
       el.onclick = () => sink({ action: node.on! })
       break
     case 'filterChips':
-      node.chips = bindChips<M>(el, (on, value) => sink({ toggle: [on, value] }))
-      break
     case 'emptyState':
-    case 'notice': {
-      const button = el.lastElementChild as HTMLButtonElement
-      button.onclick = () => {
-        if (!button.hidden) sink({ action: node.on! })
-      }
-      break
-    }
+    case 'notice':
     case 'segmented':
-      bindSegments(el, value => sink({ input: [node.on!, value] }))
+    case 'disclosure':
+    case 'colorPicker':
+      extensions!.bind(node, sink)
       break
     case 'stepper':
       el.onclick = e => {
@@ -251,11 +284,6 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
         nativeEdit(el)
         sink({ input: [node.on!, input.value] })
       }
-      break
-    }
-    case 'disclosure': {
-      const header = el.firstElementChild as HTMLButtonElement
-      header.onclick = () => sink({ toggle: [node.on!, !node.selected] })
       break
     }
     case 'field':
@@ -274,6 +302,49 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
             sink({ action: node.submit })
           }
         }
+      break
+    }
+    case 'picker': {
+      const picker = el.lastElementChild as HTMLSelectElement
+      picker.onchange = () => {
+        nativeEdit(el)
+        sink({ input: [node.on!, picker.value] })
+      }
+      break
+    }
+    case 'toggle':
+    case 'switch': {
+      const box = (kind === 'switch' ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
+      box.onchange = () => {
+        nativeEdit(el)
+        sink({ toggle: [node.on!, box.checked] })
+      }
+      break
+    }
+  }
+  return node
+}
+
+function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
+  const { kind, el } = node
+  switch (kind) {
+    case 'filterChips':
+      node.chips = bindChips<M>(el, (on, value) => sink({ toggle: [on, value] }))
+      break
+    case 'emptyState':
+    case 'notice': {
+      const button = el.lastElementChild as HTMLButtonElement
+      button.onclick = () => {
+        if (!button.hidden) sink({ action: node.on! })
+      }
+      break
+    }
+    case 'segmented':
+      bindSegments(el, value => sink({ input: [node.on!, value] }))
+      break
+    case 'disclosure': {
+      const header = el.firstElementChild as HTMLButtonElement
+      header.onclick = () => sink({ toggle: [node.on!, !node.selected] })
       break
     }
     case 'colorPicker': {
@@ -302,25 +373,7 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
       }
       break
     }
-    case 'picker': {
-      const picker = el.lastElementChild as HTMLSelectElement
-      picker.onchange = () => {
-        nativeEdit(el)
-        sink({ input: [node.on!, picker.value] })
-      }
-      break
-    }
-    case 'toggle':
-    case 'switch': {
-      const box = (kind === 'switch' ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
-      box.onchange = () => {
-        nativeEdit(el)
-        sink({ toggle: [node.on!, box.checked] })
-      }
-      break
-    }
   }
-  return node
 }
 
 function patchChildren<M>(
@@ -328,7 +381,7 @@ function patchChildren<M>(
   node: Mounted<M>,
   children: View<M>[],
   sink: Sink<M>,
-  host?: ViewHost<M>,
+  host: ViewHost<M>,
 ) {
   const old = node.children
   // An ordinary update from Wasm contains new objects but the same sequence
@@ -378,15 +431,21 @@ function patchChildren<M>(
   node.children = next
 }
 
-function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: ViewHost<M>): Mounted<M> {
+function patch<M>(
+  tree: View<M>,
+  sink: Sink<M>,
+  previous: Mounted<M> | undefined,
+  host: ViewHost<M>,
+): Mounted<M> {
   const element = tree.kind === 'keyed' ? tree.body : tree
   const view = element.kind === 'styled' ? element.body : element
   const key = tree.kind === 'keyed' ? tree.key : undefined
   // Changing from an ordinary section to a window must release the old
   // children and listeners, even when the public section key is unchanged.
   const kind =
-    view.kind === 'section' && host?.windowed && view.rowHeight !== undefined ? 'windowedList' : view.kind
-  const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
+    view.kind === 'section' && host.windowed && view.rowHeight !== undefined ? 'windowedList' : view.kind
+  const node =
+    previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink, host.extensions)
   const el = node.el
   // A style outside a retained builder may change even while the inner
   // controls are unchanged. Apply it directly to the existing DOM element.
@@ -399,80 +458,12 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
   if (retained && applied.get(el) === view) return node
   if ('on' in view) node.on = view.on
   switch (view.kind) {
-    case 'avatar':
-    case 'image':
-      patchPicture(el, view, host?.images)
-      break
-    case 'meshGradient': {
-      const height = Math.min(4096, Math.max(1, view.height)) + 'px'
-      if (el.style.height !== height) el.style.height = height
-      const colors = view.colors.map(colorHex)
-      const palette = colors.join('')
-      if (el.dataset.colors !== palette) {
-        colors.forEach((value, i) => el.style.setProperty('--sl-mesh-' + i, value))
-        el.dataset.colors = palette
-      }
-      el.toggleAttribute('data-animated', view.animated)
-      break
-    }
-    case 'documentEditor':
-      if (!host?.editor) throw new TypeError('Document editors require createView or a scene')
-      host.editor(el, view, value => sink({ input: [node.on!, value] }))
-      break
-    case 'menu':
-      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
-      break
-    case 'filterChips':
-      node.chips!(view.items)
-      patchControl(el, view)
-      break
-    case 'emptyState':
-    case 'notice':
-      node.on = view.action?.[1]
-      patchControl(el, view)
-      break
-    case 'label':
-    case 'badge':
-    case 'activityIndicator':
-    case 'datePicker':
+    case 'labeled':
+    case 'progress':
     case 'stepper':
     case 'slider':
-    case 'copyableText':
-    case 'code':
-    case 'labeled':
-    case 'segmented':
-    case 'destination':
-    case 'progress':
-      patchControl(el, view)
+      patchValue(el, view)
       break
-    case 'disclosure': {
-      const button = el.firstElementChild as HTMLButtonElement
-      const panel = el.lastElementChild as HTMLElement
-      if (node.text !== view.label) button.textContent = node.text = view.label
-      if (node.selected !== view.expanded) {
-        if (!view.expanded && panel.contains(document.activeElement)) button.focus({ preventScroll: true })
-        button.setAttribute('aria-expanded', String(view.expanded))
-        panel.inert = !view.expanded
-        if (view.expanded) panel.removeAttribute('aria-hidden')
-        else panel.setAttribute('aria-hidden', 'true')
-        node.selected = view.expanded
-      }
-      patchChildren(
-        panel.firstElementChild!.firstElementChild as HTMLElement,
-        node,
-        view.children,
-        sink,
-        host,
-      )
-      break
-    }
-    case 'transition': {
-      const play = node.value !== undefined && node.value !== view.value
-      patchChildren(el, node, [view.body], sink, host)
-      if (play) reveal(el, view.effect)
-      node.value = view.value
-      break
-    }
     case 'spacer':
       break
     case 'padding':
@@ -480,7 +471,7 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       patchChildren(el, node, [view.body], sink, host)
       break
     case 'lazyList': {
-      if (!host?.windowed) throw new TypeError('Lazy lists require createView or a scene')
+      if (!host.windowed) throw new TypeError('Lazy lists require createView or a scene')
       if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
       host.windowed(el.lastElementChild as HTMLElement, view.children, view.rowHeight, view.measureRows, {
         start: view.start,
@@ -502,7 +493,7 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       if (section && node.text !== (view.title ?? ''))
         el.firstElementChild!.textContent = node.text = view.title ?? ''
       const parent = section ? (el.lastElementChild as HTMLElement) : el
-      if (section && host?.windowed && view.rowHeight !== undefined)
+      if (section && host.windowed && view.rowHeight !== undefined)
         host.windowed(parent, view.children, view.rowHeight, view.measureRows)
       else patchChildren(parent, node, view.children, sink, host)
       break
@@ -529,26 +520,6 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       node.value = view.value
       // Native editing can change a control even if the model rejected its event.
       if (!composing.has(field) && field.value !== view.value) field.value = view.value
-      break
-    }
-    case 'colorPicker': {
-      const swatch = el.children[1] as HTMLInputElement
-      const hex = el.lastElementChild as HTMLInputElement
-      const changed = node.text !== view.label
-      if (changed) {
-        el.firstElementChild!.textContent = node.text = view.label
-        el.setAttribute('aria-label', view.label)
-        swatch.setAttribute('aria-label', view.label)
-        hex.setAttribute('aria-label', view.label + ' · HEX')
-      }
-      const value = colorHex(view.value)
-      if (swatch.value !== value) swatch.value = value
-      // An incomplete edit stays local until all six digits are present.
-      if (changed || node.value !== value || !hex.hasAttribute('aria-invalid')) {
-        if (hex.value !== value) hex.value = value
-        hex.removeAttribute('aria-invalid')
-      }
-      node.value = value
       break
     }
     case 'picker': {
@@ -593,17 +564,123 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       }
       break
     }
+    default:
+      // An extended node can only have been created by this same host.
+      host.extensions!.patch(node, view, sink, host)
   }
   if (retained) applied.set(el, view)
   return node
 }
 
+function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
+  const el = node.el
+  switch (view.kind) {
+    case 'avatar':
+    case 'image':
+      patchPicture(el, view, host.images)
+      break
+    case 'meshGradient': {
+      const height = Math.min(4096, Math.max(1, view.height)) + 'px'
+      if (el.style.height !== height) el.style.height = height
+      const colors = view.colors.map(colorHex)
+      const palette = colors.join('')
+      if (el.dataset.colors !== palette) {
+        colors.forEach((value, i) => el.style.setProperty('--sl-mesh-' + i, value))
+        el.dataset.colors = palette
+      }
+      el.toggleAttribute('data-animated', view.animated)
+      break
+    }
+    case 'documentEditor':
+      if (!host.editor) throw new TypeError('Document editors require createView or a scene')
+      host.editor(el, view, value => sink({ input: [node.on!, value] }))
+      break
+    case 'menu':
+      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
+      break
+    case 'filterChips':
+      node.chips!(view.items)
+      patchControl(el, view)
+      break
+    case 'emptyState':
+    case 'notice':
+      node.on = view.action?.[1]
+      patchControl(el, view)
+      break
+    case 'label':
+    case 'badge':
+    case 'activityIndicator':
+    case 'datePicker':
+    case 'copyableText':
+    case 'code':
+    case 'segmented':
+    case 'destination':
+      patchControl(el, view)
+      break
+    case 'disclosure': {
+      const button = el.firstElementChild as HTMLButtonElement
+      const panel = el.lastElementChild as HTMLElement
+      if (node.text !== view.label) button.textContent = node.text = view.label
+      if (node.selected !== view.expanded) {
+        if (!view.expanded && panel.contains(document.activeElement)) button.focus({ preventScroll: true })
+        button.setAttribute('aria-expanded', String(view.expanded))
+        panel.inert = !view.expanded
+        if (view.expanded) panel.removeAttribute('aria-hidden')
+        else panel.setAttribute('aria-hidden', 'true')
+        node.selected = view.expanded
+      }
+      patchChildren(
+        panel.firstElementChild!.firstElementChild as HTMLElement,
+        node,
+        view.children,
+        sink,
+        host,
+      )
+      break
+    }
+    case 'transition': {
+      const play = node.value !== undefined && node.value !== view.value
+      patchChildren(el, node, [view.body], sink, host)
+      if (play) reveal(el, view.effect)
+      node.value = view.value
+      break
+    }
+    case 'colorPicker': {
+      const swatch = el.children[1] as HTMLInputElement
+      const hex = el.lastElementChild as HTMLInputElement
+      const changed = node.text !== view.label
+      if (changed) {
+        el.firstElementChild!.textContent = node.text = view.label
+        el.setAttribute('aria-label', view.label)
+        swatch.setAttribute('aria-label', view.label)
+        hex.setAttribute('aria-label', view.label + ' · HEX')
+      }
+      const value = colorHex(view.value)
+      if (swatch.value !== value) swatch.value = value
+      // An incomplete edit stays local until all six digits are present.
+      if (changed || node.value !== value || !hex.hasAttribute('aria-invalid')) {
+        if (hex.value !== value) hex.value = value
+        hex.removeAttribute('aria-invalid')
+      }
+      node.value = value
+      break
+    }
+  }
+}
+
+type ViewOptions = { scrollRoot?: HTMLElement; editor?: EditorFactory; images?: ImageAssets }
+
 /** A retained tree. A new frame updates text and event handlers in place.
  * Identity is local to a parent, as in a keyed ForEach. */
-export function createView<M>(
+export function createView<M>(target: HTMLElement, sink: Sink<M>, options: ViewOptions = {}) {
+  return createViewHost(target, sink, options, extendedControls)
+}
+
+export function createViewHost<M>(
   target: HTMLElement,
   sink: Sink<M>,
-  options: { scrollRoot?: HTMLElement; editor?: EditorFactory; images?: ImageAssets } = {},
+  options: ViewOptions = {},
+  extensions?: Extensions,
 ) {
   let root: Mounted<M> | undefined
   let last: View<M> | undefined
@@ -612,7 +689,7 @@ export function createView<M>(
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
   // Assets also belong to recycled rows. Lists and document editors have
   // separate lifetimes and remain owned by the enclosing view.
-  const rowHost = { images: options.images }
+  const rowHost = { images: options.images, extensions }
   const renderRow = {
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
     cell: (item: View<M>, previous?: HTMLElement) => {
@@ -633,6 +710,7 @@ export function createView<M>(
     list.set(children, renderRow, height, 6, slice, measureRows)
   }
   const host: ViewHost<M> = {
+    extensions,
     images: options.images,
     windowed,
     editor(el, view, send) {
@@ -663,7 +741,7 @@ export function createView<M>(
       root = patch(tree, sink, root, host)
       last = tree
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
-      cancelReveals()
+      extensions?.cancelReveals()
       if (editors)
         for (const [el, editor] of editors) {
           if (!target.contains(el)) {
@@ -686,7 +764,7 @@ export function createView<M>(
       editors = undefined
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
-      if (root) cancelReveals(root.el)
+      if (root) extensions?.cancelReveals(root.el)
       root?.el.remove()
       root = undefined
       last = undefined
@@ -702,12 +780,21 @@ function actions<M>(dispatch: (msg: M) => void): Sink<M> {
 }
 /** For simple, button-driven views. Use createView or mountScene for bindings. */
 export function render<M>(view: View<M>, dispatch: (msg: M) => void): HTMLElement {
-  return patch(view, actions(dispatch)).el
+  return patch(view, actions(dispatch), undefined, { extensions: extendedControls }).el
 }
-export async function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
+export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
+  return mountView(target, source, initial, extendedControls)
+}
+
+export async function mountView<M>(
+  target: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  extensions?: Extensions,
+) {
   const send = await connect<M, View<M>>(source)
   const dispatch = (msg: M) => root.update(send(msg))
-  const root = createView(target, actions(dispatch))
+  const root = createViewHost(target, actions(dispatch), {}, extensions)
   dispatch(initial)
   return Object.assign(dispatch, { dispose: root.dispose })
 }

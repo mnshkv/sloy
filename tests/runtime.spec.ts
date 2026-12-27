@@ -1030,6 +1030,104 @@ test('a retained component skips the untouched controls and rolls back rejected 
   expect(report.changed).toBe('Два')
 })
 
+test('retained lists coalesce geometry checks but immediately undo rejected edits', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { wireParts } = await import('./' + 'retained.js')
+    const { wireRows } = await import('./' + 'window.js')
+    const root = document.querySelector('main')!
+    root.style.cssText = 'width:300px;height:224px;overflow:auto;overflow-anchor:none'
+    const wait = () => new Promise(r => requestAnimationFrame(r))
+    const states = []
+    for (const lazy of [false, true]) {
+      const children = [
+        { kind: 'field' as const, label: 'Имя', value: 'Ира', on: 'name' },
+        ...Array.from({ length: 31 }, (_, i) => ({ kind: 'text' as const, text: String(i) })),
+      ]
+      const list = lazy
+        ? {
+            kind: 'lazyList' as const,
+            title: '',
+            rowHeight: 56,
+            start: 0,
+            count: 1000,
+            on: 'range',
+            children,
+          }
+        : { kind: 'section' as const, title: '', rowHeight: 56, children }
+      wireParts.add(list)
+      if (!lazy) wireRows.add(children)
+      let n = 0
+      const host = createView<string>(root, () => update())
+      const update = () =>
+        host.update({ kind: 'column', children: [{ kind: 'text', text: String(n++) }, list] })
+      update()
+      await wait()
+      await wait()
+      const cells = root.querySelector<HTMLElement>('.sl-window')!
+      const input = root.querySelector('input')!
+      input.focus({ preventScroll: true })
+      let reads = 0
+      const rect = cells.getBoundingClientRect.bind(cells)
+      cells.getBoundingClientRect = () => {
+        reads++
+        return rect()
+      }
+      update()
+      update()
+      const sync = reads
+      await wait()
+      const batched = reads
+      input.value = 'Ирина'
+      input.dispatchEvent(new Event('input'))
+      const rollback = input.value === 'Ира' && document.activeElement === input
+      root.scrollTop = 1100
+      root.dispatchEvent(new Event('scroll'))
+      const pinned = input.isConnected && document.activeElement === input
+      input.blur()
+      update()
+      const released = !input.isConnected
+      root.scrollTop = 0
+      root.dispatchEvent(new Event('scroll'))
+      // A taller sibling moves the list offscreen without resizing it.
+      root.querySelector<HTMLElement>('.sl-text')!.style.height = '1000px'
+      update()
+      await wait()
+      const empty = !cells.childElementCount
+      root.querySelector<HTMLElement>('.sl-text')!.style.height = ''
+      update()
+      await wait()
+      const restored = !!cells.querySelector('input')
+      update()
+      host.dispose()
+      const before = reads
+      await wait()
+      states.push({
+        sync,
+        batched,
+        rollback,
+        pinned,
+        released,
+        empty,
+        restored,
+        disposed: reads === before,
+      })
+    }
+    return states
+  }, './index.js')
+  for (const state of result)
+    expect(state).toEqual({
+      sync: 0,
+      batched: 1,
+      rollback: true,
+      pinned: true,
+      released: true,
+      empty: true,
+      restored: true,
+      disposed: true,
+    })
+})
+
 test('segmented keyboard selection, range limits and disclosures keep focus and follow the model', async ({
   page,
 }) => {

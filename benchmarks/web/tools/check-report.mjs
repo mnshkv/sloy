@@ -3,10 +3,10 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, webkit } from '@playwright/test'
-import { web } from './config.mjs'
+import { labels, web } from './config.mjs'
 
 const directory = resolve(web, process.argv[2] ?? 'results/run')
-const data = JSON.parse(readFileSync(join(directory, 'summary.json'), 'utf8'))
+const data = { ...JSON.parse(readFileSync(join(directory, 'summary.json'), 'utf8')), labels }
 for (const engine of [webkit, chromium]) {
   const browser = await engine.launch()
   try {
@@ -28,7 +28,7 @@ for (const engine of [webkit, chromium]) {
       assert.deepEqual(errors, [])
       // Exercise every combination locally, including switching from a dynamic
       // effect to static while the WebGL-only metric is selected.
-      const views = await page.evaluate(({ plan: { apps, engines }, rows }) => {
+      const views = await page.evaluate(({ plan: { apps, engines }, rows, builds, labels }) => {
         let checked = 0
         const all = selector => [...document.querySelectorAll(selector)]
         const select = (key, value) => {
@@ -46,9 +46,24 @@ for (const engine of [webkit, chromium]) {
             throw Error('Horizontal overflow on ' + document.getElementById('metric').textContent)
           const values = bars.map(b => b.querySelector('.value').getBoundingClientRect().width)
           if (!values.every(v => v >= 0 && v <= innerWidth)) throw Error('Invalid bar width')
-          if (/undefined|NaN|Infinity/.test(document.body.innerText)) throw Error('Missing numbers')
+          const text = document.body.innerText
+          if (/undefined|NaN|Infinity/.test(text)) throw Error('Missing numbers')
+          if (!apps.some(app => app.startsWith('flutter')) && text.includes('Flutter'))
+            throw Error('Unexpected Flutter note')
+          if (!apps.includes('expo') && /Expo|React Native Web/.test(text))
+            throw Error('Unexpected Expo note')
           const selected = document.querySelector('.bar[aria-pressed=true]')
           if (selected?.dataset.app !== id) throw Error('Wrong selected detail')
+          if (id.startsWith('sloy')) {
+            const release = builds?.[id]?.sloy
+            const detail = document.querySelector('#detail strong').textContent
+            if (
+              !detail.startsWith(labels[id]) ||
+              !detail.includes('Wasm + DOM') ||
+              (release && !detail.includes(release))
+            )
+              throw Error('Wrong Sloy build description for ' + id)
+          }
           const current = rows.find(r => r.id === id && r.engine === engine)
           const value = key => document.getElementById('select-' + key)?.value
           const mode = value('mode')

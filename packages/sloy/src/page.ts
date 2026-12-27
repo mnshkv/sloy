@@ -1,0 +1,62 @@
+/** Single-page host for forms, text and windowed lists. Import page.css
+ * alongside this entry. Use @sloy/ui with base.css for the full renderer. */
+import type { ModuleSource } from './bridge.js'
+import type { Theme } from './style.js'
+import { createViewHost, mountView, type UiEvent, type PageView as View } from './view.js'
+import {
+  createSceneHost,
+  mountLocalHost,
+  mountSceneHost,
+  type SceneOptions as FullOptions,
+  type LocalSceneOptions as FullLocalOptions,
+  type Page as FullPage,
+} from './scene.js'
+
+export type { ModuleSource, UiEvent, View }
+export { launchApp } from './application.js'
+export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body'> & { body: View<M>; toolbar?: never }
+type Screen<M> = { kind: 'page' } & Page<M>
+export type Scene<M> = Screen<M> | { kind: 'themed'; theme: Theme; base: Screen<M> }
+export type SceneOptions = Pick<
+  FullOptions,
+  'axis' | 'splitAt' | 'columnsAt' | 'clearSearchLabel' | 'onChange'
+>
+export type LocalSceneOptions = SceneOptions & Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError'>
+
+export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
+  return mountView(target, source, initial)
+}
+
+export function createView<M>(
+  target: HTMLElement,
+  sink: (event: UiEvent<M>) => void,
+  options: { scrollRoot?: HTMLElement } = {},
+): { update(view: View<M>): void; dispose(): void } {
+  return createViewHost(target, sink, options)
+}
+
+export function createScene<M>(
+  root: HTMLElement,
+  sink: (event: UiEvent<M>) => void,
+  options: SceneOptions = {},
+): { update(frame: Scene<M>): void; refresh(): void; swapSide(): void; dispose(): void } {
+  return createSceneHost(root, sink, options)
+}
+
+export function mountScene<M>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: SceneOptions = {},
+) {
+  return mountSceneHost(root, source, initial, options)
+}
+
+export function mountLocal<M, S = unknown>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: LocalSceneOptions,
+) {
+  return mountLocalHost<M, S>(root, source, initial, options)
+}

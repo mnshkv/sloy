@@ -56,6 +56,8 @@ export class WindowRows<T, K> {
   private from = -1
   private to = -1
   private started = false
+  private dirty = false
+  private pinned = false
   private observer = new ResizeObserver(() => this.scroll())
   private heights?: RowHeights
   private sizes?: ResizeObserver
@@ -74,6 +76,8 @@ export class WindowRows<T, K> {
     if (!Number.isFinite(rowHeight) || rowHeight <= 0)
       throw new RangeError('Expected a positive row height')
     if (measureRows) rowHeight = Math.max(44, rowHeight)
+    // Reusing the position index still needs to roll back rejected native edits.
+    this.dirty = true
     if (
       !slice &&
       !this.slice &&
@@ -237,6 +241,12 @@ export class WindowRows<T, K> {
     })
   }
   paint(update = true) {
+    // A retained parent skipped set(). Siblings may move the window, but its
+    // rows are unchanged. Share one geometry check before the next paint.
+    if (update) {
+      if (this.started && !this.dirty && !this.pinned) return reflow(this.root)
+      this.dirty = false
+    }
     if (!this.started) {
       this.started = true
       let group = windows.get(this.root)
@@ -331,6 +341,9 @@ export class WindowRows<T, K> {
           break
         }
     }
+    // An offscreen control can lose focus without a scroll or data change.
+    // Release it synchronously on the next host update.
+    this.pinned = focused !== undefined && (focused < from || focused >= to)
     if (focused !== undefined && focused < from) add(focused)
     for (let i = from; i < to; i++) add(i)
     if (focused !== undefined && focused >= to) add(focused)

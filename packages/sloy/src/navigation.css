@@ -171,16 +171,6 @@
 /* A side toolbar is stationary. Clip the moving sheet at the inner edge of
    its rail, including the underlay during an interactive pop. Using a single
    transform value keeps the path identical to horizontal navigation. */
-/* The bar is a sibling of the scrolling layer. Stop its two changing
-   offsets here so a window swap doesn't restyle every row and text run. */
-.sl-motion-clip {
-  --sl-rail-rest-top: initial;
-  --sl-rail-top: initial;
-}
-.sl-motion-clip,
-.sl-motion-body {
-  display: contents;
-}
 @media screen {
   :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical'] {
     background: var(--sl-soft);

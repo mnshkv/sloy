@@ -10,7 +10,13 @@ const out = outFlag < 0 ? undefined : args.splice(outFlag, 2)[1]
 const manifest = args.indexOf('--manifest-path')
 const crate = manifest < 0 ? undefined : dirname(args[manifest + 1])
 const wasm = args.includes('wasm32-unknown-unknown') && args.includes('build')
-if (wasm) args.push(...wasmPaths())
+if (wasm)
+  args.push(
+    ...wasmPaths({
+      release: args.includes('--release'),
+      manifest: manifest < 0 ? undefined : args[manifest + 1],
+    }),
+  )
 const { status, error } = spawnSync('cargo', args, { stdio: 'inherit' })
 if (error) throw error
 if (status !== 0) process.exit(status ?? 1)

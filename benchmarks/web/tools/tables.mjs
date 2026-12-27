@@ -4,6 +4,12 @@ export const browserName = id =>
   ({ webkit: 'WebKit', chromium: 'Chromium', 'chromium-gpu': 'Chromium с аппаратным ускорением' })[id]
 export const appName = r =>
   r.id === 'flutter-wasm' && r.backend.startsWith('JS') ? 'Flutter --wasm¹' : labels[r.id]
+export const comparesSloy = s => s.plan.apps.some(id => id.startsWith('sloy-'))
+export function appVersion(s, id) {
+  // The merged versions describe the current SDK, not a separately built baseline.
+  if (id.startsWith('sloy')) return s.builds?.[id]?.sloy ?? s.versions[id]
+  return s.versions[id.startsWith('flutter') ? 'flutter' : id]
+}
 const fmt = (v, places = 1) =>
   v.toLocaleString('ru-RU', {
     useGrouping: false,
@@ -21,16 +27,34 @@ function table(rows, metrics) {
 
 export function markdown(s) {
   const { plan: p, versions: v, host: h } = s
+  const sloy = p.apps.filter(id => id.startsWith('sloy'))
+  const react = p.apps.includes('react')
+  const expo = p.apps.includes('expo')
+  const flutter = p.apps.some(id => id.startsWith('flutter'))
+  const names = [sloy.length && 'Sloy', react && 'React', expo && 'Expo', flutter && 'Flutter'].filter(
+    Boolean,
+  )
+  const version = (...parts) => parts.filter(Boolean).join(' ')
+  const versions = [
+    ...sloy.map(id => version(labels[id], appVersion(s, id))),
+    react && version('React', v.react, v.typescript && 'с TypeScript ' + v.typescript),
+    expo && version('Expo', v.expo, v['react-native-web'] && 'с React Native Web ' + v['react-native-web']),
+    flutter && version('Flutter', v.flutter, v.dart && 'и Dart ' + v.dart),
+  ].filter(Boolean)
   const all = Object.values(s.builds ?? {})
   const measured = s.sources?.filter(x => x?.revision && x.clean).map(x => x.revision) ?? []
+  const revisionLink = sha =>
+    `[${sha.slice(0, 10)}](https://github.com/mnshkv/sloy/tree/${sha}/benchmarks/web)`
   const origin =
     all.length > 0 && v.revision && all.every(x => x?.clean && x.revision === v.revision)
-      ? `[${v.revision.slice(0, 10)}](https://github.com/mnshkv/sloy/tree/${v.revision}/benchmarks/web)`
-      : 'локальная сборка'
+      ? revisionLink(v.revision)
+      : comparesSloy(s) && p.apps.every(id => s.builds?.[id]?.clean && s.builds[id].revision)
+        ? p.apps.map(id => labels[id] + ' ' + revisionLink(s.builds[id].revision)).join(', ')
+        : 'локальная сборка'
   const out = [
-    '# Один экран на Sloy, React, Expo и Flutter',
+    '# Один экран на ' + new Intl.ListFormat('ru').format(names),
     `Измерения от ${s.startedAt.slice(0, 10)} на ${h.cpu}, ${h.os}. Playwright ${v.playwright}, ${p.isolated ? 'COOP и COEP включены' : 'без межсайтовой изоляции'}. Версия приложений — ${origin}.`,
-    `Sloy ${v.sloy}, React ${v.react} с TypeScript ${v.typescript}, Expo ${v.expo} с React Native Web ${v['react-native-web']}${v.flutter ? ', Flutter ' + v.flutter + ' и Dart ' + v.dart : ''}.`,
+    versions.join(', ') + '.',
     'Один и тот же интерфейс с локальными данными и общим шрифтом. Браузеры работают на компьютере с эмуляцией сенсорного ввода. Сравнение относится к этим сборкам и окружению.',
     `Половина результатов укладывается в p50, 95% — в p95. В таблицах используются ближайшие ранги без отсечения выбросов. Для каждой пары сборки и движка выполнено ${p.rounds} раундов, по ${p.cold * p.rounds} открытий каждого списка, по ${p.samples * p.rounds} событий каждого вида и по ${p.steps * p.rounds} интервалов на профиль прокрутки.`,
     '[Методика и запуск](../../README.md) · [Исходные наблюдения в JSON, gzip](raw.json.gz) · [Интерактивный отчёт для скачивания](report.html) · [Сводная таблица CSV](summary.csv)',
@@ -60,11 +84,14 @@ export function markdown(s) {
       )
     out.push(
       '### Загрузка и первый экран',
-      'Размеры указаны в десятичных КБ после gzip, с учётом фактически скачанных файлов. Момент готовности фиксируется по сигналу приложения, шрифтам и контрольной задаче после rAF. Для Flutter учитывается также первая отрисовка движка. Используется локальный сервер, для каждого открытия создаётся новый контекст.',
+      'Размеры указаны в десятичных КБ после gzip, с учётом фактически скачанных файлов. Момент готовности фиксируется по сигналу приложения, шрифтам и контрольной задаче после rAF.' +
+        (flutter ? ' Для Flutter учитывается также первая отрисовка движка.' : '') +
+        ' Используется локальный сервер, для каждого открытия создаётся новый контекст.',
       table(rows, [
         [
           'Код приложения',
-          r => (r.id.startsWith('flutter') ? r.backend : r.id === 'sloy' ? 'Wasm + DOM' : 'JS + DOM'),
+          r =>
+            r.id.startsWith('flutter') ? r.backend : r.id.startsWith('sloy') ? 'Wasm + DOM' : 'JS + DOM',
         ],
         ['Загрузка, КБ', r => fmt(r.bytes.gzip / 1000)],
         ['Из них JS, КБ', r => fmt(r.bytes.js / 1000)],
@@ -94,6 +121,21 @@ export function markdown(s) {
         ['Поиск, 10 000 записей', r => fmt(r.input.search.search.p95, 2)],
       ]),
     )
+    if (sloy.length > 1) {
+      out.push(
+        '### Обновление состояния в Sloy',
+        'В этих сборках один и тот же MutationObserver сообщает об обновлении строки состояния. Показано время от доставки события до этого сигнала, без ожидания контрольной задачи после rAF. Процент относится к событиям, для которых к первой проверке уже было готово нужное состояние.',
+        table(
+          rows.filter(r => sloy.includes(r.id)),
+          [
+            ['Панель Duo, окно строк, p95 в мс', r => fmt(r.input.lazy.rail.signal.p95, 2)],
+            ['Панель Duo, к первой проверке', r => fmt(r.input.lazy.rail.firstCheckPct) + ' %'],
+            ['Ввод, p95 в мс', r => fmt(r.input.editor.editor.signal.p95, 2)],
+            ['Поиск, p95 в мс', r => fmt(r.input.search.search.signal.p95, 2)],
+          ],
+        ),
+      )
+    }
     const graphics = [...new Set(rows.flatMap(r => r.graphics))]
     out.push(
       '### Программная прокрутка',
@@ -123,6 +165,7 @@ export function markdown(s) {
 }
 
 export function csv(s) {
+  const includeVersions = comparesSloy(s)
   const header = [
     'engine',
     'version',
@@ -136,18 +179,26 @@ export function csv(s) {
     'p95',
     'max',
     'value',
+    ...(includeVersions ? ['app_version'] : []),
   ]
   const rows = [header]
   for (const r of s.rows) {
     const line = (mode, metric, unit, value, stats) => {
       const columns = stats ? [stats.n, stats.p50, stats.p95, stats.max, ''] : ['', '', '', '', value]
+      if (includeVersions) columns.push(appVersion(s, r.id) ?? '')
       rows.push([r.engine, r.version, r.id, r.backend, mode, metric, unit, ...columns])
     }
     line('startup', 'transfer', 'gzip B', r.bytes.gzip)
     for (const key of ['js', 'wasm', 'css', 'fonts', 'other']) line('startup', key, 'gzip B', r.bytes[key])
     for (const [mode, timing] of Object.entries(r.startup)) line(mode, 'ready', 'ms', null, timing)
     for (const [mode, actions] of Object.entries(r.input))
-      for (const [name, timing] of Object.entries(actions)) line(mode, name, 'ms', null, timing)
+      for (const [name, timing] of Object.entries(actions)) {
+        line(mode, name, 'ms', null, timing)
+        if (includeVersions && r.id.startsWith('sloy')) {
+          line(mode, name + '_signal', 'ms', null, timing.signal)
+          line(mode, name + '_first_check', '%', timing.firstCheckPct)
+        }
+      }
     for (const [profile, timing] of Object.entries({ ...r.scroll, ...r.effects })) {
       line(profile, 'raf_interval', 'ms', null, timing)
       line(profile, 'over_25ms', '%', timing.over25Pct)

@@ -91,6 +91,71 @@ sloy::export!(Stored<Draft>, retained);
 
 Введите текст, нажмите «Чек-лист», отметьте пункт и перезагрузите страницу. `npm run test:sdk` из исходников собирает именно этот фрагмент и проверяет повторное открытие. В [каталоге компонентов](COMPONENTS.md) для опыта без сохранения выберите `DocumentEditor`.
 
+## Небольшой документ с LocalState
+
+Если требуется один текст с форматированием без загрузки файлов, можно начать с `npm run create -- ../Draft --compact` и подключить полный веб-слой. Такой пример сохраняет все блоки при изменении документа. Для длинных текстов и вложений выберите `Stored` и `mountRecords` из предыдущего раздела.
+
+В новом проекте выполните `npm ci` и `npm pkg delete sloy.compact`. Замените содержимое `src/lib.rs`.
+
+```rust
+use serde::{Deserialize, Serialize};
+use sloy::{Block, Document, Local, LocalState, Page, Scene, UiApp, UiEvent, View};
+
+#[derive(Default)]
+struct Draft(Document);
+
+#[derive(Serialize, Deserialize)]
+enum Action { Start, Edit }
+
+impl UiApp for Draft {
+    type Action = Action;
+
+    fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
+        if let UiEvent::Input(Action::Edit, patch) = event {
+            self.0.apply(&patch)?;
+        }
+        Ok(())
+    }
+
+    fn body(&self) -> Scene<Action> {
+        let editor = View::document_editor("draft", "Черновик", &self.0, Action::Edit);
+        Page::new("Текст", editor).into()
+    }
+}
+
+impl LocalState for Draft {
+    type Snapshot = Vec<Block>;
+
+    fn snapshot(&self) -> Vec<Block> {
+        self.0.blocks().to_vec()
+    }
+
+    fn restore(&mut self, blocks: Vec<Block>) -> Result<(), String> {
+        self.0 = Document::new(blocks)?;
+        Ok(())
+    }
+}
+
+sloy::export!(Local<Draft>, retained);
+```
+
+В `main.ts` используйте полный пакет и передайте `documentEditor()` загрузчику. У документа своя схема данных, поэтому здесь выбран новый ключ. Для совместимых обновлений сохраняйте прежний ключ.
+
+```ts
+import '@sloy/ui/base.css'
+import '@sloy/ui/themes.css'
+import './theme.css'
+import { documentEditor, launchApp, mountLocal } from '@sloy/ui'
+
+await launchApp(mountLocal, {
+  key: 'draft.document.v1',
+  editor: documentEditor(),
+  development: import.meta.env.DEV,
+})
+```
+
+Выполните `npm run dev`. Введите текст в поле «Черновик» и перезагрузите страницу. Текст восстанавливается из `localStorage`. Этот способ подходит для небольших несекретных данных.
+
 ## Где хранить данные
 
 `Local<T>` подходит для небольшого снимка. `Stored<T>` получает от модели только изменения и запросы к локальной базе. У каждой записи строковые имя коллекции и ключ. Пустое имя обозначает индекс, который загружается при каждом старте.

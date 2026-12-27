@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { cpus, arch, platform, release } from 'node:os'
 import { parseArgs } from 'node:util'
-import { apps, dist, engines, repo, web } from './config.mjs'
+import { apps, dist, engines, measurable, repo, web } from './config.mjs'
 import { prepare, serve } from './serve.mjs'
 import { workloads } from './workloads.mjs'
 
@@ -27,7 +27,7 @@ const choose = (text, defaults) => {
   return values
 }
 const plan = {
-  apps: choose(args.apps, apps),
+  apps: args.apps ? choose(args.apps, measurable) : apps,
   engines: args.engines ? choose(args.engines, [...engines, 'chromium-gpu']) : engines,
   isolated: !args['no-isolation'],
   effects: !args['no-effects'],
@@ -43,7 +43,8 @@ const folder = resolve(web, args.out ?? (args.smoke ? 'results/smoke' : 'results
 const file = join(folder, 'raw.json')
 mkdirSync(folder, { recursive: true })
 const builds = Object.fromEntries(plan.apps.map(id => [id, read(join(dist, id + '.json'))]))
-const compilerInfo = Object.assign({}, ...Object.values(builds))
+// Keep the baseline's own provenance without overwriting the current version.
+const compilerInfo = Object.assign({}, ...Object.values(builds), builds.sloy ?? builds['sloy-page'])
 const data = {
   schema: 1,
   startedAt: new Date().toISOString(),

@@ -1,4 +1,5 @@
 import type { ImageAssets } from './picture.js'
+import type { EditorFactory } from './editor-model.js'
 import type { StorageOperation } from './store.js'
 import { h } from './dom.js'
 import { bindAppearance } from './style.js'
@@ -17,6 +18,7 @@ type Mount = (
   options: {
     key: string
     images?: ImageAssets
+    editor?: EditorFactory
     onStorageError(error: unknown, operation?: StorageOperation): void
   },
 ) => Promise<Host>
@@ -28,6 +30,7 @@ export async function launchApp(
   {
     key,
     images,
+    editor,
     development = false,
     source = './app.wasm',
     initial = 'Start',
@@ -35,6 +38,8 @@ export async function launchApp(
   }: {
     key: string
     images?: ImageAssets
+    /** Opt into document editing with mountLocal or mountScene. */
+    editor?: EditorFactory
     development?: boolean
     source?: string
     initial?: string
@@ -48,6 +53,7 @@ export async function launchApp(
     app = await mount(root, source, initial, {
       key,
       images,
+      editor,
       onStorageError(error, operation = 'write') {
         console.error(error)
         const retry = app?.retry

@@ -1,14 +1,30 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { build } from 'vite'
-import { buildInfo } from './provenance.mjs'
+import { buildInfo, read } from './provenance.mjs'
 import { wasmPaths } from '../../../templates/app/wasm-paths.mjs'
-import { apps, dist, repo, web } from './config.mjs'
+import { apps, buildable, dist, repo, web } from './config.mjs'
 
-const selected = process.argv.slice(2)
+const { positionals: selected, values } = parseArgs({
+  allowPositionals: true,
+  options: { baseline: { type: 'string' } },
+})
 if (!selected.length) selected.push(...apps)
-if (selected.some(id => !apps.includes(id))) throw Error(`Expected any of ${apps.join(', ')}`)
+if (selected.some(id => !buildable.includes(id))) throw Error(`Expected any of ${buildable.join(', ')}`)
+
+if (values.baseline) {
+  // Import an independent clean build without rebuilding it against this SDK.
+  const from = resolve(values.baseline)
+  const info = read(join(from, 'sloy.json'))
+  if (!info.clean || !info.revision || !info.sloy || !existsSync(join(from, 'sloy/atlas.wasm')))
+    throw Error('Expected a clean Sloy build with metadata in the baseline dist directory')
+  const target = join(dist, 'sloy-base')
+  rmSync(target, { recursive: true, force: true })
+  cpSync(join(from, 'sloy'), target, { recursive: true })
+  cpSync(join(from, 'sloy.json'), join(dist, 'sloy-base.json'))
+}
 
 const env = {
   ...process.env,
@@ -25,7 +41,7 @@ const run = (file, args, cwd = web) => execFileSync(file, args, { cwd, stdio: 'i
 const fontFile = join(web, 'node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf')
 const vite = { configFile: false, mode: 'production', base: './', logLevel: 'warn' }
 
-if (selected.includes('sloy')) {
+if (selected.some(id => id.startsWith('sloy'))) {
   const target = resolve(web, 'sloy/target')
   run(
     'cargo',
@@ -39,7 +55,7 @@ if (selected.includes('sloy')) {
       'wasm32-unknown-unknown',
       '--target-dir',
       target,
-      ...wasmPaths(),
+      ...wasmPaths({ manifest: join(web, 'sloy/Cargo.toml') }),
     ],
     repo,
   )
@@ -81,9 +97,19 @@ for (const id of selected) {
       '2',
     ])
   } else {
+    // Same Rust module, screen and interactions. Only the two imports change.
+    const page = id === 'sloy-page'
     await build({
       ...vite,
-      root: join(web, id),
+      root: join(web, page ? 'sloy' : id),
+      resolve: page
+        ? {
+            alias: [
+              { find: /^@sloy\/ui$/, replacement: '@sloy/ui/page' },
+              { find: /^@sloy\/ui\/base\.css$/, replacement: '@sloy/ui/page.css' },
+            ],
+          }
+        : undefined,
       build: { target: 'es2022', outDir: output, emptyOutDir: true },
     })
   }
