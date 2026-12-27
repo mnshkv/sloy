@@ -1367,82 +1367,168 @@ test('failed child replacement does not detach the next keyed column from its co
   expect(output).toEqual({ rejected: true, text: 'C2D', actions: ['D'] })
 })
 
-test('an immutable row survives sibling changes but a rejected native edit is restored', async ({
+for (const kind of ['column', 'lazyList'] as const)
+  test(`an immutable ${kind} row survives sibling changes but a rejected native edit is restored`, async ({
+    page,
+  }) => {
+    const result = await page.evaluate(
+      async ({ entry, kind }) => {
+        const { createView }: UI = await import(entry)
+        const { wireParts } = await import('./' + 'retained.js')
+        const { wireRows } = await import('./' + 'window.js')
+        const root = document.querySelector('main')!
+        root.style.cssText = 'display:block;height:224px;width:320px;overflow:auto'
+        const field = {
+          kind: 'keyed' as const,
+          key: 'field',
+          body: {
+            kind: 'field' as const,
+            label: 'Имя',
+            value: 'Ира',
+            on: 'name',
+          },
+        }
+        // Only the parent list is a retained boundary. Its unchanged child is shared
+        // by reference across sparse updates, as in sceneBridge.
+        const frame = (label: string) => {
+          const children = [
+            field,
+            {
+              kind: 'keyed' as const,
+              key: 'button',
+              body: {
+                kind: 'button' as const,
+                text: label,
+                on: label,
+              },
+            },
+          ]
+          const body =
+            kind === 'column'
+              ? { kind, children }
+              : { kind, title: '', rowHeight: 56, count: 2, start: 0, on: 'range', children }
+          if (kind === 'lazyList') wireRows.add(children)
+          wireParts.add(body)
+          return body
+        }
+        const actions: string[] = []
+        const host = createView<string>(root, e => {
+          if ('action' in e) actions.push(e.action)
+          if ('input' in e && e.input[0] === 'name') host.update(frame('После ввода'))
+        })
+        host.update(frame('Первая'))
+        const input = root.querySelector('input')!
+        const button = root.querySelector('button')!
+        input.focus()
+        input.setSelectionRange(1, 2)
+        let reads = 0
+        const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+        Object.defineProperty(input, 'value', {
+          configurable: true,
+          get() {
+            reads++
+            return value.get!.call(input)
+          },
+          set(v) {
+            value.set!.call(input, v)
+          },
+        })
+        host.update(frame('Вторая'))
+        const before = {
+          reads,
+          focus: document.activeElement === input,
+          selection: [input.selectionStart, input.selectionEnd],
+        }
+        button.click()
+        input.value = 'Правка'
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        button.click()
+        const after = { value: input.value, same: root.querySelector('input') === input, actions }
+        host.dispose()
+        return { before, after }
+      },
+      { entry: './index.js', kind },
+    )
+    expect(result.before).toEqual({ reads: 0, focus: true, selection: [1, 2] })
+    expect(result.after).toEqual({ value: 'Ира', same: true, actions: ['Вторая', 'После ввода'] })
+  })
+
+test('a sibling error before paint does not acknowledge previously unseen lazy rows', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { wireParts } = await import('./' + 'retained.js')
+    const { wireRows } = await import('./' + 'window.js')
+    const root = document.querySelector('main')!
+    root.style.cssText = 'width:320px;height:224px;overflow:auto'
+    const events: string[] = []
+    const host = createView<string>(root, e => {
+      if ('action' in e) events.push(e.action)
+    })
+    const item = (text: string) => ({ kind: 'button' as const, text, on: text })
+    const duplicate = { kind: 'keyed' as const, key: 'dup', body: item('X') }
+    const show = (first: ReturnType<typeof item>, label: string, broken = false) => {
+      const children = [first, item(label)]
+      const list = {
+        kind: 'lazyList' as const,
+        title: '',
+        start: 0,
+        count: 2,
+        rowHeight: 56,
+        on: 'range',
+        children,
+      }
+      wireRows.add(children)
+      wireParts.add(list)
+      host.update({
+        kind: 'column',
+        children: [list, { kind: 'column', children: broken ? [duplicate, duplicate] : [] }],
+      })
+    }
+    const next = item('B')
+    show(item('A'), '1')
+    const original = root.querySelector('button')!
+    let failed = false
+    try {
+      show(next, '2', true)
+    } catch (error) {
+      if (!String(error).includes('Duplicate sibling key')) throw error
+      failed = true
+    }
+    show(next, '3')
+    const controls = Array.from(root.querySelectorAll('button'))
+    for (const control of controls) control.click()
+    const labels = controls.map(node => node.textContent)
+    host.dispose()
+    return { failed, same: original === controls[0], labels, events }
+  }, './index.js')
+  expect(result).toEqual({ failed: true, same: true, labels: ['B', '3'], events: ['B', '3'] })
+})
+
+test('single text nodes update in place, including empty labels and mixed DOM content', async ({
   page,
 }) => {
   const result = await page.evaluate(async entry => {
     const { createView }: UI = await import(entry)
-    const { wireParts } = await import('./' + 'retained.js')
     const root = document.querySelector('main')!
-    const field = {
-      kind: 'keyed' as const,
-      key: 'field',
-      body: {
-        kind: 'field' as const,
-        label: 'Имя',
-        value: 'Ира',
-        on: 'name',
-      },
-    }
-    // Only the column is a retained boundary. Its unchanged child is shared
-    // by reference across sparse updates, as in sceneBridge.
-    const frame = (label: string) => {
-      const body = {
-        kind: 'column' as const,
-        children: [
-          field,
-          {
-            kind: 'keyed' as const,
-            key: 'button',
-            body: {
-              kind: 'button' as const,
-              text: label,
-              on: label,
-            },
-          },
-        ],
-      }
-      wireParts.add(body)
-      return body
-    }
-    const actions: string[] = []
-    const host = createView<string>(root, e => {
-      if ('action' in e) actions.push(e.action)
-      if ('input' in e) host.update(frame('После ввода'))
-    })
-    host.update(frame('Первая'))
-    const input = root.querySelector('input')!
+    const host = createView<string>(root, () => {})
+    const show = (text: string) => host.update({ kind: 'button', text, on: 'button' })
+    show('Ира')
     const button = root.querySelector('button')!
-    input.focus()
-    input.setSelectionRange(1, 2)
-    let reads = 0
-    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
-    Object.defineProperty(input, 'value', {
-      configurable: true,
-      get() {
-        reads++
-        return value.get!.call(input)
-      },
-      set(v) {
-        value.set!.call(input, v)
-      },
-    })
-    host.update(frame('Вторая'))
-    const before = {
-      reads,
-      focus: document.activeElement === input,
-      selection: [input.selectionStart, input.selectionEnd],
-    }
-    button.click()
-    input.value = 'Правка'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    button.click()
-    const after = { value: input.value, same: root.querySelector('input') === input, actions }
+    const first = button.firstChild
+    show('🚲')
+    const kept = button.firstChild === first && first?.nodeValue === '🚲'
+    show('')
+    const empty = button.matches(':empty')
+    show('Пуск')
+    button.append(document.createElement('i'))
+    show('<b>Ира</b>')
+    const content = button.textContent
+    const textOnly = button.childNodes.length === 1 && !button.childElementCount
+    const type = button.type
     host.dispose()
-    return { before, after }
+    return { kept, empty, content, textOnly, type }
   }, './index.js')
-  expect(result.before).toEqual({ reads: 0, focus: true, selection: [1, 2] })
-  expect(result.after).toEqual({ value: 'Ира', same: true, actions: ['Вторая', 'После ввода'] })
+  expect(result).toEqual({ kept: true, empty: true, content: '<b>Ира</b>', textOnly: true, type: 'button' })
 })
 
 test('retained lists coalesce geometry checks but immediately undo rejected edits', async ({ page }) => {

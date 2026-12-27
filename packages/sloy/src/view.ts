@@ -86,6 +86,7 @@ type WindowHost<M> = (
   rowHeight: number,
   measureRows?: boolean,
   slice?: WindowSlice,
+  previousRows?: readonly unknown[],
 ) => void
 // Only the complete renderer owns these imports. Keep this object out of
 // default parameters so the standalone page entry can drop it entirely.
@@ -210,9 +211,11 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
     case 'heading':
       return h('h1', 'sl-heading')
     case 'button':
-      return h('button', { class: 'sl-button', type: 'button' })
-    case 'navigationLink':
-      return h('button', { class: 'sl-link', type: 'button' })
+    case 'navigationLink': {
+      const button = h('button', kind === 'button' ? 'sl-button' : 'sl-link')
+      button.type = 'button'
+      return button
+    }
     case 'field':
     case 'textEditor': {
       const input =
@@ -256,7 +259,7 @@ function mountNode<M>(
 ): Mounted<M> {
   const el = create(kind, extensions)
   const node: Mounted<M> = { kind, key, el }
-  if (key !== undefined) el.dataset.key = key
+  if (key !== undefined) el.setAttribute('data-key', key)
   switch (kind) {
     case 'destination':
     case 'button':
@@ -291,9 +294,11 @@ function mountNode<M>(
     case 'textEditor': {
       const field = el as HTMLInputElement | HTMLTextAreaElement
       field.oninput = () => {
-        if (!composing.has(field) && field.value !== node.value) {
+        if (composing.has(field)) return
+        const value = field.value
+        if (value !== node.value) {
           nativeEdit(el)
-          sink({ input: [node.on!, field.value] })
+          sink({ input: [node.on!, value] })
         }
       }
       if (kind === 'field')
@@ -478,12 +483,19 @@ function patch<M>(
     case 'lazyList': {
       if (!host.windowed) throw new TypeError('Lazy lists require createView or a scene')
       if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
-      host.windowed(el.lastElementChild as HTMLElement, view.children, view.rowHeight, view.measureRows, {
-        start: view.start,
-        count: view.count,
-        focus: view.focus,
-        request: range => sink({ input: [node.on!, JSON.stringify(range)] }),
-      })
+      host.windowed(
+        el.lastElementChild as HTMLElement,
+        view.children,
+        view.rowHeight,
+        view.measureRows,
+        {
+          start: view.start,
+          count: view.count,
+          focus: view.focus,
+          request: range => sink({ input: [node.on!, JSON.stringify(range)] }),
+        },
+        retained && last?.kind === 'lazyList' ? last.children : undefined,
+      )
       break
     }
     case 'zStack':
@@ -525,7 +537,14 @@ function patch<M>(
         else if (node.selected) el.removeAttribute('aria-current')
         node.selected = view.selected
       }
-      if (node.text !== view.text) el.textContent = node.text = view.text
+      if (node.text !== view.text) {
+        // Keep the existing text node on repeated updates. Empty labels
+        // must still have no children, including for CSS :empty selectors.
+        const child = node.text && el.firstChild
+        if (view.text && child && child.nodeType === 3 && !child.nextSibling) child.nodeValue = view.text
+        else el.textContent = view.text
+        node.text = view.text
+      }
       break
     case 'field':
     case 'textEditor': {
@@ -751,7 +770,7 @@ export function createViewHost<M>(
       return row.el
     },
   }
-  const windowed: WindowHost<M> = (cells, children, height, measureRows, slice) => {
+  const windowed: WindowHost<M> = (cells, children, height, measureRows, slice, previousRows) => {
     lists ??= new Map()
     let list = lists.get(cells)
     if (!list) {
@@ -760,7 +779,7 @@ export function createViewHost<M>(
       list = new WindowRows(scroller, cells)
       lists.set(cells, list)
     }
-    list.set(children, renderRow, height, 6, slice, measureRows)
+    list.set(children, renderRow, height, 6, slice, measureRows, previousRows)
   }
   const host: ViewHost<M> = {
     extensions,

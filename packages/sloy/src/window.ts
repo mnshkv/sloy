@@ -50,6 +50,7 @@ export class WindowRows<T, K> {
   private requested = ''
   private positions = new Map<K, number>()
   private items: readonly T[] = []
+  private previousRows?: readonly T[]
   private render!: Render<T, K>
   private height = 0
   private extra = 0
@@ -74,11 +75,17 @@ export class WindowRows<T, K> {
     overscan = 6,
     slice?: WindowSlice,
     measureRows = false,
+    previousRows?: readonly unknown[],
   ) {
     if (!Number.isFinite(rowHeight) || rowHeight <= 0)
       throw new RangeError('Expected a positive row height')
     if (measureRows) rowHeight = Math.max(44, rowHeight)
-    // Reusing the position index still needs to roll back rejected native edits.
+    // A rejected edit invalidates the enclosing view's acknowledgement.
+    // A sibling error can also leave a set() that never reached paint().
+    this.previousRows =
+      !this.dirty && previousRows === this.items && render === this.render && wireRows.has(items)
+        ? this.items
+        : undefined
     this.dirty = true
     this.covered = false
     if (
@@ -265,13 +272,14 @@ export class WindowRows<T, K> {
       }
     })
   }
-  // Visit every mounted control, including rejected native input, without
-  // remounting fixed-height wrappers or allocating a new position map.
-  private patchSlots() {
+  private patchSlots(previous?: readonly T[]) {
     const start = this.slice?.start ?? 0
     let replacements: [Slot, HTMLElement][] | undefined
     for (const slot of this.slots.values()) {
-      const node = this.render.cell(this.items[slot.index - start], slot.node)
+      const offset = slot.index - start
+      const item = this.items[offset]
+      if (previous && item === previous[offset]) continue
+      const node = this.render.cell(item, slot.node)
       if (node !== slot.node) (replacements ??= []).push([slot, node])
     }
     // A later renderer can still reject the update. In particular, keep
@@ -283,6 +291,8 @@ export class WindowRows<T, K> {
       }
   }
   paint(update = true) {
+    const previousRows = this.previousRows
+    this.previousRows = undefined
     // A retained parent skipped set(). Siblings may move the window, but its
     // rows are unchanged. Share one geometry check before the next paint.
     if (update) {
@@ -320,7 +330,7 @@ export class WindowRows<T, K> {
     const sameRange = this.from === from && this.to === to
     if (!update && sameRange) return
     if (this.slice) this.request(from, to)
-    if (sameRange && canReuse && this.stableSlots) return this.patchSlots()
+    if (sameRange && canReuse && this.stableSlots) return this.patchSlots(previousRows)
     // A renderer can throw while creating a new range. Its coordinates
     // belong to the new slot map and must be published with that map.
     this.stableSlots = false
@@ -462,6 +472,7 @@ export class WindowRows<T, K> {
     for (const slot of this.slots.values()) slot.release?.(slot.node)
     this.slots.clear()
     this.positions.clear()
+    this.previousRows = undefined
     this.items = []
     this.from = this.to = -1
   }
