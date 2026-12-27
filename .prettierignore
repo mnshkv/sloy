@@ -1,0 +1,12 @@
+.tools
+artifacts
+target
+dist
+node_modules
+test-results
+playwright-report
+examples/*/dist
+packages/sloy/lib
+apps/notes/public/ocr
+**/package-lock.json
+**/*.min.js

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Заметки">
+  <title>Заметки</title>
+  <style>.launch{position:fixed;inset:0;display:grid;place-items:center}.launch img{border-radius:24%;box-shadow:0 3px 16px #0001}</style>
+  <link rel="icon" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+  <div id="app"><div class="launch" role="status"><img src="./icon.svg" width="64" height="64" alt="Заметки"></div></div>
+  <noscript>Для запуска «Заметок» нужен JavaScript и WebAssembly.</noscript>
+  <script type="module" src="./src/entry.ts"></script>
+</body>
+</html>

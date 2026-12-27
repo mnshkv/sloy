@@ -1,0 +1,357 @@
+import { test, expect, action, duo, gesture } from './fixtures'
+import type { Page } from '@playwright/test'
+
+const counter = 'http://127.0.0.1:14974/'
+const packing = 'http://127.0.0.1:14975/'
+async function openPacking(page: Page) {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.goto(packing)
+  await expect(page.getByRole('heading', { name: 'В дорогу' })).toBeVisible()
+}
+
+test('simple App preserves the actual button and keyboard focus', async ({ page }) => {
+  await page.goto(counter)
+  const add = action(page, '+1')
+  await add.focus()
+  const original = await add.elementHandle()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('heading')).toHaveText('Счётчик · 2')
+  await expect(add).toBeFocused()
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true)
+  await action(page, 'Сбросить').click()
+  await expect(page.getByRole('heading')).toHaveText('Счётчик · 0')
+})
+
+test('the second PWA also keeps its model out of browser tabs', async ({ page }) => {
+  await page.goto(packing + '?standalone=1')
+  await expect(page.locator('.install')).toContainText('На экран')
+  await expect(page.locator('.sl-page')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('packing.v1'))).toBeNull()
+})
+test.describe('Rust-driven scene', () => {
+  test.use(duo)
+  test('a retained Rust list can toggle the last row, filter, save and restore without mounting all rows', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem('packing.v1') !== null) return
+      const items = Array.from({ length: 1000 }, (_, id) => ({ id, title: 'Вещь ' + id, packed: false }))
+      localStorage.setItem('packing.v1', JSON.stringify([{ name: 'Большой', items }]))
+    })
+    await openPacking(page)
+    await action(page, 'Большой · 0/1000').click()
+    const rows = page.locator('.sl-window-row')
+    const end = page.getByRole('checkbox', { name: 'Вещь 999', exact: true })
+    const scrollToEnd = async () => {
+      await page
+        .locator('[data-column=detail] .sl-page-scroll')
+        .evaluate(node => (node.scrollTop = node.scrollHeight))
+      await expect(end).toBeVisible()
+      await expect(rows.last()).toHaveAttribute('aria-posinset', '1000')
+      expect(await rows.count()).toBeLessThan(40)
+    }
+    await expect(rows.first()).toHaveAttribute('aria-setsize', '1000')
+    await scrollToEnd()
+    await end.check()
+    const last = await end.elementHandle()
+    const draft = page.getByRole('textbox', { name: 'Добавить вещь' })
+    await draft.fill('Только черновик')
+    await expect(end).toBeChecked()
+    expect(await last!.evaluate(node => node.isConnected)).toBe(true)
+    await action(page, 'Скрыть собранное').click()
+    await expect(end).toHaveCount(0)
+    await expect(rows.first()).toHaveAttribute('aria-setsize', '999')
+    await action(page, 'Показать все').click()
+    await expect(end).toBeChecked()
+    await page.reload()
+    await action(page, 'Большой · 1/1000').click()
+    await scrollToEnd()
+    await expect(end).toBeChecked()
+    await expect(draft).toHaveValue('')
+  })
+
+  test('keys, form events, keyboard submission, offline restore and split navigation', async ({
+    page,
+    context,
+  }) => {
+    await openPacking(page)
+    const root = page.locator('#app')
+    await expect(root).toHaveAttribute('data-axis', 'vertical')
+    await expect(root).toHaveAttribute('data-current', 'content')
+    await action(page, 'Рюкзак · 1/3').click()
+    const input = page.getByRole('textbox', { name: 'Добавить вещь' })
+    const add = action(page, 'Добавить')
+    await expect(add).toBeDisabled()
+    await input.focus()
+    const fieldNode = await input.elementHandle()
+    await page.keyboard.insertText('Ключи 🔑')
+    await expect(add).toBeEnabled()
+    await input.evaluate((field: HTMLInputElement) => field.setSelectionRange(3, 3))
+    await page.keyboard.insertText('X')
+    await expect(input).toHaveValue('КлюXчи 🔑')
+    await page.keyboard.press('Backspace')
+    await expect(input).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(input).toHaveValue('')
+    await expect(add).toBeDisabled()
+    await expect(input).toBeFocused()
+    expect(await fieldNode!.evaluate(node => node === document.activeElement)).toBe(true)
+    const box = page.getByRole('checkbox', { name: 'Ключи 🔑' })
+    const original = await box.elementHandle()
+    await box.check()
+    await expect(box).toBeChecked()
+    await page.getByRole('checkbox', { name: 'Термос' }).check()
+    expect(await original!.evaluate(n => n.isConnected)).toBe(true)
+    await action(page, 'Скрыть собранное').click()
+    await expect(box).toHaveCount(0)
+    await expect(page.getByRole('checkbox', { name: 'Дождевик' })).toBeVisible()
+    await action(page, 'Показать все').click()
+    await expect(box).toBeChecked()
+    await input.fill('Не сохранять')
+    await page.setViewportSize({ width: 867, height: 669 })
+    await expect(root).toHaveAttribute('data-layout', 'split')
+    await expect(action(page, 'Рюкзак · 3/4')).toBeVisible()
+    await expect(input).toHaveValue('Не сохранять')
+    await expect(page.locator('[data-column=content] .sl-toolbar')).toHaveAttribute(
+      'aria-orientation',
+      'horizontal',
+    )
+    await expect(page.locator('[data-column=detail] .sl-toolbar')).toHaveAttribute(
+      'aria-orientation',
+      'vertical',
+    )
+    expect(await fieldNode!.evaluate(n => n === document.activeElement)).toBe(true)
+    await page.setViewportSize({ width: 382, height: 678 })
+    await expect(root).toHaveAttribute('data-layout', 'stack')
+    await gesture(page.locator('[data-column=detail]'), 190)
+    await expect(root).toHaveAttribute('data-current', 'content')
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+    await context.setOffline(true)
+    try {
+      await page.reload()
+      await action(page, 'Рюкзак · 3/4').click()
+      await expect(box).toBeChecked()
+      await expect(input).toHaveValue('')
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+
+  test('the Rust sheet owns form validation, cancellation and a single commit across a fold', async ({
+    page,
+  }) => {
+    await openPacking(page)
+    const root = page.locator('#app')
+    const add = action(page, 'Новый список')
+    const previous = await page.evaluate(() => localStorage.getItem('packing.v1'))
+    const opener = await add.elementHandle()
+    await add.click()
+    const form = page.getByRole('dialog', { name: 'Новый список' })
+    const title = form.getByRole('textbox', { name: 'Название' })
+    const submit = action(form, 'Создать')
+    await expect(title).toBeFocused()
+    await expect(submit).toBeDisabled()
+    await title.fill(' ДОКУМЕНТЫ ')
+    await expect(form).toContainText('Такой список уже есть')
+    await expect(submit).toBeDisabled()
+    await title.fill('Черновик')
+    await expect(submit).toBeEnabled()
+    await page.keyboard.press('Escape')
+    const guard = page.getByRole('dialog', { name: 'Закрыть без сохранения?' })
+    await expect(guard).toBeVisible()
+    await action(guard, 'Продолжить').click()
+    await expect(title).toHaveValue('Черновик')
+    await action(form, 'Отмена').click()
+    await action(guard, 'Не сохранять').click()
+    await expect(form).toHaveCount(0)
+    await expect(root).toHaveAttribute('data-current', 'content')
+    expect(await opener!.evaluate(el => el.isConnected)).toBe(true)
+    expect(await page.evaluate(() => localStorage.getItem('packing.v1'))).toEqual(previous)
+    await add.click()
+    await expect(title).toHaveValue('')
+    await title.fill('Море')
+    await form.getByRole('combobox', { name: 'Начать с' }).selectOption('copy')
+    const keep = form.getByRole('switch', { name: 'Сохранить отметки' })
+    await keep.check()
+    const items = form.getByRole('textbox', { name: 'Вещи, по одной в строке' })
+    await items.fill('Маска')
+    await items.press('End')
+    await items.press('Enter')
+    await page.keyboard.insertText('Ласты')
+    await expect(items).toHaveValue('Маска\nЛасты')
+    const node = await items.elementHandle()
+    await form.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
+    const before = await submit.boundingBox()
+    expect(before!.x).toBeGreaterThan(310)
+    await page.setViewportSize({ width: 867, height: 669 })
+    await expect(root).toHaveAttribute('data-layout', 'split')
+    await expect(items).toBeFocused()
+    expect(await node!.evaluate(el => el === document.activeElement)).toBe(true)
+    await expect(keep).toBeChecked()
+    expect(await form.evaluate(el => el.getAnimations().length)).toBe(0)
+    const [cancel, confirm] = await form
+      .locator('header button')
+      .evaluateAll(controls => controls.map(button => button.getBoundingClientRect().y))
+    expect(Math.abs(confirm - cancel)).toBeLessThan(2)
+    await submit.click()
+    await expect(form).toHaveCount(0)
+    await expect(action(page, 'Море · 1/5')).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Билеты' })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'Ласты' })).toHaveCount(1)
+    await page.reload()
+    await expect(action(page, 'Море · 1/5')).toHaveCount(1)
+    await expect(form).toHaveCount(0)
+  })
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    test(
+      'the sheet drag is cancellable and protects the draft with motion set to ' + reducedMotion,
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion })
+        await openPacking(page)
+        const add = action(page, 'Новый список')
+        const form = page.getByRole('dialog', { name: 'Новый список' })
+        const handle = form.locator('.sl-grabber')
+        const input = form.getByRole('textbox', { name: 'Название' })
+        const settle = async () => {
+          await form.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => null))))
+          await expect(form).not.toHaveAttribute('data-pulling')
+        }
+        const pull = async (distance: number, from = handle) => {
+          await settle()
+          const rect = (await from.boundingBox())!
+          const x = rect.x + rect.width / 2,
+            y = rect.y + rect.height / 2
+          await page.mouse.move(x, y)
+          await page.mouse.down()
+          await page.mouse.move(x, y + distance, { steps: 5 })
+        }
+        await add.click()
+        await expect(handle).toBeVisible()
+        await pull(21)
+        await page.mouse.up()
+        await settle()
+        await expect(form).toBeVisible()
+        await pull(145, form.locator('.sl-sheet-body'))
+        await expect(form).not.toHaveAttribute('data-pulling')
+        await page.mouse.up()
+        await expect(form).toBeVisible()
+        await pull(146)
+        await expect(form).toHaveAttribute('data-pulling', '')
+        await handle.dispatchEvent('pointerdown', {
+          pointerId: 192,
+          pointerType: 'touch',
+          isPrimary: false,
+          bubbles: true,
+        })
+        await page.mouse.up()
+        await settle()
+        await pull(140, form.locator('.sl-sheet-head h2'))
+        await expect(form).toHaveAttribute('data-pulling', '')
+        await page.setViewportSize({ width: 867, height: 669 })
+        await expect(handle).toBeHidden()
+        await page.mouse.up()
+        await settle()
+        await expect(form).toBeVisible()
+        await page.setViewportSize({ width: 382, height: 678 })
+        await expect(handle).toBeVisible()
+        await pull(146)
+        await page.mouse.up()
+        await expect(form).toHaveCount(0)
+        await add.click()
+        await input.fill('Важный список')
+        await pull(146)
+        await page.mouse.up()
+        const guard = page.getByRole('dialog', { name: 'Закрыть без сохранения?' })
+        await action(guard, 'Продолжить').click()
+        await expect(input).toHaveValue('Важный список')
+        await pull(160)
+        await page.mouse.up()
+        await action(guard, 'Не сохранять').click()
+        await expect(form).toHaveCount(0)
+        await expect(page.getByText('Важный список')).toHaveCount(0)
+      },
+    )
+  }
+
+  test('composition stays local until the input is committed', async ({ page }) => {
+    await openPacking(page)
+    await action(page, 'Документы · 1/3').click()
+    const input = page.getByRole('textbox')
+    await input.focus()
+    await input.evaluate((el: HTMLInputElement) => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      el.value = 'ка'
+      el.dispatchEvent(new InputEvent('input', { isComposing: true }))
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))
+    })
+    await expect(action(page, 'Добавить')).toBeDisabled()
+    await expect(input).toHaveValue('ка')
+    await input.evaluate((el: HTMLInputElement) => {
+      el.value = 'かばん'
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: el.value }))
+    })
+    await expect(action(page, 'Добавить')).toBeEnabled()
+    await action(page, 'Добавить').click()
+    await expect(page.getByRole('checkbox', { name: 'かばん' })).toHaveCount(1)
+  })
+  test('malformed stored data is reported and not replaced', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true })
+      localStorage.setItem('packing.v1', '[]')
+    })
+    await page.goto(packing)
+    await expect(page.locator('main')).toContainText('Проверьте сохранённые списки')
+    expect(await page.evaluate(() => localStorage.getItem('packing.v1'))).toBe('[]')
+  })
+})
+
+test.describe('searchable pages', () => {
+  test.use(duo)
+  test('a search binding stays alive, matches nested items, and reveals the current destination after a fold', async ({
+    page,
+  }) => {
+    await openPacking(page)
+    const root = page.locator('#app')
+    const input = page.getByRole('searchbox', { name: 'Поиск по спискам и вещам' })
+    const node = await input.elementHandle()
+    const bag = action(page, 'Рюкзак · 1/3')
+    const other = action(page, 'Документы · 1/3')
+    await input.fill('пропавший предмет')
+    await expect(page.getByText('Нет подходящих списков')).toBeVisible()
+    await expect(other).toHaveCount(0)
+    await input.press('Enter')
+    await expect(root).toHaveAttribute('data-current', 'content')
+    await input.fill('ДОЖДЕВИК')
+    await expect(bag).toBeVisible()
+    await expect(input).toBeFocused()
+    await input.press('Enter')
+    await expect(root).toHaveAttribute('data-current', 'detail')
+    const back = action(page, 'К разделам')
+    await expect(back).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Дождевик' })).toBeVisible()
+    await page.setViewportSize({ width: 867, height: 669 })
+    await expect(root).toHaveAttribute('data-layout', 'split')
+    await expect(back).toHaveCount(0)
+    await expect(bag).toHaveAttribute('aria-current', 'page')
+    await expect(input).toHaveValue('ДОЖДЕВИК')
+    expect(await node!.evaluate(n => n.isConnected)).toBe(true)
+    await action(page, 'Очистить поиск').click()
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue('')
+    await other.click()
+    await expect(other).toHaveAttribute('aria-current', 'page')
+    await expect(bag).not.toHaveAttribute('aria-current', 'page')
+    await page.setViewportSize({ width: 382, height: 678 })
+    await expect(back).toBeVisible()
+    await back.click()
+    await expect(input).toBeVisible()
+    await input.fill('рюк')
+    await input.press('Escape')
+    await expect(input).toHaveValue('')
+    await expect(input).toBeFocused()
+    await input.press('Escape')
+    await expect(input).not.toBeFocused()
+    await expect(root).toHaveAttribute('data-current', 'content')
+  })
+})

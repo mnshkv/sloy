@@ -1,0 +1,16 @@
+{
+  "name": "sloy-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "wasm": "node build.mjs wasm",
+    "dev": "npm run wasm && vite --host 127.0.0.1",
+    "check":"tsc --noEmit",
+    "build":"npm run wasm && npm run check && node build.mjs web",
+    "serve":"vite preview --host 127.0.0.1",
+    "test":"cargo test --locked"
+  },
+  "dependencies": { "@sloy/ui": "file:vendor/ui" },
+  "devDependencies": { "typescript":"5.9.3", "vite": "8.4.6" }
+}

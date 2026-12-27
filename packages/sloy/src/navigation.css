@@ -1,0 +1,243 @@
+/* Screen-sized split scene. Each column remains its own scroll container. */
+.sl-split {
+  --sl-sidebar-size: 248px;
+  --sl-content-size: 315px;
+  --sl-split-size: clamp(258px, 35%, 335px);
+  --sl-drawer-size: 300px;
+  --sl-slide: 0.33s cubic-bezier(0.22, 0.75, 0.2, 1);
+  position: fixed;
+  top: var(--sl-top);
+  left: 0;
+  width: 100%;
+  height: var(--sl-height);
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 0px var(--sl-content-size) minmax(0, 1fr);
+  overscroll-behavior: none;
+}
+.sl-split.sl-mounted[data-layout='columns'] {
+  transition: grid-template-columns var(--sl-slide);
+}
+.sl-split[data-layout='columns'][data-sidebar] {
+  grid-template-columns: var(--sl-sidebar-size) var(--sl-content-size) minmax(0, 1fr);
+}
+.sl-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  grid-row: 1;
+  height: 100%;
+  background: var(--sl-panel);
+}
+.sl-pane[data-column='sidebar'] {
+  grid-column: 1;
+}
+.sl-pane[data-column='content'] {
+  grid-column: 2;
+}
+.sl-pane[data-column='detail'] {
+  grid-column: 3;
+}
+.sl-split[data-layout='split'] {
+  grid-template-columns: 0px var(--sl-split-size) minmax(0, 1fr);
+}
+.sl-split[data-expanded] {
+  grid-template-columns: 0px 0px minmax(0, 1fr);
+}
+.sl-split[data-layout='split'] > .sl-pane[data-column='sidebar'] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(var(--sl-drawer-size), 85%);
+  z-index: 12;
+  transform: translate3d(-103%, 0, 0);
+  visibility: hidden;
+}
+.sl-split[data-layout='split'][data-sidebar] > .sl-pane[data-column='sidebar'] {
+  visibility: visible;
+  transform: none;
+  box-shadow: 0 0 44px #11131d1c;
+}
+.sl-scrim {
+  position: absolute;
+  inset: 0;
+  background: #15161a3a;
+  z-index: 11;
+  animation: sl-in 0.22s;
+}
+.sl-split[data-layout='stack'] {
+  display: block;
+}
+.sl-split[data-layout='stack'] > .sl-pane {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.sl-split[data-layout='stack'] > .sl-pane[data-column='sidebar'] {
+  z-index: 0;
+}
+.sl-split[data-layout='stack'] > .sl-pane[data-column='content'] {
+  z-index: 1;
+}
+.sl-split[data-layout='stack'] > .sl-pane[data-column='detail'] {
+  z-index: 2;
+}
+.sl-split[data-layout='stack'] > .sl-pane,
+.sl-stack > .sl-page {
+  --sl-page-transform: none;
+  transform: var(--sl-page-transform);
+}
+.sl-split.sl-mounted[data-layout='stack'] > .sl-pane,
+.sl-split.sl-mounted[data-layout='split'] > .sl-pane[data-column='sidebar'] {
+  transition:
+    transform var(--sl-slide),
+    visibility var(--sl-slide);
+}
+.sl-split[data-layout='stack'] > .sl-pane[inert] {
+  visibility: hidden;
+  --sl-page-transform: translate3d(-23%, 0, 0);
+}
+.sl-split[data-layout='stack'] > .sl-pane[data-column='detail'][inert],
+.sl-split[data-layout='stack'][data-current='sidebar'] > .sl-pane[data-column='content'] {
+  --sl-page-transform: translate3d(101%, 0, 0);
+}
+.sl-split.sl-mounted[data-layout='stack'] > .sl-pane:not([inert]),
+.sl-split.sl-mounted[data-layout='split'] > .sl-pane[data-column='sidebar']:not([inert]) {
+  transition-property: transform;
+}
+.sl-split > .sl-pane:is([data-dragging], [data-underlay]) {
+  transition: none !important;
+  visibility: visible !important;
+  will-change: transform;
+}
+.sl-pane[data-dragging] {
+  box-shadow:
+    -1px 0 1px #14142110,
+    -14px 0 48px #14142115;
+}
+.sl-pane[data-underlay] {
+  pointer-events: none;
+}
+@media print {
+  .sl-split {
+    overflow: visible;
+    position: static;
+    display: block;
+    height: auto;
+  }
+  .sl-scrim {
+    display: none !important;
+  }
+}
+
+.sl-stack {
+  position: fixed;
+  inset: var(--sl-top) 0 auto;
+  height: var(--sl-height);
+  overflow: hidden;
+  isolation: isolate;
+  overscroll-behavior: none;
+  --sl-slide: 0.33s cubic-bezier(0.22, 0.75, 0.2, 1);
+}
+.sl-stack > .sl-page {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform var(--sl-slide),
+    visibility var(--sl-slide);
+}
+.sl-stack > .sl-page[inert] {
+  --sl-page-transform: translate3d(-23%, 0, 0);
+  visibility: hidden;
+  pointer-events: none;
+}
+.sl-stack > .sl-page[data-exiting] {
+  --sl-page-transform: translate3d(101%, 0, 0);
+  box-shadow: -12px 0 40px #14142114;
+}
+.sl-stack > .sl-page:is([data-dragging], [data-underlay]) {
+  transition: none !important;
+  visibility: visible !important;
+  will-change: transform;
+}
+.sl-stack > .sl-page:not([inert]) {
+  transition-property: transform;
+}
+
+/* A side toolbar is stationary. Clip the moving sheet at the inner edge of
+   its rail, including the underlay during an interactive pop. Using a single
+   transform value keeps the path identical to horizontal navigation. */
+/* The bar is a sibling of the scrolling layer. Stop its two changing
+   offsets here so a window swap doesn't restyle every row and text run. */
+.sl-motion-clip {
+  --sl-rail-rest-top: initial;
+  --sl-rail-top: initial;
+}
+.sl-motion-clip,
+.sl-motion-body {
+  display: contents;
+}
+@media screen {
+  :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical'] {
+    background: var(--sl-soft);
+  }
+  :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical']
+    > :is(.sl-page, .sl-pane):has(> .sl-motion-clip) {
+    transform: none;
+    transition: none;
+    will-change: auto;
+    box-shadow: none;
+    background: transparent;
+
+    & > .sl-motion-clip,
+    & > .sl-motion-clip > .sl-motion-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+    & > .sl-motion-clip {
+      overflow: clip;
+    }
+    & > .sl-motion-clip > .sl-motion-body {
+      position: relative;
+      background: var(--sl-page-fill, var(--sl-soft));
+      transform: var(--sl-page-transform);
+      visibility: visible;
+      transition: transform var(--sl-slide);
+    }
+    &[inert] > .sl-toolbar {
+      visibility: hidden;
+    }
+    &[inert]:not([data-underlay]) > .sl-motion-clip > .sl-motion-body {
+      visibility: hidden;
+      transition-property: transform, visibility;
+    }
+    &:is([data-dragging], [data-underlay]) > .sl-motion-clip > .sl-motion-body {
+      transition: none;
+      will-change: transform;
+    }
+    &:is([data-dragging], [data-exiting]) > .sl-motion-clip > .sl-motion-body {
+      box-shadow: -12px 0 40px #14142114;
+    }
+  }
+  /* Starting styles on a parent aren't inherited by a new child's
+     transition. Apply the starting transform to the layer that moves. */
+  @starting-style {
+    .sl-stack:not([data-axis='vertical']) > .sl-page[data-pushed]:not([inert]),
+    .sl-stack[data-axis='vertical']
+      > .sl-page[data-pushed]:not([inert])
+      > .sl-motion-clip
+      > .sl-motion-body {
+      transform: translate3d(101%, 0, 0);
+    }
+  }
+  .sl-split:not(.sl-mounted) > .sl-pane > .sl-motion-clip > .sl-motion-body {
+    transition: none !important;
+  }
+}

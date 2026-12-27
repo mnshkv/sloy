@@ -1,0 +1,342 @@
+import { h } from './dom.js'
+import { connect, type ModuleSource } from './bridge.js'
+import { reconcileChildren } from './reconcile.js'
+import { WindowRows } from './window.js'
+
+export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
+type NodeView<M> =
+  | { kind: 'row' | 'column' | 'list'; children: View<M>[] }
+  | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
+  | { kind: 'text' | 'heading'; text: string }
+  | { kind: 'button'; text: string; on: M }
+  | { kind: 'navigationLink'; text: string; selected: boolean; on: M }
+  | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
+  | { kind: 'textEditor'; label: string; value: string; on: M }
+  | { kind: 'picker'; label: string; value: string; options: readonly (readonly [string, string])[]; on: M }
+  | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
+export type View<M> = NodeView<M> | { kind: 'keyed'; key: string; body: NodeView<M> }
+type Sink<M> = (event: UiEvent<M>) => void
+type WindowHost<M> = (cells: HTMLElement, children: View<M>[], rowHeight: number) => void
+type Mounted<M> = {
+  kind: NodeView<M>['kind'] | 'windowedList'
+  el: HTMLElement
+  key?: string
+  children?: Mounted<M>[]
+  text?: string
+  selected?: boolean
+  on?: M
+  submit?: M | null
+  value?: string
+  options?: { value: string; title: string; el: HTMLOptionElement }[]
+}
+const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
+function label(el: HTMLElement, text: string) {
+  if (el.textContent !== text) el.textContent = text
+}
+
+function create(kind: Mounted<unknown>['kind']): HTMLElement {
+  switch (kind) {
+    case 'row':
+    case 'column':
+      return h('div', 'sl-' + kind)
+    case 'windowedList':
+    case 'section':
+      return h('section', 'sl-form-section', h('h2'), h('div', 'sl-form-body'))
+    case 'list':
+      return h('div', 'sl-form-list')
+    case 'text':
+      return h('p', 'sl-text')
+    case 'heading':
+      return h('h1', 'sl-heading')
+    case 'button':
+      return h('button', { class: 'sl-button', type: 'button' })
+    case 'navigationLink':
+      return h('button', { class: 'sl-link', type: 'button' })
+    case 'field':
+    case 'textEditor': {
+      const input =
+        kind === 'field'
+          ? h('input', { class: 'sl-field', type: 'text', autocomplete: 'off' })
+          : h('textarea', { class: 'sl-field sl-editor', rows: 4 })
+      input.addEventListener('compositionstart', () => composing.add(input))
+      input.addEventListener('compositionend', () => {
+        composing.delete(input)
+        // Some keyboards send a final input before compositionend, others after.
+        queueMicrotask(() => {
+          if (input.isConnected) input.dispatchEvent(new Event('input'))
+        })
+      })
+      return input
+    }
+    case 'picker':
+      return h('label', 'sl-picker', h('span'), h('select'))
+    case 'toggle':
+      return h('label', 'sl-toggle', h('input', { type: 'checkbox' }), h('span'))
+    case 'switch':
+      return h('label', 'sl-switch', h('span'), h('input', { type: 'checkbox', role: 'switch' }))
+  }
+}
+
+// Bind once per control. Always dispatch the latest action and model value,
+// including when Rust changes the action without changing the visible label.
+function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: Sink<M>): Mounted<M> {
+  const el = create(kind)
+  const node: Mounted<M> = { kind, key, el }
+  if (key !== undefined) el.dataset.key = key
+  switch (kind) {
+    case 'button':
+    case 'navigationLink':
+      el.onclick = () => sink({ action: node.on! })
+      break
+    case 'field':
+    case 'textEditor': {
+      const field = el as HTMLInputElement | HTMLTextAreaElement
+      field.oninput = () => {
+        if (!composing.has(field) && field.value !== node.value) sink({ input: [node.on!, field.value] })
+      }
+      if (kind === 'field')
+        field.onkeydown = (e: KeyboardEvent) => {
+          if (e.key === 'Enter' && !e.isComposing && !composing.has(field) && node.submit != null) {
+            e.preventDefault()
+            sink({ action: node.submit })
+          }
+        }
+      break
+    }
+    case 'picker': {
+      const picker = el.lastElementChild as HTMLSelectElement
+      picker.onchange = () => sink({ input: [node.on!, picker.value] })
+      break
+    }
+    case 'toggle':
+    case 'switch': {
+      const box = (kind === 'switch' ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
+      box.onchange = () => sink({ toggle: [node.on!, box.checked] })
+      break
+    }
+  }
+  return node
+}
+
+function patchChildren<M>(
+  parent: HTMLElement,
+  node: Mounted<M>,
+  children: View<M>[],
+  sink: Sink<M>,
+  windows?: WindowHost<M>,
+) {
+  const old = node.children
+  // An ordinary update from Wasm contains new objects but the same sequence
+  // of keys. Don't build hash tables or touch the DOM for that sequence.
+  let aligned = old?.length === children.length
+  if (aligned) {
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]
+      if (old![i].key !== (child.kind === 'keyed' ? child.key : undefined)) {
+        aligned = false
+        break
+      }
+    }
+  }
+  if (old && aligned) {
+    let replaced = false
+    for (let i = 0; i < children.length; i++) {
+      const child = patch(children[i], sink, old[i], windows)
+      if (child !== old[i]) {
+        old[i] = child
+        replaced = true
+      }
+    }
+    if (replaced)
+      reconcileChildren(
+        parent,
+        old.map(child => child.el),
+      )
+    return
+  }
+  const seen = new Set<string>()
+  for (const child of children) {
+    if (child.kind !== 'keyed') continue
+    if (seen.has(child.key)) throw new Error('Duplicate sibling key: ' + child.key)
+    seen.add(child.key)
+  }
+  const keyed = new Map<string, Mounted<M>>()
+  if (old && seen.size) for (const child of old) if (child.key !== undefined) keyed.set(child.key, child)
+  const next = children.map((child, i) => {
+    const previous = child.kind === 'keyed' ? keyed.get(child.key) : old?.[i]
+    return patch(child, sink, previous, windows)
+  })
+  reconcileChildren(
+    parent,
+    next.map(child => child.el),
+  )
+  node.children = next
+}
+
+function patch<M>(
+  tree: View<M>,
+  sink: Sink<M>,
+  previous?: Mounted<M>,
+  windows?: WindowHost<M>,
+): Mounted<M> {
+  const view = tree.kind === 'keyed' ? tree.body : tree
+  const key = tree.kind === 'keyed' ? tree.key : undefined
+  // Changing from an ordinary section to a window must release the old
+  // children and listeners, even when the public section key is unchanged.
+  const kind =
+    view.kind === 'section' && windows && view.rowHeight !== undefined ? 'windowedList' : view.kind
+  const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
+  const el = node.el
+  if ('on' in view) node.on = view.on
+  switch (view.kind) {
+    case 'section':
+    case 'list':
+    case 'column':
+    case 'row': {
+      const section = view.kind === 'section'
+      if (section && node.text !== (view.title ?? ''))
+        el.firstElementChild!.textContent = node.text = view.title ?? ''
+      const parent = section ? (el.lastElementChild as HTMLElement) : el
+      if (section && windows && view.rowHeight !== undefined) windows(parent, view.children, view.rowHeight)
+      else patchChildren(parent, node, view.children, sink, windows)
+      break
+    }
+    case 'navigationLink':
+    case 'button':
+    case 'text':
+    case 'heading':
+      if (view.kind === 'navigationLink' && node.selected !== view.selected) {
+        if (view.selected) el.setAttribute('aria-current', 'page')
+        else if (node.selected) el.removeAttribute('aria-current')
+        node.selected = view.selected
+      }
+      if (node.text !== view.text) el.textContent = node.text = view.text
+      break
+    case 'field':
+    case 'textEditor': {
+      const field = el as HTMLInputElement | HTMLTextAreaElement
+      if (node.text !== view.label) {
+        field.placeholder = node.text = view.label
+        field.setAttribute('aria-label', view.label)
+      }
+      node.submit = view.kind === 'field' ? view.submit : undefined
+      node.value = view.value
+      // Native editing can change a control even if the model rejected its event.
+      if (!composing.has(field) && field.value !== view.value) field.value = view.value
+      break
+    }
+    case 'picker': {
+      const picker = el.lastElementChild as HTMLSelectElement
+      if (node.text !== view.label) {
+        el.firstElementChild!.textContent = node.text = view.label
+        picker.setAttribute('aria-label', view.label)
+      }
+      // Keep a primitive snapshot. A JS client may mutate its array in place.
+      const old = node.options
+      if (
+        !old ||
+        old.length !== view.options.length ||
+        view.options.some(([value, title], i) => old[i].value !== value || old[i].title !== title)
+      ) {
+        const byValue = new Map(old?.map(option => [option.value, option.el]))
+        const keys = new Set<string>()
+        const options = view.options.map(([value, title]) => {
+          if (keys.has(value)) throw new Error('Duplicate picker value: ' + value)
+          keys.add(value)
+          const el = byValue.get(value) ?? h('option', { value })
+          label(el, title)
+          return { value, title, el }
+        })
+        reconcileChildren(
+          picker,
+          options.map(option => option.el),
+        )
+        node.options = options
+      }
+      if (picker.value !== view.value) picker.value = view.value
+      break
+    }
+    case 'switch':
+    case 'toggle': {
+      const setting = view.kind === 'switch'
+      const box = (setting ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
+      if (box.checked !== view.checked) box.checked = view.checked
+      if (node.text !== view.label) {
+        const caption = setting ? el.firstElementChild : el.lastElementChild
+        caption!.textContent = node.text = view.label
+      }
+      break
+    }
+  }
+  return node
+}
+
+/** A retained tree. A new frame updates text and event handlers in place.
+ * Identity is local to a parent, as in a keyed ForEach. */
+export function createView<M>(
+  target: HTMLElement,
+  sink: Sink<M>,
+  options: { scrollRoot?: HTMLElement } = {},
+) {
+  let root: Mounted<M> | undefined
+  let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
+  const controls = new WeakMap<HTMLElement, Mounted<M>>()
+  const renderRow = {
+    key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
+    cell: (item: View<M>, previous?: HTMLElement) => {
+      const row = patch(item, sink, previous && controls.get(previous))
+      controls.set(row.el, row)
+      return row.el
+    },
+  }
+  const windowed: WindowHost<M> = (cells, children, height) => {
+    lists ??= new Map()
+    let list = lists.get(cells)
+    if (!list) {
+      const scroller =
+        options.scrollRoot ?? target.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? target
+      list = new WindowRows(scroller, cells)
+      lists.set(cells, list)
+    }
+    list.set(children, renderRow, height)
+  }
+  return {
+    update(tree: View<M>) {
+      root = patch(tree, sink, root, windowed)
+      if (root.el.parentNode !== target) target.replaceChildren(root.el)
+      // Measure only once the tree, including preceding siblings, is in place.
+      if (lists)
+        for (const [cells, list] of lists) {
+          if (target.contains(cells)) list.paint()
+          else {
+            list.dispose()
+            lists.delete(cells)
+          }
+        }
+    },
+    dispose() {
+      if (lists) for (const list of lists.values()) list.dispose()
+      lists = undefined
+      root?.el.remove()
+      root = undefined
+    },
+  }
+}
+
+function actions<M>(dispatch: (msg: M) => void): Sink<M> {
+  return event => {
+    if (!('action' in event)) throw new TypeError('Use createView or mountScene for form events')
+    dispatch(event.action)
+  }
+}
+/** For simple, button-driven views. Use createView or mountScene for bindings. */
+export function render<M>(view: View<M>, dispatch: (msg: M) => void): HTMLElement {
+  return patch(view, actions(dispatch)).el
+}
+export async function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
+  const send = await connect<M, View<M>>(source)
+  const dispatch = (msg: M) => root.update(send(msg))
+  const root = createView(target, actions(dispatch))
+  dispatch(initial)
+  return Object.assign(dispatch, { dispose: root.dispose })
+}

@@ -1,0 +1,195 @@
+//! Small, host-independent update loop. The web host supplies a DOM and events.
+//! There are no imported functions, global allocator handles, or app-specific APIs.
+use serde::{Serialize, de::DeserializeOwned};
+
+pub trait App: Default {
+    type Message: DeserializeOwned;
+    type Frame: Serialize;
+    fn update(&mut self, event: Self::Message) -> Result<Self::Frame, String>;
+}
+
+/// Sectioned collections can be rendered with a custom DOM cell per item.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Section<T> {
+    pub title: String,
+    pub items: Vec<T>,
+}
+
+impl<T> Section<T> {
+    pub fn push(sections: &mut Vec<Self>, title: &str, item: T) {
+        if let Some(section) = sections.last_mut().filter(|s| s.title == title) {
+            section.items.push(item);
+        } else {
+            sections.push(Self {
+                title: title.into(),
+                items: vec![item],
+            });
+        }
+    }
+}
+
+/// A navigation stack always has a root. Pushing the current screen is idempotent.
+#[derive(Debug, Clone, Serialize)]
+#[serde(transparent)]
+pub struct Navigation<T>(Vec<T>);
+
+impl<T: PartialEq> Navigation<T> {
+    pub fn new(root: T) -> Self {
+        Self(vec![root])
+    }
+    pub fn current(&self) -> &T {
+        self.0.last().unwrap()
+    }
+    pub fn path(&self) -> &[T] {
+        &self.0
+    }
+    pub fn can_go_back(&self) -> bool {
+        self.0.len() > 1
+    }
+    pub fn push(&mut self, screen: T) {
+        if self.current() != &screen {
+            self.0.push(screen);
+        }
+    }
+    pub fn replace(&mut self, screen: T) {
+        *self.0.last_mut().unwrap() = screen;
+    }
+    pub fn back(&mut self) -> bool {
+        if self.can_go_back() {
+            self.0.pop();
+            true
+        } else {
+            false
+        }
+    }
+    pub fn reset(&mut self) {
+        self.0.truncate(1);
+    }
+}
+
+mod local;
+mod retained;
+mod view;
+pub use local::{Local, LocalFrame, LocalMessage, LocalState};
+pub use retained::Retained;
+pub use view::{
+    Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, UiApp, UiEvent, View,
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Response<T> {
+    Ok(T),
+    Error(String),
+}
+
+/// Exchange one message at a time. The byte buffers stay owned by Rust. The host
+/// only borrows an input buffer between reserve and send, and the output until
+/// the next send. No pointers from the host are ever dereferenced by Rust.
+#[doc(hidden)]
+pub struct Bridge<A> {
+    app: A,
+    input: Vec<u8>,
+    output: Vec<u8>,
+}
+impl<A: App> Default for Bridge<A> {
+    fn default() -> Self {
+        Self {
+            app: A::default(),
+            input: vec![],
+            output: vec![],
+        }
+    }
+}
+impl<A: App> Bridge<A> {
+    pub fn reserve(&mut self, n: usize) -> *mut u8 {
+        self.input.resize(n, 0);
+        self.input.as_mut_ptr()
+    }
+    pub fn send(&mut self) -> *const u8 {
+        let message = serde_json::from_slice(&self.input).map_err(|e| e.to_string());
+        write_reply(&mut self.output, message.and_then(|m| self.app.update(m)))
+    }
+    pub fn output_len(&self) -> usize {
+        self.output.len()
+    }
+}
+
+fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> *const u8 {
+    let answer = match result {
+        Ok(frame) => Response::Ok(frame),
+        Err(reason) => Response::Error(reason),
+    };
+    output.clear();
+    if serde_json::to_writer(&mut *output, &answer).is_err() {
+        *output = br#"{"error":"Frame serialization failed"}"#.to_vec();
+    }
+    output.as_ptr()
+}
+
+#[allow(private_bounds)]
+impl<A: retained::RetainedApp> Bridge<A> {
+    pub fn send_retained(&mut self) -> *const u8 {
+        let request = serde_json::from_slice::<retained::Request<A::Message>>(&self.input)
+            .map_err(|e| e.to_string());
+        match request {
+            Ok(r) => write_reply(&mut self.output, self.app.render(r.event, &r.retained)),
+            Err(reason) => write_reply(&mut self.output, Err::<(), _>(reason)),
+        }
+    }
+}
+
+#[macro_export]
+macro_rules! export {
+    (@retained) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn send_retained() -> *const u8 {
+            BRIDGE.with_borrow_mut(|b| b.send_retained())
+        }
+    };
+    ($app:ty $(, $mode:ident)?) => {
+        #[cfg(target_arch = "wasm32")]
+        mod sloy_exports {
+            use super::*;
+            use std::cell::RefCell;
+            thread_local! { static BRIDGE: RefCell<$crate::Bridge<$app>> = RefCell::default(); }
+            $($crate::export!(@$mode);)?
+            #[unsafe(no_mangle)]
+            pub extern "C" fn reserve(n: usize) -> *mut u8 {
+                BRIDGE.with_borrow_mut(|b| b.reserve(n))
+            }
+            #[unsafe(no_mangle)]
+            pub extern "C" fn send() -> *const u8 {
+                BRIDGE.with_borrow_mut(|b| b.send())
+            }
+            #[unsafe(no_mangle)]
+            pub extern "C" fn output_len() -> usize {
+                BRIDGE.with_borrow(|b| b.output_len())
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn navigation_does_not_pop_root_or_duplicate() {
+        let mut n = Navigation::new("folders");
+        n.push("list");
+        n.push("list");
+        n.replace("note");
+        assert!(n.back());
+        assert_eq!(*n.current(), "folders");
+        assert!(!n.back());
+    }
+    #[test]
+    fn sections_are_contiguous() {
+        let mut s = vec![];
+        for (t, n) in [("A", 1), ("A", 2), ("B", 3), ("A", 4)] {
+            Section::push(&mut s, t, n);
+        }
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[0].items, vec![1, 2]);
+    }
+}

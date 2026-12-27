@@ -1,0 +1,21 @@
+[package]
+name = "sloy_app"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sloy = { path = "vendor/sloy" }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

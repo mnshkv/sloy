@@ -1,0 +1,305 @@
+/** Geometry, not a model name, decides how much space a scene can use. */
+export type BarAxis = 'horizontal' | 'vertical'
+export type BarPreference = BarAxis | 'automatic'
+/** The system column can be part of the web view or outside its hit-test area. */
+export type SideBarSpace = 'shared' | 'reserved' | 'none'
+/** Position of this app in iOS Split View, independent of its own columns. */
+export type WindowSide = 'full' | 'left' | 'right'
+export type Layout = 'stack' | 'split' | 'columns'
+export interface SceneGeometry {
+  width: number
+  height: number
+  displayWidth: number
+  displayHeight: number
+  touch: boolean
+  sideInset: number
+  rightInset?: number
+  leftInset?: number
+  windowX?: number
+  outerWidth?: number
+  segmented: boolean
+}
+export type SceneTraits = {
+  layout: Layout
+  axis: BarAxis
+  sideBar: SideBarSpace
+  windowSide: WindowSide
+  keyboard: boolean
+  width: number
+  height: number
+}
+
+/** Only a narrow window on the landscape inner display can have a sibling.
+ * WebKit may report either the display or just this app as screen.width.
+ * The inner halves are 469 × 669, separated by a 13 pt divider. A folded
+ * 466 × 678 window must never flip left just because screenX is zero. */
+export function windowSide(g: SceneGeometry): WindowSide {
+  const { width: w, height: h, windowX: x } = g
+  if (!g.touch || w > 510 || w < 300 || h < 530 || h > 735) return 'full'
+  const display = Math.max(g.displayWidth, g.displayHeight, g.outerWidth ?? 0)
+  const ratio = w / h
+  const half = ratio >= 0.68 && ratio <= 0.72
+  const cropped = ratio >= 0.55 && ratio <= 0.6
+  if (!half && !cropped) return 'full'
+  const visibleHalf = w + (cropped ? 84 : 0)
+  const beside =
+    Math.abs(display - 2 * visibleHalf - 13) < 12 && Math.abs(visibleHalf / h - 469 / 669) < 0.007
+  const innerPanel = Math.abs(h - 669) <= 1 && Math.abs(visibleHalf - 469) <= 1
+  // Some engines hide the other window's coordinates. A positive offset
+  // close to one pane plus the divider is still a strong signal on zoomed displays.
+  const atRight =
+    x != null && Math.abs(x - visibleHalf - 13) < 18 && Math.abs(visibleHalf / h - 469 / 669) < 0.009
+  if (!beside && !innerPanel && !atRight) return 'full'
+  if (cropped || atRight || (g.rightInset ?? 0) >= 64) return 'right'
+  if ((g.leftInset ?? 0) >= 64 || x === 0) return 'left'
+  // If the origin is unavailable, leave the area under the clock clear.
+  return 'right'
+}
+
+/** Screen metrics can describe the previous panel during a fold. The layout
+ * viewport determines the tappable edge. A large trailing safe inset within
+ * that viewport is usable below the system indicators, unlike a missing strip. */
+export function sideBarSpace(g: SceneGeometry): SideBarSpace {
+  const { width: w, height: h, displayWidth: dw, displayHeight: dh } = g
+  if (!g.touch || w > 1060 || h > 750 || Math.min(w, h) < 300) return 'none'
+  if (windowSide(g) !== 'full') return w / h < 0.6 ? 'reserved' : 'shared'
+  const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
+  if (gap >= 64 && gap <= 108) return 'reserved'
+  if ((g.rightInset ?? g.sideInset) >= 64) return 'shared'
+  // On full-bleed Home Screen windows the safe inset can be zero. Recognise
+  // the two compact display proportions, including Display Zoom. Don't put
+  // a status column on a regular phone, tablet or resizable desktop window.
+  const ratio = w / h
+  const outer = w >= 400 && w <= 500 && ratio >= 0.67 && ratio <= 0.71
+  const inner = w >= 800 && ratio >= 1.395 && ratio <= 1.45
+  if ((outer || inner) && (Math.abs(gap) < 3 || g.segmented)) return 'shared'
+  if (g.segmented) {
+    const croppedOuter = w <= 430 && ratio >= 0.54 && ratio <= 0.59
+    const croppedInner = w >= 770 && ratio >= 1.27 && ratio <= 1.33
+    if (croppedOuter || croppedInner) return 'reserved'
+  }
+  return 'none'
+}
+
+/** A short display with a system strip at its side, or a wide touch layout.
+ * A tall display keeps horizontal bars even when the keyboard covers half of it. */
+export function barAxis(g: SceneGeometry): BarAxis {
+  const { width: w, height: h, displayWidth: dw, displayHeight: dh } = g
+  if (!g.touch || w > 1060 || Math.min(w, h) < 300) return 'horizontal'
+  const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
+  if (windowSide(g) !== 'full') return 'vertical'
+  const sideChrome = g.sideInset >= 64 || (gap >= 64 && gap <= 108)
+  const wideTouch = w > h && h <= 708 && w / h < 1.85 && (w >= 710 || sideChrome || g.segmented)
+  const shortTouch = w <= 495 && h <= 735 && (sideChrome || w / h > 0.65 || g.segmented)
+  return wideTouch || shortTouch ? 'vertical' : 'horizontal'
+}
+
+/** Observe both viewports. Safari can report scale != 1 while unfolding even if
+ * the CSS and visual viewport widths agree. Don't mistake that for pinch zoom. */
+export function observeViewport(
+  root: HTMLElement,
+  change: (traits: SceneTraits) => void,
+  options: {
+    axis?: () => BarPreference
+    splitAt?: number
+    columnsAt?: number
+  } = {},
+) {
+  const vv = window.visualViewport,
+    html = document.documentElement
+  const probe = document.createElement('div')
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText =
+    'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+  document.body.append(probe)
+  const media = matchMedia('(pointer:coarse)')
+  const segments = matchMedia('(horizontal-viewport-segments: 2)')
+  const verticalSegments = matchMedia('(vertical-viewport-segments: 2)')
+  const controller = new AbortController()
+  const { signal } = controller
+  let previous: SceneTraits | undefined
+  let lastSide: WindowSide = 'full',
+    swapped = false
+  let originTimer: number | undefined, touchOrigin: number | undefined
+  const windowOrigin = () => window.screenX ?? window.screenLeft
+  let lastOrigin = windowOrigin()
+  // A same-size window move has no standard event. While paired and visible,
+  // check just the origin, without measuring the DOM unless it actually moved.
+  const watchOrigin = (paired: boolean) => {
+    if (!paired || document.hidden) {
+      window.clearInterval(originTimer)
+      originTimer = undefined
+    } else if (originTimer == null) {
+      originTimer = window.setInterval(() => {
+        if (lastOrigin !== windowOrigin()) request()
+      }, 400)
+    }
+  }
+  let layoutWidth = 0,
+    baseline = 0,
+    pending = 0,
+    hasSideDisplay = false
+  const set = (name: string, value: string) => {
+    if (html.style.getPropertyValue(name) !== value) html.style.setProperty(name, value)
+  }
+  const measure = () => {
+    pending = 0
+    // WebKit can resize a fixed layer before it extends hit testing to the
+    // same edge. Constrain both the scene and its overlays to the intersection.
+    const w = Math.min(probe.offsetWidth || innerWidth, html.clientWidth || innerWidth)
+    const h = probe.offsetHeight || html.clientHeight || innerHeight
+    if (!w || !h) return
+    const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
+    if (zoom && previous && layoutWidth === w) return
+    const visible = vv && !zoom && vv.height > 0 ? Math.min(h, vv.height) : h
+    // After a fold with a focused input, WebKit can report a zero or negative
+    // visual height and leave the root scrolled beyond its *zero* scroll range.
+    // Only correct an impossible offset on a screen-sized scene. Keep real
+    // keyboard panning, pinch zoom and the panes' own scroll positions intact.
+    if (
+      vv &&
+      !zoom &&
+      visible === h &&
+      window.scrollY > 0 &&
+      html.scrollHeight <= h + 1 &&
+      getComputedStyle(root).position === 'fixed'
+    ) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    const top = vv && !zoom ? Math.max(0, Math.min(vv.offsetTop, h - visible)) : 0
+    const focus = document.activeElement
+    const input = !!focus?.matches('input,textarea,[contenteditable=true]')
+    if (!input || layoutWidth !== w || !baseline) baseline = h
+    else baseline = Math.max(baseline, h)
+    layoutWidth = w
+    const keyboard = baseline - visible > 96
+    const css = getComputedStyle(probe)
+    const layout =
+      w < (options.splitAt ?? 640) ? 'stack' : w < (options.columnsAt ?? 1041) ? 'split' : 'columns'
+    const preference = options.axis?.() || 'automatic'
+    const origin = windowOrigin()
+    if (origin !== lastOrigin || previous?.width !== w) touchOrigin = undefined
+    lastOrigin = origin
+    const geometry = {
+      width: w,
+      height: baseline,
+      displayWidth: screen.width,
+      displayHeight: screen.height,
+      touch: media.matches || navigator.maxTouchPoints > 0,
+      sideInset: Math.max(parseFloat(css.paddingLeft), parseFloat(css.paddingRight)),
+      rightInset: parseFloat(css.paddingRight),
+      leftInset: parseFloat(css.paddingLeft),
+      outerWidth: window.outerWidth,
+      windowX: touchOrigin ?? origin,
+      segmented: hasSideDisplay || segments.matches || verticalSegments.matches,
+    }
+    const detected = windowSide(geometry)
+    if (detected !== lastSide) swapped = false
+    lastSide = detected
+    watchOrigin(detected !== 'full')
+    const side = swapped ? (detected === 'left' ? 'right' : 'left') : detected
+    const sideBar = sideBarSpace(geometry)
+    const axis = preference === 'automatic' ? barAxis(geometry) : preference
+    // On a fold, screen.width can still describe the previous panel.
+    if (sideBar !== 'none') hasSideDisplay = true
+    set('--sl-height', visible + 'px')
+    set('--sl-width', w + 'px')
+    set('--sl-top', top + 'px')
+    set('--sl-covered', Math.max(0, h - visible - top) + 'px')
+    set('--sl-bottom', keyboard ? '0px' : 'env(safe-area-inset-bottom, 0px)')
+    const next: SceneTraits = {
+      width: w,
+      height: visible,
+      axis,
+      sideBar,
+      windowSide: side,
+      layout,
+      keyboard,
+    }
+    if (
+      !previous ||
+      Object.keys(next).some(key => next[key as keyof SceneTraits] !== previous![key as keyof SceneTraits])
+    ) {
+      if (previous?.layout !== layout) root.dataset.layout = html.dataset.slLayout = layout
+      if (previous?.axis !== axis) root.dataset.axis = html.dataset.slAxis = axis
+      if (previous?.keyboard !== keyboard) {
+        root.toggleAttribute('data-keyboard', keyboard)
+        html.toggleAttribute('data-sl-keyboard', keyboard)
+      }
+      if (previous?.windowSide !== side || previous.axis !== axis) {
+        if (side !== 'full' && axis === 'vertical') html.dataset.slWindowSide = side
+        else delete html.dataset.slWindowSide
+      }
+      if (previous?.sideBar !== sideBar || previous.axis !== axis) {
+        if (sideBar !== 'none' && axis === 'vertical') html.dataset.slSideBar = sideBar
+        else delete html.dataset.slSideBar
+      }
+      previous = next
+      change(next)
+    }
+  }
+  const request = () => {
+    if (!pending) pending = requestAnimationFrame(measure)
+  }
+  const opts = { passive: true, signal }
+  vv?.addEventListener('resize', request, opts)
+  vv?.addEventListener('scroll', request, opts)
+  for (const event of ['resize', 'scroll', 'pageshow', 'orientationchange', 'focus', 'focusin', 'focusout'])
+    window.addEventListener(event, request, opts)
+  for (const m of [media, segments, verticalSegments]) m.addEventListener('change', request, opts)
+  // Swapping equal windows can change the screen origin or the insets
+  // without resizing this viewport. Recheck on foregrounding and interaction.
+  document.addEventListener('visibilitychange', request, opts)
+  window.addEventListener(
+    'pointerup',
+    event => {
+      if (!previous || previous.windowSide === 'full' || event.pointerType !== 'touch') return
+      // Some hosts mask window.screenX but give touch events screen coordinates.
+      // Trust a zero offset only after seeing physical coordinates on the right.
+      const offset = event.screenX - event.clientX
+      if (Math.abs(offset - previous.width - 13) < 18) touchOrigin = offset
+      else if (touchOrigin != null && Math.abs(offset) <= 1) touchOrigin = 0
+      request()
+    },
+    opts,
+  )
+  const observer = new ResizeObserver(request)
+  observer.observe(probe)
+  observer.observe(html)
+  measure()
+  return {
+    refresh: request,
+    // An equal-size swap can be indistinguishable when WebKit masks screenX.
+    // Scope a manual correction to this window, until its position changes.
+    swapSide() {
+      if (lastSide === 'full') return
+      swapped = !swapped
+      request()
+    },
+    dispose() {
+      controller.abort()
+      watchOrigin(false)
+      observer.disconnect()
+      cancelAnimationFrame(pending)
+      probe.remove()
+      for (const key of ['height', 'width', 'top', 'bottom', 'covered'])
+        html.style.removeProperty('--sl-' + key)
+      delete html.dataset.slAxis
+      delete html.dataset.slLayout
+      delete html.dataset.slWindowSide
+      delete html.dataset.slSideBar
+      html.removeAttribute('data-sl-keyboard')
+    },
+  }
+}
+
+/** Move only the owning scroll container. Calling scrollIntoView on an editor
+ * can pan the entire iOS visual viewport and move a fixed toolbar with it. */
+export function revealRect(scroll: HTMLElement, rect: Pick<DOMRect, 'top' | 'bottom'>, padding = 12) {
+  const area = scroll.getBoundingClientRect()
+  const space = Math.min(padding, Math.max(0, (area.height - (rect.bottom - rect.top)) / 2))
+  const above = rect.top - area.top - space,
+    below = rect.bottom - area.bottom + space
+  if (above < 0) scroll.scrollTop += above
+  else if (below > 0) scroll.scrollTop += below
+}

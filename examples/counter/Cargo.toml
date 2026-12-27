@@ -1,0 +1,10 @@
+[package]
+name = "counter"
+edition.workspace = true
+version.workspace = true
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+sloy.workspace = true
+serde.workspace = true

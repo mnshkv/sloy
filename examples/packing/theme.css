@@ -1,0 +1,31 @@
+:root {
+  --sl-accent: #08715c;
+  --sl-bright: #70d8b1;
+}
+:root[data-theme='dark'] {
+  --sl-accent: #74dab6;
+}
+.install {
+  display: grid;
+  gap: 18px;
+  margin: 12dvh auto;
+  max-width: 405px;
+  padding: 24px;
+}
+.install img {
+  border-radius: 22%;
+  box-shadow: 0 5px 18px #073a241a;
+}
+.install p {
+  line-height: 1.5;
+}
+.install p:first-of-type {
+  font-size: 20px;
+}
+.install p:last-child {
+  color: var(--sl-muted);
+}
+.sl-toggle:has(:checked) span {
+  color: var(--sl-muted);
+  text-decoration: line-through;
+}

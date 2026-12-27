@@ -1,0 +1,649 @@
+use crate::App;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+/// Form input is data from the host. The action identifies which binding to write.
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum UiEvent<A> {
+    Action(A),
+    Input(A, String),
+    Toggle(A, bool),
+}
+
+/// An alternative to implementing `App` by hand. The scene is a pure projection
+/// of the state *after* the event. No HTML, viewport sizes or JS APIs in Rust.
+pub trait UiApp: Default {
+    type Action: DeserializeOwned + Serialize;
+    fn handle(&mut self, event: UiEvent<Self::Action>) -> Result<(), String>;
+    fn body(&self) -> Scene<Self::Action>;
+    /// Optional projection for hosts that acknowledge retained revisions.
+    fn body_with(&self, _retained: &crate::Retained) -> Scene<Self::Action> {
+        self.body()
+    }
+}
+
+impl<T: UiApp> App for T {
+    type Message = UiEvent<T::Action>;
+    type Frame = Scene<T::Action>;
+
+    fn update(&mut self, event: Self::Message) -> Result<Self::Frame, String> {
+        self.handle(event)?;
+        Ok(self.body())
+    }
+}
+
+/// Children without a key use structural identity. Give siblings stable,
+/// unique keys when they can be added, removed, filtered or reordered.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum View<M> {
+    Column {
+        children: Vec<Self>,
+    },
+    Row {
+        children: Vec<Self>,
+    },
+    List {
+        children: Vec<Self>,
+    },
+    // Older hosts ignore rowHeight and render the entire section.
+    #[serde(rename = "section")]
+    WindowedList {
+        title: String,
+        #[serde(rename = "rowHeight")]
+        row_height: u16,
+        children: Vec<Self>,
+    },
+    Section {
+        title: String,
+        children: Vec<Self>,
+    },
+    Heading {
+        text: String,
+    },
+    Text {
+        text: String,
+    },
+    Button {
+        text: String,
+        on: M,
+    },
+    NavigationLink {
+        text: String,
+        selected: bool,
+        on: M,
+    },
+    Field {
+        label: String,
+        value: String,
+        on: M,
+        submit: Option<M>,
+    },
+    TextEditor {
+        label: String,
+        value: String,
+        on: M,
+    },
+    Picker {
+        label: String,
+        value: String,
+        options: Vec<(String, String)>,
+        on: M,
+    },
+    Toggle {
+        label: String,
+        checked: bool,
+        on: M,
+    },
+    Switch {
+        label: String,
+        checked: bool,
+        on: M,
+    },
+    #[doc(hidden)]
+    Retained {
+        name: String,
+        version: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        body: Option<Box<Self>>,
+    },
+    Keyed {
+        key: String,
+        body: Box<Self>,
+    },
+}
+
+impl<M> View<M> {
+    pub fn column(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::Column {
+            children: children.into_iter().collect(),
+        }
+    }
+    pub fn row(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::Row {
+            children: children.into_iter().collect(),
+        }
+    }
+    pub fn list(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::List {
+            children: children.into_iter().collect(),
+        }
+    }
+    /// Only the visible fixed-height rows and a small overscan are mounted.
+    /// Keep row data in the model and give moving rows stable keys.
+    pub fn windowed_list(
+        title: impl Into<String>,
+        row_height: u16,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::WindowedList {
+            title: title.into(),
+            row_height,
+            children: children.into_iter().collect(),
+        }
+    }
+    pub fn section(title: impl Into<String>, children: impl IntoIterator<Item = Self>) -> Self {
+        Self::Section {
+            title: title.into(),
+            children: children.into_iter().collect(),
+        }
+    }
+    pub fn text(text: impl Into<String>) -> Self {
+        Self::Text { text: text.into() }
+    }
+    pub fn heading(text: impl Into<String>) -> Self {
+        Self::Heading { text: text.into() }
+    }
+    pub fn button(text: impl Into<String>, on: M) -> Self {
+        Self::Button {
+            text: text.into(),
+            on,
+        }
+    }
+    /// Activate a destination in the app's own path. The current item is
+    /// highlighted when the matching detail is visible beside the list.
+    pub fn navigation_link(text: impl Into<String>, selected: bool, on: M) -> Self {
+        Self::NavigationLink {
+            text: text.into(),
+            selected,
+            on,
+        }
+    }
+    pub fn field(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self::Field {
+            label: label.into(),
+            value: value.into(),
+            on,
+            submit: None,
+        }
+    }
+    pub fn submit_field(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        on: M,
+        submit: M,
+    ) -> Self {
+        Self::Field {
+            label: label.into(),
+            value: value.into(),
+            on,
+            submit: Some(submit),
+        }
+    }
+    pub fn toggle(label: impl Into<String>, checked: bool, on: M) -> Self {
+        Self::Toggle {
+            label: label.into(),
+            checked,
+            on,
+        }
+    }
+    /// Multi-line plain text. Return always inserts a line break.
+    pub fn text_editor(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self::TextEditor {
+            label: label.into(),
+            value: value.into(),
+            on,
+        }
+    }
+    /// Each choice is (stable value, visible label). The selected value is
+    /// delivered with UiEvent::Input. Labels may change without changing data.
+    pub fn picker<K: Into<String>, L: Into<String>>(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        options: impl IntoIterator<Item = (K, L)>,
+        on: M,
+    ) -> Self {
+        Self::Picker {
+            label: label.into(),
+            value: value.into(),
+            options: options
+                .into_iter()
+                .map(|(k, v)| (k.into(), v.into()))
+                .collect(),
+            on,
+        }
+    }
+    /// A setting with on/off semantics. For a checklist use toggle().
+    pub fn switch(label: impl Into<String>, checked: bool, on: M) -> Self {
+        Self::Switch {
+            label: label.into(),
+            checked,
+            on,
+        }
+    }
+    pub fn key(self, key: impl ToString) -> Self {
+        let body = match self {
+            Self::Keyed { body, .. } => body,
+            other => Box::new(other),
+        };
+        Self::Keyed {
+            key: key.to_string(),
+            body,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Column {
+    Sidebar,
+    Content,
+    Detail,
+}
+
+/// The host computes the axis, grouping, spacing and overflow at display time.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Placement {
+    Navigation,
+    Confirmation,
+    Primary,
+    Secondary,
+    Bottom,
+    Compose,
+}
+
+/// `label` is required even for a single symbol. It is also used in overflow.
+#[derive(Debug, Serialize)]
+pub struct ToolbarItem<M> {
+    pub label: String,
+    pub symbol: String,
+    pub placement: Placement,
+    pub on: M,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<i32>,
+    pub disabled: bool,
+    #[serde(rename = "collapsedOnly", skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed_only: bool,
+    #[serde(rename = "menuOnly", skip_serializing_if = "std::ops::Not::not")]
+    pub menu_only: bool,
+}
+impl<M> ToolbarItem<M> {
+    pub fn new(
+        placement: Placement,
+        label: impl Into<String>,
+        symbol: impl Into<String>,
+        on: M,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            symbol: symbol.into(),
+            on,
+            placement,
+            group: None,
+            priority: None,
+            disabled: false,
+            collapsed_only: false,
+            menu_only: false,
+        }
+    }
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
+        self
+    }
+    pub fn priority(mut self, priority: i32) -> Self {
+        self.priority = Some(priority);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    /// Keep a secondary command in the overflow menu on either axis.
+    pub fn menu_only(mut self) -> Self {
+        self.menu_only = true;
+        self
+    }
+    /// Show a split-view command only while columns are presented one at
+    /// a time. In particular a detail's Back item can disappear on unfold.
+    pub fn collapsed_only(mut self) -> Self {
+        self.collapsed_only = true;
+        self
+    }
+}
+
+/// A bound search query belongs to a page, independently of its filtered
+/// children. The model decides how to filter and what Return should do.
+#[derive(Debug, Serialize)]
+pub struct Search<M> {
+    pub label: String,
+    pub value: String,
+    pub on: M,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submit: Option<M>,
+}
+
+impl<M> Search<M> {
+    pub fn new(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            on,
+            submit: None,
+        }
+    }
+    pub fn submit(mut self, action: M) -> Self {
+        self.submit = Some(action);
+        self
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Page<M> {
+    pub title: String,
+    pub body: View<M>,
+    pub toolbar: Vec<ToolbarItem<M>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search: Option<Box<Search<M>>>,
+}
+impl<M> Page<M> {
+    pub fn new(title: impl Into<String>, body: View<M>) -> Self {
+        Self {
+            title: title.into(),
+            body,
+            toolbar: vec![],
+            search: None,
+        }
+    }
+    pub fn toolbar(mut self, items: impl IntoIterator<Item = ToolbarItem<M>>) -> Self {
+        self.toolbar = items.into_iter().collect();
+        self
+    }
+    pub fn searchable(mut self, query: Search<M>) -> Self {
+        self.search = Some(Box::new(query));
+        self
+    }
+}
+
+/// Each pane keeps its view identity across fold, resize and keyboard changes.
+/// `back` is sent on an edge swipe or platform Back. Provide visible navigation
+/// items on the corresponding pages for users who don't use gestures.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Split<M> {
+    pub sidebar: Page<M>,
+    pub content: Page<M>,
+    pub detail: Page<M>,
+    pub current: Column,
+    pub show_sidebar: bool,
+    pub back: M,
+    pub dismiss: M,
+}
+
+#[derive(Debug, Serialize)]
+struct StackPage<M> {
+    id: String,
+    page: Page<M>,
+}
+
+/// A nonempty path of pages. The host retains the common prefix and provides
+/// the same back action for the visible control, edge swipe and platform Back.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stack<M> {
+    pages: Vec<StackPage<M>>,
+    pub back: M,
+    pub back_label: String,
+}
+
+impl<M> Stack<M> {
+    pub fn new(id: impl ToString, root: Page<M>, back: M) -> Self {
+        Self {
+            pages: vec![StackPage {
+                id: id.to_string(),
+                page: root,
+            }],
+            back,
+            back_label: "Назад".into(),
+        }
+    }
+    pub fn push(mut self, id: impl ToString, page: Page<M>) -> Self {
+        self.pages.push(StackPage {
+            id: id.to_string(),
+            page,
+        });
+        self
+    }
+    pub fn back_label(mut self, label: impl Into<String>) -> Self {
+        self.back_label = label.into();
+        self
+    }
+}
+
+/// Modal form projected from the same state as the parent scene. Keep the
+/// same id while editing. To dismiss, return the base scene without the form.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sheet<M> {
+    pub id: String,
+    pub title: String,
+    pub body: View<M>,
+    pub cancel: M,
+    pub confirm: M,
+    pub cancel_label: String,
+    pub confirm_label: String,
+    pub disabled: bool,
+    pub destructive: bool,
+    pub autofocus: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discard_message: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub interactive_dismiss_disabled: bool,
+}
+
+impl<M> Sheet<M> {
+    pub fn new(
+        id: impl ToString,
+        title: impl Into<String>,
+        body: View<M>,
+        cancel: M,
+        confirm: M,
+    ) -> Self {
+        Self {
+            id: id.to_string(),
+            title: title.into(),
+            body,
+            cancel,
+            confirm,
+            cancel_label: "Отмена".into(),
+            confirm_label: "Готово".into(),
+            disabled: false,
+            destructive: false,
+            autofocus: false,
+            discard_message: None,
+            interactive_dismiss_disabled: false,
+        }
+    }
+    pub fn labels(mut self, cancel: impl Into<String>, confirm: impl Into<String>) -> Self {
+        self.cancel_label = cancel.into();
+        self.confirm_label = confirm.into();
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
+        self
+    }
+    /// For unsaved content, ask before discarding the current draft. The
+    /// confirm action of the sheet never passes through the discard prompt.
+    pub fn confirm_discard(mut self, message: impl Into<String>) -> Self {
+        self.discard_message = Some(message.into());
+        self
+    }
+    /// Require the visible cancel button instead of a gesture or backdrop.
+    pub fn interactive_dismiss_disabled(mut self, disabled: bool) -> Self {
+        self.interactive_dismiss_disabled = disabled;
+        self
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Scene<M> {
+    Page(Page<M>),
+    Stack(Stack<M>),
+    Split(Box<Split<M>>),
+    Presented {
+        base: Box<Self>,
+        sheet: Box<Sheet<M>>,
+    },
+}
+impl<M> Scene<M> {
+    /// A scene has one presentation slot. Replacing its sheet never nests it.
+    pub fn sheet(self, sheet: Sheet<M>) -> Self {
+        let base = match self {
+            Self::Presented { base, .. } => base,
+            other => Box::new(other),
+        };
+        Self::Presented {
+            base,
+            sheet: Box::new(sheet),
+        }
+    }
+}
+impl<M> From<Page<M>> for Scene<M> {
+    fn from(page: Page<M>) -> Self {
+        Self::Page(page)
+    }
+}
+impl<M> From<Stack<M>> for Scene<M> {
+    fn from(stack: Stack<M>) -> Self {
+        Self::Stack(stack)
+    }
+}
+impl<M> From<Split<M>> for Scene<M> {
+    fn from(split: Split<M>) -> Self {
+        Self::Split(Box::new(split))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{from_value, json, to_value};
+    #[derive(Deserialize, Serialize, Debug, PartialEq)]
+    enum Action {
+        Draft,
+        Create,
+        Done(u32),
+    }
+
+    #[test]
+    fn form_events_round_trip() {
+        let message: UiEvent<Action> = from_value(json!({"toggle":[{"Done":17},true]})).unwrap();
+        assert_eq!(message, UiEvent::Toggle(Action::Done(17), true));
+        assert!(from_value::<UiEvent<Action>>(json!({"input":["Draft",false]})).is_err());
+        let view = View::submit_field("Имя", "🥝", Action::Draft, Action::Create).key("draft");
+        assert_eq!(
+            to_value(view).unwrap(),
+            json!({"kind":"keyed","key":"draft",
+            "body":{"kind":"field","label":"Имя","value":"🥝","on":"Draft","submit":"Create"}})
+        );
+    }
+
+    #[test]
+    fn search_and_selection_are_owned_by_the_model() {
+        let page = Page::new(
+            "Маршруты",
+            View::list([View::navigation_link("Север", true, Action::Done(7)).key(7)]),
+        )
+        .searchable(Search::new("Поиск", "се", Action::Draft).submit(Action::Done(7)))
+        .toolbar([
+            ToolbarItem::new(Placement::Navigation, "Назад", "‹", Action::Create).collapsed_only(),
+        ]);
+        let frame = to_value(page).unwrap();
+        assert_eq!(
+            frame["search"],
+            json!({"label":"Поиск","value":"се","on":"Draft","submit":{"Done":7}})
+        );
+        assert_eq!(
+            frame["body"]["children"][0]["body"]["kind"],
+            "navigationLink"
+        );
+        assert_eq!(frame["body"]["children"][0]["body"]["selected"], true);
+        assert_eq!(frame["toolbar"][0]["collapsedOnly"], true);
+    }
+
+    #[test]
+    fn placement_is_independent_of_screen_size() {
+        let scene: Scene<_> = Page::new("Plan", View::list([]))
+            .toolbar([
+                ToolbarItem::new(Placement::Compose, "Add", "+ ", Action::Create).priority(83),
+                ToolbarItem::new(Placement::Secondary, "Archive", "↓", Action::Done(1)).menu_only(),
+            ])
+            .into();
+        let frame = to_value(scene).unwrap();
+        assert_eq!(frame["kind"], "page");
+        assert_eq!(frame["toolbar"][0]["placement"], "compose");
+        assert_eq!(frame["toolbar"][0]["priority"], 83);
+        assert!(frame["toolbar"][0].get("menuOnly").is_none());
+        assert_eq!(frame["toolbar"][1]["menuOnly"], true);
+        assert!(frame.get("axis").is_none());
+    }
+
+    #[test]
+    fn replacing_a_sheet_keeps_one_base_and_stable_picker_values() {
+        let form = || {
+            Sheet::new(
+                "item",
+                "Вещь",
+                View::picker("Категория", "docs", [("docs", "Документы")], Action::Draft),
+                Action::Draft,
+                Action::Create,
+            )
+        };
+        let page: Scene<_> = Page::new("Список", View::list([])).into();
+        let value = to_value(
+            page.sheet(form()).sheet(
+                form()
+                    .labels("Назад", "Создать")
+                    .disabled(true)
+                    .confirm_discard("Изменения будут потеряны.")
+                    .interactive_dismiss_disabled(true),
+            ),
+        )
+        .unwrap();
+        assert_eq!(value["kind"], "presented");
+        assert_eq!(value["base"]["kind"], "page");
+        assert_eq!(value["sheet"]["confirmLabel"], "Создать");
+        assert_eq!(value["sheet"]["disabled"], true);
+        assert_eq!(value["sheet"]["interactiveDismissDisabled"], true);
+        assert_eq!(
+            value["sheet"]["discardMessage"],
+            "Изменения будут потеряны."
+        );
+        assert_eq!(
+            value["sheet"]["body"]["options"][0],
+            json!(["docs", "Документы"])
+        );
+    }
+}

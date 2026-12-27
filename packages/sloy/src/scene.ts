@@ -1,0 +1,527 @@
+import type { ModuleSource } from './bridge.js'
+import { sceneBridge, type LocalUpdate } from './retained.js'
+import { button, h } from './dom.js'
+import { navigationContent, NavigationSplitView, platformBack, type Column } from './navigation.js'
+import { backSwipe, motionTarget } from './gestures.js'
+import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
+import { confirmDiscard, sheetForm } from './surfaces.js'
+import { pageSearch, type Search } from './search.js'
+import { createView, type UiEvent, type View } from './view.js'
+import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
+
+export interface Tool<M> {
+  label: string
+  symbol: string
+  on: M
+  placement: Placement
+  group?: string
+  priority?: number
+  disabled?: boolean
+  collapsedOnly?: boolean
+  menuOnly?: boolean
+}
+export interface Page<M> {
+  title: string
+  body: View<M>
+  toolbar?: Tool<M>[]
+  search?: Search<M>
+}
+export interface Sheet<M> {
+  id: string
+  title: string
+  body: View<M>
+  cancel: M
+  confirm: M
+  cancelLabel?: string
+  confirmLabel?: string
+  disabled?: boolean
+  destructive?: boolean
+  autofocus?: boolean
+  discardMessage?: string
+  interactiveDismissDisabled?: boolean
+}
+export interface Stack<M> {
+  kind: 'stack'
+  pages: readonly { id: string; page: Page<M> }[]
+  back: M
+  backLabel?: string
+}
+type BaseScene<M> =
+  | ({ kind: 'page' } & Page<M>)
+  | Stack<M>
+  | ({
+      kind: 'split'
+      current: Column
+      showSidebar: boolean
+      back: M
+      dismiss: M
+    } & Record<Column, Page<M>>)
+export type Scene<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
+export type SceneOptions = {
+  axis?: () => BarPreference
+  splitAt?: number
+  columnsAt?: number
+  overflowLabel?: string
+  dismissLabel?: string
+  clearSearchLabel?: string
+  onChange?: (traits: SceneTraits) => void
+}
+type Sink<M> = (event: UiEvent<M>) => void
+
+function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>) {
+  const content = h('div', 'sl-sheet-content')
+  const tree = createView(content, sink)
+  let model = initial,
+    disposing = false
+  const dialog = sheetForm(initial.title, [content], {
+    label: initial.confirmLabel || 'Готово',
+    cancel: initial.cancelLabel,
+    danger: initial.destructive,
+    beforeDismiss: (reason, signal) => {
+      if (model.interactiveDismissDisabled && reason !== 'button') return false
+      return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
+    },
+    onClose: () => {
+      if (!disposing) sink({ action: model.cancel })
+    },
+  })
+  dialog.form.onsubmit = e => {
+    e.preventDefault()
+    if (!model.disabled && !disposing) sink({ action: model.confirm })
+  }
+  const update = (next: Sheet<M>) => {
+    model = next
+    if (dialog.heading.textContent !== next.title) {
+      dialog.heading.textContent = next.title
+      dialog.el.setAttribute('aria-label', next.title)
+    }
+    for (const [b, label] of [
+      [dialog.cancel, next.cancelLabel || 'Отмена'],
+      [dialog.ok, next.confirmLabel || 'Готово'],
+    ] as const) {
+      if (b.textContent !== label) {
+        b.textContent = b.title = label
+        b.setAttribute('aria-label', label)
+      }
+    }
+    dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
+    if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
+    dialog.ok.classList.toggle('sl-danger', !!next.destructive)
+    dialog.el.classList.toggle('sl-sheet-adaptive', !next.destructive)
+    tree.update(next.body)
+  }
+  const dispose = () => {
+    disposing = true
+    dialog.close()
+    tree.dispose()
+  }
+  try {
+    update(initial)
+    if (initial.autofocus)
+      content.querySelector<HTMLElement>('input[type=text],textarea')?.setAttribute('autofocus', '')
+    dialog.el.showModal()
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  return { id: initial.id, el: dialog.el, update, dispose }
+}
+
+function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
+  const heading = h('h1', 'sl-page-title')
+  const content = h('div', 'sl-page-body')
+  const tree = createView<M>(content, sink)
+  const bar = new Toolbar({ label: 'Действия', overflowLabel: options.overflowLabel ?? 'Ещё' })
+  let search: ReturnType<typeof pageSearch<M>> | undefined
+  const scroll = h('div', 'sl-page-scroll', heading, content)
+  const el = h('section', 'sl-page', bar.el, navigationContent(scroll))
+  type Control = ToolbarItem & { label: string; on: M; symbol: string }
+  let controls: Control[] = []
+  let title: string | undefined
+  let collapsed = true
+  let items: Tool<M>[] = []
+  bar.el.hidden = true
+  const controlFor = (tool: Tool<M>): Control => {
+    const control: Control = {
+      button: button(tool.label, h('span', { 'aria-hidden': 'true' }, tool.symbol), () =>
+        sink({ action: control.on }),
+      ),
+      label: tool.label,
+      symbol: tool.symbol,
+      on: tool.on,
+      placement: tool.placement,
+    }
+    return control
+  }
+  const updateBar = () => {
+    const tools = collapsed ? items : items.filter(t => !t.collapsedOnly)
+    // Fitting a toolbar measures the layout of the entire scene. A change
+    // to a command's payload, enabled state or glyph doesn't change its slot.
+    const rebuild =
+      tools.length !== controls.length ||
+      tools.some((tool, i) => {
+        const old = controls[i]
+        return (
+          tool.label !== old.label ||
+          tool.placement !== old.placement ||
+          tool.group !== old.group ||
+          tool.priority !== old.priority ||
+          tool.menuOnly !== old.menuOnly
+        )
+      })
+    if (rebuild) {
+      const ids = new Set<string>()
+      controls = tools.map(tool => {
+        const id = tool.placement + '-' + tool.label
+        if (ids.has(id)) throw new Error('Duplicate toolbar action: ' + tool.label)
+        ids.add(id)
+        const old = controls.find(c => c.placement === tool.placement && c.label === tool.label)
+        const control = old ?? controlFor(tool)
+        control.group = tool.group
+        control.priority = tool.priority
+        control.menuOnly = tool.menuOnly
+        return control
+      })
+    }
+    for (let i = 0; i < tools.length; i++) {
+      const tool = tools[i],
+        control = controls[i]
+      control.on = tool.on
+      if (control.symbol !== tool.symbol)
+        control.button.firstChild!.textContent = control.symbol = tool.symbol
+      if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
+    }
+    if (rebuild) {
+      if (bar.el.hidden !== !tools.length) bar.el.hidden = !tools.length
+      bar.set(controls)
+    }
+  }
+  return {
+    el,
+    axis(axis: BarAxis, stacked = true) {
+      if (el.dataset.bar !== axis) el.dataset.bar = axis
+      bar.setAxis(axis)
+      if (collapsed !== stacked) {
+        collapsed = stacked
+        if (items.some(t => t.collapsedOnly)) updateBar()
+      }
+    },
+    update(page: Page<M>) {
+      if (title !== page.title) {
+        heading.textContent = title = page.title
+        el.setAttribute('aria-label', title)
+        bar.el.setAttribute('aria-label', title)
+      }
+      items = page.toolbar ?? []
+      updateBar()
+      if (page.search && !search) {
+        search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск')
+        scroll.insertBefore(search.el, content)
+      }
+      search?.update(page.search)
+      tree.update(page.body)
+    },
+    dispose() {
+      search?.dispose()
+      tree.dispose()
+      controls = []
+      bar.dispose()
+      el.remove()
+    },
+  }
+}
+
+function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
+  type Layer = {
+    id: string
+    host: ReturnType<typeof pageHost<M>>
+    release?: () => void
+    returnFocus?: HTMLElement
+  }
+  const layers: Layer[] = [],
+    retiring = new Set<Layer>()
+  let model: Stack<M>,
+    axis: BarAxis = 'horizontal'
+  const pop = () => {
+    if (layers.length > 1) sink({ action: model.back })
+  }
+  const platform = platformBack(() => layers.length > 1, pop)
+  const remove = (layer: Layer) => {
+    if (retiring.delete(layer)) layer.host.dispose()
+  }
+  const unmount = (layer: Layer, animate: boolean) => {
+    layer.release?.()
+    if (!animate) {
+      layer.host.dispose()
+      return
+    }
+    // Leave only the outgoing surface until its own transition completes.
+    // It is inert immediately, and no detached page holds a gesture listener.
+    const el = layer.host.el
+    el.inert = true
+    el.setAttribute('data-exiting', '')
+    retiring.add(layer)
+    const animations = motionTarget(el).getAnimations()
+    if (!animations.length) remove(layer)
+    else void Promise.allSettled(animations.map(a => a.finished)).then(() => remove(layer))
+  }
+  root.replaceChildren()
+  root.classList.add('sl-stack')
+  return {
+    axis(value: BarAxis) {
+      axis = value
+      for (const layer of layers) layer.host.axis(value)
+    },
+    update(next: Stack<M>) {
+      if (!next.pages.length) throw new Error('A navigation stack needs a root page')
+      model = next
+      // Identity is scoped to the path. The same id after a changed ancestor
+      // denotes a different page. Preserve the entire common prefix in place.
+      let shared = 0
+      while (
+        shared < layers.length &&
+        shared < next.pages.length &&
+        layers[shared].id === next.pages[shared].id
+      )
+        shared++
+      const oldLength = layers.length
+      const returning = shared === next.pages.length && shared < oldLength
+      const pushing = shared > 0 && shared === oldLength && shared < next.pages.length
+      const origin = document.activeElement
+      if (shared !== next.pages.length || shared !== oldLength) {
+        for (const layer of retiring) remove(layer)
+      }
+      if (pushing && origin instanceof HTMLElement && layers[shared - 1].host.el.contains(origin)) {
+        layers[shared - 1].returnFocus = origin
+      }
+      for (let i = oldLength - 1; i >= shared; i--) unmount(layers.pop()!, returning && i === oldLength - 1)
+      for (const [i, { id, page }] of next.pages.entries()) {
+        const top = i === next.pages.length - 1
+        if (i >= shared) {
+          const host = pageHost(sink, options)
+          const layer: Layer = { id, host }
+          if (i > 0)
+            layer.release = backSwipe(host.el, () => layers.at(-1) === layer, pop, layers[i - 1].host.el)
+          host.el.dataset.route = id
+          if (pushing && top) host.el.setAttribute('data-pushed', '')
+          host.axis(axis)
+          layers.push(layer)
+          root.append(host.el)
+        }
+        const { host } = layers[i]
+        if (host.el.inert !== !top) host.el.inert = !top
+        const tools = page.toolbar ?? []
+        host.update(
+          i === 0 || tools.some(t => t.placement === 'navigation')
+            ? page
+            : {
+                ...page,
+                toolbar: [
+                  { placement: 'navigation', symbol: '‹', label: next.backLabel || 'Назад', on: next.back },
+                  ...tools,
+                ],
+              },
+        )
+      }
+      const current = layers.at(-1)!
+      if (returning && current.returnFocus?.isConnected && current.returnFocus.matches('button,a')) {
+        current.returnFocus.focus({ preventScroll: true })
+      }
+      if (pushing && origin instanceof HTMLElement && origin.matches(':focus-visible')) {
+        const heading = current.host.el.querySelector('h1')!
+        heading.tabIndex = -1
+        heading.focus({ preventScroll: true })
+      }
+      if (oldLength !== layers.length) root.dataset.depth = String(layers.length)
+      platform.refresh()
+    },
+    dispose() {
+      platform.dispose()
+      for (const layer of retiring) remove(layer)
+      for (const layer of layers) unmount(layer, false)
+      layers.length = 0
+      root.classList.remove('sl-stack')
+      delete root.dataset.depth
+    },
+  }
+}
+
+/** Retains a page, path or set of columns until the root kind changes.
+ * For custom persistence or effects, send events to your own store. */
+export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
+  type Host = ReturnType<typeof pageHost<M>>
+  let single: Host | undefined, panes: Record<Column, Host> | undefined
+  let viewport: ReturnType<typeof observeViewport> | undefined
+  let split: NavigationSplitView | undefined
+  let stack: ReturnType<typeof stackHost<M>> | undefined
+  let current: BaseScene<M> | undefined
+  let form: ReturnType<typeof sheetHost<M>> | undefined
+  const layout = (traits: SceneTraits) => {
+    single?.axis(traits.axis)
+    stack?.axis(traits.axis)
+    if (panes) {
+      const collapsed = traits.layout === 'stack'
+      panes.detail.axis(traits.axis, collapsed)
+      panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+      panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+    }
+    options.onChange?.(traits)
+  }
+  const reset = () => {
+    form?.dispose()
+    form = undefined
+    stack?.dispose()
+    split?.dispose()
+    viewport?.dispose()
+    single?.dispose()
+    if (panes) for (const pane of Object.values(panes)) pane.dispose()
+    current = single = panes = viewport = split = stack = undefined
+    root.classList.remove('sl-scene', 'sl-single')
+    for (const attr of ['axis', 'layout', 'keyboard']) root.removeAttribute('data-' + attr)
+  }
+  const route = (kind: 'back' | 'dismiss') => {
+    if (current?.kind === 'split') sink({ action: current[kind] })
+  }
+  return {
+    update(frame: Scene<M>) {
+      const scene = frame.kind === 'presented' ? frame.base : frame
+      const presented = frame.kind === 'presented' ? frame.sheet : undefined
+      if (current && current.kind !== scene.kind) reset()
+      if (form && (form.id !== presented?.id || !form.el.open)) {
+        form.dispose()
+        form = undefined
+      }
+      if (!current) root.classList.add('sl-scene')
+      current = scene
+      if (scene.kind === 'page') {
+        if (!single) {
+          single = pageHost(sink, options)
+          root.classList.add('sl-single')
+          root.replaceChildren(single.el)
+          viewport = observeViewport(root, layout, options)
+        }
+        single.update(scene)
+      } else if (scene.kind === 'stack') {
+        if (!stack) {
+          stack = stackHost(root, sink, options)
+          viewport = observeViewport(root, layout, options)
+        }
+        stack.update(scene)
+      } else {
+        if (!panes) {
+          panes = {
+            sidebar: pageHost(sink, options),
+            content: pageHost(sink, options),
+            detail: pageHost(sink, options),
+          }
+          split = new NavigationSplitView({
+            ...options,
+            root,
+            current: scene.current,
+            sidebar: scene.showSidebar,
+            panes: { sidebar: panes.sidebar.el, content: panes.content.el, detail: panes.detail.el },
+            dismissLabel: options.dismissLabel ?? 'Скрыть боковую панель',
+            onBack: () => route('back'),
+            onDismissSidebar: () => route('dismiss'),
+            onChange: layout,
+          })
+          layout(split.traits)
+        } else split!.select(scene.current, scene.showSidebar)
+        for (const column of ['sidebar', 'content', 'detail'] as const) panes[column].update(scene[column])
+      }
+      if (presented) {
+        if (form) form.update(presented)
+        else form = sheetHost(presented, sink)
+      }
+    },
+    swapSide() {
+      viewport?.swapSide()
+      split?.swapSide()
+    },
+    refresh() {
+      viewport?.refresh()
+      split?.refresh()
+    },
+    dispose: reset,
+  }
+}
+
+/** Mount a Rust UiApp. Rust owns state and navigation, the host owns input,
+ * scroll, placement, the actual nodes and their lifetime. */
+export async function mountScene<M>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: SceneOptions = {},
+) {
+  const bridge = await sceneBridge<M, UiEvent<M>, Scene<M>>(source)
+  const dispatch = (event: UiEvent<M>) => {
+    bridge.update(event, scene.update)
+  }
+  const scene = createScene<M>(root, dispatch, options)
+  try {
+    dispatch({ action: initial })
+  } catch (error) {
+    scene.dispose()
+    throw error
+  }
+  return {
+    dispatch,
+    refresh: scene.refresh,
+    dispose: () => {
+      bridge.clear()
+      scene.dispose()
+    },
+  }
+}
+
+export type LocalSceneOptions = SceneOptions & {
+  /** Choose a unique name and include the schema version. No encryption. */
+  key: string
+  storage?: Pick<Storage, 'getItem' | 'setItem'>
+  onStorageError?: (error: unknown) => void
+}
+
+/** Optional synchronous snapshots for small, non-sensitive state. A damaged
+ * snapshot fails the initial mount instead of silently replacing user data. */
+export async function mountLocal<M, S = unknown>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: LocalSceneOptions,
+) {
+  const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(source)
+  const storage = options.storage ?? localStorage
+  const key = options.key
+  let saved = storage.getItem(key)
+  const dispatch = (event: UiEvent<M> | { restore: S }) => {
+    const frame = bridge.update(event, scene.update)
+    if (!('snapshot' in frame)) return
+    const next = JSON.stringify(frame.snapshot)
+    try {
+      if (next !== saved) {
+        storage.setItem(key, next)
+        saved = next
+      }
+      bridge.saved(frame.snapshotVersion)
+    } catch (error) {
+      if (options.onStorageError) options.onStorageError(error)
+      else throw error
+    }
+  }
+  const scene = createScene<M>(root, dispatch, options)
+  try {
+    dispatch(saved === null ? { action: initial } : { restore: JSON.parse(saved) })
+  } catch (error) {
+    scene.dispose()
+    throw error
+  }
+  return {
+    dispatch,
+    refresh: scene.refresh,
+    dispose: () => {
+      bridge.clear()
+      scene.dispose()
+    },
+  }
+}

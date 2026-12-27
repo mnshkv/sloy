@@ -1,0 +1,255 @@
+/* All vertical surfaces use the same outer column. Its top and bottom
+   are measured from the window, not from the document's safe text area. */
+:root {
+  --sl-rail-width: calc(61px + env(safe-area-inset-right, 0px));
+  --sl-rail-end: calc(10px + env(safe-area-inset-right, 0px));
+  --sl-rail-top: max(14px, var(--sl-safe));
+  --sl-rail-bottom: max(14px, var(--sl-bottom));
+  --sl-rail-button: 44px;
+}
+:root[data-sl-keyboard] {
+  --sl-rail-top: 7px;
+  --sl-rail-bottom: 7px;
+}
+:root[data-sl-side-bar] {
+  --sl-rail-rest-top: 174px;
+  --sl-rail-top: var(--sl-rail-rest-top);
+  --sl-rail-bottom: 24px;
+  --sl-rail-button: 48px;
+}
+:root[data-sl-side-bar='shared'] {
+  /* 84 pt status column, with the clock centred 48 pt from the edge.
+     The inset protects content. Adding it to the button offset a second
+     time would put the controls in a separate column. */
+  --sl-rail-width: max(84px, env(safe-area-inset-right, 0px));
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+/* On the inner display the status cluster is 50 pt higher. Only the
+   right-hand window shares that cluster. The left rail has no clock. */
+:root[data-sl-side-bar]:is([data-sl-window-side='right'], [data-sl-layout='split']) {
+  --sl-rail-rest-top: 124px;
+}
+:root[data-sl-side-bar][data-sl-window-side='left'] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-width: max(84px, env(safe-area-inset-left, 0px));
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+:root[data-sl-side-bar='reserved'] {
+  /* WebKit clips both painting and hit testing beyond the viewport. */
+  --sl-rail-width: 60px;
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2);
+}
+:root[data-sl-side-bar][data-sl-keyboard] {
+  --sl-rail-button: 44px;
+  --sl-rail-bottom: 6px;
+  --sl-rail-top: min(var(--sl-rail-rest-top), max(158px, var(--sl-height) - 148px));
+}
+:root[data-sl-side-bar='reserved'][data-sl-keyboard] {
+  --sl-rail-top: 8px;
+}
+.sl-toolbar {
+  --sl-button-size: 44px;
+  --sl-button-gap: 0px;
+  --sl-group-gap: 11px;
+  --sl-bar-fill: rgb(255 255 255 / 0.83);
+  --sl-bar-edge: rgb(0 0 0 / 0.045);
+  --sl-bar-glint: rgb(255 255 255 / 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sl-group-gap);
+  align-items: center;
+  color: var(--sl-text);
+  pointer-events: none;
+  isolation: isolate;
+}
+[data-theme='dark'] .sl-toolbar {
+  --sl-bar-fill: rgb(48 48 50 / 0.82);
+  --sl-bar-edge: rgb(255 255 255 / 0.12);
+  --sl-bar-glint: rgb(255 255 255 / 0.18);
+}
+.sl-bar-group {
+  display: flex;
+  align-items: center;
+  flex-direction: inherit;
+  gap: var(--sl-button-gap);
+  flex: none;
+  background: var(--sl-bar-fill);
+  border-radius: 28px;
+  pointer-events: auto;
+  box-shadow:
+    0 0.5px 2px #17132010,
+    0 4px 16px #1713200e,
+    inset 0 0 0 0.5px var(--sl-bar-edge),
+    inset 0 1px var(--sl-bar-glint);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+}
+.sl-bar-space {
+  flex: 1;
+  margin: calc(var(--sl-group-gap) / -2) 0;
+}
+.sl-toolbar[aria-orientation='horizontal'] {
+  flex-direction: row;
+}
+.sl-toolbar[aria-orientation='horizontal'] > .sl-bar-space {
+  margin: 0 calc(var(--sl-group-gap) / -2);
+}
+.sl-bar-group > button {
+  display: grid;
+  place-content: center;
+  flex: none;
+  color: inherit;
+  min-height: var(--sl-button-size);
+  min-width: var(--sl-button-size);
+  width: var(--sl-button-size);
+  height: var(--sl-button-size);
+  border-radius: 50%;
+  touch-action: manipulation;
+  transition:
+    background 0.18s,
+    transform 0.16s var(--sl-ease);
+}
+.sl-bar-group > button:is([data-placement='compose'], [data-placement='confirmation']) {
+  color: #211b0b;
+  background: var(--sl-bright);
+  box-shadow: inset 0 0.6px 1.2px #ffffff60;
+}
+.sl-bar-group > button:active:not(:disabled) {
+  background-color: var(--sl-hover);
+  transform: scale(0.91);
+  opacity: 1;
+}
+.sl-bar-group > button[data-placement='compose']:active:not(:disabled) {
+  background-color: #f1b917;
+}
+.sl-bar-group > button:disabled {
+  opacity: 0.32;
+}
+.sl-more {
+  font-size: 15px;
+  letter-spacing: 1px;
+  font-weight: 700;
+}
+:root[data-sl-side-bar] .sl-toolbar[aria-orientation='vertical'] {
+  --sl-button-size: var(--sl-rail-button);
+  --sl-group-gap: 12px;
+  --sl-button-gap: 4px;
+  --sl-bar-edge: rgb(0 0 0 / 0.19);
+}
+:root[data-sl-side-bar][data-sl-keyboard] .sl-toolbar[aria-orientation='vertical'] {
+  --sl-group-gap: 5px;
+  --sl-button-gap: 0px;
+}
+:root[data-sl-side-bar][data-theme='dark'] .sl-toolbar[aria-orientation='vertical'] {
+  --sl-bar-edge: rgb(255 255 255 / 0.28);
+}
+:root[data-sl-side-bar] .sl-toolbar[aria-orientation='vertical'] .sl-bar-group {
+  box-shadow:
+    0 5px 13px rgb(0 0 0 / 0.035),
+    inset 0 0 0 0.5px var(--sl-bar-edge),
+    inset 0 1px var(--sl-bar-glint),
+    inset 0 0 13px rgb(128 128 128 / 0.055);
+}
+:root[data-sl-side-bar] .sl-toolbar[aria-orientation='vertical'] button[data-placement='compose'] {
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+:root[data-sl-side-bar] .sl-toolbar[aria-orientation='vertical'] button[data-placement='compose']:active {
+  background: var(--sl-hover);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sl-bar-group {
+    background: var(--sl-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .sl-bar-group {
+    outline: 1px solid currentColor;
+  }
+}
+
+/* Long-running tasks keep the canvas in the same grid cell while the bar
+   moves. A compact display uses the full available viewport. */
+.sl-surface.sl-tool-surface {
+  width: min(1024px, 94vw);
+  height: min(850px, calc(var(--sl-height) - 40px));
+  overflow: hidden;
+  top: var(--sl-top);
+  bottom: var(--sl-covered, 0px);
+}
+.sl-tool-layout {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.sl-tool-layout > .sl-toolbar {
+  margin: 10px 12px;
+}
+.sl-tool-body {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sl-tool-layout:has(> .sl-toolbar[aria-orientation='vertical']) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+.sl-tool-layout > .sl-toolbar[aria-orientation='vertical'] {
+  grid-area: 1 / 2;
+  margin: 14px 10px;
+}
+@media (max-width: 1024px), (max-height: 560px) {
+  .sl-surface.sl-tool-surface {
+    border-radius: 0;
+    width: 100%;
+    max-width: var(--sl-width, 100%);
+    inset-inline: 0 auto;
+    height: var(--sl-height);
+    max-height: var(--sl-height);
+    padding-top: var(--sl-safe);
+    padding-bottom: var(--sl-bottom);
+  }
+  :root[data-sl-side-bar] .sl-surface.sl-tool-surface {
+    padding-block: 0;
+  }
+  :root[data-sl-window-side='left'] .sl-tool-layout:has(> .sl-toolbar[aria-orientation='vertical']) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  :root[data-sl-window-side='left'] .sl-tool-layout > .sl-toolbar[aria-orientation='vertical'] {
+    grid-area: 1 / 1;
+    margin-inline: var(--sl-rail-end)
+      calc(var(--sl-rail-width) - var(--sl-rail-end) - var(--sl-rail-button));
+  }
+  :root[data-sl-side-bar] .sl-tool-layout > .sl-toolbar[aria-orientation='vertical'] {
+    margin-block: var(--sl-rail-top) var(--sl-rail-bottom);
+  }
+  :root[data-sl-side-bar]:not([data-sl-window-side='left'])
+    .sl-tool-layout
+    > .sl-toolbar[aria-orientation='vertical'] {
+    margin-inline: calc(var(--sl-rail-width) - var(--sl-rail-end) - var(--sl-rail-button))
+      var(--sl-rail-end);
+  }
+}
+
+.sl-tool-surface[aria-busy='true'] .sl-toolbar {
+  opacity: 0.55;
+}
+.sl-task-progress {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 32px);
+  border-radius: 20px;
+  background: var(--sl-panel);
+  color: var(--sl-text);
+  padding: 14px 22px;
+  text-align: center;
+  box-shadow: 0 6px 28px #0002;
+}

@@ -1,0 +1,10 @@
+[package]
+name = "notes"
+edition.workspace = true
+version.workspace = true
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+sloy.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,87 @@
+import { openBridge, type ModuleSource } from './bridge.js'
+import type { Scene, Page } from './scene.js'
+import type { View } from './view.js'
+import { wireRows } from './window.js'
+
+type Part<M> = { version: string; body: View<M> }
+type WireView<M> = View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> }
+
+// Walk only actual view nodes. A user's action or snapshot can itself be
+// an arbitrary JSON object with the same field names as a protocol marker.
+function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
+  const next = new Map<string, Part<M>>()
+  const expand = (view: WireView<M>): View<M> => {
+    if (view.kind === 'retained') {
+      const { name, version } = view
+      if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
+      const old = previous.get(name)
+      if (!view.body && old?.version !== version) throw new Error('Missing retained view: ' + name)
+      const body = view.body ? expand(view.body) : old!.body
+      if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
+      next.set(name, { version, body })
+      return body
+    }
+    if (view.kind === 'keyed') {
+      const inner = expand(view.body)
+      view.body = inner.kind === 'keyed' ? inner.body : inner
+    } else if ('children' in view) {
+      if (view.kind === 'section' && view.rowHeight !== undefined) wireRows.add(view.children)
+      for (let i = 0; i < view.children.length; i++) view.children[i] = expand(view.children[i])
+    }
+    return view
+  }
+  const page = (p: Pick<Page<M>, 'body'>) => {
+    p.body = expand(p.body)
+  }
+  if (frame.kind === 'presented') page(frame.sheet)
+  const scene = frame.kind === 'presented' ? frame.base : frame
+  if (scene.kind === 'page') page(scene)
+  else if (scene.kind === 'stack') for (const layer of scene.pages) page(layer.page)
+  else {
+    page(scene.sidebar)
+    page(scene.content)
+    page(scene.detail)
+  }
+  return next
+}
+
+export type LocalUpdate<M, S> = { scene: Scene<M>; snapshot?: S; snapshotVersion?: string | null }
+
+function sceneOf<M>(frame: Scene<M> | LocalUpdate<M, unknown>): Scene<M> {
+  return 'scene' in frame ? frame.scene : frame
+}
+
+/** Retain only the last successfully applied frame of this instance. Raw
+ * connect() and older Wasm modules always exchange self-contained frames. */
+export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unknown>>(
+  source: ModuleSource,
+) {
+  const bridge = await openBridge<E, F>(source)
+  let views = new Map<string, Part<M>>()
+  let snapshot: string | undefined
+  return {
+    update(event: E, apply: (frame: Scene<M>) => void): F {
+      const frame = bridge.send(
+        event,
+        bridge.retained
+          ? {
+              views: Object.fromEntries(Array.from(views, ([name, part]) => [name, part.version])),
+              snapshot,
+            }
+          : undefined,
+      )
+      const scene = sceneOf<M>(frame)
+      const next = bridge.retained ? resolve(scene, views) : undefined
+      apply(scene)
+      if (next) views = next
+      return frame
+    },
+    saved(version?: string | null) {
+      snapshot = version ?? undefined
+    },
+    clear() {
+      views.clear()
+      snapshot = undefined
+    },
+  }
+}

@@ -1,0 +1,990 @@
+import { test, expect, action, duo } from './fixtures'
+import { join } from 'node:path'
+import type { Scene, Stack } from '@sloy/ui'
+type UI = typeof import('@sloy/ui')
+
+// Import the ESM files exactly as a consumer without a bundler would. Keep
+// the harness and local package routes in this Playwright context only.
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(async ({ page }) => {
+  await page.route('**/runtime/**', route => {
+    const file = new URL(route.request().url()).pathname.slice('/runtime/'.length)
+    if (file === '')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><link rel=stylesheet href=base.css><main></main>',
+      })
+    if (!/^[a-z-]+\.(?:js|css)$/.test(file)) return route.abort()
+    return route.fulfill({ path: join('packages/sloy/lib', file) })
+  })
+  await page.goto('./runtime/')
+})
+
+test('an explicit cancel still works when interactive dismissal is disabled and disposal removes nested prompts', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: string[] = []
+    const host = ui.createScene<string>(document.querySelector('main')!, event => {
+      if ('action' in event) events.push(event.action)
+    })
+    const show = (disabled: boolean) => {
+      const scene: Scene<string> = {
+        kind: 'presented',
+        base: { kind: 'page', title: 'Рабочий лист', body: { kind: 'text', text: 'Бумага' } },
+        sheet: {
+          id: 'draft',
+          title: 'Черновик',
+          body: { kind: 'text', text: 'Встреча' },
+          confirm: 'ok',
+          cancel: 'cancel',
+          interactiveDismissDisabled: disabled,
+          discardMessage: disabled ? undefined : 'Стереть изменения?',
+        },
+      }
+      host.update(scene)
+    }
+    show(true)
+    return { events, show, dispose: host.dispose }
+  }, './index.js')
+  const sheet = page.getByRole('dialog', { name: 'Черновик' })
+  await expect(sheet.locator('.sl-grabber')).toBeHidden()
+  await page.touchscreen.tap(25, 66)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeVisible()
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await action(sheet, 'Отмена').tap()
+  await expect(sheet).toHaveCount(0)
+  expect(await model.evaluate(m => m.events)).toEqual(['cancel'])
+  await model.evaluate(m => m.show(false))
+  await expect(sheet.locator('.sl-grabber')).toBeVisible()
+  await page.touchscreen.tap(25, 66)
+  await expect(page.getByRole('dialog', { name: 'Закрыть без сохранения?' })).toBeVisible()
+  await model.evaluate(m => m.dispose())
+  await expect(page.locator('dialog')).toHaveCount(0)
+  expect(await model.evaluate(m => m.events)).toEqual(['cancel'])
+  await model.dispose()
+})
+
+test('a rejected guard retains the draft and a later approved cancellation runs only once', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const { sheet, h }: UI = await import(entry)
+    const requests: string[] = []
+    let answer: (ok: boolean) => void = () => {}
+    const dialog = sheet('Редактирование', [h('input', { type: 'text', value: 'Глава' })], {
+      onClose: () => requests.push('closed'),
+      beforeDismiss: reason => {
+        requests.push(reason)
+        if (requests.length === 1) return Promise.reject(new Error('Требуется решение'))
+        return new Promise<boolean>(resolve => {
+          answer = resolve
+        })
+      },
+    })
+    return { requests, dismiss: dialog.dismiss, accept: () => answer(true) }
+  }, './index.js')
+  const sheet = page.getByRole('dialog')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('status')).toContainText('Требуется решение')
+  await expect(sheet.getByRole('textbox')).toHaveValue('Глава')
+  await state.evaluate(s => {
+    s.dismiss()
+    s.dismiss()
+  })
+  await expect(sheet).toBeVisible()
+  expect(await state.evaluate(s => s.requests)).toEqual(['escape', 'button'])
+  await state.evaluate(s => s.accept())
+  await expect(sheet).toHaveCount(0)
+  expect(await state.evaluate(s => s.requests)).toEqual(['escape', 'button', 'closed'])
+  await state.dispose()
+})
+
+test('a compressed toolbar keeps keyboard navigation and returns focus when space is restored', async ({
+  page,
+}) => {
+  const panel = await page.evaluateHandle(async entry => {
+    const { Toolbar, button }: UI = await import(entry)
+    const bar = new Toolbar({ label: 'Правка', overflowLabel: 'Ещё' })
+    document.querySelector('main')!.append(bar.el)
+    bar.el.style.cssText = 'height:380px;width:44px;'
+    const pressed: string[] = []
+    const add = (name: string) => button(name, name.slice(0, 1), () => pressed.push(name))
+    bar.set([
+      { button: add('Отмена'), placement: 'navigation' },
+      { button: add('Подтвердить'), placement: 'confirmation' },
+      { button: add('Копировать'), placement: 'primary' },
+      { button: add('Поделиться'), placement: 'secondary', priority: 10 },
+      { button: add('Вставить'), placement: 'bottom' },
+    ])
+    return { bar, pressed }
+  }, './index.js')
+  const bar = page.getByRole('toolbar')
+  const share = action(bar, 'Поделиться')
+  const more = action(bar, 'Ещё')
+  await share.focus()
+  await bar.evaluate(b => (b.style.height = '165px'))
+  await expect(more).toBeFocused()
+  await expect(share).toHaveCount(0)
+  await bar.evaluate(b => (b.style.height = '380px'))
+  await expect(share).toBeFocused()
+  await expect(more).toHaveCount(0)
+  await panel.evaluate(p => {
+    p.bar.el.style.cssText = 'width:365px;height:44px;'
+    p.bar.setAxis('horizontal')
+  })
+  await expect(share).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(action(bar, 'Вставить')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(action(bar, 'Подтвердить')).toBeFocused()
+  await page.keyboard.press('Enter')
+  expect(await panel.evaluate(p => p.pressed)).toEqual(['Подтвердить'])
+  await panel.evaluate(p => p.bar.dispose())
+  await expect(bar).toHaveCount(0)
+  await panel.dispose()
+})
+
+test.describe('full Home Screen viewport', () => {
+  test.use({ viewport: duo.screen })
+  test('Duo • the same command stays in More across folds and every page uses the shared column', async ({
+    page,
+  }) => {
+    const harness = await page.evaluateHandle(async entry => {
+      const { createScene }: UI = await import(entry)
+      const calls: string[] = []
+      const scene = createScene<string>(document.querySelector('main')!, event => {
+        if ('action' in event) calls.push(event.action)
+      })
+      scene.update({
+        kind: 'page',
+        title: 'Экспедиция',
+        body: { kind: 'text', text: 'Список вещей' },
+        toolbar: [
+          { placement: 'navigation', symbol: '‹', label: 'Назад', on: 'back' },
+          { placement: 'primary', symbol: '↗', label: 'Поделиться', on: 'share' },
+          { placement: 'secondary', symbol: '↓', label: 'Архив', on: 'archive', menuOnly: true },
+          { placement: 'compose', symbol: '+', label: 'Добавить', on: 'add' },
+        ],
+      })
+      return { scene, calls }
+    }, './index.js')
+    const bar = page.getByRole('toolbar')
+    for (const [width, height, axis] of [
+      [466, 678, 'vertical'],
+      [669, 951, 'horizontal'],
+      [951, 669, 'vertical'],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      // WebKit can acknowledge a resize before the next viewport observer
+      // callback. Both the old and the new window may have vertical bars.
+      await expect(page.locator('html')).toHaveCSS('--sl-width', width + 'px')
+      await expect(bar).toHaveAttribute('aria-orientation', axis)
+      await expect(action(bar, 'Архив')).toHaveCount(0)
+      if (axis === 'vertical') {
+        const back = (await action(bar, 'Назад').boundingBox())!
+        expect(back.x + back.width / 2).toBe(width - 48)
+        expect(back.y).toBe(width > height ? 124 : 174)
+        const end = (await action(bar, 'Добавить').boundingBox())!
+        expect(end.y + end.height).toBe(height - 24)
+      }
+      await action(bar, 'Ещё').tap()
+      await page.getByRole('menuitem', { name: 'Архив' }).tap()
+    }
+    expect(await harness.evaluate(h => h.calls)).toEqual(['archive', 'archive', 'archive'])
+    await harness.evaluate(h => h.scene.dispose())
+    await expect(page.locator('html')).not.toHaveAttribute('data-sl-side-bar', 'shared')
+    await harness.dispose()
+  })
+})
+
+test('Duo • a fixed layer wider than the hit-test area keeps the navigation key tappable', async ({
+  page,
+}) => {
+  await page.setViewportSize(duo.screen)
+  const scenario = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const calls: string[] = []
+    const scene = createScene<string>(document.querySelector('main')!, event => {
+      if ('action' in event) calls.push(event.action)
+    })
+    scene.update({
+      kind: 'page',
+      title: 'Окно',
+      body: { kind: 'text', text: 'Текст' },
+      toolbar: [{ placement: 'navigation', label: 'Назад', symbol: '‹', on: 'back' }],
+    })
+    return { calls, scene }
+  }, './index.js')
+  const width = await page.evaluate(() => document.documentElement.clientWidth)
+  await expect(page.locator('main')).toHaveCSS('width', width + 'px')
+  const key = action(page, 'Назад')
+  const r = (await key.boundingBox())!
+  expect(r.x + r.width).toBeLessThanOrEqual(width)
+  await key.tap()
+  expect(await scenario.evaluate(h => h.calls)).toEqual(['back'])
+  await scenario.evaluate(h => h.scene.dispose())
+  await scenario.dispose()
+})
+
+test('Duo • distinguish an inset that belongs to the page from pixels outside it', async ({ page }) => {
+  const modes = await page.evaluate(async entry => {
+    const { sideBarSpace }: UI = await import(entry)
+    const geometry = {
+      width: 466,
+      height: 678,
+      displayWidth: 466,
+      displayHeight: 678,
+      touch: true,
+      segmented: false,
+      sideInset: 0,
+    }
+    return [
+      sideBarSpace(geometry),
+      sideBarSpace({ ...geometry, sideInset: 84, rightInset: 84 }),
+      sideBarSpace({ ...geometry, width: 382, sideInset: 84 }),
+      sideBarSpace({ ...geometry, width: 373, displayWidth: 457 }),
+      sideBarSpace({ ...geometry, width: 951, height: 669, displayWidth: 951, displayHeight: 669 }),
+      sideBarSpace({ ...geometry, width: 867, height: 669, displayWidth: 951, displayHeight: 669 }),
+      sideBarSpace({ ...geometry, width: 669, height: 951, displayWidth: 669, displayHeight: 951 }),
+      sideBarSpace({ ...geometry, touch: false }),
+      sideBarSpace({ ...geometry, width: 375, height: 667, displayWidth: 375, displayHeight: 667 }),
+      sideBarSpace({ ...geometry, width: 390, height: 844, displayWidth: 390, displayHeight: 844 }),
+    ]
+  }, './index.js')
+  expect(modes).toEqual([
+    'shared',
+    'shared',
+    'reserved',
+    'reserved',
+    'shared',
+    'reserved',
+    'none',
+    'none',
+    'none',
+    'none',
+  ])
+})
+
+test.describe('Duo • a declarative navigation path', () => {
+  test.use({
+    viewport: { width: 469, height: 669 },
+    screen: { width: 951, height: 669 },
+    reducedMotion: 'no-preference',
+  })
+  test('pushing and removing a page retain one stationary set of actions', async ({ page }) => {
+    const api = await page.evaluateHandle(async entry => {
+      Object.defineProperty(window, 'screenX', { value: 0, configurable: true })
+      const { createScene }: UI = await import(entry)
+      const base = {
+        id: 'list',
+        page: {
+          title: 'Маршруты',
+          body: { kind: 'text', text: 'Выберите маршрут' },
+          toolbar: [{ placement: 'compose', symbol: '+', label: 'Добавить', on: 'push' }],
+        },
+      } satisfies Stack<string>['pages'][number]
+      const detail = {
+        id: 'detail',
+        page: {
+          title: 'Озеро',
+          body: { kind: 'text', text: 'Долина' },
+          toolbar: [{ placement: 'compose', symbol: '+', label: 'Добавить', on: 'push' }],
+        },
+      } satisfies Stack<string>['pages'][number]
+      const scene = createScene<string>(document.querySelector('main')!, event => {
+        if ('action' in event) change(event.action === 'push')
+      })
+      function change(open: boolean) {
+        scene.update({ kind: 'stack', pages: open ? [base, detail] : [base], back: 'pop' })
+      }
+      change(false)
+      const root = document.querySelector('[data-route=list] .sl-page-scroll')
+      const frames: { buttons: number[]; offset: number; exiting: boolean }[] = []
+      let raf = 0
+      const record = () => {
+        const layer = document.querySelector<HTMLElement>('[data-route=detail]')
+        if (layer) {
+          const content = layer.querySelector<HTMLElement>('.sl-motion-body')!
+          const offset =
+            content.getBoundingClientRect().left - content.parentElement!.getBoundingClientRect().left
+          const buttons = Array.from(
+            document.querySelectorAll<HTMLElement>('.sl-toolbar [data-placement=compose]'),
+          )
+            .filter(el => getComputedStyle(el).visibility === 'visible' && el.offsetWidth)
+            .map(el => {
+              const b = el.getBoundingClientRect()
+              return Math.round(b.x + b.width / 2)
+            })
+          frames.push({ buttons, offset, exiting: layer.hasAttribute('data-exiting') })
+        }
+        raf = requestAnimationFrame(record)
+      }
+      record()
+      return {
+        frames,
+        swap: () => scene.swapSide(),
+        done: () => {
+          cancelAnimationFrame(raf)
+          const retained = document.querySelector('[data-route=list] .sl-page-scroll') === root
+          scene.dispose()
+          return retained
+        },
+      }
+    }, './index.js')
+    const base = page.locator('[data-route=list]')
+    const add = action(base, 'Добавить')
+    await add.tap()
+    const top = page.locator('[data-route=detail]')
+    const back = action(top, 'Назад')
+    await expect(back).toBeVisible()
+    await top.evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished))
+    })
+    expect((await back.boundingBox())!.x).toBe(24)
+    await back.tap()
+    await expect(top).toHaveCount(0)
+    const frames = await api.evaluate(a => a.frames)
+    expect(frames.filter(f => f.buttons.length !== 1 || f.buttons[0] !== 48)).toEqual([])
+    expect(frames.some(f => !f.exiting && f.offset > 2 && f.offset < 335)).toBe(true)
+    expect(frames.some(f => f.exiting && f.offset > 2 && f.offset < 335)).toBe(true)
+    await api.evaluate(a => a.swap())
+    await expect.poll(async () => (await add.boundingBox())!.x).toBe(397)
+    await add.tap()
+    await expect(back).toBeVisible()
+    await back.tap()
+    await expect(top).toHaveCount(0)
+    expect(await api.evaluate(a => a.done())).toBe(true)
+    await expect(page.locator('html')).not.toHaveAttribute('data-sl-window-side', 'right')
+    await api.dispose()
+  })
+})
+
+test('Duo • window position stays distinct from a folded screen and an internal split layout', async ({
+  page,
+}) => {
+  const sides = await page.evaluate(async entry => {
+    const { windowSide, sideBarSpace, barAxis }: UI = await import(entry)
+    const base = {
+      width: 469,
+      height: 669,
+      displayWidth: 951,
+      displayHeight: 669,
+      sideInset: 0,
+      windowX: 0,
+      touch: true,
+      segmented: false,
+    }
+    return [
+      {},
+      { windowX: 482 },
+      { rightInset: 84 },
+      { windowX: undefined, leftInset: 84 },
+      { windowX: undefined },
+      { displayWidth: 469 },
+      { width: 385 },
+      { width: 466, height: 678 },
+      { width: 382, height: 678 },
+      { width: 951 },
+      { width: 867 },
+      { touch: false },
+      { width: 390, height: 844 },
+      { width: 427, height: 610, displayWidth: 867, displayHeight: 610, windowX: 440 },
+    ].map(changes => {
+      const shape = { ...base, ...changes }
+      return [windowSide(shape), sideBarSpace(shape), barAxis(shape)]
+    })
+  }, './index.js')
+  expect(sides.map(s => s[0])).toEqual([
+    'left',
+    'right',
+    'right',
+    'left',
+    'right',
+    'left',
+    'right',
+    'full',
+    'full',
+    'full',
+    'full',
+    'full',
+    'full',
+    'right',
+  ])
+  for (const [, space, axis] of sides.slice(0, 6)) expect([space, axis]).toEqual(['shared', 'vertical'])
+  expect(sides[6]).toEqual(['right', 'reserved', 'vertical'])
+  expect(sides[12]).toEqual(['full', 'none', 'horizontal'])
+})
+
+test('a fresh frame with a new action per row causes no DOM churn and dispatches the latest bindings', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createScene }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: unknown[] = []
+    const scene = createScene<string>(root, event => events.push(event))
+    const frame = (v: string): Scene<string> => ({
+      kind: 'split',
+      current: 'detail',
+      showSidebar: true,
+      back: 'back',
+      dismiss: 'cancel',
+      sidebar: { title: 'Папки', body: { kind: 'text', text: 'Проверка' } },
+      content: {
+        title: 'Список',
+        search: { on: 'search' + v, label: 'Поиск', value: '' },
+        body: { kind: 'navigationLink', text: 'Задачи', selected: true, on: 'open' + v },
+      },
+      detail: {
+        title: 'Проверка',
+        toolbar: [{ label: 'Готово', placement: 'confirmation', symbol: '✓', on: 'done' + v }],
+        body: {
+          kind: 'column',
+          children: [
+            { kind: 'field', label: 'Имя', value: 'Ольга', on: 'edit' + v, submit: 'enter' + v },
+            {
+              kind: 'picker',
+              label: 'День',
+              value: 'today',
+              options: [
+                ['today', 'Сегодня'],
+                ['tomorrow', 'Завтра'],
+              ],
+              on: 'pick' + v,
+            },
+            { kind: 'button', text: 'Копия', on: 'copy' + v },
+            {
+              kind: 'section',
+              title: 'Список',
+              children: Array.from({ length: 1000 }, (_, i) => ({
+                kind: 'keyed' as const,
+                key: String(i),
+                body: {
+                  kind: 'toggle' as const,
+                  label: 'Пункт ' + i,
+                  checked: false,
+                  on: 'toggle' + i + v,
+                },
+              })),
+            },
+          ],
+        },
+      },
+    })
+    scene.update(frame('A'))
+    const field = root.querySelector<HTMLInputElement>('.sl-field')!
+    const select = root.querySelector('select')!
+    const box = root.querySelector<HTMLInputElement>('[data-key="990"] input')!
+    const copy = root.querySelector<HTMLButtonElement>('.sl-button')!
+    const accept = root.querySelector<HTMLButtonElement>('[data-placement=confirmation]')!
+    field.focus()
+    field.setSelectionRange(1, 3)
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, attributes: true, childList: true, characterData: true })
+    scene.update(frame('B'))
+    const writes = observer.takeRecords().length
+    observer.disconnect()
+    const selection = [document.activeElement === field, field.selectionStart, field.selectionEnd]
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    field.value = 'Мария'
+    field.dispatchEvent(new Event('input'))
+    select.value = 'tomorrow'
+    select.dispatchEvent(new Event('change'))
+    box.click()
+    copy.click()
+    accept.click()
+    // This frame rejects the input, the picker selection, and the check.
+    scene.update(frame('B'))
+    const restored = [field.value, select.value, box.checked]
+    scene.dispose()
+    return { writes, selection, events, restored }
+  }, './index.js')
+  expect(result.writes).toBe(0)
+  expect(result.selection).toEqual([true, 1, 3])
+  expect(result.restored).toEqual(['Ольга', 'today', false])
+  expect(result.events).toEqual([
+    { action: 'enterB' },
+    { input: ['editB', 'Мария'] },
+    { input: ['pickB', 'tomorrow'] },
+    { toggle: ['toggle990B', true] },
+    { action: 'copyB' },
+    { action: 'doneB' },
+  ])
+})
+
+test('keyed and positional children retain independent identity across edits and native composition', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: unknown[] = []
+    const view = createView<string>(root, event => events.push(event))
+    const field = {
+      kind: 'field' as const,
+      label: 'Имя',
+      value: '',
+      on: 'draft',
+      submit: 'old' as string | null,
+    }
+    const options: [string, string][] = [
+      ['a', 'Один'],
+      ['b', 'Два'],
+    ]
+    const picker = { kind: 'picker' as const, label: 'Выбрать', on: 'pick', value: 'a', options }
+    const frame = {
+      kind: 'column' as const,
+      children: [{ kind: 'keyed' as const, key: '0', body: field }, picker],
+    }
+    view.update(frame)
+    const input = root.querySelector('input')!
+    input.focus()
+    const first = root.querySelector('option')!
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = '東京'
+    field.submit = null
+    field.on = 'edited'
+    options[0][1] = 'Первый'
+    options.reverse()
+    view.update(frame)
+    const interim = input.value
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    input.dispatchEvent(new CompositionEvent('compositionend'))
+    await Promise.resolve()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    const option = [first.textContent, first === root.querySelector('option:last-child')]
+    field.value = '東京'
+    view.update({ kind: 'column', children: [{ kind: 'text', text: 'Новое' }, ...frame.children] })
+    const retained = input === root.querySelector('input') && document.activeElement === input
+    view.update({
+      kind: 'column',
+      children: [field, { kind: 'keyed', key: '0', body: { kind: 'heading', text: 'Заголовок' } }],
+    })
+    const changed = !input.isConnected && !!root.querySelector('h1[data-key="0"]')
+    let invalid = 0
+    for (const children of [
+      [frame.children[0], frame.children[0]],
+      [{ ...picker, options: [...options, options[0]] }],
+    ]) {
+      try {
+        view.update({ kind: 'list', children })
+      } catch {
+        invalid++
+      }
+    }
+    view.dispose()
+    return { events, interim, option, retained, changed, invalid }
+  }, './index.js')
+  expect(result).toEqual({
+    events: [{ input: ['edited', '東京'] }],
+    interim: '東京',
+    option: ['Первый', true],
+    retained: true,
+    changed: true,
+    invalid: 2,
+  })
+})
+
+test('section headers are live unless versioned and list diffs preserve retained rows and scroll', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { SectionList, h }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'overflow:auto;height:120px'
+    const list = new SectionList<number>(root)
+    let headers = 0,
+      cells = 0,
+      footers = 0,
+      version = 0,
+      title = ''
+    const rows = Array.from({ length: 100 }, (_, i) => i)
+    const update = (values: number[], cache = true, collapsed = false) => {
+      const captured = values[0]
+      list.update([{ title: 'Список', items: values }], {
+        key: n => n,
+        version: n => [n],
+        headerVersion: cache ? () => [version] : undefined,
+        header: () => {
+          headers++
+          return h('button', { onclick: () => (title = String(captured)) }, 'Группа')
+        },
+        footerVersion: () => [version],
+        footer: () => {
+          footers++
+          return h('p', '', 'Готово')
+        },
+        collapsed: collapsed ? new Set(['Список']) : undefined,
+        cell: n => {
+          cells++
+          return h('input', { value: String(n), 'data-n': n })
+        },
+        empty: () => h('p'),
+      })
+    }
+    update(rows)
+    const node = root.querySelector<HTMLInputElement>('[data-n="12"]')!
+    node.focus()
+    root.scrollTop = 75
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, childList: true, attributes: true })
+    update([...rows])
+    const unchanged = [...observer.takeRecords()].length
+    observer.disconnect()
+    const offset = root.scrollTop
+    update([101, 102, ...rows.slice(10), 103])
+    const selection = document.activeElement === node && root.scrollTop === offset
+    const calls = [headers, footers, cells]
+    version++
+    update(rows.slice(12))
+    root.querySelector('button')!.click()
+    const fresh = title
+    update(rows.slice(8), false)
+    root.querySelector('button')!.click()
+    const latest = title
+    update(rows, false, true)
+    const closed = !node.isConnected && !root.querySelector('.sl-cells')
+    update(rows)
+    const reopened = root.querySelectorAll('input').length
+    const retained = root.querySelector<HTMLInputElement>('[data-n="12"]')!
+    retained.focus()
+    const edited = rows.slice()
+    edited[1] = 201
+    edited[98] = 298
+    observer.observe(root, { subtree: true, childList: true })
+    update(edited)
+    const replacements = observer
+      .takeRecords()
+      .map(record => [record.removedNodes.length, record.addedNodes.length])
+    observer.disconnect()
+    const untouched = retained === document.activeElement && retained.value === '12'
+    list.clear()
+    let duplicate = false
+    try {
+      update([0, 1, 1])
+    } catch {
+      duplicate = true
+    }
+    return {
+      unchanged,
+      offset,
+      selection,
+      calls,
+      fresh,
+      latest,
+      closed,
+      reopened,
+      replacements,
+      untouched,
+      duplicate,
+    }
+  }, './index.js')
+  expect(result).toEqual({
+    unchanged: 0,
+    offset: 75,
+    selection: true,
+    calls: [1, 1, 103],
+    fresh: '12',
+    latest: '8',
+    closed: true,
+    reopened: 100,
+    replacements: [
+      [1, 1],
+      [1, 1],
+    ],
+    untouched: true,
+    duplicate: true,
+  })
+})
+
+test('uniform rows bound the DOM, keep offscreen focus, and release listeners when cleared', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { SectionList, h }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'height:240px;overflow:auto;border:2px solid black'
+    const list = new SectionList<number>(root)
+    const data = Array.from({ length: 10000 }, (_, i) => i)
+    let mounts = 0,
+      generation = 0
+    const owners = new Map<HTMLElement, number>()
+    const update = (items: number[], height = 48, collapsed = false) => {
+      const owner = ++generation
+      list.update([{ title: 'Rows', items }], {
+        key: i => i,
+        version: i => [i],
+        cell: i => {
+          mounts++
+          const node = h('input', { value: String(i) })
+          owners.set(node, owner)
+          return node
+        },
+        release: node => {
+          if (owners.get(node) !== owner) throw new Error('Row released twice or by the wrong renderer')
+          owners.delete(node)
+        },
+        header: () => h('h2', '', 'Rows'),
+        headerVersion: () => [collapsed],
+        empty: () => h('div'),
+        collapsed: collapsed ? new Set(['Rows']) : undefined,
+        window: { rowHeight: height, overscan: 3 },
+      })
+      if (owners.size !== root.querySelectorAll('input').length)
+        throw new Error('Leaked a row after update')
+    }
+    update(data)
+    const tick = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const first = root.querySelector<HTMLInputElement>('input')!
+    first.focus()
+    first.value = 'Ввод с клавиатуры'
+    first.setSelectionRange(2, 5)
+    const last = list.reveal(9999)!
+    const visible = last.getBoundingClientRect().bottom <= root.getBoundingClientRect().bottom + 1
+    const pos = [
+      last.parentElement?.getAttribute('aria-posinset'),
+      last.parentElement?.getAttribute('aria-setsize'),
+    ]
+    const fullHeight = root.scrollHeight
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, childList: true, attributes: true })
+    update([...data])
+    const writes = observer.takeRecords().length
+    observer.disconnect()
+    let max = 0,
+      covered = true
+    for (const offset of [20000, 37000, 81000, 250000, 122345, 400]) {
+      root.scrollTop = offset
+      await tick()
+      const bounds = root.getBoundingClientRect()
+      const hit = document.elementFromPoint(bounds.left + 20, bounds.top + 105)
+      covered &&= !!hit?.closest('.sl-window-row')
+      max = Math.max(max, root.querySelectorAll('input').length)
+    }
+    const focus = [first === document.activeElement, first.value, first.selectionStart, first.selectionEnd]
+    root.style.height = '520px'
+    await tick()
+    await tick()
+    const resized = root.querySelectorAll('input').length
+    update([...data].reverse(), 52)
+    const changed =
+      list.reveal(0) === first && first.parentElement?.getAttribute('aria-posinset') === '10000'
+    update([7, 8, 9])
+    const ordinary = !root.querySelector('.sl-window') && root.querySelectorAll('input').length === 3
+    update(data)
+    update(data, 44, true)
+    const closed = !list.reveal(30) && !root.querySelector('input')
+    update(data)
+    list.clear()
+    const total = mounts
+    root.dispatchEvent(new Event('scroll'))
+    await tick()
+    await tick()
+    return {
+      visible,
+      pos,
+      fullHeight,
+      writes,
+      max,
+      covered,
+      focus,
+      resized,
+      changed,
+      ordinary,
+      closed,
+      clean: mounts === total && !root.childNodes.length && !owners.size,
+    }
+  }, './index.js')
+  expect(result).toMatchObject({
+    visible: true,
+    pos: ['10000', '10000'],
+    writes: 0,
+    covered: true,
+    focus: [true, 'Ввод с клавиатуры', 2, 5],
+    changed: true,
+    ordinary: true,
+    closed: true,
+    clean: true,
+  })
+  expect(result.fullHeight).toBeGreaterThanOrEqual(480000)
+  expect(result.max).toBeLessThanOrEqual(13)
+  expect(result.resized).toBeGreaterThan(14)
+})
+
+test('reconciling retained, mixed and detached children always matches the requested order', async ({
+  page,
+}) => {
+  const matches = await page.evaluate(async entry => {
+    const { reconcileChildren, h }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const nodes = Array.from({ length: 40 }, (_, i) =>
+      i % 3 ? h('button', '', String(i)) : document.createTextNode(String(i)),
+    )
+    let seed = 7825
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    for (let i = 0; i < 300; ++i) {
+      const wanted = nodes.filter(() => random() < 0.6)
+      for (let j = wanted.length - 1; j > 0; --j) {
+        const k = Math.floor(random() * (j + 1))
+        ;[wanted[j], wanted[k]] = [wanted[k], wanted[j]]
+      }
+      reconcileChildren(root, wanted)
+      if (root.childNodes.length !== wanted.length || wanted.some((n, j) => root.childNodes[j] !== n))
+        return false
+      const observer = new MutationObserver(() => {})
+      observer.observe(root, { childList: true })
+      reconcileChildren(root, wanted)
+      if (observer.takeRecords().length) return false
+      observer.disconnect()
+    }
+    return true
+  }, './index.js')
+  expect(matches).toBe(true)
+})
+
+test('a retained module retries unacknowledged writes, isolates mounts and still supports plain connect', async ({
+  page,
+}) => {
+  await page.route('**/packing.wasm', route =>
+    route.fulfill({ path: 'examples/packing/dist/packing.wasm', contentType: 'application/wasm' }),
+  )
+  const result = await page.evaluate(async entry => {
+    const { mountLocal, connect }: UI = await import(entry)
+    const url = '/packing.wasm'
+    type Action = string | { Pack: number }
+    type Data = { name: string; items: { id: number; title: string; packed: boolean }[] }[]
+    const data: Data = [{ name: 'Список', items: [{ id: 1, title: 'Ключ', packed: false }] }]
+    const saved: Data[] = []
+    const errors: string[] = []
+    const storage = {
+      getItem: () => JSON.stringify(data),
+      setItem: (_key: string, value: string) => {
+        saved.push(JSON.parse(value))
+        if (saved.length === 1) throw new Error('quota')
+      },
+    }
+    const root = document.querySelector('main')!
+    const open = () =>
+      mountLocal<Action, Data>(root, url, 'Start', {
+        key: 'a',
+        storage,
+        onStorageError: error => errors.push(String(error)),
+      })
+    const app = await open()
+    app.dispatch({ input: ['Draft', 'Паспорт'] })
+    const initialWrites = saved.length
+    app.dispatch({ toggle: [{ Pack: 1 }, true] })
+    const afterFailure = saved.length
+    app.dispatch({ input: ['Draft', 'Билет'] })
+    const afterRetry = saved.length
+    app.dispatch({ input: ['Draft', 'Билеты'] })
+    app.dispatch({ toggle: [{ Pack: 1 }, true] })
+    const checked = () => root.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked
+    const first = checked()
+    app.dispose()
+    const second = await open()
+    const fresh = checked()
+    second.dispose()
+    const send = await connect<unknown, { scene: Scene<Action>; snapshot: Data }>(url)
+    send({ restore: data })
+    const raw = send({ input: ['Draft', 'Билеты'] })
+    return {
+      initialWrites,
+      afterFailure,
+      afterRetry,
+      writes: saved.length,
+      errors,
+      first,
+      fresh,
+      persisted: saved[1][0].items[0].packed,
+      rawComplete:
+        !!raw.snapshot &&
+        !JSON.stringify(raw.scene).includes('"kind":"retained"') &&
+        JSON.stringify(raw.scene).includes('Ключ'),
+    }
+  }, './index.js')
+  expect(result).toEqual({
+    initialWrites: 0,
+    afterFailure: 1,
+    afterRetry: 2,
+    writes: 2,
+    errors: ['Error: quota'],
+    first: true,
+    fresh: false,
+    persisted: true,
+    rawComplete: true,
+  })
+})
+
+test('a prepared Wasm module loads once and creates independent stores even with a generic MIME type', async ({
+  page,
+}) => {
+  let requests = 0
+  await page.route('**/counter.wasm', route => {
+    requests++
+    return route.fulfill({
+      path: 'examples/counter/dist/counter.wasm',
+      contentType: 'application/octet-stream',
+    })
+  })
+  const result = await page.evaluate(async entry => {
+    const { compileModule, connect, mount }: UI = await import(entry)
+    const module = await compileModule(new URL('/counter.wasm', location.href))
+    const root = document.querySelector('main')!
+    const [a, b] = await Promise.all([
+      mount(root, module, 'Add'),
+      connect<string, { children: { text: string }[] }>(module),
+    ])
+    a('Add')
+    const first = root.querySelector('h1')!.textContent
+    a.dispose()
+    const second = b('Add').children[0].text
+    return { first, second, clean: !root.childNodes.length }
+  }, './index.js')
+  expect(result).toEqual({ first: 'Счётчик · 2', second: 'Счётчик · 1', clean: true })
+  expect(requests).toBe(1)
+})
+
+test('a section can change its row layout in place and untrusted mutable arrays are rechecked', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'height:260px;overflow:auto'
+    const host = createView(root, () => {})
+    const children = Array.from({ length: 140 }, (_, i) => ({
+      kind: 'keyed' as const,
+      key: String(i),
+      body: { kind: 'text' as const, text: String(i) },
+    }))
+    const body = { kind: 'section' as const, title: 'Тест', children, rowHeight: 48 as number | undefined }
+    host.update(body)
+    const virtual = root.querySelectorAll('p').length
+    children.reverse()
+    host.update(body)
+    const first = root.querySelector('p')!.textContent
+    body.rowHeight = undefined
+    host.update(body)
+    const all = root.querySelectorAll('p').length
+    body.rowHeight = 56
+    host.update(body)
+    const height = root.querySelector<HTMLElement>('.sl-window')!.style.height
+    children[0].key = children[1].key
+    let duplicate = false
+    try {
+      host.update(body)
+    } catch (error) {
+      duplicate = String(error).includes('Duplicate window row key')
+    }
+    host.dispose()
+    return { virtual, first, all, height, duplicate, clean: !root.childNodes.length }
+  }, './index.js')
+  expect(result.virtual).toBeGreaterThan(0)
+  expect(result.virtual).toBeLessThan(20)
+  expect(result).toMatchObject({ first: '139', all: 140, height: '7840px', duplicate: true, clean: true })
+})

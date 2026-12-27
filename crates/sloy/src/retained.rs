@@ -1,0 +1,209 @@
+//! A host can acknowledge specific view revisions after applying a frame.
+//! No previous scene, renderer state or pointers are stored in Wasm.
+use crate::{App, Local, LocalState, UiApp, View};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Revisions acknowledged by this mounted host. Default creates a complete
+/// scene suitable for tests, native consumers and the original bridge.
+#[derive(Default, Deserialize)]
+pub struct Retained {
+    views: Option<BTreeMap<String, String>>,
+    snapshot: Option<String>,
+}
+
+impl Retained {
+    /// Use a unique name within the scene. Change the revision whenever any
+    /// visible data OR action captured by the subtree changes.
+    pub fn view<M>(
+        &self,
+        name: &str,
+        version: impl ToString,
+        build: impl FnOnce() -> View<M>,
+    ) -> View<M> {
+        let Some(views) = &self.views else {
+            return build();
+        };
+        let version = version.to_string();
+        let body = (views.get(name) != Some(&version)).then(|| Box::new(build()));
+        View::Retained {
+            name: name.into(),
+            version,
+            body,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Request<M> {
+    pub event: M,
+    pub retained: Retained,
+}
+
+pub(crate) trait RetainedApp: App {
+    fn render(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize, String>;
+}
+
+impl<T: UiApp> RetainedApp for T {
+    fn render(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize, String> {
+        self.handle(event)?;
+        Ok(self.body_with(retained))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalUpdate<M, S> {
+    scene: crate::Scene<M>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot: Option<S>,
+    snapshot_version: Option<String>,
+}
+
+impl<T: LocalState> RetainedApp for Local<T> {
+    fn render(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize, String> {
+        self.apply(event)?;
+        let snapshot_version = self.0.snapshot_version().map(|n| n.to_string());
+        let changed = snapshot_version.is_none() || snapshot_version != retained.snapshot;
+        Ok(LocalUpdate {
+            scene: self.0.body_with(retained),
+            snapshot: changed.then(|| self.0.snapshot()),
+            snapshot_version,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Bridge, Page, Scene, UiEvent};
+    use serde_json::{Value, json};
+    use std::cell::Cell;
+
+    #[derive(Default)]
+    struct Model {
+        data: u64,
+        builds: Cell<u32>,
+        saves: Cell<u32>,
+    }
+
+    impl UiApp for Model {
+        type Action = u64;
+        fn handle(&mut self, event: UiEvent<u64>) -> Result<(), String> {
+            match event {
+                UiEvent::Action(n) => self.data = n,
+                _ => return Err("wrong event".into()),
+            }
+            Ok(())
+        }
+        fn body(&self) -> Scene<u64> {
+            self.body_with(&Retained::default())
+        }
+        fn body_with(&self, retained: &Retained) -> Scene<u64> {
+            Page::new(
+                "Page",
+                retained.view("counter", self.data, || {
+                    self.builds.set(self.builds.get() + 1);
+                    View::text(self.data.to_string())
+                }),
+            )
+            .into()
+        }
+    }
+    impl LocalState for Model {
+        type Snapshot = u64;
+        fn snapshot_version(&self) -> Option<u64> {
+            Some(self.data)
+        }
+        fn snapshot(&self) -> u64 {
+            self.saves.set(self.saves.get() + 1);
+            self.data
+        }
+        fn restore(&mut self, value: u64) -> Result<(), String> {
+            self.data = value;
+            Ok(())
+        }
+    }
+    fn send<A: RetainedApp>(bridge: &mut Bridge<A>, request: Value) -> Value {
+        bridge.input = serde_json::to_vec(&request).unwrap();
+        bridge.send_retained();
+        serde_json::from_slice(&bridge.output).unwrap()
+    }
+
+    #[test]
+    fn revisions_are_acked_independently_and_never_needed_by_plain_send() {
+        let mut bridge = Bridge::<Local<Model>>::default();
+        let value = u64::MAX; // Revisions are strings, even beyond JS safe integers.
+        let version = value.to_string();
+        let ack = json!({"counter":version});
+        let first = send(
+            &mut bridge,
+            json!({"event":{"restore":value},"retained":{"views":{}}}),
+        );
+        assert_eq!(first["ok"]["scene"]["body"]["body"]["text"], version);
+        assert_eq!(first["ok"]["snapshotVersion"], version);
+        assert_eq!(first["ok"]["snapshot"], value);
+        let next = send(
+            &mut bridge,
+            json!({"event":{"action":value},"retained":{"views":ack}}),
+        );
+        assert_eq!(
+            next["ok"]["scene"]["body"],
+            json!({"kind":"retained","name":"counter","version":version})
+        );
+        assert_eq!(next["ok"]["snapshot"], value);
+        let saved = send(
+            &mut bridge,
+            json!({"event":{"action":value},"retained":{"views":ack,"snapshot":version}}),
+        );
+        assert!(saved["ok"].get("snapshot").is_none());
+        assert_eq!(bridge.app.0.builds.get(), 1);
+        assert_eq!(bridge.app.0.saves.get(), 2);
+        let changed = send(
+            &mut bridge,
+            json!({"event":{"action":2},"retained":{"views":ack,"snapshot":version}}),
+        );
+        assert_eq!(changed["ok"]["scene"]["body"]["body"]["text"], "2");
+        assert_eq!(changed["ok"]["snapshot"], 2);
+        bridge.input = br#"{"action":2}"#.to_vec();
+        bridge.send();
+        let full: Value = serde_json::from_slice(&bridge.output).unwrap();
+        assert_eq!(
+            full["ok"]["scene"]["body"],
+            json!({"kind":"text","text":"2"})
+        );
+        assert_eq!(full["ok"]["snapshot"], 2);
+        assert_eq!(bridge.app.0.builds.get(), 3);
+        assert_eq!(bridge.app.0.saves.get(), 4);
+    }
+
+    #[test]
+    fn unacknowledged_scene_and_bad_requests_do_not_poison_the_next_frame() {
+        let mut bridge = Bridge::<Model>::default();
+        let event = json!({"action":7});
+        assert!(send(&mut bridge, json!({"event":event}))["error"].is_string());
+        let first = send(&mut bridge, json!({"event":event,"retained":{"views":{}}}));
+        let retry = send(&mut bridge, json!({"event":event,"retained":{"views":{}}}));
+        assert_eq!(retry, first);
+        assert_eq!(bridge.app.builds.get(), 2);
+        let no_change = send(
+            &mut bridge,
+            json!({"event":event,"retained":{"views":{"counter":"7"}}}),
+        );
+        assert_eq!(no_change["ok"]["body"]["kind"], "retained");
+        assert!(no_change["ok"]["body"].get("body").is_none());
+        assert_eq!(bridge.app.builds.get(), 2);
+    }
+}
