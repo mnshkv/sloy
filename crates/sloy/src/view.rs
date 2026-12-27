@@ -127,6 +127,8 @@ pub enum View<M> {
         blocks: Vec<crate::Block>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         autofocus: bool,
+        #[serde(rename = "readOnly", skip_serializing_if = "std::ops::Not::not")]
+        read_only: bool,
         on: M,
     },
     ColorPicker {
@@ -188,7 +190,7 @@ pub enum View<M> {
         selected: bool,
         title: String,
         detail: String,
-        symbol: String,
+        symbol: crate::Symbol,
         on: M,
     },
     Disclosure {
@@ -425,7 +427,7 @@ impl<M> View<M> {
     pub fn destination(
         title: impl Into<String>,
         detail: impl Into<String>,
-        symbol: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
         selected: bool,
         on: M,
     ) -> Self {
@@ -501,7 +503,7 @@ pub enum Placement {
 #[derive(Debug, Serialize)]
 pub struct ToolbarItem<M> {
     pub label: String,
-    pub symbol: String,
+    pub symbol: crate::Symbol,
     pub placement: Placement,
     pub on: M,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -520,7 +522,7 @@ impl<M> ToolbarItem<M> {
     pub fn new(
         placement: Placement,
         label: impl Into<String>,
-        symbol: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
         on: M,
     ) -> Self {
         Self {

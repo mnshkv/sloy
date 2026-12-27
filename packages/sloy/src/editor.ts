@@ -1,6 +1,7 @@
 import { button, h, keyId } from './dom.js'
 import { menu, sheet, toast, type MenuItem, type Surface } from './surfaces.js'
 import { attachmentMenu, mediaView, shareText, sketch } from './editor-media.js'
+import { EditorPages, pageThreshold } from './editor-pages.js'
 import { readSelection, renderText, setSelection } from './editor-selection.js'
 import {
   block,
@@ -72,11 +73,13 @@ class Editor {
     spellcheck: 'true',
     autocapitalize: 'sentences',
   })
+  private pages?: EditorPages
   private positions = new Map<string, number>()
   private selection = cursor(0)
   private pending = new Map<Mark, boolean>()
   private history: HistoryEntry[] = []
   private future: HistoryEntry[] = []
+  private readOnly = false
   private emitting = false
   private composing = false
   private disposed = false
@@ -128,8 +131,8 @@ class Editor {
     }
     content.onclick = e => {
       const el = e.target as Element
-      if (el.closest('a') && !e.metaKey && !e.ctrlKey) e.preventDefault()
-      if (el === content && !window.getSelection()?.toString()) {
+      if (!this.readOnly && el.closest('a') && !e.metaKey && !e.ctrlKey) e.preventDefault()
+      if (!this.readOnly && el === content && !window.getSelection()?.toString()) {
         const last = this.blocks.length - 1
         if (isText(this.blocks[last])) this.caret(cursor(last, this.blocks[last].text.length))
       }
@@ -138,7 +141,7 @@ class Editor {
       'selectionchange',
       () => {
         if (document.activeElement !== this.content || this.composing) return
-        const range = readSelection(this.content, this.positions)
+        const range = readSelection(this.content, this.positions, this.blocks)
         if (!range) return
         if (
           this.selection.start.index !== range.start.index ||
@@ -154,8 +157,14 @@ class Editor {
   update(view: DocumentView<unknown>) {
     if (this.content.getAttribute('aria-label') !== view.label)
       this.content.setAttribute('aria-label', view.label)
-    if (this.source === view.blocks && this.collection === view.collection) return
-    const fresh = !this.source || this.collection !== view.collection
+    const modeChanged = this.readOnly !== !!view.readOnly
+    if (this.source === view.blocks && this.collection === view.collection && !modeChanged) return
+    const fresh = !this.source || this.collection !== view.collection || modeChanged
+    if (modeChanged) {
+      this.readOnly = !!view.readOnly
+      this.content.contentEditable = String(!this.readOnly)
+      this.content.setAttribute('aria-readonly', String(this.readOnly))
+    }
     this.source = view.blocks
     if (this.emitting && !fresh) return
     if (
@@ -178,7 +187,7 @@ class Editor {
     this.render()
     this.selection = fresh ? cursor(0, view.blocks[0].text.length) : this.clamp(this.selection)
     if (focused && !fresh) this.caret(this.selection)
-    if (fresh && view.autofocus)
+    if (fresh && view.autofocus && !this.readOnly)
       queueMicrotask(() => {
         if (!this.disposed && this.content.isConnected && !this.content.closest('[inert]'))
           this.caret(this.selection)
@@ -194,6 +203,7 @@ class Editor {
   }
   dispose() {
     this.disposed = true
+    this.pages?.dispose()
     this.cleanup.abort()
     cancelAnimationFrame(this.revealFrame)
     for (const overlay of this.overlays) overlay.close()
@@ -216,23 +226,41 @@ class Editor {
     return { start: point(range.start), end: point(range.end) }
   }
   private current() {
-    const range = readSelection(this.content, this.positions)
+    const range = readSelection(this.content, this.positions, this.blocks)
     if (range) this.selection = this.clamp(range)
     return this.selection
   }
   private caret(range: EditRange, show = false) {
     this.selection = this.clamp(range)
-    setSelection(this.content, this.selection)
+    setSelection(this.content, this.selection, this.rowAt)
     if (show) {
       cancelAnimationFrame(this.revealFrame)
       this.revealFrame = requestAnimationFrame(() => {
-        const row = this.content.children[this.selection.end.index]
+        const row = this.rowAt(this.selection.end.index)
         if (row?.isConnected && document.activeElement === this.content)
           row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       })
     }
   }
+  private rowAt = (index: number) => this.pages?.at(index) ?? (this.content.children[index] as HTMLElement)
   private render() {
+    this.pages?.dispose()
+    this.pages = undefined
+    if (this.blocks.length > pageThreshold) {
+      this.positions.clear()
+      this.blocks.forEach((block, i) => this.positions.set(block.id, i))
+      this.pages = new EditorPages(
+        this.content,
+        this.blocks,
+        b => this.row(b),
+        id => {
+          this.media.get(id)?.dispose()
+          this.media.delete(id)
+        },
+        this.readOnly,
+      )
+      return
+    }
     const nodes = document.createDocumentFragment()
     for (const b of this.blocks) nodes.append(this.row(b))
     this.content.replaceChildren(nodes)
@@ -248,7 +276,7 @@ class Editor {
       if (d <= level && d < 4) level = 5
       const hidden = level < 5
       if (row.hidden !== hidden) row.hidden = hidden
-      if (!hidden && b.collapsed && d < 4) level = d
+      if (!this.readOnly && !hidden && b.collapsed && d < 4) level = d
     })
   }
   private row(b: Block) {
@@ -267,11 +295,12 @@ class Editor {
         },
         'sl-check',
       )
+      toggle.disabled = this.readOnly
       toggle.contentEditable = 'false'
       toggle.setAttribute('role', 'checkbox')
       toggle.setAttribute('aria-checked', String(!!b.checked))
       row.append(toggle)
-    } else if (level < 4) {
+    } else if (!this.readOnly && level < 4) {
       const fold = button(
         b.collapsed ? 'Развернуть раздел' : 'Свернуть раздел',
         '',
@@ -300,7 +329,8 @@ class Editor {
         () => this.options.file?.(this.collection, file.id) ?? Promise.resolve(undefined),
       )
       this.media.set(b.id, media)
-      row.append(media.card, this.objectMenu(b))
+      row.append(media.card)
+      if (!this.readOnly) row.append(this.objectMenu(b))
     } else if (b.cells) {
       row.contentEditable = 'false'
       const table = h('table', { 'aria-label': 'Таблица' })
@@ -311,6 +341,7 @@ class Editor {
             'aria-label': 'Строка ' + (y + 1) + ', столбец ' + (x + 1),
             type: 'text',
           })
+          field.readOnly = this.readOnly
           field.value = value
           field.oninput = () => {
             const i = this.index(b.id)
@@ -327,7 +358,8 @@ class Editor {
         })
         table.append(tr)
       })
-      row.append(h('div', 'sl-table-window', table), this.objectMenu(b))
+      row.append(h('div', 'sl-table-window', table))
+      if (!this.readOnly) row.append(this.objectMenu(b))
     } else {
       const text = h('div', { 'data-text': '', dir: 'auto' })
       renderText(text, b)
@@ -398,7 +430,7 @@ class Editor {
       show?: boolean
     } = {},
   ) {
-    if (this.disposed) return
+    if (this.disposed || this.readOnly) return
     const before = this.blocks.slice(at, at + remove)
     const time = Date.now()
     const payload = JSON.stringify({ at, remove: before.map(b => b.id), insert, time })
@@ -441,7 +473,23 @@ class Editor {
     }
     if (remove === 1 && insert.length === 1) this.blocks[at] = insert[0]
     else this.blocks.splice(at, remove, ...insert)
-    if (!options.native) {
+    if (!options.native && (this.pages || this.blocks.length > pageThreshold)) {
+      if (
+        this.pages &&
+        remove === 1 &&
+        insert.length === 1 &&
+        before[0].id === insert[0].id &&
+        before[0].style === insert[0].style &&
+        before[0].collapsed === insert[0].collapsed
+      ) {
+        this.media.get(before[0].id)?.dispose()
+        this.media.delete(before[0].id)
+        this.pages.replace(at)
+      } else {
+        this.releaseMedia()
+        this.render()
+      }
+    } else if (!options.native) {
       for (const b of before) {
         this.media.get(b.id)?.dispose()
         this.media.delete(b.id)
@@ -519,18 +567,19 @@ class Editor {
   private nativeText() {
     // Input methods can deliver multiple composition updates before a
     // committed string. Do not re-render the paragraph during that interval.
-    const range = readSelection(this.content, this.positions)
+    const range = readSelection(this.content, this.positions, this.blocks)
     const old = this.before ?? this.selection
     this.before = undefined
     const index = range?.start.index ?? old.start.index
     const b = this.blocks[index]
-    const row = this.content.children[index]
+    const row = b && this.rowAt(index)
     const el = row?.querySelector<HTMLElement>('[data-text]')
     if (
       !el ||
       !b ||
       row.getAttribute('data-block') !== b.id ||
-      this.content.children.length !== this.blocks.length
+      (!this.pages && this.content.children.length !== this.blocks.length) ||
+      !row.isConnected
     ) {
       if (!this.content.querySelector('[data-block]')) {
         // Some native replacements (autofill, Select All then type) replace
@@ -794,7 +843,7 @@ class Editor {
     }
     this.insert([table])
     const index = this.index(table.id)
-    this.content.children[index]?.querySelector('input')?.focus()
+    this.rowAt(index)?.querySelector('input')?.focus()
   }
   private attach = (files: File[]) => {
     if (this.disposed || !files.length) return
@@ -859,7 +908,7 @@ class Editor {
     this.own(modal)
   }
   command(command: EditorCommand, anchor?: HTMLButtonElement) {
-    if (this.disposed) return
+    if (this.disposed || (this.readOnly && !['share', 'find', 'done'].includes(command))) return
     this.current()
     if (Object.hasOwn(marks, command)) return this.mark(command as Mark)
     if (Object.hasOwn(formats, command)) return this.style(command as BlockStyle)

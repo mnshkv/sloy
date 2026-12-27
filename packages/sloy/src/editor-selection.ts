@@ -42,19 +42,29 @@ export function renderText(el: HTMLElement, b: DocumentBlock) {
 const editable = (row: Element) => row.querySelector<HTMLElement>('[data-text]')
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement)
 
-export function readSelection(root: HTMLElement, positions: Map<string, number>): EditRange | undefined {
+export function readSelection(
+  root: HTMLElement,
+  positions: Map<string, number>,
+  blocks: DocumentBlock[],
+): EditRange | undefined {
   const selection = window.getSelection()
   if (!selection?.rangeCount || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode))
     return
   const range = selection.getRangeAt(0)
   function point(node: Node, offset: number, last: boolean): Point | undefined {
-    if (node === root) {
-      const index = Math.max(0, Math.min(root.children.length - 1, offset - (last ? 1 : 0)))
-      const content = editable(root.children[index])
-      return {
-        index,
-        offset: last || offset >= root.children.length ? (content?.textContent?.length ?? 0) : 0,
-      }
+    if (node === root || (node instanceof HTMLElement && node.hasAttribute('data-sl-from'))) {
+      const container = node as HTMLElement
+      const atEnd = last || offset >= container.children.length
+      const child =
+        container.children[Math.max(0, Math.min(container.children.length - 1, offset - (last ? 1 : 0)))]
+      if (!child) return
+      const id = child.getAttribute('data-block')
+      const index =
+        id !== null
+          ? positions.get(id)
+          : Number(child.getAttribute(atEnd ? 'data-sl-to' : 'data-sl-from')) - (atEnd ? 1 : 0)
+      if (index === undefined || !blocks[index]) return
+      return { index, offset: atEnd ? blocks[index].text.length : 0 }
     }
     const row = elementOf(node)?.closest<HTMLElement>('[data-block]')
     const id = row?.dataset.block
@@ -75,11 +85,10 @@ export function readSelection(root: HTMLElement, positions: Map<string, number>)
   if (start && end) return { start, end }
 }
 
-function domPoint(root: HTMLElement, point: Point): [Node, number] {
-  const index = Math.max(0, Math.min(point.index, root.children.length - 1))
-  const row = root.children[index]
+function domPoint(rowAt: (index: number) => Element, point: Point): [Node, number] {
+  const row = rowAt(point.index)
   const text = editable(row)
-  if (!text) return [root, index]
+  if (!text) return [row.parentNode!, Array.prototype.indexOf.call(row.parentNode!.childNodes, row)]
   const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
   let offset = Math.max(0, point.offset)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -90,14 +99,14 @@ function domPoint(root: HTMLElement, point: Point): [Node, number] {
   return [text, text.textContent ? text.childNodes.length : 0]
 }
 
-export function setSelection(root: HTMLElement, range: EditRange, focus = true) {
+export function setSelection(root: HTMLElement, range: EditRange, rowAt: (index: number) => Element) {
   if (!root.isConnected || !root.childElementCount) return
-  if (focus && document.activeElement !== root) root.focus({ preventScroll: true })
+  if (document.activeElement !== root) root.focus({ preventScroll: true })
   const selection = window.getSelection()
   if (!selection) return
   const next = document.createRange()
-  next.setStart(...domPoint(root, range.start))
-  next.setEnd(...domPoint(root, range.end))
+  next.setStart(...domPoint(rowAt, range.start))
+  next.setEnd(...domPoint(rowAt, range.end))
   selection.removeAllRanges()
   selection.addRange(next)
 }

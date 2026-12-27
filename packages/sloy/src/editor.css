@@ -1,10 +1,16 @@
 /* A document uses the page's existing scrollport and its native editing
    surface. No nested scroller or synthetic keyboard/caret. */
-.sl-page:has(.sl-page-body > .sl-editor) {
+.sl-page:has(.sl-page-body > .sl-document-host) {
+  --sl-page-fill: var(--sl-panel);
+  background: var(--sl-page-fill);
+}
+:is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical']:has(
+    > .sl-page:not([inert]) .sl-page-body > .sl-document-host
+  ) {
   background: var(--sl-panel);
 }
-.sl-page-body:has(> .sl-editor) {
-  padding-inline: clamp(12px, 3.6cqi, 26px);
+.sl-page-body:has(> .sl-document-host) {
+  padding-inline: clamp(21px, 4.5cqi, 28px) clamp(10px, 3.6cqi, 26px);
   max-width: 770px;
 }
 .sl-document {
@@ -21,6 +27,13 @@
   user-select: text;
   cursor: text;
   counter-reset: sl-number;
+}
+.sl-document[aria-readonly='true'] {
+  cursor: auto;
+}
+.sl-document[aria-readonly='true'] .sl-check {
+  opacity: 1;
+  cursor: default;
 }
 .sl-document::selection,
 .sl-document ::selection {
@@ -61,7 +74,8 @@
 .sl-block[data-style='subheading'] {
   font-size: 1.1em;
 }
-.sl-block:first-child {
+.sl-document > .sl-block:first-child,
+.sl-block-page:first-child > .sl-block:first-child {
   padding-top: 0;
 }
 .sl-block :is(.sl-fold, .sl-check) {
@@ -79,12 +93,15 @@
   background: none;
 }
 .sl-block .sl-fold {
-  inset-inline-start: -29px;
+  inset-inline-start: -21px;
   justify-items: start;
-  padding-inline-start: 9px;
+  padding-inline-start: 4px;
   opacity: 0.6;
   margin-top: calc(0.62em - 22px);
-  clip-path: inset(0 16px 0 0);
+  clip-path: inset(0 23px 0 0);
+}
+.sl-block .sl-fold:dir(rtl) {
+  clip-path: inset(0 0 0 23px);
 }
 .sl-block .sl-fold::before {
   content: '';
@@ -155,6 +172,14 @@
 .sl-block[data-style='number']::before {
   content: counter(sl-number) '.';
   text-align: end;
+}
+.sl-block[data-number]::before {
+  content: attr(data-number);
+}
+.sl-block-page[aria-hidden='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
 }
 .sl-block[data-style='quote'] {
   border-inline-start: 3px solid var(--sl-accent);

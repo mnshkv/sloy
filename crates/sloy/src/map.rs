@@ -108,12 +108,14 @@ impl<M> View<M> {
                 label,
                 blocks,
                 autofocus,
+                read_only,
                 on,
             } => DocumentEditor {
                 collection,
                 label,
                 blocks,
                 autofocus,
+                read_only,
                 on: f(on),
             },
             ColorPicker { label, value, on } => ColorPicker {

@@ -1,3 +1,4 @@
+import { setSymbol, type SymbolContent } from './symbol.js'
 import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
@@ -13,7 +14,7 @@ import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } f
 
 export interface Tool<M> {
   label: string
-  symbol: string
+  symbol: SymbolContent
   on: M
   placement: Placement
   group?: string
@@ -140,7 +141,12 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page', bar.el, navigationContent(scroll))
-  type Control = ToolbarItem & { label: string; on: M; symbol: string; editorCommand?: EditorCommand }
+  type Control = ToolbarItem & {
+    label: string
+    on: M
+    symbol: SymbolContent
+    editorCommand?: EditorCommand
+  }
   let controls: Control[] = []
   let title: string | undefined
   let bodyKey: string | undefined
@@ -153,15 +159,14 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
       sink({ action: control.on })
     }
     const control: Control = {
-      button: button(tool.label, h('span', { 'aria-hidden': 'true' }, tool.symbol), () =>
-        run(control.button),
-      ),
+      button: button(tool.label, h('span', { 'aria-hidden': 'true' }), () => run(control.button)),
       overflow: run,
       label: tool.label,
       symbol: tool.symbol,
       on: tool.on,
       placement: tool.placement,
     }
+    setSymbol(control.button.firstElementChild!, tool.symbol)
     control.button.onmousedown = e => {
       if (control.editorCommand) e.preventDefault()
     }
@@ -203,7 +208,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
       control.on = tool.on
       control.editorCommand = tool.editorCommand
       if (control.symbol !== tool.symbol)
-        control.button.firstChild!.textContent = control.symbol = tool.symbol
+        setSymbol(control.button.firstElementChild!, (control.symbol = tool.symbol))
       if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
     }
     if (rebuild) {

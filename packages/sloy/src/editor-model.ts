@@ -33,6 +33,7 @@ export type DocumentView<M> = {
   blocks: DocumentBlock[]
   on: M
   autofocus?: boolean
+  readOnly?: boolean
 }
 export type EditorCommand =
   | Mark

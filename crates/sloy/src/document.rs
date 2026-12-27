@@ -171,6 +171,7 @@ pub struct DocumentChange {
     pub inserted: usize,
     pub removed: usize,
     pub structural: bool,
+    pub style_changed: bool,
     pub time: u64,
 }
 
@@ -316,6 +317,10 @@ impl Document {
             inserted: insert.len(),
             removed: remove.len(),
             structural,
+            style_changed: !before
+                .iter()
+                .map(|b| b.style)
+                .eq(insert.iter().map(|b| b.style)),
             time,
         };
         if !structural {
@@ -374,15 +379,32 @@ impl<M> View<M> {
             label: label.into(),
             blocks: document.blocks.clone(),
             autofocus: false,
+            read_only: false,
             on,
         }
     }
     /// Focus a newly mounted editor only, without stealing the caret on redraw.
     pub fn focus_editor(mut self) -> Self {
-        if let Self::DocumentEditor { autofocus, .. } = &mut self {
+        if let Self::DocumentEditor { autofocus, .. } = self.editor_mut() {
             *autofocus = true
         }
         self
+    }
+    /// Display the same document for selection, copying and sharing, with
+    /// modification disabled. Also reject edits in your model's handler.
+    pub fn read_only_editor(mut self, enabled: bool) -> Self {
+        if let Self::DocumentEditor { read_only, .. } = self.editor_mut() {
+            *read_only = enabled
+        }
+        self
+    }
+    fn editor_mut(&mut self) -> &mut Self {
+        match self {
+            Self::Keyed { body, .. }
+            | Self::Styled { body, .. }
+            | Self::Transition { body, .. } => body.editor_mut(),
+            _ => self,
+        }
     }
 }
 

@@ -69,6 +69,7 @@ impl<T: PartialEq> Navigation<T> {
 
 pub mod colors;
 mod document;
+mod icon;
 mod layout;
 mod lazy;
 pub use lazy::ListRange;
@@ -83,6 +84,7 @@ pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,
 };
+pub use icon::{Icon, Symbol};
 pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;

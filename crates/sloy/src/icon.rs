@@ -1,0 +1,59 @@
+use serde::Serialize;
+
+/// Built-in, scalable, monochrome glyphs for actions and destinations.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Icon {
+    Back,
+    Sidebar,
+    Folder,
+    FolderPlus,
+    Compose,
+    Share,
+    Checklist,
+    Attach,
+    Draw,
+    Document,
+    Pin,
+    Unpin,
+    Trash,
+    Sort,
+    Table,
+    Undo,
+    Redo,
+    Search,
+    Done,
+    Tag,
+    Copy,
+    Restore,
+    Move,
+    List,
+}
+
+/// Arbitrary text remains a valid decorative glyph. It is never parsed as markup.
+#[derive(Debug, Clone, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Symbol {
+    Text(String),
+    Icon { icon: Icon },
+}
+impl From<Icon> for Symbol {
+    fn from(icon: Icon) -> Self {
+        Self::Icon { icon }
+    }
+}
+impl From<String> for Symbol {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+impl From<&str> for Symbol {
+    fn from(text: &str) -> Self {
+        Self::Text(text.into())
+    }
+}
+impl From<&String> for Symbol {
+    fn from(text: &String) -> Self {
+        Self::Text(text.clone())
+    }
+}

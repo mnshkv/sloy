@@ -87,7 +87,7 @@ function label(el: HTMLElement, text: string) {
 function create(kind: Mounted<unknown>['kind']): HTMLElement {
   switch (kind) {
     case 'documentEditor':
-      return h('div', 'sl-editor')
+      return h('div', 'sl-document-host')
     case 'transition':
       return h('div', 'sl-transition')
     case 'disclosure':

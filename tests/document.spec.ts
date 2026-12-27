@@ -215,3 +215,71 @@ test('table, attachment and sketch are typed blocks and file bytes stay out of e
   await model.evaluate(({ host }) => host.dispose())
   await expect(editor(page)).toHaveCount(0)
 })
+
+test('long documents keep the caret and native copy across unmounted paragraphs', async ({ page }) => {
+  const model = await setup(page, ['find', 'undo', 'redo', 'bold'])
+  await model.evaluate(({ blocks, host, frame }) => {
+    blocks.splice(
+      0,
+      blocks.length,
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        id: 'p' + i,
+        style: 'paragraph' as const,
+        text: 'Абзац ' + i,
+      })),
+    )
+    if (frame.kind !== 'page' || frame.body.kind !== 'documentEditor') throw Error('Wrong fixture')
+    host.update({ ...frame, body: { ...frame.body, blocks: blocks.slice() } })
+  })
+  const doc = editor(page)
+  const scroll = page.locator('.sl-page-scroll')
+  await expect(doc).toContainText('Абзац 999')
+  await expect(doc).not.toContainText('Абзац 500')
+  const ends = await doc.evaluate(el => {
+    el.focus()
+    const r = document.createRange()
+    r.selectNodeContents(el)
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(r)
+    const clipboardData = new DataTransfer()
+    el.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }))
+    const lines = clipboardData.getData('text/plain').split('\n')
+    return [lines.length, lines[0], lines[500], lines.at(-1)]
+  })
+  expect(ends).toEqual([1000, 'Абзац 0', 'Абзац 500', 'Абзац 999'])
+  await action(page, 'find').click()
+  await page.getByRole('searchbox', { name: 'Искать в документе' }).fill('Абзац 500')
+  await action(page, 'Перейти').click()
+  const middle = doc.locator('[data-block=p500] [data-text]')
+  await expect(middle).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('Абзац 500')
+  await page.keyboard.insertText('Анна')
+  await expect(middle).toHaveText('Анна')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('Проверка')
+  await expect(doc.getByText('Проверка', { exact: true })).toBeInViewport()
+  const cursor = await doc.getByText('Проверка', { exact: true }).elementHandle()
+  await scroll.evaluate(el => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(doc.locator('[data-block=p995]')).toBeInViewport()
+  expect(await cursor.evaluate(el => el.isConnected && el.contains(getSelection()!.focusNode))).toBe(true)
+  await scroll.evaluate(el => {
+    el.scrollTop = 0
+  })
+  await expect(doc.locator('[data-block=p4]')).toBeInViewport()
+  await expect(doc.locator('[data-block=p995]')).toHaveCount(0)
+  expect(await rows(page).count()).toBeLessThan(128)
+  await action(page, 'undo').click()
+  await action(page, 'undo').click()
+  await expect(middle).toBeInViewport()
+  await action(page, 'redo').click()
+  await action(page, 'redo').click()
+  await expect(doc.getByText('Проверка', { exact: true })).toBeInViewport()
+  expect(await model.evaluate(({ blocks }) => blocks.slice(500, 503).map(b => b.text))).toEqual([
+    'Анна',
+    'Проверка',
+    'Абзац 501',
+  ])
+  await model.evaluate(({ host }) => host.dispose())
+})

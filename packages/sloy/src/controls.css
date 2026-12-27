@@ -361,3 +361,36 @@
 .sl-color-picker input[aria-invalid] {
   border-color: var(--sl-danger);
 }
+
+.sl-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.sl-toolbar .sl-icon {
+  width: 24px;
+  height: 24px;
+}
+.sl-toolbar [data-sl-icon] {
+  display: grid;
+  place-items: center;
+}
+[data-sl-icon='back']:dir(rtl) .sl-icon {
+  transform: scaleX(-1);
+}
+.sl-window-row .sl-destination {
+  height: 100%;
+}
+.sl-window-row .sl-destination-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-window-row .sl-destination:has(.sl-symbol:empty)::after {
+  display: none;
+}
+.sl-split:not([data-layout='stack']) .sl-window-row:has(.sl-destination[aria-current='page']) {
+  background: var(--sl-secondary, var(--sl-hover));
+}

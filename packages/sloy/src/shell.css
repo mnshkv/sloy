@@ -190,6 +190,11 @@ svg {
     0 1px 7px #10102012,
     inset 0 0 0 1px #80808b1c;
 }
+.sl-popup:focus {
+  /* The dialog itself is a passive focus target after a tap. Its keyboard
+     navigable items retain their individual focus indicators. */
+  outline: none;
+}
 .sl-popup::backdrop {
   background: transparent;
 }

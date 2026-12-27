@@ -1,3 +1,4 @@
+import { setSymbol, type SymbolContent } from './symbol.js'
 import { h } from './dom.js'
 import { reconcileChildren } from './reconcile.js'
 
@@ -14,7 +15,7 @@ export type Control<M> =
   | { kind: 'progress'; label: string; value: number; total: number }
   | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
   | { kind: 'code'; text: string; copy?: readonly [string, string, string] }
-  | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: string; on: M }
+  | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: SymbolContent; on: M }
 
 function text(el: Element, value: string) {
   if (el.textContent !== value) el.textContent = value
@@ -219,7 +220,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       if (view.selected) attr(el, 'aria-current', 'page')
       else if (el.hasAttribute('aria-current')) el.removeAttribute('aria-current')
       attr(el, 'aria-label', view.title)
-      text(first, view.symbol)
+      setSymbol(first, view.symbol)
       text(last.firstElementChild!, view.title)
       text(last.lastElementChild!, view.detail)
       if (view.detail) attr(el, 'aria-description', view.detail)
