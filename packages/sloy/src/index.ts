@@ -29,6 +29,8 @@ export {
 } from './style.js'
 export { bindSearch, type Search } from './search.js'
 export * from './scene.js'
+export * from './record-db.js'
+export * from './store.js'
 
 export { compileModule, connect, type ModuleSource } from './bridge.js'
 

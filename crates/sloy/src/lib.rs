@@ -75,12 +75,14 @@ mod local;
 mod map;
 mod retained;
 mod state;
+mod store;
 mod style;
 mod view;
 pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
 pub use state::{Observation, State};
+pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, Theme, ViewStyle};
 pub use view::{
     Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, Transition, UiApp,

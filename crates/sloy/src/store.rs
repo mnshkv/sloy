@@ -1,0 +1,208 @@
+//! Durable, keyed state for applications too large for a Local snapshot.
+//! The empty collection is the startup index. All other collections are
+//! loaded on demand. A single frame's writes commit together in IndexedDB.
+use crate::{App, Retained, Scene, UiApp, UiEvent, retained::RetainedApp};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+/// Keys are unique within each collection. Restore validates their values in Rust.
+pub type Records<R> = Vec<(String, R)>;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Change<R> {
+    Put(String, String, R),
+    Remove(String, String),
+    Clear(String),
+    KeepFiles(String, Vec<String>),
+}
+
+/// Outbox drained by `Stored` after a successful event. Data never crosses the
+/// bridge again merely because another part of the scene was redrawn.
+#[derive(Debug, Serialize)]
+pub struct Changes<R> {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    writes: Vec<Change<R>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load: Option<String>,
+}
+
+impl<R> Default for Changes<R> {
+    fn default() -> Self {
+        Self {
+            writes: vec![],
+            load: None,
+        }
+    }
+}
+
+impl<R> Changes<R> {
+    pub fn put(&mut self, key: impl ToString, value: R) {
+        self.put_in("", key, value)
+    }
+    pub fn remove(&mut self, key: impl ToString) {
+        self.remove_in("", key)
+    }
+    pub fn put_in(&mut self, collection: impl Into<String>, key: impl ToString, value: R) {
+        self.writes
+            .push(Change::Put(collection.into(), key.to_string(), value));
+    }
+    pub fn remove_in(&mut self, collection: impl Into<String>, key: impl ToString) {
+        self.writes
+            .push(Change::Remove(collection.into(), key.to_string()));
+    }
+    /// Delete this collection's records and files, leaving other collections intact.
+    pub fn clear(&mut self, collection: impl Into<String>) {
+        self.writes.push(Change::Clear(collection.into()));
+    }
+    /// Reclaim files no longer referenced by a document after closing its undo history.
+    pub fn keep_files(&mut self, collection: impl Into<String>, ids: Vec<String>) {
+        self.writes.push(Change::KeepFiles(collection.into(), ids));
+    }
+    /// Ask for one collection after earlier writes finish. The latest request
+    /// wins. Confirm the current selection in `RecordState::loaded`.
+    pub fn load(&mut self, collection: impl Into<String>) {
+        self.load = Some(collection.into());
+    }
+    pub fn is_empty(&self) -> bool {
+        self.writes.is_empty() && self.load.is_none()
+    }
+}
+
+pub trait RecordState: UiApp {
+    type Record: Serialize + DeserializeOwned;
+    fn changes(&mut self) -> &mut Changes<Self::Record>;
+    fn restore(&mut self, index: Records<Self::Record>) -> Result<(), String>;
+    fn loaded(
+        &mut self,
+        _collection: String,
+        _records: Records<Self::Record>,
+    ) -> Result<(), String> {
+        Err("Unexpected collection".into())
+    }
+}
+
+#[derive(Default)]
+pub struct Stored<T>(pub T);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum RecordMessage<M, R> {
+    Restore { restore: Records<R> },
+    Loaded { loaded: (String, Records<R>) },
+    Event(UiEvent<M>),
+}
+
+#[derive(Serialize)]
+pub struct RecordFrame<M, R> {
+    pub scene: Scene<M>,
+    #[serde(skip_serializing_if = "Changes::is_empty")]
+    pub changes: Changes<R>,
+}
+
+impl<T: RecordState> Stored<T> {
+    fn apply(
+        &mut self,
+        event: RecordMessage<T::Action, T::Record>,
+        retained: &Retained,
+    ) -> Result<RecordFrame<T::Action, T::Record>, String> {
+        let result = match event {
+            RecordMessage::Restore { restore } => self.0.restore(restore),
+            RecordMessage::Loaded {
+                loaded: (name, records),
+            } => self.0.loaded(name, records),
+            RecordMessage::Event(event) => self.0.handle(event),
+        };
+        // A rejected event must not leave writes for an unrelated future action.
+        let changes = std::mem::take(self.0.changes());
+        result?;
+        Ok(RecordFrame {
+            scene: self.0.body_with(retained),
+            changes,
+        })
+    }
+}
+
+impl<T: RecordState> App for Stored<T> {
+    type Message = RecordMessage<T::Action, T::Record>;
+    type Frame = RecordFrame<T::Action, T::Record>;
+    fn update(&mut self, event: Self::Message) -> Result<Self::Frame, String> {
+        self.apply(event, &Retained::default())
+    }
+}
+impl<T: RecordState> RetainedApp for Stored<T> {
+    fn render(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize, String> {
+        self.apply(event, retained)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Page, View};
+    use serde_json::{from_value, json, to_value};
+    #[derive(Default)]
+    struct Model {
+        changes: Changes<u32>,
+        total: u32,
+    }
+    impl UiApp for Model {
+        type Action = u32;
+        fn handle(&mut self, event: UiEvent<u32>) -> Result<(), String> {
+            if let UiEvent::Action(value) = event {
+                self.changes.put("index", value);
+                if value == 0 {
+                    return Err("bad".into());
+                }
+                self.changes.put_in("item", "count", value);
+                self.changes.remove_in("item", "old");
+                self.changes.load("item");
+            }
+            Ok(())
+        }
+        fn body(&self) -> Scene<u32> {
+            Page::new("Page", View::text(self.total.to_string())).into()
+        }
+    }
+    impl RecordState for Model {
+        type Record = u32;
+        fn changes(&mut self) -> &mut Changes<u32> {
+            &mut self.changes
+        }
+        fn restore(&mut self, rows: Records<u32>) -> Result<(), String> {
+            self.total = rows.into_iter().map(|(_, n)| n).sum();
+            Ok(())
+        }
+        fn loaded(&mut self, name: String, rows: Records<u32>) -> Result<(), String> {
+            assert_eq!(name, "item");
+            self.restore(rows)
+        }
+    }
+    #[test]
+    fn output_contains_only_accepted_changes_and_requested_pages() {
+        let mut app = Stored::<Model>::default();
+        let mut step = |v| {
+            app.update(from_value(v).unwrap())
+                .map(|r| to_value(r).unwrap())
+        };
+        assert_eq!(
+            step(json!({"restore":[["a",1],["b",2]]})).unwrap()["scene"]["body"]["text"],
+            "3"
+        );
+        assert!(step(json!({"action":0})).is_err());
+        let frame = step(json!({"action":7})).unwrap();
+        assert_eq!(
+            frame["changes"],
+            json!({
+               "writes":[{"put":["","index",7]},{"put":["item","count",7]},{"remove":["item","old"]}],
+               "load":"item"
+            })
+        );
+        let frame = step(json!({"loaded":["item",[["count",7]]]})).unwrap();
+        assert!(frame.get("changes").is_none());
+        assert_eq!(frame["scene"]["body"]["text"], "7");
+    }
+}

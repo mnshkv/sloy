@@ -1798,3 +1798,113 @@ test('color pairs own only their overrides and restore previous inline priority 
   ).toEqual(['gold', 'important', ''])
   await expect(meta).toHaveAttribute('content', '#777777')
 })
+
+test('record storage loads selected collections, batches only changes and refuses a stale writer', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const errors: string[] = []
+    const key = 'records-test'
+    const db = await ui.openRecordStore<string>(key)
+    const other = await ui.openRecordStore<string>(key, e => errors.push(String(e)))
+    const binary = new Blob(['текст файла'], { type: 'text/plain' })
+    db.enqueue(
+      [
+        { put: ['', 'folder', 'A'] },
+        { put: ['doc/1', 'text', 'first'] },
+        { put: ['doc/2', 'text', 'second'] },
+      ],
+      [
+        { collection: 'doc/1', id: 'one', data: binary },
+        { collection: 'doc/1', id: 'two', data: binary },
+        { collection: 'doc/2', id: 'one', data: binary },
+      ],
+    )
+    db.enqueue([{ put: ['doc/1', 'text', 'changed'] }, { put: ['doc/1', 'other', 'x'] }])
+    await db.flush()
+    const snapshot = await ui.openRecordStore<string>(key)
+    const startup = snapshot.initial
+    await snapshot.close()
+    const file = await (await db.file('doc/1', 'one'))!.text()
+    other.enqueue([{ put: ['', 'folder', 'stale'] }, { clear: 'doc/1' }])
+    const stale = await other.flush().then(
+      () => false,
+      () => true,
+    )
+    await other.close().catch(() => {})
+    db.enqueue([{ keepFiles: ['doc/1', ['one']] }, { remove: ['doc/1', 'other'] }])
+    const rows = await db.load('doc/1')
+    const kept = Boolean(await db.file('doc/1', 'one'))
+    const dropped = !(await db.file('doc/1', 'two'))
+    db.enqueue([{ clear: 'doc/1' }])
+    await db.close()
+    const restored = await ui.openRecordStore<string>(key)
+    const after = await restored.load('doc/1')
+    const sibling = await restored.load('doc/2')
+    const files = [
+      Boolean(await restored.file('doc/1', 'one')),
+      Boolean(await restored.file('doc/2', 'one')),
+    ]
+    await restored.close()
+    return { startup, stale, rows, kept, dropped, file, errors, after, sibling, files }
+  }, './index.js')
+  expect(result.startup).toEqual({ revision: 1, rows: [['folder', 'A']] })
+  expect(result.errors).toHaveLength(1)
+  expect(result.stale).toBe(true)
+  expect(result.rows).toEqual([['text', 'changed']])
+  expect(result.kept && result.dropped).toBe(true)
+  expect(result.file).toBe('текст файла')
+  expect(result.after).toEqual([])
+  expect(result.sibling).toEqual([['text', 'second']])
+  expect(result.files).toEqual([false, true])
+})
+
+test('a failed storage transaction leaves the prior version untouched and can be retried', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    let errors = 0
+    const db = await ui.openRecordStore<string>('retry', () => {
+      errors++
+    })
+    db.enqueue([{ put: ['', 'a', 'first'] }])
+    await db.flush()
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ): IDBRequest<IDBValidKey> {
+      if (value === 'fail') throw new DOMException('disk full', 'QuotaExceededError')
+      return put.call(this, value, key)
+    }
+    let failed: boolean
+    try {
+      db.enqueue([{ put: ['', 'a', 'next'] }, { put: ['', 'b', 'fail'] }])
+      failed = await db.flush().then(
+        () => false,
+        () => true,
+      )
+    } finally {
+      IDBObjectStore.prototype.put = put
+    }
+    const reader = await ui.openRecordStore<string>('retry')
+    const before = reader.initial
+    await reader.close()
+    await db.retry()
+    const after = await db.load('')
+    await db.close()
+    return { errors, failed, before, after }
+  }, './index.js')
+  expect(result).toEqual({
+    errors: 1,
+    failed: true,
+    before: { revision: 1, rows: [['a', 'first']] },
+    after: [
+      ['a', 'next'],
+      ['b', 'fail'],
+    ],
+  })
+})
