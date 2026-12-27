@@ -23,6 +23,8 @@ export function buildId() {
 }
 export type ReleaseOptions = {
   beforeReload?: () => Promise<void> | void
+  /** Cache the shell for a future launch without claiming the installer tab. */
+  installer?: boolean
   /** By default wait until all modal drafts have closed. Settings can opt in. */
   allowInDialog?: (dialog: HTMLDialogElement) => boolean
   onAvailable: (apply: () => Promise<void>) => void
@@ -132,20 +134,19 @@ export async function watchReleases(options: ReleaseOptions) {
       () => {
         const previous = controller
         controller = sw.controller
-        if (!previous || !controller || controller === previous) return
+        if (!controller || controller === previous) return
         // Another window might have accepted the update. Keep this editor open
         // until its own user has chosen to reload as well.
         if (applying) void reload().catch(warn)
-        else announce()
+        else if (previous) announce()
       },
       { signal },
     )
     try {
       registration = await sw.register('./sw.js', { updateViaCache: 'none' })
-      // The first Home Screen launch can race the installer tab's activation.
-      // If claim() ran while this navigation was still being committed, ask the
-      // active worker to cover this new client without a reload or lost input.
-      if (!sw.controller) {
+      // Wait for a mounted client to request first control. The installer
+      // may disappear while a Home Screen navigation is still committing.
+      if (!options.installer && !sw.controller) {
         let claimed: ServiceWorker | null = null
         const claim = (worker: ServiceWorker | null) => {
           if (signal.aborted || sw.controller || !worker || worker === claimed) return

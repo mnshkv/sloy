@@ -20,18 +20,26 @@ self.addEventListener('install', event => {
     })(),
   )
 })
+let accepted = false
 self.addEventListener('message', e => {
-  if (e.data === 'activate') e.waitUntil(self.skipWaiting())
+  if (e.data === 'activate') {
+    // An update accepted in the guide must also claim that window if the
+    // previous version's cache has already been evicted.
+    accepted = true
+    e.waitUntil(self.skipWaiting())
+  }
   if (e.data === 'claim') e.waitUntil(self.clients.claim())
 })
 self.addEventListener('activate', event => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys()
-      await Promise.all(
-        keys.filter(key => key.startsWith(prefix) && key !== name).map(key => caches.delete(key)),
-      )
-      await self.clients.claim()
+      const previous = keys.filter(key => key.startsWith(prefix) && key !== name)
+      await Promise.all(previous.map(key => caches.delete(key)))
+      // A first install can overlap navigation from the guide to the app.
+      // Claiming a provisional WebKit client can leave the committed page
+      // without a controller. The mounted app requests its own first claim.
+      if (accepted || previous.length) await self.clients.claim()
     })(),
   )
 })

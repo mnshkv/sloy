@@ -1838,6 +1838,10 @@ test('initial registration can claim a concurrent launch after activation, witho
       }),
     })
     Object.defineProperty(navigator, 'serviceWorker', { value: service, configurable: true })
+    worker.state = 'activated'
+    const installer = await ui.watchReleases({ installer: true, onAvailable: () => tries.push('update') })
+    installer.dispose()
+    worker.state = 'activating'
     const updates = await ui.watchReleases({ onAvailable: () => tries.push('reload') })
     const before = tries.length
     worker.state = 'activated'

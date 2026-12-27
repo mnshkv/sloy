@@ -40,21 +40,22 @@ if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/ru
 async function checkBrowser(engine, url, template, directory) {
   const browser = await engine.launch()
   try {
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       viewport: { width: 382, height: 678 },
       screen: { width: 466, height: 678 },
       hasTouch: true,
       isMobile: true,
     })
-    page.setDefaultTimeout(8000)
+    context.setDefaultTimeout(8000)
+    const installer = await context.newPage()
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
-    await page.goto(url)
-    await page.locator('.install').waitFor()
-    assert.equal(await page.locator('html').getAttribute('data-sl-theme'), palettes[template])
+    context.on('weberror', error => errors.push(error.error().message))
+    await installer.goto(url)
+    await installer.locator('.install').waitFor()
+    assert.equal(await installer.locator('html').getAttribute('data-sl-theme'), palettes[template])
     // CSS minifiers can shorten, split or normalize color expressions.
     // Read what the browser actually paints in the light palette.
-    const preset = await page.evaluate(() => {
+    const preset = await installer.evaluate(() => {
       const probe = document.createElement('span')
       probe.style.cssText = 'color-scheme:light;color:var(--sl-accent)'
       document.body.append(probe)
@@ -63,10 +64,26 @@ async function checkBrowser(engine, url, template, directory) {
       return color
     })
     assert.equal(preset, palettes[template] === 'material3' ? 'rgb(103, 80, 164)' : 'rgb(0, 136, 255)')
-    assert.equal(await page.title(), title)
-    assert.equal(await page.locator('.sl-page').count(), 0)
+    assert.equal(await installer.title(), title)
+    assert.equal(await installer.locator('.sl-page').count(), 0)
+    // Exercise both paths. Switch immediately for most templates. For one
+    // project, finish installing and leave the network before first launch.
+    if (template === 'minimal') {
+      await installer.waitForFunction(
+        async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated',
+      )
+      assert.equal(await installer.evaluate(() => navigator.serviceWorker.controller), null)
+      await context.setOffline(true)
+    }
+    const page = template === 'minimal' ? await context.newPage() : installer
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
-    await page.reload()
+    if (page === installer) await page.reload()
+    else {
+      await page.goto(url)
+      await page.getByRole('progressbar').waitFor()
+      assert(await page.evaluate(() => !!navigator.serviceWorker.controller))
+      await context.setOffline(false)
+    }
     const open = async () => {
       if (template === 'notes') {
         await page.getByRole('button', { name: 'Выходные у моря' }).tap()
@@ -211,6 +228,24 @@ async function checkBrowser(engine, url, template, directory) {
     await accept.waitFor()
     assert.equal(await version(), previous)
     await checkSaved()
+    if (page !== installer) {
+      // The guide has no controller. Accept there after evicting only the
+      // old cache, and keep the open editor on its current build.
+      await installer.bringToFront()
+      const update = installer.getByRole('button', { name: 'Обновить', exact: true })
+      await update.waitFor()
+      assert(
+        await installer.evaluate(async original => {
+          const key = (await caches.keys()).find(name => name.endsWith('-' + original))
+          return key && caches.delete(key)
+        }, previous),
+      )
+      await Promise.all([installer.waitForEvent('load'), update.click()])
+      assert.equal(await installer.locator('meta[name="sloy-build"]').getAttribute('content'), hash)
+      await page.bringToFront()
+      assert.equal(await version(), previous)
+      await checkSaved()
+    }
     await Promise.all([page.waitForEvent('load'), accept.click()])
     assert.equal(await version(), hash)
     await open()

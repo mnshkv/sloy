@@ -114,6 +114,7 @@ export async function launchApp(
     else {
       await requireStandalone(start, install)
       await watchReleases({
+        installer: !app,
         beforeReload: () => app?.flush?.(),
         onAvailable: apply => toast('Есть новая версия', { label: 'Обновить', run: apply }),
       })

@@ -1,6 +1,14 @@
 import '@sloy/ui/base.css'
 import './theme.css'
-import { bindAppearance, h, mountLocal, requireStandalone, toast, watchReleases } from '@sloy/ui'
+import {
+  bindAppearance,
+  h,
+  mountLocal,
+  requireStandalone,
+  standalone,
+  toast,
+  watchReleases,
+} from '@sloy/ui'
 
 const root = document.querySelector<HTMLElement>('#app')!
 bindAppearance()
@@ -33,6 +41,7 @@ async function boot() {
   )
   if (import.meta.env.PROD) {
     await watchReleases({
+      installer: !standalone(),
       onAvailable: apply => toast('Есть новая версия', { label: 'Обновить', run: apply }),
     })
   }

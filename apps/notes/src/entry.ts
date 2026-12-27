@@ -16,6 +16,7 @@ window.addEventListener('unhandledrejection', e => problem(e.reason))
 async function register(app?: import('./app').NotesApp) {
   if (!import.meta.env.PROD) return
   const releases = await watchReleases({
+    installer: !app,
     beforeReload: () => app?.writer.flush(),
     allowInDialog: dialog => dialog.classList.contains('notes-settings'),
     onAvailable: apply => {
