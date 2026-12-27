@@ -16,6 +16,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { webkit } from '@playwright/test'
+import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
 
 import { frameworkManifest, output as out, references, starters } from './distribution.mjs'
@@ -28,7 +29,7 @@ if (offline) {
   env.npm_config_offline = 'true'
 }
 const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, env, stdio: 'inherit' })
-const npm = (cwd, ...args) => run(cwd, process.platform === 'win32' ? 'npm.cmd' : 'npm', ...args)
+const npm = (cwd, ...args) => run(cwd, ...npmCommand(), ...args)
 const read = file => readFileSync(file, 'utf8')
 const list = dir =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -55,6 +56,11 @@ function checkWasm(file) {
   }
 }
 function checkSource(dir) {
+  assert.deepEqual(
+    list(join(dir, 'tests')).filter(file => file.endsWith('.ts')),
+    list('tests').filter(file => file.endsWith('.ts')),
+    'The source archive must contain the complete browser test suite',
+  )
   for (const file of list(dir)) {
     assert(
       !file
@@ -167,7 +173,13 @@ function installCLI(file, version) {
     assert.equal(read(join(cwd, 'node_modules/sloy-sdk', file)), read(join('examples/catalog/dist', file)))
   }
   const cli = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'sloy.cmd' : 'sloy')
-  const command = (...args) => execFileSync(cli, args, { cwd, env, encoding: 'utf8' }).trim()
+  assert(existsSync(cli), 'npm must install the Sloy executable')
+  const [program, ...prefix] =
+    process.platform === 'win32'
+      ? [process.execPath, join(cwd, 'node_modules/sloy-sdk/scripts/sloy.mjs')]
+      : [cli]
+  const command = (...args) =>
+    execFileSync(program, [...prefix, ...args], { cwd, env, encoding: 'utf8' }).trim()
   assert.equal(command('--version'), version)
   const diagnostics = JSON.parse(command('doctor', '--json'))
   assert(diagnostics.ok)

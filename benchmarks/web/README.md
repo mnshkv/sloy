@@ -4,7 +4,7 @@
 
 ## Измерения на Apple M3
 
-[Таблицы результатов за 27 декабря 2026 года](reports/2026-12-27/README.md) · [Сводный CSV](reports/2026-12-27/summary.csv) · [Исходные наблюдения](reports/2026-12-27/raw.json.gz) · [Скачать автономный HTML](https://github.com/mnshkv/sloy/raw/refs/heads/next/benchmarks/web/reports/2026-12-27/report.html)
+[Таблицы результатов за 27 декабря 2026 года](reports/2026-12-27/README.md) · [Сводный CSV](reports/2026-12-27/summary.csv) · [Исходные наблюдения](reports/2026-12-27/raw.json.gz) · [Скачать автономный HTML](https://github.com/mnshkv/sloy/raw/refs/tags/v0.2.0-alpha.1/benchmarks/web/reports/2026-12-27/report.html)
 
 В WebKit 27.2 экран на Sloy загрузил **202,2 КБ** после gzip. У React получилось 164,8 КБ, у Expo 229,4 КБ, у Flutter с CanvasKit 3 808,2 КБ. Медиана первого открытия у Sloy и React была близкой — 286,6 и 283,5 мс соответственно. У Flutter JS она составила 632,3 мс. Зато при открытии и закрытии карточки после прогрева p95 отклика у Flutter JS был ниже — 11,5 мс против 17,2 мс у Sloy. В WebKit обе сборки Flutter запустили JavaScript.
 

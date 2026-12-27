@@ -18,7 +18,7 @@ npm run dev
 
 Имя шаблона указано в `package.json` в поле `sloy.template`. В чистом проекте `app` выполните `npm run add -- screen user_profile --title "Профиль"` и `npm run add -- component profile_card`. В новом экране можно вызвать `crate::components::profile_card::view("Анна")`. Команда добавления экрана обновляет `src/screens/mod.rs` и навигацию стартовой страницы.
 
-В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
+В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/APPLICATIONS.md).
 
 ## Настроить оформление
 
@@ -31,11 +31,11 @@ npm run dev
 }
 ```
 
-В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/THEMING.md).
 
 ## Графика и возможности устройства
 
-Для статичного фона достаточно `View::mesh_gradient`. Чтобы разрешить движение, выполните `npm pkg set sloy.shaders=true --json` и перезапустите сборку или сервер разработки. Отключить модуль можно командой `npm pkg delete sloy.shaders`. [Пример системной отправки и графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
+Для статичного фона достаточно `View::mesh_gradient`. Чтобы разрешить движение, выполните `npm pkg set sloy.shaders=true --json` и перезапустите сборку или сервер разработки. Отключить модуль можно командой `npm pkg delete sloy.shaders`. [Пример системной отправки и графики](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/PLATFORM.md).
 
 ## Проверить и установить
 
@@ -47,4 +47,4 @@ npm run serve
 
 В готовой сборке обычная вкладка показывает инструкцию по установке. Для проверки на телефоне разместите содержимое `dist` на HTTPS-сервере и добавьте приложение на экран «Домой». Запустите его с иконки. Для обновлений сохраняйте адрес и путь.
 
-`LocalState` хранит небольшой снимок в localStorage в открытом виде. Шаблон `notes` подключает `Stored`, `RecordState` и `mountRecords`. Он хранит индекс, документы и вложения локально в IndexedDB. [Как устроены документы и поиск](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Изменяя схему, предусмотрите чтение старых снимков. Удаление данных сайта очищает хранилище.
+`LocalState` хранит небольшой снимок в localStorage в открытом виде. Шаблон `notes` подключает `Stored`, `RecordState` и `mountRecords`. Он хранит индекс, документы и вложения локально в IndexedDB. [Как устроены документы и поиск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/DOCUMENTS.md). Изменяя схему, предусмотрите чтение старых снимков. Удаление данных сайта очищает хранилище.

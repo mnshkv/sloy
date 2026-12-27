@@ -1,6 +1,7 @@
 // Exercise the generated projects outside the monorepo. No ancestor workspace,
 // global JS package, previously built wasm file or running server is required.
 import { execFileSync } from 'node:child_process'
+import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
 import {
   readdirSync,
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 import { webkit, chromium } from '@playwright/test'
+import { createServer } from 'vite'
 import { createApp, version } from './new.mjs'
 import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
@@ -30,6 +32,9 @@ const palettes = {
 const title = 'Тест "UI" </title><b>& $&'
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
+const [npmFile, ...npmArgs] = npmCommand()
+const runNpm = (cwd, ...args) =>
+  execFileSync(npmFile, [...npmArgs, ...args], { cwd, env, stdio: 'inherit' })
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
 
 async function checkBrowser(engine, url, template, directory) {
@@ -234,28 +239,41 @@ async function checkGuide(cwd) {
   }
   writeFileSync(join(cwd, 'src/lib.rs'), block('rust'))
   writeFileSync(join(cwd, 'main.ts'), block('ts'))
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
-    cwd,
-    env,
-    stdio: 'inherit',
-  })
-  await withBuild(join(cwd, 'dist'), async url => {
-    const browser = await webkit.launch()
-    try {
-      const page = await browser.newPage()
-      page.setDefaultTimeout(6000)
+  runNpm(cwd, 'run', 'build')
+  const browser = await webkit.launch()
+  async function submit(url, installed) {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(10000)
+    if (installed)
       await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
-      await page.goto(url)
-      const input = page.getByRole('textbox', { name: 'Имя' })
-      assert(await page.getByRole('button', { name: 'Поздороваться' }).isDisabled())
-      await input.fill('Анна')
-      await input.press('Enter')
-      await page.getByText('Привет, Анна!', { exact: true }).waitFor()
-      console.log('webkit guide example built, typed and submitted')
+    await page.goto(url)
+    const input = page.getByRole('textbox', { name: 'Имя' })
+    assert(await page.getByRole('button', { name: 'Поздороваться' }).isDisabled())
+    await input.fill('Анна')
+    await input.press('Enter')
+    await page.getByText('Привет, Анна!', { exact: true }).waitFor()
+    await page.close()
+  }
+  try {
+    const dev = await createServer({ root: cwd, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+    try {
+      await dev.listen()
+      await submit(dev.resolvedUrls.local[0], false)
     } finally {
-      await browser.close()
+      await dev.close()
     }
-  })
+    await withBuild(join(cwd, 'dist'), async url => {
+      const tab = await browser.newPage()
+      await tab.goto(url)
+      await tab.locator('.sl-install').waitFor({ timeout: 6000 })
+      assert.equal(await tab.getByRole('textbox').count(), 0)
+      await tab.close()
+      await submit(url, true)
+    })
+    console.log('webkit guide example passed in dev, installer tab and standalone')
+  } finally {
+    await browser.close()
+  }
 }
 
 // Run the public single-file application unchanged with the generated host.
@@ -264,9 +282,7 @@ async function checkApplicationGuide(cwd) {
   const code = guide.split('```rust\n')[1]?.split('\n```')[0]
   assert(code, 'Missing application example')
   writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-  for (const command of ['test', 'build'])
-    execFileSync(npm, ['run', command], { cwd, env, stdio: 'inherit' })
+  for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
   await withBuild(join(cwd, 'dist'), async url => {
     const browser = await webkit.launch()
     try {
@@ -295,8 +311,7 @@ async function checkPlatformGuide(cwd) {
   const code = guide.split('```rust\n')[1]?.split('\n```')[0]
   assert(code, 'Missing platform example')
   writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
-  const run = (...args) =>
-    execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, env, stdio: 'inherit' })
+  const run = (...args) => runNpm(cwd, ...args)
   run('ci', '--no-audit', '--no-fund', '--prefer-offline')
   run('run', 'build')
   const dist = join(cwd, 'dist')
@@ -432,11 +447,7 @@ async function checkDocumentGuide(cwd) {
   const code = guide.split('```rust\n')[1]?.split('\n```')[0]
   assert(code, 'Missing document editor example')
   writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
-    cwd,
-    env,
-    stdio: 'inherit',
-  })
+  runNpm(cwd, 'run', 'build')
   await withBuild(join(cwd, 'dist'), async url => {
     const browser = await webkit.launch()
     try {
@@ -498,11 +509,7 @@ async function checkThemeGuide(cwd) {
     imports +
       "\nimport { mountLocal } from '@sloy/ui'\nawait mountLocal(document.querySelector('main')!, './app.wasm', 'Start', {key:'guide.theme'})\n",
   )
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
-    cwd,
-    env,
-    stdio: 'inherit',
-  })
+  runNpm(cwd, 'run', 'build')
   await withBuild(join(cwd, 'dist'), async url => {
     const browser = await webkit.launch()
     try {
@@ -595,9 +602,7 @@ try {
     assert(key && !storageKeys.has(key), 'Duplicate storage key')
     crates.add(crate)
     storageKeys.add(key)
-    const npm = (...args) =>
-      execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, env, stdio: 'inherit' })
-    npm('ci', '--no-audit', '--no-fund', '--prefer-offline')
+    runNpm(cwd, 'ci', '--no-audit', '--no-fund', '--prefer-offline')
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')

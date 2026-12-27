@@ -2,16 +2,18 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для устанавливаемых веб-приложений. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**Ветка разработки 0.2** · [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md) · [Предыдущий выпуск 0.1](https://github.com/mnshkv/sloy/releases/tag/v0.1.0-alpha.1)
+**Sloy 0.2 · Alpha 1** · [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.1/sloy-sdk.zip) · [Скачать каталог](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.1/sloy-catalog.zip) · [Все файлы выпуска](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.1)
+
+[Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
 ## Открыть каталог
 
-Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. Внутри 45 интерактивных примера с исходниками. Страница содержит сам модуль Wasm и работает без сети и сервера.
+Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. В каталоге 45 интерактивных примеров с исходным кодом. Страница содержит сам модуль Wasm и работает без сети и сервера.
 
 Для разработки из исходников понадобятся Node.js 22.13 или новее, npm и Rust через rustup. Версию Rust и цель `wasm32-unknown-unknown` задаёт [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
-git clone --branch next https://github.com/mnshkv/sloy.git
+git clone --branch v0.2.0-alpha.1 https://github.com/mnshkv/sloy.git
 cd sloy
 npm ci
 npm run dev
@@ -30,6 +32,8 @@ npm run dev
 Тему можно задать для всего приложения (`scene.theme("material3")`), части экрана (`view.theme("hig")`) или отдельного элемента. Для кнопки с `.style("save")` напишите правило `[data-sl-style="save"]` в `theme.css`. [Пример экрана и список переменных](docs/THEMING.md).
 
 ## Создать проект
+
+Распакуйте `sloy-sdk.zip` и откройте терминал в каталоге `sloy-sdk`. Из исходников те же команды работают в корне репозитория после `npm ci`.
 
 ```sh
 npm run new -- ../MyApp --name "Мой проект" --theme material3
@@ -78,7 +82,7 @@ npm run dev
 
 На телефоне при повторном запуске сначала читается индекс. При открытии документа загружаются его блоки. Пока пользователь печатает, браузер сохраняет курсор и обрабатывает составной ввод. Rust подтверждает изменения, а Sloy записывает изменённые блоки и метаданные в IndexedDB. [Минимальный редактор, границы хранения и замеры](docs/DOCUMENTS.md).
 
-Ранний прототип [apps/notes](https://github.com/mnshkv/sloy/tree/next/apps/notes) использует собственные TypeScript, CSS и сторонний редактор. У шаблона `notes` отдельное хранилище. Он запускается без зависимостей прототипа. Автоматического переноса пользовательских данных между ними нет.
+Ранний прототип [apps/notes](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.1/apps/notes) использует собственные TypeScript, CSS и сторонний редактор. У шаблона `notes` отдельное хранилище. Он запускается без зависимостей прототипа. Автоматического переноса пользовательских данных между ними нет.
 
 ## Как обновляется экран
 
@@ -107,7 +111,7 @@ Page::new("Мой проект", counter).into()
 
 ## Сравнение веб-приложений
 
-[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK. В [результатах на Apple M3](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) доступны таблицы, карточки PNG, CSV и исходные наблюдения.
+[Стенд Atlas](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.1/benchmarks/web) воспроизводит один экран на Sloy, чистом React с TypeScript, Expo Web и Flutter Web в режимах JavaScript и Wasm. Он измеряет холодное открытие, объём загрузки, отклик на касания и ввод, а также интервалы кадров при прокрутке в WebKit и Chromium. У стенда свои зависимости, которые не входят в SDK. В [результатах на Apple M3](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.1/benchmarks/web/reports/2026-12-27) доступны таблицы, карточки PNG, CSV и исходные наблюдения.
 
 ## Сборка и тесты
 
@@ -126,8 +130,8 @@ Page::new("Мой проект", counter).into()
 | `npm run bundle` | SDK, исходники, шесть шаблонов, каталог, два пакета TGZ и контрольные суммы в `artifacts/next` |
 | `npm run verify:bundle` | Установка CLI из архива и повторная сборка исходников и шаблонов вне репозитория |
 
-Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/next/apps/notes).
+Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.1/apps/notes).
 
 ## Статус
 
-Версия 0.2 находится в разработке. API и формат обмена могут измениться. Используйте библиотеку Rust и веб-слой одной версии. Полноэкранная сцена рассчитана на одно окно документа. Доступную для ввода область определяет браузер. Приложение не может занять системную полосу, которую ОС исключила из окна.
+Это предварительный выпуск 0.2. API и формат обмена могут измениться. Используйте библиотеку Rust и веб-слой одной версии. Полноэкранная сцена рассчитана на одно окно документа. Доступную для ввода область определяет браузер. Приложение не может занять системную полосу, которую ОС исключила из окна.

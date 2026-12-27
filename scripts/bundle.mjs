@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
+import { npmCommand } from './npm.mjs'
 import { createApp, version } from './new.mjs'
 import { output, references, starters, frameworkManifest } from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
@@ -92,6 +93,8 @@ function copySource() {
     'docs/PLATFORM.md',
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
+    'tests/measured.spec.ts',
+    'tests/photos.spec.ts',
     'tests/shaders.spec.ts',
     'tests/application.spec.ts',
     'tests/framework.spec.ts',
@@ -113,6 +116,7 @@ function copySource() {
       'icons',
       'library',
       'new',
+      'npm',
       'rust',
       'serve',
       'sloy',
@@ -163,6 +167,7 @@ function copySDK() {
   const dest = join(staging, 'sloy-sdk')
   for (const path of [
     'scripts/new.mjs',
+    'scripts/npm.mjs',
     'scripts/sloy.mjs',
     'rust-toolchain.toml',
     'templates',
@@ -196,8 +201,13 @@ function copySDK() {
   return dest
 }
 function pack(directory, required) {
+  const [npm, ...prefix] = npmCommand()
   const [packed] = JSON.parse(
-    run('npm', ['pack', directory, '--ignore-scripts', '--pack-destination', staging, '--json'], staging),
+    run(
+      npm,
+      [...prefix, 'pack', directory, '--ignore-scripts', '--pack-destination', staging, '--json'],
+      staging,
+    ),
   )
   if (packed.version !== version) throw new Error('Version mismatch in ' + directory)
   const names = new Set(packed.files.map(f => f.path))
@@ -239,6 +249,7 @@ try {
     'docs/PLATFORM.md',
     'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
+    'scripts/npm.mjs',
     'templates/app/add.mjs',
     'templates/project/lib.rs',
     'templates/tabs/src/lib.rs',

@@ -722,14 +722,14 @@ for (const theme of ['HIG', 'Material 3'] as const)
       await expect(coding).toHaveCSS('height', theme === 'HIG' ? '44px' : '48px')
       await expect(coding.locator('span')).toHaveCSS('height', '32px')
       await expect(action(filters, 'Архив')).toBeDisabled()
+      // Chromium switches offsetParent when the preview's fade finishes.
+      // Use the same viewport coordinates before and after each interaction.
       const positions = () =>
         filters.evaluate(group =>
-          Array.from(group.querySelectorAll('button'), node => [
-            node.offsetLeft,
-            node.offsetTop,
-            node.offsetWidth,
-            node.offsetHeight,
-          ]),
+          Array.from(group.querySelectorAll('button'), node => {
+            const { x, y, width, height } = node.getBoundingClientRect()
+            return [x, y, width, height]
+          }),
         )
       const before = await positions()
       await coding.press('Space')

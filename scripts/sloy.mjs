@@ -3,11 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { npmCommand } from './npm.mjs'
 import { add } from '../templates/app/add.mjs'
 import { createApp, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
   sloy new <каталог> [--name "Название"] [--theme hig|material3] [--shaders]
@@ -63,7 +63,7 @@ function doctor(json) {
   const installed = check('rustup', 'target', 'list', '--installed', '--toolchain', toolchain).split(/\s+/)
   const binary = join(root, 'packages/sloy/lib/package.json')
   const ui = existsSync(binary) ? JSON.parse(readFileSync(binary, 'utf8')).version : undefined
-  const npmVersion = check(npm, '--version')
+  const npmVersion = check(...npmCommand(), '--version')
   const checks = [
     [
       'Node.js',
@@ -114,7 +114,8 @@ function run() {
   const app = existsSync('package.json') && JSON.parse(readFileSync('package.json', 'utf8'))
   if (!app?.sloy || !existsSync('vendor/sloy/Cargo.toml'))
     throw new Error('Запустите эту команду из папки созданного проекта Sloy.')
-  const child = spawnSync(npm, ['run', command, '--', ...args], { stdio: 'inherit' })
+  const [npm, ...prefix] = npmCommand()
+  const child = spawnSync(npm, [...prefix, 'run', command, '--', ...args], { stdio: 'inherit' })
   if (child.error) throw child.error
   process.exitCode = child.status ?? 1
 }
