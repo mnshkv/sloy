@@ -255,3 +255,38 @@ test('a toolbar-free page leaves the outer rail clear across Duo window swaps an
     expect(result.empty).toBe(true)
   }
 })
+
+test('a toggle button exposes both pressed states and clears them on reuse', async ({ page }) => {
+  for (const compact of [false, true]) {
+    const entry = await loadProfile(page, compact)
+    const model = await page.evaluateHandle(async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const actions: string[] = []
+      const view = createScene<string>(document.querySelector('main')!, event => {
+        if ('action' in event) actions.push(event.action)
+      })
+      const show = (pressed?: boolean) =>
+        view.update({
+          kind: 'page',
+          title: 'Коллекция',
+          body: { kind: 'button', text: 'В избранном', on: pressed ? 'remove' : 'add', pressed },
+        })
+      show(false)
+      return { show, actions, dispose: view.dispose }
+    }, entry)
+    const button = page.getByRole('button', { name: 'В избранном' })
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await button.focus()
+    await page.keyboard.press('Space')
+    await model.evaluate(m => m.show(true))
+    await expect(button).toBeFocused()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(button).not.toHaveCSS('box-shadow', 'none')
+    await page.keyboard.press('Enter')
+    await model.evaluate(m => m.show())
+    await expect(button).toBeFocused()
+    expect(await button.getAttribute('aria-pressed')).toBeNull()
+    expect(await model.evaluate(m => m.actions)).toEqual(['add', 'remove'])
+    await model.evaluate(m => m.dispose())
+  }
+})

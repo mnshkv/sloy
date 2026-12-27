@@ -289,9 +289,7 @@ fn folders(
 ) -> View<usize> {
     retained.selection("folders", revision, selected)
         .column(names.len(), |index, active| {
-            View::button(names[index].clone(), index)
-                .key(&names[index])
-                .style(if active { "selected" } else { "folder" })
+            View::toggle_button(&names[index], active, index).key(&names[index])
         })
 }
 ```

@@ -191,6 +191,14 @@ pub enum View<M> {
         text: String,
         on: M,
     },
+    // Share the button wire format, including its DOM identity, so older
+    // hosts still render a working button and existing Button literals work.
+    #[serde(rename = "button")]
+    ToggleButton {
+        text: String,
+        pressed: bool,
+        on: M,
+    },
     FilterChips {
         label: String,
         items: Vec<FilterChip<M>>,
@@ -420,6 +428,15 @@ impl<M> View<M> {
     pub fn button(text: impl Into<String>, on: M) -> Self {
         Self::Button {
             text: text.into(),
+            on,
+        }
+    }
+    /// A button with a persistent pressed state. Keep its accessible name
+    /// stable and update `pressed` in response to `UiEvent::Action`.
+    pub fn toggle_button(text: impl Into<String>, pressed: bool, on: M) -> Self {
+        Self::ToggleButton {
+            text: text.into(),
+            pressed,
             on,
         }
     }

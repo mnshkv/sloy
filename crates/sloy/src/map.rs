@@ -120,6 +120,11 @@ impl<M> View<M> {
             Heading { text } => Heading { text },
             Text { text } => Text { text },
             Button { text, on } => Button { text, on: f(on) },
+            ToggleButton { text, pressed, on } => ToggleButton {
+                text,
+                pressed,
+                on: f(on),
+            },
             FilterChips { label, items } => FilterChips {
                 label,
                 items: items
@@ -394,6 +399,7 @@ mod tests {
                 V::slider("Count", 20, 0..=3, "set"),
                 V::segmented("Size", "s", [("s", "Small"), ("l", "Large")], "choose"),
                 V::progress("Result", 10, 3),
+                V::toggle_button("Pin", false, "pin"),
             ],
         )
         .transition(Transition::Slide, 7);
@@ -408,5 +414,9 @@ mod tests {
         assert_eq!(children[2]["value"], 3);
         assert_eq!(children[3]["on"], json!([42, "choose"]));
         assert_eq!(children[4]["value"], 3);
+        assert_eq!(
+            children[5],
+            json!({"kind": "button", "text": "Pin", "pressed": false, "on": [42, "pin"]})
+        );
     }
 }

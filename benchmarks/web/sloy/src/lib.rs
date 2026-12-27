@@ -87,7 +87,7 @@ impl Atlas {
         if self.mode == Mode::Editor {
             V::text(label).style("entry").key(id)
         } else {
-            V::button(label, Action::Select(id))
+            V::toggle_button(label, selected, Action::Select(id))
                 .style(if selected { "selected" } else { "entry" })
                 .key(id)
         }

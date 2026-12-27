@@ -22,6 +22,7 @@
 | Slider | `View::slider(label, n, 0..=10, on)` | `Input(on, text)`. Преобразуйте текст в `i32` |
 | Stepper | `View::stepper(label, n, 0..=10, on)` | `Input(on, text)` со следующим допустимым значением |
 | Button | `View::button(label, on)` | `Action(on)`. Вариант меняется через `.button_style(ButtonStyle::Prominent)` |
+| ToggleButton | `View::toggle_button(label, pressed, on)` | `Action(on)`. Храните состояние в модели и оставляйте подпись постоянной. В обычном и компактном веб-слоях кнопка передаёт `aria-pressed` |
 | Menu | `View::menu(label, [MenuAction::new(title, on)])` | `Action(on)` от выбранной команды. Можно задать значок, выделение и недоступность |
 | Alert | `scene.alert(Alert::new(id, title, message, cancel).confirm(label, on))` | При закрытии приходит действие отмены. Для удаления используйте `.destructive(label, on)` |
 | Theme | `view.theme("hig")` | Меняет оформление группы вместе с дочерними элементами |

@@ -20,7 +20,15 @@ let views = {}
 let events = 0
 function send(event) {
   const frame = full.send(event)
-  if (before) assert.deepEqual(before.send(event), frame)
+  if (before) {
+    const expected = before.send(event)
+    // The earlier SDK represented selection only through its named style.
+    // Require the new accessible state to agree with that exact selection.
+    for (const { body } of expected.body.body.children[2].children) {
+      if (body.body.kind === 'button') body.body.pressed ??= body.style.name === 'selected'
+    }
+    assert.deepEqual(expected, frame)
+  }
   assert.deepEqual(
     resolved.update(event, () => {}),
     frame,

@@ -82,6 +82,12 @@ export async function verify(browser, server, id, directory, capture) {
         return
       }
       await tap(page, 70, 181, status(1000, 1))
+      if (['sloy', 'sloy-page', 'react'].includes(id)) {
+        const entry = (n, pressed) =>
+          page.getByRole('button', { name: 'Entry 0000' + n, exact: true, pressed })
+        await entry(1, true).waitFor()
+        await entry(2, false).waitFor()
+      }
       await check(page, mode + '-selected', { selected: true })
       await tap(page, 425, 105, status(1000, 1, 'L'))
       await tap(page, 44, 45, 'Open / ' + status(1000, 1, 'L'))

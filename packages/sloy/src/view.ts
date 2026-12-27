@@ -54,7 +54,7 @@ type Primitive<M, Simple extends boolean = false> =
       children: Array<ChildView<M, Simple>>
     }
   | { kind: 'text' | 'heading'; text: string }
-  | { kind: 'button'; text: string; on: M }
+  | { kind: 'button'; text: string; pressed?: boolean; on: M }
   | { kind: 'navigationLink'; text: string; selected?: boolean; on: M }
   | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
   | { kind: 'textEditor'; label: string; value: string; on: M }
@@ -515,6 +515,11 @@ function patch<M>(
     case 'button':
     case 'text':
     case 'heading':
+      if (view.kind === 'button' && node.selected !== view.pressed) {
+        if (view.pressed === undefined) el.removeAttribute('aria-pressed')
+        else el.setAttribute('aria-pressed', String(view.pressed))
+        node.selected = view.pressed
+      }
       if (view.kind === 'navigationLink' && node.selected !== view.selected) {
         if (view.selected) el.setAttribute('aria-current', 'page')
         else if (node.selected) el.removeAttribute('aria-current')
