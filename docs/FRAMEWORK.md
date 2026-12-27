@@ -323,6 +323,131 @@ assert_eq!(visible.position(2), Some(0));
 
 При изменении текста, порядка записей или функции извлечения подписи увеличьте `revision` и вызовите `update` со всеми записями. Если `update` вернул `true`, измените версию списка для `Retained::selection`. Метод `position` переводит индекс исходной записи в позицию среди результатов, а `source_index` выполняет обратное преобразование. Для поиска без учёта регистра с удалением пробелов по краям запроса используйте `SearchKey` и `TextQuery`.
 
+### Приложение на 10 000 строк
+
+Создайте проект командой `npm run create -- ../Tickets --compact --name "Билеты"`. Замените содержимое `../Tickets/src/lib.rs` кодом ниже. В каталоге `../Tickets` выполните `npm ci` и `npm run dev`. Веб-слой и стили из генератора остаются без изменений.
+
+<details>
+<summary>Показать весь src/lib.rs</summary>
+
+```rust
+use serde::{Deserialize, Serialize};
+use sloy::{
+    ListRange, LiteralFilter, LocalState, Page, Retained, Scene, Search, UiApp, UiEvent, View,
+};
+
+pub struct Tickets {
+    names: Vec<String>,
+    visible: LiteralFilter,
+    range: ListRange,
+    revision: u64,
+    selected: Option<usize>,
+}
+
+impl Default for Tickets {
+    fn default() -> Self {
+        let names: Vec<_> = (1..=10_000).map(|n| format!("Билет № {n:05}")).collect();
+        Self {
+            visible: LiteralFilter::new(names.len()),
+            names,
+            range: ListRange::default(),
+            revision: 0,
+            selected: None,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub enum Action {
+    Start,
+    Search,
+    Range,
+    Select(usize),
+}
+
+impl UiApp for Tickets {
+    type Action = Action;
+
+    fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
+        match event {
+            UiEvent::Action(Action::Start) => {}
+            UiEvent::Input(Action::Search, text) => {
+                if self.visible.update(&self.names, 0, text, String::as_str) {
+                    self.revision += 1;
+                }
+            }
+            UiEvent::Input(Action::Range, range) => self.range = ListRange::parse(&range)?,
+            UiEvent::Toggle(Action::Select(id), on) if id < self.names.len() => {
+                self.selected = on.then_some(id);
+            }
+            _ => return Err("Неизвестное действие".into()),
+        }
+        Ok(())
+    }
+
+    fn body(&self) -> Scene<Action> {
+        self.body_with(&Retained::default())
+    }
+
+    fn body_with(&self, retained: &Retained) -> Scene<Action> {
+        let position = self.selected.and_then(|id| self.visible.position(id));
+        let count = self.visible.len();
+        let rows = retained
+            .selection("tickets", self.revision, position)
+            .lazy_list(
+                format!("Найдено {count}"),
+                56,
+                count,
+                self.range,
+                Action::Range,
+                |row, active| {
+                    let id = self.visible.source_index(row).unwrap();
+                    View::toggle(&self.names[id], active, Action::Select(id)).key(id)
+                },
+            );
+        let summary = match self.selected {
+            Some(id) => format!("Мой билет № {:05}", id + 1),
+            None => "Выберите один билет".into(),
+        };
+        Page::new("Билеты", View::column([View::text(summary), rows]))
+            .searchable(Search::new(
+                "Поиск по номеру",
+                self.visible.query(),
+                Action::Search,
+            ))
+            .into()
+    }
+}
+
+impl LocalState for Tickets {
+    type Snapshot = Option<usize>;
+
+    fn snapshot(&self) -> Self::Snapshot {
+        self.selected
+    }
+
+    fn snapshot_version(&self) -> Option<u64> {
+        Some(self.selected.map_or(0, |id| id as u64 + 1))
+    }
+
+    fn restore(&mut self, id: Self::Snapshot) -> Result<(), String> {
+        if id.is_some_and(|i| i >= self.names.len()) {
+            return Err("Неизвестный билет".into());
+        }
+        self.selected = id;
+        Ok(())
+    }
+}
+
+sloy::export!(sloy::Local<Tickets>, retained);
+```
+
+</details>
+
+В поиске введите `0025` и выберите билет № 00257. Смените запрос на `0026`. В выдаче галочка исчезнет, а номер над списком сохранится. Вернитесь к `0025`, затем обновите страницу. Поиск очистится, выбор сохранится. Это можно проверить в обоих вариантах оформления.
+
+В примере исходный порядок постоянный. Поэтому индекс служит идентификатором, а версия источника в `visible.update` равна нулю. После фильтрации меняется позиция билета на экране. Модель вычисляет её через `position`. В хранилище отправляется только выбранный индекс. У изменяемой коллекции сохраняйте стабильный ID записи и обновляйте версию источника при правке или перестановке.
+
 ## Низкоуровневый обмен
 
 Для декодирования данных в прикладной модели доступна `sloy::from_json::<T>(&str)`. Она использует тот же декодер, что и входящие события. Выбор декодера и совместимость с `serde_json` описаны в разделе [«JSON и размер Wasm»](https://github.com/mnshkv/sloy/blob/next/docs/SDK.md#json-и-размер-wasm). В распакованном SDK этот раздел находится в `README.md`.

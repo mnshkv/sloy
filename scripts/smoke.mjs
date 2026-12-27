@@ -276,6 +276,74 @@ async function checkGuide(cwd) {
   }
 }
 
+async function checkListGuide(cwd) {
+  const guide = readFileSync('docs/FRAMEWORK.md', 'utf8')
+  const code = guide.split('### Приложение на 10 000 строк\n')[1]?.split('```rust\n')[1]?.split('\n```')[0]
+  assert(code, 'Missing windowed selection example')
+  const file = join(cwd, 'src/lib.rs')
+  const model = readFileSync(file)
+  try {
+    writeFileSync(file, code + '\n')
+    runNpm(cwd, 'run', 'build')
+  } finally {
+    writeFileSync(file, model)
+  }
+  await withBuild(join(cwd, 'dist'), async url => {
+    for (const engine of [webkit, chromium]) {
+      const browser = await engine.launch()
+      try {
+        const page = await browser.newPage({
+          viewport: { width: 382, height: 678 },
+          isMobile: true,
+          hasTouch: true,
+        })
+        page.setDefaultTimeout(8000)
+        const errors = []
+        page.on('pageerror', error => errors.push(error.message))
+        await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+        await page.goto(url)
+        const search = page.getByRole('searchbox', { name: 'Поиск по номеру' })
+        const ticket = number => page.getByRole('checkbox', { name: 'Билет № ' + number })
+        const summary = page.getByText('Мой билет № 00257', { exact: true })
+        await ticket('00001').waitFor()
+        assert((await page.getByRole('checkbox').count()) < 100)
+        await page.locator('.sl-page-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
+        await ticket('10000').waitFor()
+        await page.locator('.sl-page-scroll').evaluate(el => el.scrollTo(0, 0))
+        await ticket('00001').waitFor()
+        await search.fill('0025')
+        await ticket('00250').check()
+        await ticket('00257').check()
+        await summary.waitFor()
+        assert(!(await ticket('00250').isChecked()))
+        await search.fill('0026')
+        await ticket('00260').waitFor()
+        assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 0)
+        await summary.waitFor()
+        await search.fill('0025')
+        assert(await ticket('00257').isChecked())
+        await search.fill('99999')
+        await page.getByText('Найдено 0', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('checkbox').count(), 0)
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+        await page.context().setOffline(true)
+        await page.reload()
+        await summary.waitFor()
+        assert.equal(await search.inputValue(), '')
+        await search.fill('00257')
+        assert(await ticket('00257').isChecked())
+        await ticket('00257').uncheck()
+        await page.reload()
+        await page.getByText('Выберите один билет', { exact: true }).waitFor()
+        assert.deepEqual(errors, [])
+        console.log(engine.name(), 'compact list guide filtered 10,000 rows and restored selection offline')
+      } finally {
+        await browser.close()
+      }
+    }
+  })
+}
+
 // Run the public single-file application unchanged with the generated host.
 async function checkApplicationGuide(cwd) {
   const guide = readFileSync('docs/APPLICATIONS.md', 'utf8')
@@ -643,6 +711,7 @@ try {
     })
     if (template === 'minimal') {
       await checkDev(cwd, env)
+      await checkListGuide(cwd)
       await checkThemeGuide(cwd)
       await checkDocumentGuide(cwd, true)
     }
