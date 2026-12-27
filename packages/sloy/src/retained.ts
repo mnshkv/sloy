@@ -15,6 +15,12 @@ function emptyParts<M>(): Parts<M> {
 // can mutate a View and pass the same object to createView again.
 export const wireParts = new WeakSet<object>()
 type RowChanges<M> = { kind: 'rowChanges'; changes: [number, View<M>][] }
+// A delta describes one particular pair of row arrays. Neither array
+// should keep an older frame alive across a long run of selections.
+export const columnChanges = new WeakMap<
+  readonly unknown[],
+  WeakMap<readonly unknown[], RowChanges<unknown>['changes']>
+>()
 type WireView<M> =
   View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> | RowChanges<M> }
 
@@ -41,6 +47,7 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
             children[index] = expand(row)
           }
           if (body.kind === 'lazyList') wireRows.add(children)
+          else columnChanges.set(children, new WeakMap([[body.children, changes]]))
           body = { ...body, children }
         }
       } else if (view.body) body = expand(view.body)

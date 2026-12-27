@@ -8,7 +8,7 @@ import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.j
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { WindowRows, type WindowSlice } from './window.js'
-import { wireParts } from './retained.js'
+import { columnChanges, wireParts } from './retained.js'
 import {
   bindSegments,
   bindChips,
@@ -391,11 +391,16 @@ function patchChildren<M>(
   lastRows?: readonly unknown[],
 ) {
   const old = node.children
+  // Only a delta based on this exact applied column can bypass the scan.
+  // A native edit, a remount or a failed update needs the ordinary walk.
+  const changes = lastRows && columnChanges.get(children)?.get(lastRows)
+  const count = changes?.length ?? children.length
   // An ordinary update from Wasm contains new objects but the same sequence
   // of keys. Don't build hash tables or touch the DOM for that sequence.
   let aligned = old?.length === children.length
   if (aligned) {
-    for (let i = 0; i < children.length; i++) {
+    for (let j = 0; j < count; j++) {
+      const i = changes ? changes[j][0] : j
       const child = children[i]
       if (lastRows && lastRows[i] === child) continue
       if (old![i].key !== (child.kind === 'keyed' ? child.key : undefined)) {
@@ -406,7 +411,8 @@ function patchChildren<M>(
   }
   if (old && aligned) {
     let replaced: Mounted<M>[] | undefined
-    for (let i = 0; i < children.length; i++) {
+    for (let j = 0; j < count; j++) {
+      const i = changes ? changes[j][0] : j
       // Only immutable rows from a successfully applied Wasm frame can
       // share their identity. Native edits clear that frame up the tree.
       if (lastRows && lastRows[i] === children[i]) continue

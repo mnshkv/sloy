@@ -1453,6 +1453,73 @@ for (const kind of ['column', 'lazyList'] as const)
     expect(result.after).toEqual({ value: 'Ира', same: true, actions: ['Вторая', 'После ввода'] })
   })
 
+test('only the exact acknowledged pair can skip a column scan', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { columnChanges, wireParts } = await import('./' + 'retained.js')
+    const root = document.querySelector('main')!
+    const events: string[] = []
+    const host = createView<string>(root, e => {
+      if ('action' in e) events.push(e.action)
+    })
+    const button = (key: string, text = key) => ({
+      kind: 'keyed' as const,
+      key,
+      body: { kind: 'button' as const, text, on: text },
+    })
+    const original = [button('a'), button('b'), button('c')]
+    type Rows = typeof original
+    const show = (children: Rows, previous?: Rows, changed: number[] = []) => {
+      const parent = { kind: 'column' as const, children }
+      wireParts.add(parent)
+      if (previous)
+        columnChanges.set(children, new WeakMap([[previous, changed.map(i => [i, children[i]])]]))
+      host.update(parent)
+    }
+    show(original)
+    const middle = root.querySelectorAll('button')[1]
+    // The bridge shares all unchanged child references. A sparse patch
+    // should not even read the unrelated array slots.
+    let reads = 0
+    const selected = [button('a', 'A'), original[1], original[2]]
+    Object.defineProperty(selected, 1, {
+      get() {
+        reads++
+        return original[1]
+      },
+    })
+    show(selected, original, [0])
+    const visited = reads
+    const skipped = [selected[0], button('b', 'B'), selected[2]]
+    const later = [skipped[0], skipped[1], button('c', 'C')]
+    // A frame can be acknowledged by another renderer or not mounted.
+    // Its delta cannot be applied to the current DOM as-is.
+    show(later, skipped, [2])
+    const same = middle === root.querySelectorAll('button')[1]
+    const click = () => root.querySelectorAll('button').forEach(b => b.click())
+    click()
+    const moved = [later[2], later[1], later[0]]
+    show(moved, later, [0, 2])
+    click()
+    let duplicate = false
+    try {
+      show([later[0], later[1], later[0]], moved, [0])
+    } catch (error) {
+      duplicate = String(error).includes('Duplicate sibling key')
+    }
+    show(original)
+    click()
+    host.dispose()
+    return { visited, same, events, duplicate }
+  }, './index.js')
+  expect(result).toEqual({
+    visited: 0,
+    same: true,
+    events: ['A', 'B', 'C', 'C', 'B', 'A', 'a', 'b', 'c'],
+    duplicate: true,
+  })
+})
+
 test('a sibling error before paint does not acknowledge previously unseen lazy rows', async ({ page }) => {
   const result = await page.evaluate(async entry => {
     const { createView }: UI = await import(entry)

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openBridge } from '../../../packages/sloy/lib/bridge.js'
-import { sceneBridge } from '../../../packages/sloy/lib/retained.js'
+import { columnChanges, sceneBridge } from '../../../packages/sloy/lib/retained.js'
 import { dist } from './config.mjs'
 
 const { values } = parseArgs({ options: { baseline: { type: 'boolean' } } })
@@ -18,6 +18,7 @@ const wire = await openBridge(module)
 const bytes = value => Buffer.byteLength(JSON.stringify(value))
 let views = {}
 let events = 0
+let previousRows
 function send(event) {
   const frame = full.send(event)
   if (before) {
@@ -29,13 +30,21 @@ function send(event) {
     }
     assert.deepEqual(expected, frame)
   }
-  assert.deepEqual(
-    resolved.update(event, () => {}),
-    frame,
-  )
+  const tree = resolved.update(event, () => {})
+  assert.deepEqual(tree, frame)
+  const rows = tree.body.body.children[2]
   const raw = wire.send(event, { views, rowChanges: true })
   const list = raw.body.body.children[2]
   assert.equal(list.name, 'list')
+  if (rows.kind === 'column' && list.body?.kind === 'rowChanges' && list.body.changes.length) {
+    const delta = columnChanges.get(rows.children)?.get(previousRows)
+    assert.deepEqual(delta, list.body.changes)
+    const changed = new Set(delta.map(([index]) => index))
+    rows.children.forEach((item, i) => {
+      if (!changed.has(i)) assert.equal(item, previousRows[i])
+    })
+  }
+  previousRows = rows.children
   views = { list: list.version }
   events++
   return { rows: list.body?.changes?.length, full: bytes(frame), wire: bytes(raw) }
