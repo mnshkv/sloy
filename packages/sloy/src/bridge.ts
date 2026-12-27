@@ -8,15 +8,23 @@ type Instance = {
 
 export type ModuleSource = string | URL | WebAssembly.Module
 
+async function load(url: string | URL) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
+  return response
+}
+
+function streamable(response: Response) {
+  // A generic static host may add a charset. Streaming requires the bare
+  // MIME type. Read the same response as bytes for all other content types.
+  return response.headers.get('content-type')?.trim().toLowerCase() === 'application/wasm'
+}
+
 /** Start compilation alongside the application bundle. The caller owns
  * the module's lifetime. Compiled code is shared, mutable instances are not. */
 export async function compileModule(url: string | URL): Promise<WebAssembly.Module> {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
-  if (
-    typeof WebAssembly.compileStreaming === 'function' &&
-    response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/wasm'
-  )
+  const response = await load(url)
+  if (typeof WebAssembly.compileStreaming === 'function' && streamable(response))
     return WebAssembly.compileStreaming(response)
   return WebAssembly.compile(await response.arrayBuffer())
 }
@@ -28,8 +36,16 @@ export async function connect<Event, Frame>(source: ModuleSource) {
 }
 
 export async function openBridge<Event, Frame>(source: ModuleSource) {
-  const module = source instanceof WebAssembly.Module ? source : await compileModule(source)
-  const instance = await WebAssembly.instantiate(module, {})
+  let instance: WebAssembly.Instance
+  if (source instanceof WebAssembly.Module) instance = await WebAssembly.instantiate(source, {})
+  else {
+    const response = await load(source)
+    const result =
+      typeof WebAssembly.instantiateStreaming === 'function' && streamable(response)
+        ? await WebAssembly.instantiateStreaming(response, {})
+        : await WebAssembly.instantiate(await response.arrayBuffer(), {})
+    instance = result.instance
+  }
   const wasm = instance.exports as unknown as Instance
   if (
     !(wasm.memory instanceof WebAssembly.Memory) ||

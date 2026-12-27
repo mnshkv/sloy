@@ -937,6 +937,37 @@ test('a prepared Wasm module loads once and creates independent stores even with
   expect(requests).toBe(1)
 })
 
+test('direct Wasm loads stream once or use the same response for a generic MIME type', async ({ page }) => {
+  const requests: string[] = []
+  await page.route('**/bridge-*.wasm', route => {
+    const name = new URL(route.request().url()).pathname
+    requests.push(name)
+    if (name === '/bridge-missing.wasm') return route.fulfill({ status: 404 })
+    return route.fulfill({
+      path: 'examples/counter/dist/counter.wasm',
+      contentType:
+        name === '/bridge-stream.wasm'
+          ? 'application/wasm'
+          : name === '/bridge-charset.wasm'
+            ? 'application/wasm; charset=utf-8'
+            : 'application/octet-stream',
+    })
+  })
+  const result = await page.evaluate(async entry => {
+    const { connect }: UI = await import(entry)
+    const values = []
+    for (const path of ['stream', 'charset', 'binary']) {
+      const send = await connect<string, { children: { text: string }[] }>('/bridge-' + path + '.wasm')
+      values.push(send('Add').children[0].text)
+    }
+    const failure = await connect('/bridge-missing.wasm').then(() => '', String)
+    return { values, failure }
+  }, './index.js')
+  expect(result.values).toEqual(Array(3).fill('Счётчик · 1'))
+  expect(result.failure).toContain('/bridge-missing.wasm (404)')
+  expect(requests).toEqual(['stream', 'charset', 'binary', 'missing'].map(id => '/bridge-' + id + '.wasm'))
+})
+
 test('a section can change its row layout in place and untrusted mutable arrays are rechecked', async ({
   page,
 }) => {
