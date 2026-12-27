@@ -1281,3 +1281,291 @@ test('initial registration can claim a concurrent launch after activation, witho
   }, './index.js')
   expect(result).toEqual({ before: 0, after: 1, tries: ['claim'] })
 })
+
+test('styling a keyed subtree preserves focus, selection, handlers and preexisting theme overrides', async ({
+  page,
+}) => {
+  await page.addStyleTag({ url: './themes.css' })
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const html = document.documentElement
+    html.dataset.slTheme = 'paper'
+    html.style.setProperty('--sl-radius', '11px', 'important')
+    const root = document.querySelector('main')!
+    const log: unknown[] = []
+    const scene = ui.createScene<string>(root, event => log.push(event))
+    const frame = (styled: boolean, id: string): Scene<string> => {
+      const field = { kind: 'field' as const, label: 'Название', value: 'framework', on: id }
+      const button = { kind: 'button' as const, text: 'OK', on: id }
+      const base = {
+        kind: 'page' as const,
+        title: 'Тема',
+        body: {
+          kind: 'column' as const,
+          children: [
+            {
+              kind: 'keyed' as const,
+              key: 'field',
+              body: styled
+                ? {
+                    kind: 'styled' as const,
+                    style: { theme: { name: 'paper', radius: 0 }, name: 'project' },
+                    body: field,
+                  }
+                : field,
+            },
+            {
+              kind: 'keyed' as const,
+              key: 'save',
+              body: styled
+                ? {
+                    kind: 'styled' as const,
+                    style: { name: 'save', buttonStyle: 'prominent' as const },
+                    body: button,
+                  }
+                : button,
+            },
+          ],
+        },
+      }
+      return styled
+        ? { kind: 'themed', theme: { name: 'forest', radius: 22, spacing: 0, controlHeight: 2 }, base }
+        : base
+    }
+    scene.update(frame(false, 'old'))
+    const field = root.querySelector<HTMLInputElement>('.sl-field')!
+    const button = root.querySelector<HTMLButtonElement>('.sl-button')!
+    field.focus()
+    field.setSelectionRange(1, 5)
+    scene.update(frame(true, 'new'))
+    const changed = {
+      name: html.dataset.slTheme,
+      style: field.dataset.slStyle,
+      local: field.dataset.slTheme,
+      radius: getComputedStyle(field).borderRadius,
+      button: getComputedStyle(button).borderRadius,
+      height: getComputedStyle(button).minHeight,
+      focused: field === document.activeElement,
+      range: [field.selectionStart, field.selectionEnd],
+      parent: field.parentElement!.className,
+    }
+    const mutations = new MutationObserver(() => {})
+    mutations.observe(html, { subtree: true, attributes: true, childList: true, characterData: true })
+    scene.update(frame(true, 'newer'))
+    const touched = mutations
+      .takeRecords()
+      .filter(r => r.target === field || r.target === button || r.target === html)
+      .map(r => r.attributeName)
+    mutations.disconnect()
+    button.click()
+    scene.update(frame(false, 'last'))
+    const removed = [
+      field.hasAttribute('data-sl-style'),
+      field.hasAttribute('data-sl-theme'),
+      button.hasAttribute('data-sl-button-style'),
+      button.hasAttribute('data-sl-style'),
+    ]
+    const restored = [
+      html.dataset.slTheme,
+      html.style.getPropertyValue('--sl-radius'),
+      html.style.getPropertyPriority('--sl-radius'),
+    ]
+    scene.update(frame(true, 'once'))
+    const same = button === root.querySelector('.sl-button') && field === root.querySelector('.sl-field')
+    scene.dispose()
+    return {
+      changed,
+      removed,
+      restored,
+      log,
+      same,
+      touched,
+      after: [
+        html.dataset.slTheme,
+        html.style.getPropertyValue('--sl-radius'),
+        html.style.getPropertyPriority('--sl-radius'),
+      ],
+    }
+  }, './index.js')
+  expect(result.changed).toEqual({
+    name: 'forest',
+    style: 'project',
+    local: 'paper',
+    radius: '0px',
+    button: '22px',
+    height: '44px',
+    focused: true,
+    range: [1, 5],
+    parent: 'sl-column',
+  })
+  expect(result.removed).toEqual([false, false, false, false])
+  expect(result.restored).toEqual(['paper', '11px', 'important'])
+  expect(result.after).toEqual(result.restored)
+  expect(result.same).toBe(true)
+  expect(result.touched).toEqual([])
+  expect(result.log).toEqual([{ action: 'newer' }])
+})
+
+test('copying code treats markup as text and ignores a late clipboard result for a removed source', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const view = ui.createView<string>(root, () => {})
+    const text = '<button onclick="bad()">unsafe</button>'
+    const copy = ['Copy', 'Copied', 'Select'] as const
+    let finish!: (value: void) => void
+    let written = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: (value: string) =>
+          new Promise<void>(resolve => {
+            finish = resolve
+            written = value
+          }),
+      },
+    })
+    view.update({ kind: 'code', text, copy })
+    const injected = root.querySelectorAll('button').length
+    root.querySelector('button')!.click()
+    view.update({ kind: 'code', text: 'second', copy })
+    finish()
+    await Promise.resolve()
+    const label = root.querySelector('button')!.textContent
+    view.update({ kind: 'code', text: 'third' })
+    const final = root.textContent
+    view.dispose()
+    return { injected, written, label, final }
+  }, './index.js')
+  expect(result).toEqual({
+    injected: 1,
+    written: '<button onclick="bad()">unsafe</button>',
+    label: 'Copy',
+    final: 'third',
+  })
+})
+
+test('appearance syncs the PWA theme color with system, app and custom palettes, then releases ownership', async ({
+  page,
+}) => {
+  await page.addStyleTag({ url: './themes.css' })
+  await page.emulateMedia({ colorScheme: 'light' })
+  const html = page.locator('html')
+  const meta = page.locator('meta[name="theme-color"]:not([media])')
+  const scope = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const html = document.documentElement
+    html.dataset.theme = 'existing'
+    const swatch = ui.h('meta', { name: 'theme-color', content: '#123456' })
+    const manual = ui.h('meta', {
+      name: 'theme-color',
+      content: '#6789ab',
+      media: '(prefers-color-scheme: dark)',
+    })
+    document.head.append(swatch, manual)
+    const appearance = ui.bindAppearance()
+    const theme = ui.createThemeScope(html)
+    return { appearance, theme }
+  }, './index.js')
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  await expect(meta).toHaveAttribute('content', 'rgb(243, 243, 246)')
+  await scope.evaluate(({ theme }) => theme.update({ name: 'forest' }))
+  await expect(meta).toHaveAttribute('content', 'rgb(235, 244, 239)')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await expect(meta).toHaveAttribute('content', 'rgb(16, 36, 29)')
+  await scope.evaluate(({ appearance }) => appearance.setMode('light'))
+  await expect(meta).toHaveAttribute('content', 'rgb(235, 244, 239)')
+  await scope.evaluate(({ appearance }) => appearance.setMode('system'))
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.addStyleTag({ content: ':root[data-sl-theme="forest"]{--sl-soft:#1d2e44}' })
+  await scope.evaluate(({ appearance }) => appearance.refresh())
+  await expect(meta).toHaveAttribute('content', 'rgb(29, 46, 68)')
+  await scope.evaluate(({ appearance, theme }) => {
+    appearance.dispose()
+    theme.dispose()
+    appearance.dispose()
+  })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(html).toHaveAttribute('data-theme', 'existing')
+  await expect(meta).toHaveAttribute('content', '#123456')
+  await expect(page.locator('meta[name="theme-color"][media]')).toHaveAttribute('content', '#6789ab')
+})
+
+test('built-in button styles keep readable text on day and night surfaces and accept named CSS', async ({
+  page,
+}) => {
+  await page.addStyleTag({ url: './themes.css' })
+  const measurements = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const scope = ui.createThemeScope(document.documentElement)
+    const color = ui.bindAppearance('light')
+    const main = document.querySelector('main')!
+    main.classList.add('sl-sheet-content')
+    const view = ui.createView(main, () => {})
+    const variants = ['prominent', 'bordered', 'plain', 'tinted', 'destructive'] as const
+    const buttons = variants.map(buttonStyle => ({
+      kind: 'styled' as const,
+      style: { name: buttonStyle, buttonStyle },
+      body: { kind: 'button' as const, text: 'Применить', on: null },
+    }))
+    view.update({ kind: 'column', children: buttons })
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const luminance = (css: string, background: string) => {
+      // Resolve transparent and color-mix() backgrounds in the browser's
+      // own color pipeline, rather than assuming a serialization format.
+      ctx.clearRect(0, 0, 1, 1)
+      for (const value of [background, css]) {
+        ctx.fillStyle = value
+        ctx.fillRect(0, 0, 1, 1)
+      }
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data)
+        .map(x => x / 255)
+        .map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    }
+    const values = []
+    const surface = ui.h('div')
+    document.body.append(surface)
+    for (const name of ['', 'iris', 'forest', 'paper'])
+      for (const scheme of ['light', 'dark'] as const) {
+        scope.update({ name })
+        color.setMode(scheme)
+        for (const token of ['--sl-soft', '--sl-panel']) {
+          surface.style.backgroundColor = 'var(' + token + ')'
+          const background = getComputedStyle(surface).backgroundColor
+          for (const button of main.querySelectorAll('button')) {
+            const styles = getComputedStyle(button)
+            const ink = luminance(styles.color, background)
+            const fill = luminance(styles.backgroundColor, background)
+            values.push({
+              which: [name, scheme, token, button.dataset.slStyle].join('/'),
+              contrast: Math.max(ink / fill, fill / ink),
+              height: button.getBoundingClientRect().height,
+            })
+          }
+        }
+      }
+    surface.remove()
+    color.dispose()
+    scope.dispose()
+    return values
+  }, './index.js')
+  expect(measurements).toHaveLength(80)
+  for (const value of measurements) {
+    expect(value.contrast, value.which).toBeGreaterThanOrEqual(4.5)
+    expect(value.height, value.which).toBeGreaterThanOrEqual(44)
+  }
+  await page.addStyleTag({
+    content:
+      '[data-sl-style="prominent"]{--sl-button-fill:#123456;--sl-button-ink:#fff;--sl-button-radius:4px;--sl-button-weight:700}',
+  })
+  const submit = page.locator('[data-sl-style=prominent]')
+  await expect(submit).toHaveCSS('background-color', 'rgb(18, 52, 86)')
+  await expect(submit).toHaveCSS('border-radius', '4px')
+  await expect(submit).toHaveCSS('font-weight', '700')
+  await expect(page.locator('[data-sl-style=plain]')).not.toHaveCSS('border-radius', '4px')
+})

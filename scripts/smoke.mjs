@@ -11,6 +11,8 @@ import { createApp, version } from './new.mjs'
 import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
+const palettes = { minimal: 'forest', stack: 'iris', split: 'paper' }
+const title = 'Тест "UI" </title><b>& $&'
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
@@ -29,6 +31,8 @@ async function checkBrowser(engine, url, template, directory) {
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(url)
     await page.locator('.install').waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-sl-theme'), palettes[template])
+    assert.equal(await page.title(), title)
     assert.equal(await page.locator('.sl-page').count(), 0)
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
     await page.reload()
@@ -197,6 +201,72 @@ async function checkGuide(cwd) {
   })
 }
 
+// Use the same Rust, TypeScript and CSS that the reader copies. Exercise
+// scoped variables in a production build, including the browser's meta color.
+async function checkThemeGuide(cwd) {
+  const guide = readFileSync('docs/THEMING.md', 'utf8')
+  const blocks = language =>
+    guide
+      .split('```' + language + '\n')
+      .slice(1)
+      .map(t => t.split('\n```')[0])
+  const [design] = blocks('rust')
+  const [imports] = blocks('ts')
+  const [save, ocean] = blocks('css')
+  assert(design && imports && save && ocean)
+  writeFileSync(join(cwd, 'src/design.rs'), design + '\n')
+  const model = join(cwd, 'src/lib.rs')
+  const code = readFileSync(model, 'utf8')
+    .replace(
+      /        let counter = View::component[\s\S]*?\.into\(\)\n/,
+      '        design::screen(Action::Reset)\n',
+    )
+    .replace(
+      'LocalState, Page, Scene, State, UiApp, UiEvent, View',
+      'LocalState, Scene, State, UiApp, UiEvent',
+    )
+  assert(code.includes('design::screen'))
+  writeFileSync(model, 'mod design;\n' + code)
+  writeFileSync(join(cwd, 'theme.css'), save + '\n' + ocean + '\n')
+  writeFileSync(
+    join(cwd, 'main.ts'),
+    imports +
+      "\nimport { mountLocal } from '@sloy/ui'\nawait mountLocal(document.querySelector('main')!, './app.wasm', 'Start', {key:'guide.theme'})\n",
+  )
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
+    cwd,
+    env,
+    stdio: 'inherit',
+  })
+  await withBuild(join(cwd, 'dist'), async url => {
+    const browser = await webkit.launch()
+    try {
+      const page = await browser.newPage({ colorScheme: 'light' })
+      page.setDefaultTimeout(6000)
+      await page.goto(url)
+      const button = page.getByRole('button', { name: 'Сохранить' })
+      await button.click()
+      assert.equal(await button.getAttribute('data-sl-style'), 'save')
+      assert.equal(await button.evaluate(el => getComputedStyle(el).borderRadius), '10px')
+      assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 53, 129)')
+      const local = page.locator('.sl-form-list')
+      assert.equal(await local.getAttribute('data-sl-theme'), 'paper')
+      assert.equal(await local.evaluate(el => getComputedStyle(el).borderRadius), '6px')
+      const swatch = page.locator('meta[name=theme-color]')
+      assert.equal(await swatch.getAttribute('content'), 'rgb(235, 244, 239)')
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+      assert.equal(await swatch.getAttribute('content'), 'rgb(16, 36, 29)')
+      assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 200, 255)')
+      await local.evaluate(el => el.setAttribute('data-sl-theme', 'ocean'))
+      assert.equal(await local.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(25, 39, 57)')
+      console.log('WebKit: appearance guide compiled, nested palettes and named button verified')
+    } finally {
+      await browser.close()
+    }
+  })
+}
+
 try {
   const crates = new Set()
   const storageKeys = new Set()
@@ -214,11 +284,12 @@ try {
   const attempt = join(temp, 'invalid')
   assert.throws(() => run(temp, 'create', attempt, '--template', 'unknown'), /Выберите шаблон/)
   assert.throws(() => run(temp, 'create', attempt, '--name', 'line\nbreak'), /однострочное/)
+  assert.throws(() => run(temp, 'create', attempt, '--theme', '<invalid>'), /Выберите тему/)
   assert(!existsSync(attempt))
   for (const template of ['minimal', 'stack', 'split']) {
     const cwd = join(temp, 'Пример ' + template)
-    const title = 'Тест "UI" </title><b>& $&'
-    run(temp, 'create', cwd, '--template', template, '--name', title)
+    const theme = palettes[template]
+    run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
     const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.name, title)
     assert(readFileSync(join(cwd, 'index.html'), 'utf8').includes('&lt;/title&gt;&lt;b&gt;&amp; $&'))
@@ -226,10 +297,11 @@ try {
     assert.deepEqual(JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).sloy, {
       template,
       version,
+      theme,
     })
     assert.throws(() => run(temp, 'create', cwd), /уже существует/)
     assert.throws(() => createApp(cwd), /уже существует/)
-    // A zip extractor can give both sources the same timestamp. The two
+    // A zip extractor can give both sources the same timestamp. All three
     // templates must still build independently in a shared Cargo target.
     utimesSync(join(cwd, 'src/lib.rs'), 1609459200, 1609459200)
     const crate = readFileSync(join(cwd, 'Cargo.toml'), 'utf8').match(/^name = "([^"]+)"/m)?.[1]
@@ -247,7 +319,10 @@ try {
     await withBuild(join(cwd, 'dist'), async url => {
       for (const engine of [webkit, chromium]) await checkBrowser(engine, url, template, join(cwd, 'dist'))
     })
-    if (template === 'minimal') await checkDev(cwd, env)
+    if (template === 'minimal') {
+      await checkDev(cwd, env)
+      await checkThemeGuide(cwd)
+    }
     if (template === 'stack') await checkGuide(cwd)
   }
 } finally {

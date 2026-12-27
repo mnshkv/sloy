@@ -31,7 +31,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(18)
+  expect(routes).toHaveLength(19)
   expect(new Set(routes).size).toBe(routes.length)
   for (const entry of routes) {
     await open(entry)
@@ -111,7 +111,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(3)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(18)
+  await expect(content.locator('.sl-destination')).toHaveCount(19)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -190,3 +190,189 @@ for (const width of [382, 466])
       )
     })
   })
+
+test('live appearance changes apply to the sheet, can be cancelled and export the chosen Rust values', async ({
+  page,
+}) => {
+  const { detail, open } = catalog(page)
+  await open('Button')
+  const html = page.locator('html')
+  const show = action(detail, 'Оформление')
+  const main = action(detail, 'Нажатий · 0')
+  const button = await main.elementHandle()
+  const dialog = page.getByRole('dialog')
+  await expect(html).toHaveAttribute('data-sl-theme', 'iris')
+  await show.click()
+  await dialog.getByRole('radio', { name: 'Бумага' }).click()
+  await expect(html).toHaveAttribute('data-sl-theme', 'paper')
+  const sample = dialog.locator('[data-sl-style=sample-button]')
+  await expect(sample).toHaveCSS('border-radius', '6px')
+  await expect(dialog).toHaveCSS('background-color', 'rgb(245, 239, 228)')
+  await expect(dialog.getByRole('heading', { name: 'Пример оформления' })).toHaveCSS(
+    'font-family',
+    /Georgia/,
+  )
+  await expect(sample).not.toHaveCSS('font-family', /Georgia/)
+  await action(dialog, 'Отмена').click()
+  await expect(html).toHaveAttribute('data-sl-theme', 'iris')
+  await expect(main).toHaveCSS('border-radius', '16px')
+  await show.click()
+  await dialog.getByRole('radio', { name: 'Хвоя' }).click()
+  const radius = dialog.getByRole('slider', { name: 'Скругление' })
+  await radius.press('ArrowRight')
+  await expect(radius).toBeFocused()
+  await expect(sample).toHaveCSS('border-radius', '23px')
+  await dialog.getByRole('combobox').selectOption('bordered')
+  await expect(sample).toHaveAttribute('data-sl-button-style', 'bordered')
+  await sample.click()
+  await expect(sample).toHaveText('Нажатий · 1')
+  await action(dialog, 'Код для проекта').click()
+  const source = dialog.locator('code')
+  await expect(source).toContainText('Theme::new("forest")')
+  await expect(source).toContainText('.radius(23)')
+  await expect(source).toContainText('ButtonStyle::Bordered')
+  // Capture writes in this test context only. Never use the system clipboard.
+  const written = await page.evaluateHandle(() => {
+    let copied = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          copied = value
+        },
+      },
+    })
+    return () => copied
+  })
+  await action(dialog, 'Копировать').click()
+  await expect(action(dialog, 'Скопировано')).toBeVisible()
+  expect(await written.evaluate(get => get())).toBe(await source.textContent())
+  await action(dialog, 'Готово').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(html).toHaveAttribute('data-sl-theme', 'forest')
+  await expect(main).toHaveCSS('border-radius', '23px')
+  await expect(main).toHaveAttribute('data-sl-button-style', 'bordered')
+  expect(await button!.evaluate(el => el.isConnected)).toBe(true)
+  await main.click()
+  await expect(action(detail, 'Нажатий · 1')).toBeVisible()
+  await open('Theme')
+  const local = detail.locator('[data-sl-style=sample-section]')
+  await expect(local).toHaveAttribute('data-sl-theme', 'paper')
+  await expect(local).toHaveCSS('border-radius', '6px')
+  await expect(local).toHaveCSS('background-color', 'rgb(255, 250, 241)')
+  await expect(html).toHaveAttribute('data-sl-theme', 'forest')
+  await show.click()
+  await action(dialog, 'Вернуть исходный вид').click()
+  await action(dialog, 'Готово').click()
+  await expect(html).toHaveAttribute('data-sl-theme', 'iris')
+})
+
+test.describe('appearance editor on a narrow display', () => {
+  test.use({ ...duo, colorScheme: 'dark', reducedMotion: 'reduce' })
+  test('the dark preset fits the keyboard-sized panel and allows manual copy if clipboard access fails', async ({
+    page,
+  }) => {
+    const { content } = catalog(page)
+    await action(content, 'Оформление').tap()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('radio', { name: 'Бумага' }).tap()
+    await expect(dialog).toHaveCSS('background-color', 'rgb(38, 31, 26)')
+    const sample = dialog.locator('[data-sl-style=sample-button]')
+    await expect(sample).toHaveCSS('background-color', 'rgb(255, 171, 143)')
+    await dialog.getByRole('slider', { name: 'Высота кнопки' }).press('End')
+    await expect(sample).toHaveCSS('min-height', '64px')
+    await action(dialog, 'Код для проекта').tap()
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw Error('Denied')
+          },
+        },
+      }),
+    )
+    await action(dialog, 'Копировать').tap()
+    await expect(action(dialog, 'Текст выделен')).toBeVisible()
+    expect(await page.evaluate(() => document.getSelection()?.toString())).toContain('control_height(64)')
+    expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await action(dialog, 'Готово').tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('main')).toHaveAttribute('data-axis', 'vertical')
+  })
+})
+
+test('the theme reference edits both accents offline and preserves the live sample', async ({ page }) => {
+  await page.setViewportSize({ width: 355, height: 680 })
+  await page.goto('./themes.html')
+  await page.context().setOffline(true)
+  const hex = page.getByRole('textbox', { name: 'Цвет в HEX' })
+  const mode = page.getByRole('checkbox', { name: 'Тёмная' })
+  const button = action(page, 'Применить')
+  const source = page.locator('code')
+  await mode.uncheck()
+  await expect(hex).toHaveValue('#4549c2')
+  await action(page, 'Хвоя').click()
+  await expect(button).toHaveCSS('background-color', 'rgb(0, 101, 79)')
+  await expect(button).toHaveCSS('border-radius', '22px')
+  await expect(source).toContainText('Theme::new("forest")')
+  await page.getByRole('radio', { name: 'Месяц' }).click()
+  await page.getByRole('switch').uncheck()
+  await action(page, 'Повторы +1').click()
+  const start = await button.elementHandle()
+  await hex.fill('FFFFFF')
+  await expect(page.getByRole('status').filter({ hasText: 'Низкий контраст' })).toBeVisible()
+  await hex.fill('#143581')
+  await expect(button).toHaveCSS('background-color', 'rgb(20, 53, 129)')
+  await expect(source).toContainText('#143581, #80e0bc')
+  // A local HTML file or embedded document can lack clipboard permissions.
+  // The real source must be selected inside the shadow root, including newlines.
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }),
+  )
+  await action(page, 'Копировать CSS').click()
+  await expect(action(page, 'Код выделен')).toBeVisible()
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(await source.textContent())
+  await action(page, 'Хвоя').click()
+  await expect(hex).toHaveValue('#143581')
+  await mode.check()
+  await expect(hex).toHaveValue('#80e0bc')
+  await expect(button).toHaveCSS('background-color', 'rgb(128, 224, 188)')
+  await hex.fill('e4b8ff')
+  await expect(source).toContainText('#143581, #e4b8ff')
+  await expect(button).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await hex.fill('#xyz')
+  await expect(hex).toHaveAttribute('aria-invalid', 'true')
+  await hex.press('Escape')
+  await expect(hex).toHaveValue('#e4b8ff')
+  await mode.uncheck()
+  await expect(hex).toHaveValue('#143581')
+  await page.getByRole('slider', { name: 'Скругление' }).press('Home')
+  await page.getByRole('slider', { name: 'Интервал' }).press('ArrowLeft')
+  await page.getByRole('slider', { name: 'Высота кнопки' }).press('End')
+  await expect(button).toHaveCSS('border-radius', '0px')
+  await expect(button).toHaveCSS('min-height', '64px')
+  await expect(source).toContainText('--sl-spacing: 21px')
+  await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('tinted')
+  await expect(source).toContainText('ButtonStyle::Tinted')
+  await expect(source).toContainText('.control_height(64)')
+  await expect(button).toHaveCSS('color', 'rgb(20, 53, 129)')
+  expect(await start!.evaluate(el => el.isConnected)).toBe(true)
+  await expect(page.getByRole('radio', { name: 'Месяц' })).toBeChecked()
+  await expect(page.getByRole('switch')).not.toBeChecked()
+  await expect(page.getByRole('group', { name: 'Повторы' }).locator('output')).toHaveText('3')
+  await button.click()
+  await expect(action(page, 'Готово ✓')).toBeVisible()
+  await action(page, 'Сбросить').click()
+  await expect(hex).toHaveValue('#00654f')
+  await expect(button).toHaveCSS('min-height', '48px')
+  await action(page, 'Бумага').click()
+  await expect(button).toHaveCSS('border-radius', '6px')
+  await expect(page.getByRole('heading')).toHaveCSS('font-family', /Georgia/)
+  for (const width of [320, 382, 466, 700, 728, 1200]) {
+    await page.setViewportSize({ width, height: 650 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+  }
+})

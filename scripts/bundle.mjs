@@ -81,6 +81,7 @@ function copySource() {
     'docs/FRAMEWORK.md',
     'docs/SDK.md',
     'docs/COMPONENTS.md',
+    'docs/THEMING.md',
     'tests/ui-fixtures.ts',
     'tests/runtime.spec.ts',
     'tests/framework.spec.ts',
@@ -148,10 +149,12 @@ function copySDK() {
     'crates/sloy',
     'docs/FRAMEWORK.md',
     'docs/COMPONENTS.md',
+    'docs/THEMING.md',
   ])
     cpSync(join(src, path), join(dest, path), { recursive: true })
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
   cpSync('packages/sloy/lib', join(dest, 'packages/sloy/lib'), { recursive: true })
+  cpSync('examples/catalog/dist/themes.html', join(dest, 'themes.html'))
   cpSync('docs/SDK.md', join(dest, 'README.md'))
   save(join(dest, 'package.json'), {
     name: 'sloy-sdk',
@@ -186,8 +189,18 @@ try {
     createApp(join(staging, name), { template })
     zip(name + '.zip', staging, name)
   }
-  pack(resolve('packages/sloy/lib'), ['index.d.ts', 'worker.js', 'shell.css', 'base.css', 'controls.css'])
+  pack(resolve('packages/sloy/lib'), [
+    'index.d.ts',
+    'worker.js',
+    'shell.css',
+    'base.css',
+    'controls.css',
+    'themes.css',
+  ])
   pack(sdk, [
+    'themes.html',
+    'docs/THEMING.md',
+    'packages/sloy/lib/themes.css',
     'scripts/sloy.mjs',
     'templates/minimal/lib.rs',
     'templates/app/gitignore',

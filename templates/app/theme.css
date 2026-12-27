@@ -1,8 +1,11 @@
-:root {
+/* @sloy/ui/themes.css provides iris, forest and paper. Apply a preset
+   in Rust with scene.theme("forest"), or customize tokens here.
+   Style one View with .style("save") and [data-sl-style="save"]. */
+:root:not([data-sl-theme]) {
   --sl-accent: #4145bf;
   --sl-bright: #b9bcff;
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark']:not([data-sl-theme]) {
   --sl-accent: #b9bcff;
 }
 .install {

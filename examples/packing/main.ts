@@ -1,17 +1,9 @@
 import '@sloy/ui/base.css'
 import './theme.css'
-import { h, mountLocal, requireStandalone, toast, watchReleases } from '@sloy/ui'
+import { bindAppearance, h, mountLocal, requireStandalone, toast, watchReleases } from '@sloy/ui'
 
 const root = document.querySelector<HTMLElement>('#app')!
-const appearance = matchMedia('(prefers-color-scheme: dark)')
-function theme() {
-  document.documentElement.dataset.theme = appearance.matches ? 'dark' : 'light'
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', appearance.matches ? '#28282c' : '#f3f3f6')
-}
-theme()
-appearance.addEventListener('change', theme)
+bindAppearance()
 
 async function boot() {
   await requireStandalone(

@@ -18,6 +18,7 @@ const publish = {
     '.': { types: './index.d.ts', import: './index.js' },
     './shell.css': './shell.css',
     './base.css': './base.css',
+    './themes.css': './themes.css',
     './offline': { types: './offline.d.mts', import: './offline.mjs' },
   },
 }

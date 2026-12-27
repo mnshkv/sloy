@@ -1,14 +1,10 @@
 import '@sloy/ui/base.css'
+import '@sloy/ui/themes.css'
 import './theme.css'
-import { h, mountScene } from '@sloy/ui'
+import { bindAppearance, h, mountScene } from '@sloy/ui'
 
 const root = document.querySelector<HTMLElement>('#catalog')!
-const dark = matchMedia('(prefers-color-scheme: dark)')
-function updateTheme() {
-  document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'
-}
-updateTheme()
-dark.addEventListener('change', updateTheme)
+bindAppearance()
 
 try {
   await mountScene(root, './catalog.wasm', 'Start')

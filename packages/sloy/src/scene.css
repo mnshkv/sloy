@@ -89,6 +89,11 @@
   padding-inline: 6px;
   overflow-wrap: anywhere;
 }
+.sl-page-title,
+.sl-heading,
+.sl-sheet-head h2 {
+  font-family: var(--sl-heading-font, inherit);
+}
 .sl-page-title {
   font-size: clamp(26px, 7.9cqw, 37px);
   letter-spacing: -0.035em;
@@ -103,10 +108,10 @@
 }
 :is(.sl-page, .sl-sheet-content) .sl-column {
   align-items: stretch;
-  gap: 18px;
+  gap: var(--sl-spacing, 18px);
 }
 :is(.sl-page, .sl-sheet-content) .sl-row {
-  gap: 10px;
+  gap: var(--sl-row-spacing, 10px);
   flex-wrap: wrap;
 }
 :is(.sl-page, .sl-sheet-content) .sl-row > * {
@@ -126,15 +131,15 @@
 .sl-field {
   background: var(--sl-panel);
   border: 1px solid var(--sl-line);
-  border-radius: 14px;
-  min-height: 48px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 14px));
+  min-height: max(44px, var(--sl-control-height, 48px));
   width: 100%;
   padding: 0 14px;
   font-size: 1.06rem;
   caret-color: var(--sl-accent);
 }
 .sl-toggle {
-  min-height: 48px;
+  min-height: max(44px, var(--sl-control-height, 48px));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -155,7 +160,7 @@
 }
 .sl-toggle input:checked {
   background: var(--sl-bright);
-  color: #17130b;
+  color: var(--sl-on-bright, #17130b);
   border-color: transparent;
 }
 .sl-toggle input:checked::after {
@@ -169,28 +174,38 @@
 }
 .sl-form-list,
 .sl-form-body {
-  border-radius: 17px;
-  padding-inline: 16px;
+  border-radius: var(--sl-group-radius, var(--sl-radius, 17px));
+  padding-inline: var(--sl-group-inset, 16px);
   background: var(--sl-panel);
+  box-shadow: var(--sl-group-shadow, none);
 }
 .sl-form-list > *,
 .sl-form-body > * {
   padding-block: 9px;
-  min-height: 48px;
+  min-height: max(44px, var(--sl-control-height, 48px));
 }
 .sl-form-list > * + *,
 .sl-form-body > * + * {
   border-top: 1px solid var(--sl-line);
 }
-:is(.sl-form-list, .sl-form-body) > .sl-button {
-  background: none;
-  border-radius: 0;
+:is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style] {
+  display: block;
+  width: 100%;
+  margin-block: 10px;
+  border: 0;
+}
+:is(.sl-form-list, .sl-form-body):has(> .sl-button[data-sl-button-style]) {
+  display: flow-root;
+}
+:is(.sl-form-list, .sl-form-body) > .sl-button:not([data-sl-button-style]) {
+  background: var(--sl-button-fill, none);
+  border-radius: var(--sl-button-radius, 0);
   display: block;
   width: 100%;
   text-align: start;
-  padding-inline: 0;
-  font-weight: 500;
-  color: var(--sl-accent);
+  padding: var(--sl-button-padding, 9px 0);
+  font-weight: var(--sl-button-weight, 500);
+  color: var(--sl-button-ink, var(--sl-accent));
 }
 :is(.sl-form-list, .sl-form-body) .sl-field {
   border: 0;
@@ -218,7 +233,7 @@
   }
   .sl-form-list,
   .sl-form-body {
-    padding-inline: 12px;
+    padding-inline: min(12px, var(--sl-group-inset, 12px));
   }
 }
 @media (forced-colors: active) {
@@ -240,7 +255,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 48px;
+  min-height: max(44px, var(--sl-control-height, 48px));
   cursor: pointer;
 }
 :is(.sl-picker, .sl-switch) > span {
@@ -309,10 +324,10 @@
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  min-height: 48px;
+  min-height: max(44px, var(--sl-control-height, 48px));
   overflow-wrap: anywhere;
   font-size: 1.04rem;
-  border-radius: 13px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 13px));
   font-weight: 500;
 }
 .sl-link::after {
@@ -364,7 +379,7 @@
   gap: 8px;
   padding-inline-start: 12px;
   min-height: 44px;
-  border-radius: 14px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 14px));
   background: color-mix(in srgb, var(--sl-muted) 13%, var(--sl-soft));
   color: var(--sl-muted);
 }

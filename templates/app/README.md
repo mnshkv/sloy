@@ -14,6 +14,19 @@ npm run dev
 - `theme.css` задаёт цвета. Название хранится в Rust, `index.html` и `public/manifest.webmanifest`.
 - `vendor` содержит библиотеку Rust и готовый ESM с типами. Версия SDK и имя шаблона записаны в `package.json`.
 
+## Настроить оформление
+
+Выберите палитру в `index.html` через `<html lang="ru" data-sl-theme="forest">` или вызовите `scene.theme("forest")` в Rust. Встроены `iris`, `forest` и `paper`. `.theme("paper")` у представления меняет только это поддерево. Укажите `.button_style(sloy::ButtonStyle::Prominent).style("save")` у кнопки и добавьте в `theme.css` правило для неё.
+
+```css
+[data-sl-style="save"] {
+  --sl-button-radius: 12px;
+  --sl-button-weight: 700;
+}
+```
+
+В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+
 ## Проверить и установить
 
 ```sh

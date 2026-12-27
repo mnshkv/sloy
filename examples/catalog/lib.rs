@@ -1,6 +1,8 @@
 //! Live reference for Sloy components. The previews and their source share
 //! the same Rust expression. This crate has no application dependencies.
+mod design;
 use Action::*;
+use design::{Appearance, Editor};
 use serde::{Deserialize, Serialize};
 use sloy::{
     Column, Page, Placement, Scene, Search, Sheet, Split, State, ToolbarItem as Tool, Transition,
@@ -28,6 +30,7 @@ pub enum Example {
     Modal,
     Windowed,
     Code,
+    Theme,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +68,7 @@ const INDEX: &[Entry] = &[
     entry!(Labeled, 2, "≡", "Подпись и значение"),
     entry!(Disclosure, 2, "⌄", "Раскрывающийся блок"),
     entry!(Windowed, 2, "▤", "Список из 1 000 строк"),
+    entry!(Theme, 2, "◑", "Оформление одной секции"),
     entry!(Code, 2, "{}", "Фрагмент исходного кода"),
     entry!(Motion, 2, "◈", "Анимация изменения"),
     entry!(Destination, 3, "→", "Строка с описанием"),
@@ -102,6 +106,8 @@ pub enum Action {
     Confirm,
     ShowCode,
     Rename,
+    Customize,
+    Design(design::Edit),
 }
 
 struct Values {
@@ -134,6 +140,8 @@ pub struct Catalog {
     code: State<bool>,
     values: Values,
     modal: Option<String>,
+    appearance: State<Appearance>,
+    editor: Option<Editor>,
     event: String,
 }
 impl Default for Catalog {
@@ -147,6 +155,8 @@ impl Default for Catalog {
             code: State::new(true),
             values: Values::default(),
             modal: None,
+            appearance: State::default(),
+            editor: None,
             event: String::new(),
         }
     }
@@ -201,6 +211,10 @@ impl Catalog {
         use Example::*;
         let values = &self.values;
         macro_rules! preview {
+            (View::$method:ident($first:expr, $($arg:expr),+ $(,)?)) => {
+                (View::$method($first,$($arg),+),
+                   concat!("View::",stringify!($method),"(\n    ",stringify!($first),",\n",$("    ",stringify!($arg),",\n",)+")"))
+            };
             ($view:expr) => {
                 ($view, stringify!($view))
             };
@@ -251,10 +265,23 @@ impl Catalog {
                 View::progress("Выполнено", *values.value.get() as u32, 10),
                 View::slider("Значение", *values.value.get(), 0..=10, Input::Value)
             ])),
-            Button => preview!(View::button(
-                format!("Нажатий · {}", values.counter.get()),
-                Input::Increment
-            )),
+            Button => preview!(
+                View::button(
+                    format!("Нажатий · {}", values.counter.get()),
+                    Input::Increment
+                )
+                .button_style(self.appearance.get().button)
+            ),
+            Theme => preview!(
+                View::column([
+                    View::heading("Локальная тема"),
+                    View::switch("Уведомления", *values.checked.get(), Input::Check),
+                    View::button("Проверить", Input::Increment)
+                        .button_style(sloy::ButtonStyle::Tinted),
+                ])
+                .style("sample-section")
+                .theme("paper")
+            ),
             Labeled => preview!(View::labeled("Версия", env!("CARGO_PKG_VERSION"))),
             Disclosure => preview!(View::disclosure(
                 "Параметры",
@@ -298,6 +325,26 @@ impl UiApp for Catalog {
     type Action = Action;
 
     fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
+        if let Some(editor) = &mut self.editor {
+            match event {
+                UiEvent::Action(Cancel | Back) => self.editor = None,
+                UiEvent::Action(Confirm) => {
+                    self.appearance.set(editor.draft);
+                    self.editor = None;
+                }
+                other => {
+                    return editor.handle(
+                        other
+                            .filter_map(|action| match action {
+                                Design(edit) => Some(edit),
+                                _ => None,
+                            })
+                            .ok_or("Параметр не относится к теме")?,
+                    );
+                }
+            }
+            return Ok(());
+        }
         if self.modal.is_some() {
             match event {
                 UiEvent::Input(Rename, value) => self.modal = Some(value),
@@ -319,6 +366,7 @@ impl UiApp for Catalog {
         }
         match event {
             UiEvent::Action(Start) => {}
+            UiEvent::Action(Customize) => self.editor = Some(Editor::new(*self.appearance.get())),
             UiEvent::Action(Back) => {
                 self.current = match self.current {
                     Column::Detail | Column::Sidebar => Column::Content,
@@ -400,6 +448,7 @@ impl UiApp for Catalog {
                         )
                     }),
                 ),
+                View::button("Оформление", Customize).button_style(sloy::ButtonStyle::Tinted),
                 View::labeled("Версия", env!("CARGO_PKG_VERSION")),
             ]),
         );
@@ -407,7 +456,10 @@ impl UiApp for Catalog {
             self.category.get().as_deref().unwrap_or("Компоненты"),
             View::component("index", || self.collection()),
         )
-        .toolbar([Tool::new(Placement::Navigation, "Разделы", "☰", Groups)])
+        .toolbar([
+            Tool::new(Placement::Navigation, "Разделы", "☰", Groups),
+            Tool::new(Placement::Secondary, "Оформление", "◐", Customize).collapsed_only(),
+        ])
         .searchable(Search::new("Найти компонент", self.query.get(), Query).submit(First));
         let entry = INDEX
             .iter()
@@ -422,7 +474,10 @@ impl UiApp for Catalog {
                     "Код на Rust",
                     *self.code.get(),
                     ShowCode,
-                    [View::code(code)],
+                    [View::copyable_code(
+                        code,
+                        ["Копировать", "Скопировано", "Текст выделен"],
+                    )],
                 )]),
             ])
         });
@@ -442,6 +497,7 @@ impl UiApp for Catalog {
         )
         .toolbar([
             Tool::new(Placement::Navigation, "Компоненты", "‹", Back).collapsed_only(),
+            Tool::new(Placement::Secondary, "Оформление", "◐", Customize),
             Tool::new(Placement::Secondary, "Сбросить", "↺", Reset),
         ]);
         let scene: Scene<_> = Split {
@@ -454,6 +510,18 @@ impl UiApp for Catalog {
             dismiss: Hide,
         }
         .into();
+        if let Some(editor) = &self.editor {
+            return scene
+                .sheet(Sheet::new(
+                    "design",
+                    "Оформление",
+                    editor.body().map(Design),
+                    Cancel,
+                    Confirm,
+                ))
+                .theme(editor.draft.theme());
+        }
+        let scene = scene.theme(self.appearance.get().theme());
         if let Some(value) = &self.modal {
             scene.sheet(
                 Sheet::new(

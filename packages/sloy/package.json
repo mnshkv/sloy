@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
+    "./themes.css": "./src/themes.css",
     "./offline": "./offline.mjs"
   },
   "description": "Adaptive web views, gestures and a WebAssembly host for Sloy",

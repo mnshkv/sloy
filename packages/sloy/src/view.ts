@@ -1,4 +1,5 @@
 import { h } from './dom.js'
+import { styleBinding, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { WindowRows } from './window.js'
@@ -28,13 +29,15 @@ type NodeView<M> =
   | { kind: 'textEditor'; label: string; value: string; on: M }
   | { kind: 'picker'; label: string; value: string; options: readonly (readonly [string, string])[]; on: M }
   | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
-export type View<M> = NodeView<M> | { kind: 'keyed'; key: string; body: NodeView<M> }
+type ElementView<M> = NodeView<M> | { kind: 'styled'; style: ViewStyle; body: NodeView<M> }
+export type View<M> = ElementView<M> | { kind: 'keyed'; key: string; body: ElementView<M> }
 type Sink<M> = (event: UiEvent<M>) => void
 type WindowHost<M> = (cells: HTMLElement, children: View<M>[], rowHeight: number) => void
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
   el: HTMLElement
   key?: string
+  style?: ReturnType<typeof styleBinding>
   children?: Mounted<M>[]
   text?: string
   selected?: boolean
@@ -248,7 +251,8 @@ function patch<M>(
   previous?: Mounted<M>,
   windows?: WindowHost<M>,
 ): Mounted<M> {
-  const view = tree.kind === 'keyed' ? tree.body : tree
+  const element = tree.kind === 'keyed' ? tree.body : tree
+  const view = element.kind === 'styled' ? element.body : element
   const key = tree.kind === 'keyed' ? tree.key : undefined
   // Changing from an ordinary section to a window must release the old
   // children and listeners, even when the public section key is unchanged.
@@ -256,6 +260,13 @@ function patch<M>(
     view.kind === 'section' && windows && view.rowHeight !== undefined ? 'windowedList' : view.kind
   const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
   const el = node.el
+  // A style outside a retained builder may change even while the inner
+  // controls are unchanged. Apply it directly to the existing DOM element.
+  if (element.kind === 'styled') (node.style ??= styleBinding(el))(element.style)
+  else if (node.style) {
+    node.style()
+    node.style = undefined
+  }
   const retained = wireParts.has(view)
   if (retained && applied.get(el) === view) return node
   if ('on' in view) node.on = view.on

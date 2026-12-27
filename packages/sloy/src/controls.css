@@ -17,7 +17,7 @@
 .sl-destination,
 .sl-disclosure > button {
   width: 100%;
-  min-height: 44px;
+  min-height: max(44px, var(--sl-control-height, 44px));
 }
 .sl-labeled,
 .sl-slider {
@@ -38,7 +38,7 @@
   flex: 0 0 100%;
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: max(44px, var(--sl-control-height, 44px));
   margin: 0;
   accent-color: var(--sl-accent);
   cursor: pointer;
@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   background: var(--sl-soft);
-  border-radius: 13px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 13px));
   position: relative;
 }
 .sl-stepper-controls::after {
@@ -69,8 +69,8 @@
 }
 .sl-stepper-controls button {
   width: 48px;
-  min-height: 44px;
-  border-radius: 12px;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  border-radius: max(0px, calc(var(--sl-control-radius, var(--sl-radius, 15px)) - 3px));
   font-size: 1.3rem;
   line-height: 1;
   font-weight: 500;
@@ -120,7 +120,7 @@
   grid-template-columns: repeat(var(--sl-segments, 1), minmax(0, 1fr));
   background: color-mix(in srgb, var(--sl-muted) 14%, transparent);
   padding: 3px;
-  border-radius: 15px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 15px));
   isolation: isolate;
   position: relative;
 }
@@ -139,7 +139,7 @@
   box-shadow:
     0 1px 4px #0002,
     inset 0 0 0 0.5px #86868c24;
-  border-radius: 12px;
+  border-radius: max(0px, calc(var(--sl-control-radius, var(--sl-radius, 15px)) - 3px));
   z-index: -1;
 }
 .sl-segmented button {
@@ -149,9 +149,9 @@
   padding: 5px 4px;
   overflow-wrap: anywhere;
   line-height: 1.16;
-  min-height: 44px;
+  min-height: max(44px, var(--sl-control-height, 44px));
   min-width: 0;
-  border-radius: 11px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 11px));
 }
 .sl-segmented button[aria-checked='true'] {
   font-weight: 650;
@@ -165,7 +165,7 @@
   place-items: center;
   min-width: 38px;
   min-height: 38px;
-  border-radius: 11px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 11px));
   font-size: 1.15rem;
   font-weight: 600;
   background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
@@ -254,7 +254,7 @@
 .sl-code {
   margin: 0;
   padding: 15px;
-  border-radius: 13px;
+  border-radius: var(--sl-control-radius, var(--sl-radius, 13px));
   background: var(--sl-panel);
   color: var(--sl-text);
   font:
@@ -280,10 +280,23 @@
 }
 .sl-split:not([data-layout='stack']) .sl-destination[aria-current='page'] .sl-symbol {
   background: var(--sl-accent);
-  color: var(--sl-panel);
+  color: var(--sl-on-accent);
 }
 @media (hover: hover) {
   .sl-destination:hover .sl-destination-text > span:first-child {
     color: var(--sl-accent);
   }
+}
+
+.sl-copy {
+  display: block;
+  margin: 6px 0 -6px auto;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--sl-accent);
+  border-radius: var(--sl-control-radius, var(--sl-radius, 10px));
+  font: 550 0.88rem/1.2 var(--sl-font, system-ui, sans-serif);
+}
+.sl-copy:focus-visible {
+  outline-offset: 1px;
 }

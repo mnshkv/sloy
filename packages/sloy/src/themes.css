@@ -1,0 +1,57 @@
+/* Opt-in palettes. The browser resolves light-dark() from the local
+   color-scheme, so the same presets work at document and component scope. */
+:root:is([data-sl-theme='iris'], [data-sl-theme='forest'], [data-sl-theme='paper']),
+:is([data-sl-theme='iris'], [data-sl-theme='forest'], [data-sl-theme='paper']) {
+  --sl-danger: light-dark(#bd2322, #ff8e87);
+}
+:root[data-sl-theme='iris'],
+[data-sl-theme='iris'] {
+  --sl-accent: light-dark(#4549c2, #b0baff);
+  --sl-on-accent: light-dark(#fff, #15162f);
+  --sl-bright: light-dark(#bec6ff, #9eabff);
+  --sl-on-bright: #17183b;
+  --sl-text: light-dark(#1d1c29, #f5f5fc);
+  --sl-muted: light-dark(#656675, #b0afc3);
+  --sl-soft: light-dark(#f5f5f9, #1e1e25);
+  --sl-panel: light-dark(#fff, #2b2b35);
+  --sl-line: light-dark(#e2e2ed, #42424c);
+  --sl-glass: light-dark(#fafafeed, #2b2b35ee);
+  --sl-radius: 16px;
+  --sl-spacing: 18px;
+  --sl-control-height: 44px;
+  --sl-heading-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+:root[data-sl-theme='forest'],
+[data-sl-theme='forest'] {
+  --sl-accent: light-dark(#00654f, #80e0bc);
+  --sl-on-accent: light-dark(#fff, #002c21);
+  --sl-bright: light-dark(#a1eacd, #86d5b6);
+  --sl-on-bright: #072d21;
+  --sl-text: light-dark(#142d27, #eff9f4);
+  --sl-muted: light-dark(#4c6960, #a4c8ba);
+  --sl-soft: light-dark(#ebf4ef, #10241d);
+  --sl-panel: light-dark(#fcfffd, #1b352c);
+  --sl-line: light-dark(#cddfd7, #365a4c);
+  --sl-glass: light-dark(#f6fff9ed, #17362cec);
+  --sl-radius: 22px;
+  --sl-spacing: 22px;
+  --sl-control-height: 48px;
+  --sl-heading-font: ui-rounded, 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
+}
+:root[data-sl-theme='paper'],
+[data-sl-theme='paper'] {
+  --sl-accent: light-dark(#963d20, #ffab8f);
+  --sl-on-accent: light-dark(#fff, #3c1509);
+  --sl-bright: light-dark(#f8c7a6, #eeb594);
+  --sl-on-bright: #431e0f;
+  --sl-text: light-dark(#35271c, #faf2e6);
+  --sl-muted: light-dark(#705f50, #d0bda7);
+  --sl-soft: light-dark(#f5efe4, #261f1a);
+  --sl-panel: light-dark(#fffaf1, #362b23);
+  --sl-line: light-dark(#dfd1bd, #5d4939);
+  --sl-glass: light-dark(#fffaf0ed, #362b23ed);
+  --sl-radius: 6px;
+  --sl-spacing: 14px;
+  --sl-control-height: 46px;
+  --sl-heading-font: 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+}

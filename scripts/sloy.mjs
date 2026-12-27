@@ -3,13 +3,13 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createApp, templates, version } from './new.mjs'
+import { createApp, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
-  sloy create <каталог> [--template minimal|stack|split] [--name "Название"]
+  sloy create <каталог> [--template minimal|stack|split] [--name "Название"] [--theme iris|forest|paper]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy --version
@@ -18,12 +18,15 @@ const usage = `Sloy ${version}
 В созданном проекте сначала выполните npm ci.`
 
 function create(args) {
-  let directory, template, name
+  let directory, template, name, theme
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--name' && !name) {
       name = args[++i]
       if (!name || name.startsWith('-')) throw new Error('Укажите название после --name')
+    } else if (arg === '--theme' && !theme) {
+      theme = args[++i]
+      if (!themes.includes(theme)) throw new Error('Выберите тему из списка ' + themes.join(', '))
     } else if ((arg === '--template' || arg === '--split' || arg === '--minimal') && !template) {
       template = arg === '--template' ? args[++i] : arg.slice(2)
       if (!templates.includes(template)) throw new Error('Выберите шаблон: ' + templates.join(', '))
@@ -31,7 +34,7 @@ function create(args) {
     else throw new Error('Лишний аргумент: ' + arg)
   }
   if (!directory) throw new Error(usage)
-  const app = createApp(directory, { template, name })
+  const app = createApp(directory, { template, name, theme })
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
   console.log(
     'Sloy ' + version + ' · ' + (template || 'stack') + '\n\ncd ' + path + '\nnpm ci\nnpm run dev',

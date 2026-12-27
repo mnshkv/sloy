@@ -1,4 +1,16 @@
-use crate::View;
+use crate::{UiEvent, View};
+
+impl<M> UiEvent<M> {
+    /// Route an event back to a child without decoding its field or toggle
+    /// again. Return None for actions owned by another part of the parent.
+    pub fn filter_map<N>(self, extract: impl FnOnce(M) -> Option<N>) -> Option<UiEvent<N>> {
+        Some(match self {
+            UiEvent::Action(action) => UiEvent::Action(extract(action)?),
+            UiEvent::Input(action, text) => UiEvent::Input(extract(action)?, text),
+            UiEvent::Toggle(action, value) => UiEvent::Toggle(extract(action)?, value),
+        })
+    }
+}
 
 impl<M> View<M> {
     /// Embed a component that has its own action enum in a parent model.
@@ -126,7 +138,7 @@ impl<M> View<M> {
                 max,
                 on: f(on),
             },
-            Code { text } => Code { text },
+            Code { text, copy } => Code { text, copy },
             Destination {
                 selected,
                 title,
@@ -158,6 +170,10 @@ impl<M> View<M> {
             } => Transition {
                 effect,
                 value,
+                body: Box::new(body.map_with(f)),
+            },
+            Styled { style, body } => Styled {
+                style,
                 body: Box::new(body.map_with(f)),
             },
             Keyed { key, body } => Keyed {

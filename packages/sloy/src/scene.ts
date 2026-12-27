@@ -1,3 +1,4 @@
+import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge, type LocalUpdate } from './retained.js'
 import { button, h } from './dom.js'
@@ -56,7 +57,8 @@ type BaseScene<M> =
       back: M
       dismiss: M
     } & Record<Column, Page<M>>)
-export type Scene<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
+type ContentScene<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
+export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
 export type SceneOptions = {
   axis?: () => BarPreference
   splitAt?: number
@@ -354,6 +356,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   let viewport: ReturnType<typeof observeViewport> | undefined
   let split: NavigationSplitView | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
+  let theme: ReturnType<typeof createThemeScope> | undefined
   let current: BaseScene<M> | undefined
   let form: ReturnType<typeof sheetHost<M>> | undefined
   const layout = (traits: SceneTraits) => {
@@ -368,6 +371,8 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
     options.onChange?.(traits)
   }
   const reset = () => {
+    theme?.dispose()
+    theme = undefined
     form?.dispose()
     form = undefined
     stack?.dispose()
@@ -384,9 +389,17 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   }
   return {
     update(frame: Scene<M>) {
-      const scene = frame.kind === 'presented' ? frame.base : frame
-      const presented = frame.kind === 'presented' ? frame.sheet : undefined
+      const content = frame.kind === 'themed' ? frame.base : frame
+      const scene = content.kind === 'presented' ? content.base : content
+      const presented = content.kind === 'presented' ? content.sheet : undefined
       if (current && current.kind !== scene.kind) reset()
+      // Full-screen scenes and their modal surfaces share a single document.
+      if (frame.kind === 'themed')
+        (theme ??= createThemeScope(document.documentElement)).update(frame.theme)
+      else if (theme) {
+        theme.dispose()
+        theme = undefined
+      }
       if (form && (form.id !== presented?.id || !form.el.open)) {
         form.dispose()
         form = undefined
@@ -468,6 +481,7 @@ export async function mountScene<M>(
   return {
     dispatch,
     refresh: scene.refresh,
+    swapSide: scene.swapSide,
     dispose: () => {
       bridge.clear()
       scene.dispose()
@@ -519,6 +533,7 @@ export async function mountLocal<M, S = unknown>(
   return {
     dispatch,
     refresh: scene.refresh,
+    swapSide: scene.swapSide,
     dispose: () => {
       bridge.clear()
       scene.dispose()

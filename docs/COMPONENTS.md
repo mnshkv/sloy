@@ -16,18 +16,23 @@
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
 | Slider | `View::slider(label, n, 0..=10, on)` | `Input(on, text)`. Преобразуйте текст в `i32` |
 | Stepper | `View::stepper(label, n, 0..=10, on)` | `Input(on, text)` со следующим допустимым значением |
-| Button | `View::button(label, on)` | `Action(on)` |
+| Button | `View::button(label, on)` | `Action(on)`. Вариант меняется через `.button_style(ButtonStyle::Prominent)` |
+| Theme | `view.theme("paper")` | Меняет оформление группы вместе с дочерними элементами |
 | Progress | `View::progress(label, n, total)` | Значение от нуля до `total`. Нулевой предел включает неопределённый прогресс |
 | Labeled | `View::labeled(label, value)` | Подпись и значение в одной строке |
 | Disclosure | `View::disclosure(title, open, on, children)` | `Toggle(on, bool)`. Скрытые элементы остаются смонтированы и исключаются из фокуса |
 | Windowed | `View::windowed_list(title, 56, rows)` | DOM содержит видимый диапазон, соседние строки и строку с фокусом |
-| Code | `View::code(text)` | Выделяемый текст с переносами. HTML остаётся текстом |
+| Code | `View::code(text)` или `View::copyable_code(text, [copy, done, selected])` | Выделяемый текст с переносами. Во втором варианте у кнопки копирования три подписи для разных состояний |
 | Motion | `view.transition(Transition::Slide, value)` | Мягкое появление при изменении значения. Также доступны `Fade` и `Scale` |
 | Destination | `View::destination(title, detail, symbol, selected, on)` | `Action(on)`. На широком экране отмечает выбранную строку |
 | NavigationLink | `View::navigation_link(title, selected, on)` | `Action(on)` для перехода без подписи и значка |
 | Modal | `scene.sheet(Sheet::new(id, title, body, cancel, confirm))` | Действия подтверждения и отмены, отдельные события полей формы |
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
+
+## Оформление
+
+В каталоге откройте «Оформление», измените палитру и размеры, затем раскройте «Код для проекта». Для быстрой проверки своих цветов откройте `themes.html` из SDK. [Темы, кнопки и CSS](THEMING.md) можно менять независимо от событий модели. Внутри `.style("save")` передаётся одно имя. Ему соответствует селектор `[data-sl-style="save"]` в CSS.
 
 ## Состояние и идентичность
 
@@ -75,6 +80,8 @@ let view: View<Action> = controls(*self.amount.get()).map(Action::Edit);
 ```
 
 Для этого фрагмента определите `enum Edit { Set, Reset }` и `enum Action { Edit(Edit) }` с сериализацией Serde. На входе `handle` получите `UiEvent::Input(Action::Edit(Edit::Set), text)` или `UiEvent::Action(Action::Edit(Edit::Reset))`. Полный рабочий пример есть в [каталоге](https://github.com/mnshkv/sloy/blob/next/examples/catalog/lib.rs).
+
+В обратную сторону `event.filter_map(|action| match action { Action::Edit(edit) => Some(edit), _ => None })` извлекает `Option<UiEvent<Edit>>`. Тип события, введённая строка и состояние переключателя сохраняются.
 
 ## Переходы и доступность
 

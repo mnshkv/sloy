@@ -13,7 +13,7 @@ export type Control<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
   | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
-  | { kind: 'code'; text: string }
+  | { kind: 'code'; text: string; copy?: readonly [string, string, string] }
   | { kind: 'destination'; selected?: boolean; title: string; detail: string; symbol: string; on: M }
 
 function text(el: Element, value: string) {
@@ -155,12 +155,57 @@ export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
   }
 }
 
+type Code = Extract<Control<never>, { kind: 'code' }>
+const copying = new WeakMap<HTMLElement, { text: string; labels: readonly string[] }>()
+function patchCode(el: HTMLElement, view: Code) {
+  const source = el.firstElementChild!
+  text(source, view.text)
+  const before = copying.get(el)
+  if (!view.copy) {
+    if (before) {
+      el.lastElementChild?.remove()
+      copying.delete(el)
+    }
+    return
+  }
+  if (before?.text === view.text && view.copy.every((value, i) => value === before.labels[i])) return
+  const entry = { text: view.text, labels: [...view.copy] }
+  copying.set(el, entry)
+  const button = before
+    ? (el.lastElementChild as HTMLButtonElement)
+    : h('button', { type: 'button', class: 'sl-copy', 'aria-live': 'polite' })
+  if (!before) el.append(button)
+  const [label, success, selected] = entry.labels
+  text(button, label)
+  const current = () => button.isConnected && copying.get(el) === entry
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(entry.text)
+      if (current()) text(button, success)
+    } catch {
+      if (!current()) return
+      // Clipboard writes can be unavailable on a non-secure origin. Leave
+      // the exact source highlighted for the platform's own Copy command.
+      const selection = el.ownerDocument.getSelection()
+      if (!selection) return
+      // In a shadow tree WebKit drops addRange() and exposes a collapsed
+      // document range even when the complete text is actually highlighted.
+      selection.selectAllChildren(source)
+      if (selection.toString()) text(button, selected)
+    }
+    if (current())
+      setTimeout(() => {
+        if (current()) text(button, label)
+      }, 1700)
+  }
+}
+
 export function patchControl<M>(el: HTMLElement, view: Control<M>) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
     case 'code':
-      text(first, view.text)
+      patchCode(el, view)
       break
     case 'labeled':
       text(first, view.label)

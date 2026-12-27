@@ -20,7 +20,10 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
       const old = previous.get(name)
       if (!view.body && old?.version !== version) throw new Error('Missing retained view: ' + name)
       const body = view.body ? expand(view.body) : old!.body
-      if (view.body) wireParts.add(body.kind === 'keyed' ? body.body : body)
+      if (view.body) {
+        const inner = body.kind === 'keyed' ? body.body : body
+        wireParts.add(inner.kind === 'styled' ? inner.body : inner)
+      }
       if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
       next.set(name, { version, body })
       return body
@@ -28,6 +31,15 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
     if (view.kind === 'keyed') {
       const inner = expand(view.body)
       view.body = inner.kind === 'keyed' ? inner.body : inner
+    } else if (view.kind === 'styled') {
+      // An observed component may already carry a style of its own. The
+      // outer modifiers win. Do not mutate the retained object from last frame.
+      const inner = expand(view.body)
+      const part = inner.kind === 'keyed' ? inner.body : inner
+      if (part.kind === 'styled') {
+        view.style = { ...part.style, ...view.style }
+        view.body = part.body
+      } else view.body = part
     } else if (view.kind === 'transition') {
       view.body = expand(view.body)
     } else if ('children' in view) {
@@ -39,8 +51,9 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
   const page = (p: Pick<Page<M>, 'body'>) => {
     p.body = expand(p.body)
   }
-  if (frame.kind === 'presented') page(frame.sheet)
-  const scene = frame.kind === 'presented' ? frame.base : frame
+  const content = frame.kind === 'themed' ? frame.base : frame
+  if (content.kind === 'presented') page(content.sheet)
+  const scene = content.kind === 'presented' ? content.base : content
   if (scene.kind === 'page') page(scene)
   else if (scene.kind === 'stack') for (const layer of scene.pages) page(layer.page)
   else {

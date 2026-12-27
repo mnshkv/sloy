@@ -7,9 +7,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
 export const templates = ['minimal', 'stack', 'split']
+const colors = { iris: '#f5f5f9', forest: '#ebf4ef', paper: '#f5efe4' }
+export const themes = Object.keys(colors)
 
 /** Create a self-contained app. No package installation or registry is used. */
-export function createApp(directory, { split = false, template = split ? 'split' : 'stack', name } = {}) {
+export function createApp(
+  directory,
+  { split = false, template = split ? 'split' : 'stack', name, theme } = {},
+) {
+  if (theme !== undefined && !themes.includes(theme))
+    throw new Error('Выберите тему из списка ' + themes.join(', '))
   if (!templates.includes(template)) throw new Error('Неизвестный шаблон: ' + template)
   const out = resolve(directory)
   const title = (name ?? basename(out)).trim()
@@ -65,13 +72,19 @@ export function createApp(directory, { split = false, template = split ? 'split'
     )
     put('main.ts', read('templates/app/main.ts').replace('sloy.example.v1', crate + '.v1'))
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    put(
-      'index.html',
-      read('templates/app/index.html').replace('Мой проект', () => safe),
-    )
+    let html = read('templates/app/index.html').replace('Мой проект', () => safe)
+    if (theme)
+      html = html
+        .replace('<html lang="ru">', '<html lang="ru" data-sl-theme="' + theme + '">')
+        .replace('content="#f3f3f6"', 'content="' + colors[theme] + '"')
+    put('index.html', html)
     const manifest = JSON.parse(read('templates/app/public/manifest.webmanifest'))
+    if (theme) manifest.background_color = manifest.theme_color = colors[theme]
     json('public/manifest.webmanifest', { ...manifest, name: title, short_name: title })
-    json('package.json', { ...JSON.parse(read('templates/app/package.json')), sloy: { version, template } })
+    json('package.json', {
+      ...JSON.parse(read('templates/app/package.json')),
+      sloy: { version, template, theme },
+    })
     return out
   } catch (error) {
     rmSync(out, { recursive: true, force: true })

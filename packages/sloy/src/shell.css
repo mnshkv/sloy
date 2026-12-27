@@ -4,6 +4,7 @@
   color-scheme: light;
   --sl-accent: #976000;
   --sl-bright: #ffca28;
+  --sl-on-accent: #fff;
   --sl-danger: #d52c27;
   --sl-text: #1d1d20;
   --sl-muted: #717178;
@@ -17,13 +18,17 @@
   --sl-top: 0px;
   --sl-bottom: env(safe-area-inset-bottom, 0px);
   --sl-safe: env(safe-area-inset-top, 0px);
-  font:
-    16px/1.35 -apple-system,
+  font-size: var(--sl-font-size, 16px);
+  line-height: 1.35;
+  font-family: var(
+    --sl-font,
+    -apple-system,
     BlinkMacSystemFont,
     'Helvetica Neue',
     'Segoe UI',
     Arial,
-    sans-serif;
+    sans-serif
+  );
   color: var(--sl-text);
   background: var(--sl-panel);
   -webkit-font-smoothing: antialiased;
@@ -41,7 +46,13 @@
   --sl-hover: #fff1;
   --sl-glass: #262629f2;
   --sl-accent: #ffd34a;
+  --sl-on-accent: #16161a;
   --sl-danger: #ff6964;
+}
+/* The browser resolves color functions for this non-rendered element.
+   bindAppearance reads the result without inserting measurement nodes. */
+head > meta[name='theme-color']:not([media]) {
+  color: var(--sl-soft);
 }
 *,
 *::before,
@@ -81,6 +92,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 1px;
@@ -95,19 +107,48 @@ svg {
 .sl-row,
 .sl-column {
   display: flex;
-  gap: 14px;
+  gap: var(--sl-spacing, 14px);
   align-items: center;
 }
 .sl-column {
   flex-direction: column;
 }
 .sl-button {
-  min-height: 44px;
-  background: var(--sl-bright);
-  color: #17130b;
-  font-weight: 600;
-  padding: 12px 22px;
-  border-radius: 25px;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  background: var(--sl-button-fill, var(--sl-bright));
+  color: var(--sl-button-ink, var(--sl-on-bright, #17130b));
+  font-weight: var(--sl-button-weight, 600);
+  padding: var(--sl-button-padding, 12px 22px);
+  border-radius: var(--sl-button-radius, var(--sl-radius, 25px));
+  overflow-wrap: anywhere;
+}
+:where([data-sl-theme]:not(:root)) {
+  color: var(--sl-text);
+  font-family: var(--sl-font, inherit);
+}
+.sl-button[data-sl-button-style='prominent'] {
+  background: var(--sl-button-fill, var(--sl-accent));
+  color: var(--sl-button-ink, var(--sl-on-accent));
+}
+.sl-button[data-sl-button-style='tinted'] {
+  background: var(--sl-button-fill, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)));
+  color: var(--sl-button-ink, var(--sl-accent));
+}
+.sl-button[data-sl-button-style='bordered'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.sl-button:is([data-sl-button-style='plain'], [data-sl-button-style='bordered']) {
+  background: var(--sl-button-fill, transparent);
+  color: var(--sl-button-ink, var(--sl-accent));
+}
+.sl-button[data-sl-button-style='destructive'] {
+  color: var(--sl-button-ink, var(--sl-danger));
+  background: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 6%, var(--sl-panel)));
+}
+@media (forced-colors: active) {
+  .sl-button[data-sl-button-style] {
+    border: 1px solid ButtonText;
+  }
 }
 /* A fixed element can extend beyond the document's hit-test area. */
 :is(.sl-split, .sl-stack, .sl-single) {
@@ -126,7 +167,7 @@ svg {
   box-shadow:
     0 15px 52px #0002,
     0 2px 14px #0001;
-  border-radius: 24px;
+  border-radius: var(--sl-surface-radius, var(--sl-radius, 24px));
   animation: sl-open 0.22s var(--sl-ease);
   scrollbar-width: thin;
 }
@@ -137,7 +178,7 @@ svg {
 .sl-popup {
   position: fixed;
   margin: 0;
-  border-radius: 18px;
+  border-radius: var(--sl-surface-radius, var(--sl-radius, 18px));
   background: var(--sl-glass);
   -webkit-backdrop-filter: blur(32px) saturate(155%);
   backdrop-filter: blur(32px) saturate(155%);
@@ -294,7 +335,7 @@ svg {
   min-width: 44px;
   margin-block: -4px;
   font-weight: 600;
-  color: #ffda55;
+  color: var(--sl-toast-action, #ffda55);
 }
 @keyframes sl-in {
   from {
@@ -456,7 +497,7 @@ svg {
 :root[data-sl-axis='vertical'][data-sl-layout='stack']
   :is(.sl-sheet-adaptive, .sl-sheet-single)
   button:is(.sl-accept, .sl-done) {
-  color: #231c09;
+  color: var(--sl-on-bright, #231c09);
   background: var(--sl-bright);
 }
 :root[data-sl-axis='vertical'][data-sl-layout='stack']

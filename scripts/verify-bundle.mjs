@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { webkit } from '@playwright/test'
 import { withBuild } from './test-server.mjs'
 
@@ -131,6 +132,10 @@ function installCLI(file, version) {
   mkdirSync(cwd)
   writeFileSync(join(cwd, 'package.json'), '{"name":"sloy-consumer","private":true}')
   npm(cwd, 'install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', '--no-save', file)
+  assert.equal(
+    read(join(cwd, 'node_modules/sloy-sdk/themes.html')),
+    read('examples/catalog/dist/themes.html'),
+  )
   const cli = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'sloy.cmd' : 'sloy')
   const command = (...args) => execFileSync(cli, args, { cwd, env, encoding: 'utf8' }).trim()
   assert.equal(command('--version'), version)
@@ -144,8 +149,30 @@ function installCLI(file, version) {
   console.log('Installed executable CLI from TGZ offline and reproduced all three templates')
 }
 
+// Capture the actual button payload without changing the machine's clipboard.
+// On WebKit innerText can still be empty during the disclosure transition.
+async function copiedSource(page, where, name) {
+  const result = await page.evaluateHandle(() => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async value => {
+          text = value
+        },
+      },
+    })
+    return () => text
+  })
+  await where.getByRole('button', { name, exact: true }).click()
+  await where.getByRole('button', { name: 'Скопировано', exact: true }).waitFor()
+  const source = await result.evaluate(read => read())
+  await result.dispose()
+  assert.equal(source, await where.locator('code').textContent())
+  return source
+}
 async function checkCatalog(directory) {
-  await withBuild(directory, async url => {
+  return withBuild(directory, async url => {
     const browser = await webkit.launch()
     try {
       const page = await browser.newPage()
@@ -153,7 +180,30 @@ async function checkCatalog(directory) {
       await page.goto(url)
       await page.getByRole('radio', { name: 'Неделя' }).click()
       assert(await page.getByRole('radio', { name: 'Неделя' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 18)
+      assert.equal(await page.locator('.sl-destination').count(), 19)
+      await page.locator('[data-column=detail]').getByRole('button', { name: 'Оформление' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('radio', { name: 'Хвоя' }).click()
+      await dialog.getByRole('combobox').selectOption('bordered')
+      await dialog.getByRole('button', { name: 'Код для проекта' }).click()
+      const fromCatalog = await copiedSource(page, dialog, 'Копировать')
+      assert(fromCatalog.includes('ButtonStyle::Bordered'))
+      await page.context().setOffline(true)
+      const reference = join(workspace, 'sloy-sdk/themes.html')
+      assert.equal(read(reference), read(join(directory, 'themes.html')))
+      await page.goto(pathToFileURL(reference).href)
+      await page.getByRole('button', { name: 'Хвоя' }).click()
+      await page.getByRole('combobox').selectOption('bordered')
+      assert.equal(
+        await page.locator('code').textContent(),
+        fromCatalog,
+        'Theme recipes differ for the same settings',
+      )
+      await page.getByRole('button', { name: 'Бумага' }).click()
+      await page.getByRole('combobox').selectOption('prominent')
+      const fromFile = await copiedSource(page, page, 'Копировать Rust')
+      assert(fromFile.includes('Theme::new("paper")'))
+      return { fromCatalog, fromFile }
     } finally {
       await browser.close()
     }
@@ -185,7 +235,7 @@ try {
   run(out, 'tar', '-xzf', library, '-C', workspace)
   compare('examples/catalog/dist', catalog)
   checkWasm(join(catalog, 'catalog.wasm'))
-  await checkCatalog(catalog)
+  const snippets = await checkCatalog(catalog)
   compare('packages/sloy/lib', join(workspace, 'package'))
   checkSource(source)
   const sdk = join(workspace, 'sloy-sdk')
@@ -213,6 +263,12 @@ try {
   npm(source, 'run', 'test:rust')
   npm(source, 'run', 'test:wire')
   compare(join(source, 'packages/sloy/lib'), join(workspace, 'package'))
+  // Compile the code actually copied from both examples in a generated crate.
+  const lib = join(workspace, 'sloy-minimal', 'src/lib.rs')
+  for (const [name, code] of Object.entries(snippets)) {
+    const moduleName = name === 'fromFile' ? 'from_file' : 'from_catalog'
+    writeFileSync(lib, read(lib) + '\n#[allow(dead_code)]\nmod ' + moduleName + ' {\n' + code + '\n}\n')
+  }
   for (const [name, template] of starters) {
     await testStarter(join(workspace, name), template)
     console.log(name, 'built from archive and edited in WebKit')

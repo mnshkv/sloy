@@ -142,6 +142,8 @@ pub enum View<M> {
     },
     Code {
         text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copy: Option<Box<[String; 3]>>,
     },
     Destination {
         selected: bool,
@@ -167,6 +169,10 @@ pub enum View<M> {
         version: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         body: Option<Box<Self>>,
+    },
+    Styled {
+        style: Box<crate::ViewStyle>,
+        body: Box<Self>,
     },
     Keyed {
         key: String,
@@ -353,7 +359,19 @@ impl<M> View<M> {
     }
     /// Selectable, preformatted text, always rendered as plain text.
     pub fn code(text: impl Into<String>) -> Self {
-        Self::Code { text: text.into() }
+        Self::Code {
+            text: text.into(),
+            copy: None,
+        }
+    }
+
+    /// Labels for the copy button, a successful write and manual selection
+    /// when this context does not provide clipboard access.
+    pub fn copyable_code(text: impl Into<String>, labels: [&str; 3]) -> Self {
+        Self::Code {
+            text: text.into(),
+            copy: Some(Box::new(labels.map(str::to_owned))),
+        }
     }
     /// A two-line navigation row. The symbol is decorative.
     pub fn destination(
@@ -680,6 +698,10 @@ pub enum Scene<M> {
     Page(Page<M>),
     Stack(Stack<M>),
     Split(Box<Split<M>>),
+    Themed {
+        theme: crate::Theme,
+        base: Box<Self>,
+    },
     Presented {
         base: Box<Self>,
         sheet: Box<Sheet<M>>,
@@ -689,6 +711,7 @@ impl<M> Scene<M> {
     /// A scene has one presentation slot. Replacing its sheet never nests it.
     pub fn sheet(self, sheet: Sheet<M>) -> Self {
         let base = match self {
+            Self::Themed { theme, base } => return base.sheet(sheet).theme(theme),
             Self::Presented { base, .. } => base,
             other => Box::new(other),
         };

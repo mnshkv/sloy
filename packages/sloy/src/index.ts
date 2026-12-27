@@ -3,6 +3,14 @@ export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
 export * from './view.js'
+export {
+  bindAppearance,
+  createThemeScope,
+  type Appearance,
+  type Theme,
+  type ViewStyle,
+  type ButtonStyle,
+} from './style.js'
 export { bindSearch, type Search } from './search.js'
 export * from './scene.js'
 

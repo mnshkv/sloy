@@ -1,17 +1,10 @@
 import '@sloy/ui/base.css'
+import '@sloy/ui/themes.css'
 import './theme.css'
-import { h, mountLocal, requireStandalone, toast, watchReleases } from '@sloy/ui'
+import { bindAppearance, h, mountLocal, requireStandalone, toast, watchReleases } from '@sloy/ui'
 
 const root = document.querySelector<HTMLElement>('#app')!
-const theme = matchMedia('(prefers-color-scheme: dark)')
-function appearance() {
-  document.documentElement.dataset.theme = theme.matches ? 'dark' : 'light'
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme.matches ? '#28282c' : '#f3f3f6')
-}
-theme.addEventListener('change', appearance)
-appearance()
+bindAppearance()
 
 async function mount() {
   await mountLocal(root, './app.wasm', 'Start', {
