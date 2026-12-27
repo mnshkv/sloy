@@ -434,22 +434,6 @@
   }
 }
 
-/* The scroll container belongs to the host. Keep a full-height section
-   while mounting only its visible, fixed-height rows and overscan. */
-.sl-window {
-  position: relative;
-  display: block;
-  overflow-anchor: none;
-  flex: none;
-}
-.sl-window-row {
-  position: absolute;
-  inset-inline: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-}
-
 .sl-form-body.sl-window {
   padding-inline: 0;
   overflow: clip;

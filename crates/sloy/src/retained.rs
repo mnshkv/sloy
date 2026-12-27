@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 /// scene suitable for tests, native consumers and the original bridge.
 #[derive(Default, Deserialize)]
 pub struct Retained {
-    views: Option<BTreeMap<String, String>>,
+    pub(crate) views: Option<BTreeMap<String, String>>,
     snapshot: Option<String>,
 }
 

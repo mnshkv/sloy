@@ -4,6 +4,9 @@ import type { View } from './view.js'
 import { wireRows } from './window.js'
 
 type Part<M> = { version: string; body: View<M> }
+// Only bodies reconstructed by this bridge are immutable. Plain JS users
+// can mutate a View and pass the same object to createView again.
+export const wireParts = new WeakSet<object>()
 type WireView<M> = View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> }
 
 // Walk only actual view nodes. A user's action or snapshot can itself be
@@ -17,6 +20,7 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
       const old = previous.get(name)
       if (!view.body && old?.version !== version) throw new Error('Missing retained view: ' + name)
       const body = view.body ? expand(view.body) : old!.body
+      if (view.body) wireParts.add(body.kind === 'keyed' ? body.body : body)
       if (next.has(name)) throw new Error('Duplicate retained view: ' + name)
       next.set(name, { version, body })
       return body
@@ -24,6 +28,8 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
     if (view.kind === 'keyed') {
       const inner = expand(view.body)
       view.body = inner.kind === 'keyed' ? inner.body : inner
+    } else if (view.kind === 'transition') {
+      view.body = expand(view.body)
     } else if ('children' in view) {
       if (view.kind === 'section' && view.rowHeight !== undefined) wireRows.add(view.children)
       for (let i = 0; i < view.children.length; i++) view.children[i] = expand(view.children[i])

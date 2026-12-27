@@ -2,9 +2,23 @@ import { h } from './dom.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { WindowRows } from './window.js'
+import { wireParts } from './retained.js'
+import {
+  bindSegments,
+  cancelReveals,
+  controlElement,
+  patchControl,
+  reveal,
+  type Control,
+  type Transition,
+} from './controls.js'
+export type { Transition } from './controls.js'
 
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
 type NodeView<M> =
+  | Control<M>
+  | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
+  | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
   | { kind: 'row' | 'column' | 'list'; children: View<M>[] }
   | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
   | { kind: 'text' | 'heading'; text: string }
@@ -30,12 +44,34 @@ type Mounted<M> = {
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
 const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
+const applied = new WeakMap<HTMLElement, object>()
+// A native input can change before the model accepts or rejects the edit.
+// Revisit only component boundaries on the control's ancestor path.
+function nativeEdit(el: HTMLElement) {
+  for (let p: HTMLElement | null = el; p; p = p.parentElement) applied.delete(p)
+}
 function label(el: HTMLElement, text: string) {
   if (el.textContent !== text) el.textContent = text
 }
 
 function create(kind: Mounted<unknown>['kind']): HTMLElement {
   switch (kind) {
+    case 'transition':
+      return h('div', 'sl-transition')
+    case 'disclosure':
+      return h(
+        'div',
+        'sl-disclosure',
+        h('button', { type: 'button' }),
+        h('div', 'sl-disclosure-panel', h('div', 'sl-disclosure-clip', h('div', 'sl-column'))),
+      )
+    case 'segmented':
+    case 'progress':
+    case 'destination':
+    case 'stepper':
+    case 'slider':
+    case 'labeled':
+      return controlElement(kind)
     case 'row':
     case 'column':
       return h('div', 'sl-' + kind)
@@ -84,15 +120,41 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
   const node: Mounted<M> = { kind, key, el }
   if (key !== undefined) el.dataset.key = key
   switch (kind) {
+    case 'destination':
     case 'button':
     case 'navigationLink':
       el.onclick = () => sink({ action: node.on! })
       break
+    case 'segmented':
+      bindSegments(el, value => sink({ input: [node.on!, value] }))
+      break
+    case 'stepper':
+      el.onclick = e => {
+        if (e.target instanceof HTMLButtonElement && !e.target.disabled)
+          sink({ input: [node.on!, e.target.value] })
+      }
+      break
+    case 'slider': {
+      const input = el.lastElementChild as HTMLInputElement
+      input.oninput = () => {
+        nativeEdit(el)
+        sink({ input: [node.on!, input.value] })
+      }
+      break
+    }
+    case 'disclosure': {
+      const header = el.firstElementChild as HTMLButtonElement
+      header.onclick = () => sink({ toggle: [node.on!, !node.selected] })
+      break
+    }
     case 'field':
     case 'textEditor': {
       const field = el as HTMLInputElement | HTMLTextAreaElement
       field.oninput = () => {
-        if (!composing.has(field) && field.value !== node.value) sink({ input: [node.on!, field.value] })
+        if (!composing.has(field) && field.value !== node.value) {
+          nativeEdit(el)
+          sink({ input: [node.on!, field.value] })
+        }
       }
       if (kind === 'field')
         field.onkeydown = (e: KeyboardEvent) => {
@@ -105,13 +167,19 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
     }
     case 'picker': {
       const picker = el.lastElementChild as HTMLSelectElement
-      picker.onchange = () => sink({ input: [node.on!, picker.value] })
+      picker.onchange = () => {
+        nativeEdit(el)
+        sink({ input: [node.on!, picker.value] })
+      }
       break
     }
     case 'toggle':
     case 'switch': {
       const box = (kind === 'switch' ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
-      box.onchange = () => sink({ toggle: [node.on!, box.checked] })
+      box.onchange = () => {
+        nativeEdit(el)
+        sink({ toggle: [node.on!, box.checked] })
+      }
       break
     }
   }
@@ -187,8 +255,46 @@ function patch<M>(
     view.kind === 'section' && windows && view.rowHeight !== undefined ? 'windowedList' : view.kind
   const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
   const el = node.el
+  const retained = wireParts.has(view)
+  if (retained && applied.get(el) === view) return node
   if ('on' in view) node.on = view.on
   switch (view.kind) {
+    case 'stepper':
+    case 'slider':
+    case 'labeled':
+    case 'segmented':
+    case 'destination':
+    case 'progress':
+      patchControl(el, view)
+      break
+    case 'disclosure': {
+      const button = el.firstElementChild as HTMLButtonElement
+      const panel = el.lastElementChild as HTMLElement
+      if (node.text !== view.label) button.textContent = node.text = view.label
+      if (node.selected !== view.expanded) {
+        if (!view.expanded && panel.contains(document.activeElement)) button.focus({ preventScroll: true })
+        button.setAttribute('aria-expanded', String(view.expanded))
+        panel.inert = !view.expanded
+        if (view.expanded) panel.removeAttribute('aria-hidden')
+        else panel.setAttribute('aria-hidden', 'true')
+        node.selected = view.expanded
+      }
+      patchChildren(
+        panel.firstElementChild!.firstElementChild as HTMLElement,
+        node,
+        view.children,
+        sink,
+        windows,
+      )
+      break
+    }
+    case 'transition': {
+      const play = node.value !== undefined && node.value !== view.value
+      patchChildren(el, node, [view.body], sink, windows)
+      if (play) reveal(el, view.effect)
+      node.value = view.value
+      break
+    }
     case 'section':
     case 'list':
     case 'column':
@@ -268,6 +374,7 @@ function patch<M>(
       break
     }
   }
+  if (retained) applied.set(el, view)
   return node
 }
 
@@ -304,6 +411,7 @@ export function createView<M>(
     update(tree: View<M>) {
       root = patch(tree, sink, root, windowed)
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
+      cancelReveals()
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
         for (const [cells, list] of lists) {
@@ -317,6 +425,7 @@ export function createView<M>(
     dispose() {
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
+      if (root) cancelReveals(root.el)
       root?.el.remove()
       root = undefined
     },

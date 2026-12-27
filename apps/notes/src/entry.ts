@@ -1,4 +1,4 @@
-import '@sloy/ui/base.css'
+import '@sloy/ui/shell.css'
 import { button, compileModule, h, requireStandalone, toast, watchReleases } from '@sloy/ui'
 import { problem } from './ui'
 

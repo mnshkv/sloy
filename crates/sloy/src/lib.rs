@@ -68,12 +68,16 @@ impl<T: PartialEq> Navigation<T> {
 }
 
 mod local;
+mod map;
 mod retained;
+mod state;
 mod view;
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
+pub use state::{Observation, State};
 pub use view::{
-    Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, UiApp, UiEvent, View,
+    Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, Transition, UiApp,
+    UiEvent, View,
 };
 
 #[derive(Serialize)]
@@ -129,6 +133,16 @@ fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> 
 
 #[allow(private_bounds)]
 impl<A: retained::RetainedApp> Bridge<A> {
+    pub fn send_reactive(&mut self, cache: &mut Observation) -> *const u8 {
+        let reply = serde_json::from_slice::<retained::Request<A::Message>>(&self.input)
+            .map_err(|e| e.to_string())
+            .and_then(|r| {
+                cache
+                    .project(&r.retained, || self.app.render(r.event, &r.retained))
+                    .map(|frame| write_reply(&mut self.output, Ok(frame)))
+            });
+        reply.unwrap_or_else(|reason| write_reply(&mut self.output, Err::<(), _>(reason)))
+    }
     pub fn send_retained(&mut self) -> *const u8 {
         let request = serde_json::from_slice::<retained::Request<A::Message>>(&self.input)
             .map_err(|e| e.to_string());
@@ -141,6 +155,15 @@ impl<A: retained::RetainedApp> Bridge<A> {
 
 #[macro_export]
 macro_rules! export {
+    (@reactive) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn send_retained() -> *const u8 {
+            thread_local! {
+                static OBSERVATION: RefCell<$crate::Observation> = RefCell::default();
+            }
+            BRIDGE.with_borrow_mut(|b| OBSERVATION.with_borrow_mut(|cache| b.send_reactive(cache)))
+        }
+    };
     (@retained) => {
         #[unsafe(no_mangle)]
         pub extern "C" fn send_retained() -> *const u8 {

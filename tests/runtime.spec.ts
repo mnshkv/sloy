@@ -988,3 +988,249 @@ test('a section can change its row layout in place and untrusted mutable arrays 
   expect(result.virtual).toBeLessThan(20)
   expect(result).toMatchObject({ first: '139', all: 140, height: '7840px', duplicate: true, clean: true })
 })
+
+test('a retained component skips the untouched controls and rolls back rejected native edits', async ({
+  page,
+}) => {
+  const report = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { wireParts } = await import('./' + 'retained.js')
+    const root = document.querySelector('main')!
+    const field = { kind: 'field' as const, label: 'Имя', value: 'Ира', on: 'name' }
+    const other = { kind: 'toggle' as const, label: 'Включено', checked: false, on: 'active' }
+    const panel = { kind: 'list' as const, children: [field, other] }
+    for (const item of [panel, field, other]) wireParts.add(item)
+    const events: unknown[] = []
+    const host = createView<string>(root, e => {
+      events.push(e)
+      host.update(panel)
+    })
+    host.update(panel)
+    const input = root.querySelector<HTMLInputElement>('input[type=text]')!
+    const check = root.querySelector<HTMLInputElement>('input[type=checkbox]')!
+    let reads = 0
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() {
+        reads++
+        return value.get!.call(input)
+      },
+      set(v) {
+        value.set!.call(input, v)
+      },
+    })
+    host.update(panel)
+    check.click()
+    const before = reads
+    input.value = 'Ирина'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    const after = { value: input.value, checked: check.checked, reads, events }
+    const mutable = { kind: 'field' as const, label: 'Поле', value: 'Один', on: 'field' }
+    host.update(mutable)
+    mutable.value = 'Два'
+    host.update(mutable)
+    const changed = root.querySelector('input')!.value
+    host.dispose()
+    return { before, after, changed }
+  }, './index.js')
+  expect(report.before).toBe(0)
+  expect(report.after.value).toBe('Ира')
+  expect(report.after.checked).toBe(false)
+  expect(report.after.reads).toBeGreaterThan(0)
+  expect(report.after.events).toEqual([{ toggle: ['active', true] }, { input: ['name', 'Ирина'] }])
+  expect(report.changed).toBe('Два')
+})
+
+test('segmented keyboard selection, range limits and disclosures keep focus and follow the model', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    let chosen = 'inbox',
+      n = 1,
+      opened = false,
+      rtl = false,
+      reject = false
+    const options: [string, string][] = [
+      ['inbox', 'Читаю'],
+      ['new', 'На потом'],
+      ['done', 'Готово'],
+    ]
+    const sink = (e: import('@sloy/ui').UiEvent<string>) => {
+      if (!reject) {
+        if ('input' in e) {
+          if (e.input[0] === 'filter') chosen = e.input[1]
+          else n = Number(e.input[1])
+        }
+        if ('toggle' in e) opened = e.toggle[1]
+      }
+      paint()
+    }
+    const uiRoot = document.querySelector('main')!
+    const host = ui.createScene<string>(uiRoot, sink)
+    const paint = () =>
+      host.update({
+        kind: 'page',
+        title: 'Полка',
+        body: {
+          kind: 'column',
+          children: [
+            { kind: 'segmented', label: 'Состояние', value: chosen, options, on: 'filter' },
+            { kind: 'progress', label: 'Главы', value: n, total: 2 },
+            {
+              kind: 'list',
+              children: [
+                { kind: 'slider', label: 'Глава', min: 0, max: 2, value: n, on: 'position' },
+                { kind: 'stepper', label: 'Номер', min: 0, max: 2, value: n, on: 'position' },
+                {
+                  kind: 'disclosure',
+                  label: 'Подробности',
+                  expanded: opened,
+                  on: 'opened',
+                  children: [{ kind: 'field', label: 'Цитата', on: 'quote', value: '' }],
+                },
+              ],
+            },
+            { kind: 'destination', title: 'Название', symbol: 'А', detail: 'Автор', on: 'read' },
+          ],
+        },
+      })
+    paint()
+    return {
+      reject: () => {
+        reject = true
+      },
+      close: () => {
+        opened = false
+        paint()
+      },
+      reverse: () => {
+        rtl = !rtl
+        uiRoot.dir = rtl ? 'rtl' : 'ltr'
+      },
+      remove: () => {
+        options.splice(1, 1)
+        chosen = 'inbox'
+        paint()
+      },
+      dispose: host.dispose,
+    }
+  }, './index.js')
+  const group = page.getByRole('radiogroup', { name: 'Состояние' })
+  const first = group.getByRole('radio', { name: 'Читаю' })
+  const second = group.getByRole('radio', { name: 'На потом' })
+  const last = group.getByRole('radio', { name: 'Готово' })
+  await expect(first).toBeChecked()
+  await first.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(last).toBeChecked()
+  await expect(last).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(first).toBeChecked()
+  await model.evaluate(m => m.reverse())
+  await page.keyboard.press('ArrowLeft')
+  await expect(second).toBeChecked()
+  await expect(second).toBeFocused()
+  await model.evaluate(m => m.remove())
+  await expect(first).toBeFocused()
+  await expect(group.locator('[tabindex="0"]')).toHaveCount(1)
+  await model.evaluate(m => m.reverse())
+  const meter = page.getByRole('progressbar', { name: 'Главы' })
+  const slider = page.getByRole('slider', { name: 'Глава' })
+  await action(page, 'Номер +1').tap()
+  await expect(meter).toHaveAttribute('aria-valuenow', '2')
+  await expect(action(page, 'Номер +1')).toBeDisabled()
+  await expect(slider).toHaveValue('2')
+  await slider.focus()
+  await page.keyboard.press('Home')
+  await expect(action(page, 'Номер −1')).toBeDisabled()
+  await expect(meter).toHaveAttribute('aria-valuenow', '0')
+  const header = action(page, 'Подробности')
+  const field = page.getByRole('textbox', { name: 'Цитата' })
+  await expect(header).toHaveAttribute('aria-expanded', 'false')
+  await expect(field).toHaveCount(0)
+  await header.tap()
+  await expect(header).toHaveAttribute('aria-expanded', 'true')
+  await field.focus()
+  await model.evaluate(m => m.close())
+  await expect(header).toBeFocused()
+  await expect(field).toHaveCount(0)
+  await model.evaluate(m => m.reject())
+  await slider.focus()
+  await page.keyboard.press('End')
+  await expect(slider).toHaveValue('0')
+  await expect(meter).toHaveText('Главы0%')
+  await last.tap()
+  await expect(first).toBeChecked()
+  await expect(action(page, 'Название')).toHaveAccessibleDescription('Автор')
+  expect(await page.locator('.sl-page-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  await model.evaluate(m => m.dispose())
+})
+
+test('explicit transitions keep fields mounted, interrupt in place and honor reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const api = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const host = ui.createView<string>(document.querySelector('main')!, () => {})
+    function show(value: string) {
+      host.update({
+        kind: 'transition',
+        effect: 'slide',
+        value,
+        body: {
+          kind: 'field',
+          on: 'draft',
+          label: 'Поле',
+          value: 'Текст',
+        },
+      })
+    }
+    show('first')
+    const el = document.querySelector<HTMLElement>('.sl-transition')!
+    const field = el.querySelector('input')!
+    field.focus()
+    field.setSelectionRange(1, 4)
+    const initial = el.getAnimations().length
+    show('second')
+    const first = el.getAnimations()[0]
+    first.currentTime = 80
+    show('second')
+    const continued = el.getAnimations()[0] === first
+    show('third')
+    const last = el.getAnimations()[0]
+    return {
+      initial,
+      continued,
+      interrupted: first !== last && first.playState === 'idle',
+      alive: document.activeElement === field && field.selectionStart === 1 && field.selectionEnd === 4,
+      count: () => el.getAnimations().length,
+      show,
+      dispose: host.dispose,
+    }
+  }, './index.js')
+  expect(await api.evaluate(x => [x.initial, x.continued, x.interrupted, x.alive])).toEqual([
+    0,
+    true,
+    true,
+    true,
+  ])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => api.evaluate(x => x.count())).toBe(0)
+  expect(
+    await api.evaluate(x => {
+      x.show('fourth')
+      return x.count()
+    }),
+  ).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(
+    await api.evaluate(x => {
+      x.show('last')
+      x.dispose()
+      return x.count()
+    }),
+  ).toBe(0)
+})

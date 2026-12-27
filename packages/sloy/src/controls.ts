@@ -1,0 +1,269 @@
+import { h } from './dom.js'
+import { reconcileChildren } from './reconcile.js'
+
+export type Transition = 'fade' | 'slide' | 'scale'
+export type Control<M> =
+  | {
+      kind: 'segmented'
+      label: string
+      value: string
+      options: readonly (readonly [string, string])[]
+      on: M
+    }
+  | { kind: 'labeled'; label: string; value: string }
+  | { kind: 'progress'; label: string; value: number; total: number }
+  | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
+  | { kind: 'destination'; title: string; detail: string; symbol: string; on: M }
+
+function text(el: Element, value: string) {
+  if (el.textContent !== value) el.textContent = value
+}
+function attr(el: Element, name: string, value: string) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
+function variable(el: HTMLElement, name: string, value: string) {
+  if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value)
+}
+
+export function controlElement(kind: Control<never>['kind']): HTMLElement {
+  switch (kind) {
+    case 'labeled':
+      return h('div', 'sl-labeled', h('span'), h('span'))
+    case 'progress':
+      return h(
+        'div',
+        { class: 'sl-progress', role: 'progressbar', 'aria-valuemin': 0 },
+        h('div', 'sl-labeled', h('span'), h('span')),
+        h('div', 'sl-track', h('div', 'sl-fill')),
+      )
+    case 'segmented':
+      return h('div', { class: 'sl-segmented', role: 'radiogroup' })
+    case 'stepper':
+      return h(
+        'div',
+        { class: 'sl-stepper', role: 'group' },
+        h('span'),
+        h('output'),
+        h(
+          'div',
+          'sl-stepper-controls',
+          h('button', { type: 'button' }, '−'),
+          h('button', { type: 'button' }, '+'),
+        ),
+      )
+    case 'slider':
+      return h(
+        'label',
+        'sl-slider',
+        h('span'),
+        h('span', { 'aria-hidden': 'true' }),
+        h('input', { type: 'range' }),
+      )
+    case 'destination':
+      return h(
+        'button',
+        { class: 'sl-destination', type: 'button' },
+        h('span', { class: 'sl-symbol', 'aria-hidden': 'true' }),
+        h('span', 'sl-destination-text', h('span'), h('span')),
+      )
+  }
+}
+
+type Option = { value: string; title: string; el: HTMLButtonElement }
+const segments = new WeakMap<HTMLElement, Option[]>()
+function choices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'segmented' }>) {
+  const old = segments.get(el)
+  const changed =
+    !old ||
+    old.length !== model.options.length ||
+    model.options.some(([key, title], i) => old[i].value !== key || old[i].title !== title)
+  let options = old
+  let refocus = false
+  if (changed) {
+    const available = new Map(old?.map(option => [option.value, option.el]))
+    const ids = new Set<string>()
+    options = model.options.map(([value, title]) => {
+      if (ids.has(value)) throw new Error('Duplicate segment value: ' + value)
+      ids.add(value)
+      const item = available.get(value) ?? h('button', { type: 'button', role: 'radio', value })
+      text(item, title)
+      return { value, title, el: item }
+    })
+    refocus = el.contains(document.activeElement)
+    reconcileChildren(
+      el,
+      options.map(option => option.el),
+    )
+    segments.set(el, options)
+    variable(el, '--sl-segments', String(Math.max(1, options.length)))
+  }
+  const current = options!.findIndex(option => option.value === model.value)
+  attr(el, 'aria-label', model.label)
+  el.toggleAttribute('data-empty', current < 0)
+  variable(el, '--sl-choice', String(Math.max(current, 0)))
+  for (const [i, option] of options!.entries()) {
+    attr(option.el, 'aria-checked', String(i === current))
+    const tab = i === Math.max(current, 0) ? 0 : -1
+    if (option.el.tabIndex !== tab) option.el.tabIndex = tab
+  }
+  if (refocus && !el.contains(document.activeElement))
+    options![Math.max(current, 0)]?.el.focus({ preventScroll: true })
+}
+
+export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
+  el.onclick = e => {
+    const button = e.target
+    if (button instanceof HTMLButtonElement && button.getAttribute('aria-checked') !== 'true')
+      choose(button.value)
+  }
+  el.onkeydown = e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const options = segments.get(el)
+    if (!options?.length) return
+    const index = options.findIndex(item => item.el === e.target)
+    if (index < 0) return
+    let i = index
+    switch (e.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        i += (e.key === 'ArrowRight') === (getComputedStyle(el).direction !== 'rtl') ? 1 : -1
+        break
+      case 'ArrowDown':
+        i++
+        break
+      case 'ArrowUp':
+        i--
+        break
+      case 'Home':
+        i = 0
+        break
+      case 'End':
+        i = options.length - 1
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+    const next = options[(i + options.length) % options.length]
+    if (next.el.getAttribute('aria-checked') !== 'true') choose(next.value)
+    // Dispatch can reject the choice, remove it or navigate to a new page.
+    if (el.isConnected && !el.closest('[inert]'))
+      el.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+  }
+}
+
+export function patchControl<M>(el: HTMLElement, view: Control<M>) {
+  const first = el.firstElementChild!,
+    last = el.lastElementChild!
+  switch (view.kind) {
+    case 'labeled':
+      text(first, view.label)
+      text(last, view.value)
+      break
+    case 'destination':
+      attr(el, 'aria-label', view.title)
+      text(first, view.symbol)
+      text(last.firstElementChild!, view.title)
+      text(last.lastElementChild!, view.detail)
+      if (view.detail) attr(el, 'aria-description', view.detail)
+      else if (el.hasAttribute('aria-description')) el.removeAttribute('aria-description')
+      break
+    case 'progress': {
+      const total = Math.max(0, view.total)
+      const value = Math.min(total, Math.max(0, view.value))
+      attr(el, 'aria-label', view.label)
+      text(first.firstElementChild!, view.label)
+      text(first.lastElementChild!, total ? Math.round((value / total) * 100) + '%' : '')
+      if (total) {
+        attr(el, 'aria-valuenow', String(value))
+        attr(el, 'aria-valuemax', String(total))
+        variable(el, '--sl-fraction', String(value / total))
+      } else if (el.hasAttribute('aria-valuenow')) {
+        el.removeAttribute('aria-valuenow')
+        el.removeAttribute('aria-valuemax')
+        el.style.removeProperty('--sl-fraction')
+      }
+      break
+    }
+    case 'slider':
+    case 'stepper': {
+      const min = Math.ceil(view.min)
+      const max = Math.max(min, Math.floor(view.max))
+      const n = Math.min(max, Math.max(min, Math.round(view.value)))
+      text(first, view.label)
+      if (view.kind === 'slider') {
+        const input = last as HTMLInputElement
+        attr(input, 'aria-label', view.label)
+        attr(input, 'min', String(min))
+        attr(input, 'max', String(max))
+        if (input.disabled !== (min === max)) input.disabled = min === max
+        if (input.value !== String(n)) input.value = String(n)
+        text(first.nextElementSibling!, String(n))
+      } else {
+        attr(el, 'aria-label', view.label)
+        text(first.nextElementSibling!, String(n))
+        const minus = last.firstElementChild as HTMLButtonElement,
+          plus = last.lastElementChild as HTMLButtonElement
+        attr(minus, 'aria-label', view.label + ' −1')
+        attr(plus, 'aria-label', view.label + ' +1')
+        const atStart = n <= min,
+          atEnd = n >= max
+        if (minus.disabled !== atStart) minus.disabled = atStart
+        if (plus.disabled !== atEnd) plus.disabled = atEnd
+        attr(minus, 'value', String(Math.max(min, n - 1)))
+        attr(plus, 'value', String(Math.min(max, n + 1)))
+      }
+      break
+    }
+    case 'segmented':
+      choices(el, view)
+      break
+  }
+}
+
+const playing = new Map<HTMLElement, Animation>()
+export function cancelReveals(root?: HTMLElement) {
+  if (!playing.size) return
+  for (const [el, animation] of playing) {
+    if (!el.isConnected || root?.contains(el)) {
+      animation.cancel()
+      playing.delete(el)
+    }
+  }
+}
+/** Never animate layout properties or the page/toolbar itself. An interrupted
+ * transition starts at its current presentation instead of jumping back. */
+export function reveal(el: HTMLElement, effect: Transition) {
+  const previous = playing.get(el)
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  if (reduce.matches || !el.isConnected || !el.animate || el.closest('[inert]')) {
+    previous?.cancel()
+    return
+  }
+  let transform = effect === 'slide' ? 'translateY(10px)' : effect === 'scale' ? 'scale(.965)' : 'none'
+  let opacity = '0'
+  if (previous?.playState === 'running') {
+    const current = getComputedStyle(el)
+    transform = current.transform
+    opacity = current.opacity
+  }
+  previous?.cancel()
+  const animation = el.animate(
+    [
+      { opacity, transform },
+      { opacity: '1', transform: 'none' },
+    ],
+    {
+      duration: effect === 'fade' ? 160 : 240,
+      easing: 'cubic-bezier(.2,.78,.25,1)',
+    },
+  )
+  playing.set(el, animation)
+  const cancel = () => animation.cancel()
+  const clear = () => {
+    reduce.removeEventListener('change', cancel)
+    if (playing.get(el) === animation) playing.delete(el)
+  }
+  reduce.addEventListener('change', cancel)
+  void animation.finished.then(clear, clear)
+}

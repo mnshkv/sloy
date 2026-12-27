@@ -16,6 +16,7 @@ const publish = {
   types: './index.d.ts',
   exports: {
     '.': { types: './index.d.ts', import: './index.js' },
+    './shell.css': './shell.css',
     './base.css': './base.css',
     './offline': { types: './offline.d.mts', import: './offline.mjs' },
   },

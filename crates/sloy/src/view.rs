@@ -1,5 +1,16 @@
 use crate::App;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::ops::RangeInclusive;
+
+/// How to reveal updated content. The browser handles duration, interruption
+/// and the system motion preference, independent of Rust's update loop.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Transition {
+    Fade,
+    Slide,
+    Scale,
+}
 
 /// Form input is data from the host. The action identifies which binding to write.
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
@@ -99,6 +110,52 @@ pub enum View<M> {
         label: String,
         checked: bool,
         on: M,
+    },
+    Segmented {
+        label: String,
+        value: String,
+        options: Vec<(String, String)>,
+        on: M,
+    },
+    Labeled {
+        label: String,
+        value: String,
+    },
+    Progress {
+        label: String,
+        value: u32,
+        total: u32,
+    },
+    Stepper {
+        label: String,
+        value: i32,
+        min: i32,
+        max: i32,
+        on: M,
+    },
+    Slider {
+        label: String,
+        value: i32,
+        min: i32,
+        max: i32,
+        on: M,
+    },
+    Destination {
+        title: String,
+        detail: String,
+        symbol: String,
+        on: M,
+    },
+    Disclosure {
+        label: String,
+        expanded: bool,
+        on: M,
+        children: Vec<Self>,
+    },
+    Transition {
+        effect: Transition,
+        value: String,
+        body: Box<Self>,
     },
     #[doc(hidden)]
     Retained {
@@ -231,6 +288,102 @@ impl<M> View<M> {
             on,
         }
     }
+    /// A mutually exclusive set of short choices. Returns the stable value
+    /// through UiEvent::Input, just like picker.
+    pub fn segmented<K: Into<String>, L: Into<String>>(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        options: impl IntoIterator<Item = (K, L)>,
+        on: M,
+    ) -> Self {
+        Self::Segmented {
+            label: label.into(),
+            value: value.into(),
+            options: options
+                .into_iter()
+                .map(|(key, title)| (key.into(), title.into()))
+                .collect(),
+            on,
+        }
+    }
+    pub fn labeled(label: impl Into<String>, value: impl ToString) -> Self {
+        Self::Labeled {
+            label: label.into(),
+            value: value.to_string(),
+        }
+    }
+    /// Pass zero for an indeterminate total.
+    pub fn progress(label: impl Into<String>, value: u32, total: u32) -> Self {
+        Self::Progress {
+            label: label.into(),
+            value: value.min(total),
+            total,
+        }
+    }
+    /// Bounded integer editor. Both number controls emit a decimal string
+    /// through UiEvent::Input. An empty range disables the control.
+    pub fn stepper(
+        label: impl Into<String>,
+        value: i32,
+        range: RangeInclusive<i32>,
+        on: M,
+    ) -> Self {
+        let (min, max) = bounds(range);
+        Self::Stepper {
+            label: label.into(),
+            value: value.clamp(min, max),
+            min,
+            max,
+            on,
+        }
+    }
+    pub fn slider(label: impl Into<String>, value: i32, range: RangeInclusive<i32>, on: M) -> Self {
+        let (min, max) = bounds(range);
+        Self::Slider {
+            label: label.into(),
+            value: value.clamp(min, max),
+            min,
+            max,
+            on,
+        }
+    }
+    /// A two-line navigation row. The symbol is decorative.
+    pub fn destination(
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        symbol: impl Into<String>,
+        on: M,
+    ) -> Self {
+        Self::Destination {
+            title: title.into(),
+            detail: detail.into(),
+            symbol: symbol.into(),
+            on,
+        }
+    }
+    /// Expansion is controlled by the model through UiEvent::Toggle.
+    pub fn disclosure(
+        label: impl Into<String>,
+        expanded: bool,
+        on: M,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::Disclosure {
+            label: label.into(),
+            expanded,
+            on,
+            children: children.into_iter().collect(),
+        }
+    }
+    /// Changing value starts a transition without replacing the content.
+    /// An initial mount and changes unrelated to value never animate.
+    pub fn transition(self, effect: Transition, value: impl ToString) -> Self {
+        Self::Transition {
+            effect,
+            value: value.to_string(),
+            body: Box::new(self),
+        }
+    }
     pub fn key(self, key: impl ToString) -> Self {
         let body = match self {
             Self::Keyed { body, .. } => body,
@@ -241,6 +394,11 @@ impl<M> View<M> {
             body,
         }
     }
+}
+
+fn bounds(range: RangeInclusive<i32>) -> (i32, i32) {
+    let (min, max) = range.into_inner();
+    (min, max.max(min))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

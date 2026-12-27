@@ -1,0 +1,252 @@
+/* These controls inherit the palette, type scale and writing direction of
+   the containing page. Each interactive target is at least 44 CSS pixels. */
+.sl-labeled,
+.sl-stepper,
+.sl-slider,
+.sl-destination,
+.sl-disclosure > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-labeled,
+.sl-stepper,
+.sl-destination,
+.sl-disclosure > button {
+  width: 100%;
+  min-height: 44px;
+}
+.sl-labeled,
+.sl-slider {
+  justify-content: space-between;
+}
+.sl-labeled > span:last-child,
+.sl-stepper output,
+.sl-slider > span:nth-child(2) {
+  color: var(--sl-muted);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.sl-slider {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.sl-slider input {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--sl-accent);
+  cursor: pointer;
+}
+.sl-stepper {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.sl-stepper > span {
+  flex: 1;
+  min-width: 3em;
+}
+.sl-stepper-controls {
+  display: flex;
+  align-items: center;
+  background: var(--sl-soft);
+  border-radius: 13px;
+  position: relative;
+}
+.sl-stepper-controls::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  height: 20px;
+  width: 1px;
+  background: var(--sl-line);
+  pointer-events: none;
+}
+.sl-stepper-controls button {
+  width: 48px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 1.3rem;
+  line-height: 1;
+  font-weight: 500;
+}
+.sl-stepper-controls button:active:not(:disabled) {
+  background-color: var(--sl-hover);
+}
+.sl-progress .sl-labeled {
+  min-height: 0;
+  font-size: 0.94rem;
+  margin-bottom: 9px;
+}
+.sl-track {
+  overflow: hidden;
+  height: 7px;
+  border-radius: 7px;
+  background: var(--sl-line);
+}
+.sl-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sl-accent);
+  transform-origin: left;
+  transform: scaleX(var(--sl-fraction, 0.34));
+  transition: transform 0.28s var(--sl-ease);
+}
+.sl-fill:dir(rtl) {
+  transform-origin: right;
+}
+.sl-progress:not([aria-valuenow]) .sl-fill {
+  width: 34%;
+  transform: none;
+  animation: sl-busy 1.1s ease-in-out infinite alternate;
+}
+@keyframes sl-busy {
+  to {
+    transform: translateX(194%);
+  }
+}
+.sl-progress:not([aria-valuenow]):dir(rtl) .sl-track {
+  direction: ltr;
+}
+.sl-segmented {
+  --sl-direction: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--sl-segments, 1), minmax(0, 1fr));
+  background: color-mix(in srgb, var(--sl-muted) 14%, transparent);
+  padding: 3px;
+  border-radius: 15px;
+  isolation: isolate;
+  position: relative;
+}
+.sl-segmented:dir(rtl) {
+  --sl-direction: -1;
+}
+.sl-segmented:not([data-empty])::before {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  width: calc((100% - 6px) / var(--sl-segments));
+  transform: translateX(calc(100% * var(--sl-choice, 0) * var(--sl-direction)));
+  transition: transform 0.26s var(--sl-ease);
+  background: var(--sl-panel);
+  box-shadow:
+    0 1px 4px #0002,
+    inset 0 0 0 0.5px #86868c24;
+  border-radius: 12px;
+  z-index: -1;
+}
+.sl-segmented button {
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  padding: 5px 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.16;
+  min-height: 44px;
+  min-width: 0;
+  border-radius: 11px;
+}
+.sl-segmented button[aria-checked='true'] {
+  font-weight: 650;
+}
+.sl-destination {
+  min-height: 62px;
+}
+.sl-destination .sl-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 11px;
+  font-size: 1.15rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
+  color: var(--sl-accent);
+}
+.sl-symbol:empty,
+.sl-destination-text span:empty {
+  display: none;
+}
+.sl-destination-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.sl-destination-text span:first-child {
+  font-size: 1.04rem;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+.sl-destination-text span:last-child {
+  font-size: 0.88rem;
+  color: var(--sl-muted);
+}
+.sl-destination::after,
+.sl-disclosure > button::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border: solid var(--sl-muted);
+  border-width: 2px 2px 0 0;
+  margin-inline-end: 5px;
+  transform: rotate(45deg);
+}
+.sl-destination:dir(rtl)::after,
+.sl-disclosure:dir(rtl) > button::after {
+  transform: rotate(-135deg);
+}
+.sl-disclosure > button {
+  justify-content: space-between;
+  font-weight: 530;
+}
+.sl-disclosure > button::after {
+  transition: transform 0.24s var(--sl-ease);
+}
+.sl-disclosure > button[aria-expanded='true']::after {
+  transform: rotate(135deg);
+}
+.sl-disclosure:dir(rtl) > button[aria-expanded='true']::after {
+  transform: rotate(-225deg);
+}
+.sl-disclosure-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.25s var(--sl-ease);
+}
+.sl-disclosure-panel[inert] {
+  grid-template-rows: 0fr;
+}
+.sl-disclosure-clip {
+  min-height: 0;
+  overflow: clip;
+}
+.sl-disclosure-clip > .sl-column {
+  padding: 8px 2px 10px;
+}
+.sl-transition {
+  min-width: 0;
+}
+@media (forced-colors: active) {
+  .sl-segmented button[aria-checked='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .sl-track {
+    outline: 1px solid CanvasText;
+  }
+  .sl-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

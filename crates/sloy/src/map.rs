@@ -1,0 +1,209 @@
+use crate::View;
+
+impl<M> View<M> {
+    /// Embed a component that has its own action enum in a parent model.
+    /// Map inside the tracked builder if the mapping captures changing data.
+    pub fn map<N>(self, mut convert: impl FnMut(M) -> N) -> View<N> {
+        self.map_with(&mut convert)
+    }
+
+    fn map_with<N, F: FnMut(M) -> N>(self, f: &mut F) -> View<N> {
+        use View::*;
+        let children_of =
+            |items: Vec<Self>, f: &mut F| items.into_iter().map(|v| v.map_with(f)).collect();
+        match self {
+            Column { children } => Column {
+                children: children_of(children, f),
+            },
+            Row { children } => Row {
+                children: children_of(children, f),
+            },
+            List { children } => List {
+                children: children_of(children, f),
+            },
+            Section { title, children } => Section {
+                title,
+                children: children_of(children, f),
+            },
+            WindowedList {
+                title,
+                row_height,
+                children,
+            } => WindowedList {
+                title,
+                row_height,
+                children: children_of(children, f),
+            },
+            Heading { text } => Heading { text },
+            Text { text } => Text { text },
+            Button { text, on } => Button { text, on: f(on) },
+            NavigationLink { text, selected, on } => NavigationLink {
+                text,
+                selected,
+                on: f(on),
+            },
+            Field {
+                label,
+                value,
+                on,
+                submit,
+            } => Field {
+                label,
+                value,
+                on: f(on),
+                submit: submit.map(f),
+            },
+            TextEditor { label, value, on } => TextEditor {
+                label,
+                value,
+                on: f(on),
+            },
+            Picker {
+                label,
+                value,
+                options,
+                on,
+            } => Picker {
+                label,
+                value,
+                options,
+                on: f(on),
+            },
+            Segmented {
+                label,
+                value,
+                options,
+                on,
+            } => Segmented {
+                label,
+                value,
+                options,
+                on: f(on),
+            },
+            Toggle { label, checked, on } => Toggle {
+                label,
+                checked,
+                on: f(on),
+            },
+            Switch { label, checked, on } => Switch {
+                label,
+                checked,
+                on: f(on),
+            },
+            Labeled { label, value } => Labeled { label, value },
+            Progress {
+                label,
+                value,
+                total,
+            } => Progress {
+                label,
+                value,
+                total,
+            },
+            Stepper {
+                label,
+                value,
+                min,
+                max,
+                on,
+            } => Stepper {
+                label,
+                value,
+                min,
+                max,
+                on: f(on),
+            },
+            Slider {
+                label,
+                value,
+                min,
+                max,
+                on,
+            } => Slider {
+                label,
+                value,
+                min,
+                max,
+                on: f(on),
+            },
+            Destination {
+                title,
+                detail,
+                symbol,
+                on,
+            } => Destination {
+                title,
+                detail,
+                symbol,
+                on: f(on),
+            },
+            Disclosure {
+                label,
+                expanded,
+                on,
+                children,
+            } => Disclosure {
+                label,
+                expanded,
+                on: f(on),
+                children: children_of(children, f),
+            },
+            Transition {
+                effect,
+                value,
+                body,
+            } => Transition {
+                effect,
+                value,
+                body: Box::new(body.map_with(f)),
+            },
+            Keyed { key, body } => Keyed {
+                key,
+                body: Box::new(body.map_with(f)),
+            },
+            Retained {
+                name,
+                version,
+                body,
+            } => Retained {
+                name,
+                version,
+                body: body.map(|v| Box::new(v.map_with(f))),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Transition, View as V};
+    use serde_json::json;
+
+    #[test]
+    fn composing_preserves_structure_and_maps_every_action() {
+        let child = V::disclosure(
+            "More",
+            true,
+            "open",
+            [
+                V::submit_field("Name", "", "type", "submit").key("field"),
+                V::stepper("Count", -10, 0..=3, "set"),
+                V::slider("Count", 20, 0..=3, "set"),
+                V::segmented("Size", "s", [("s", "Small"), ("l", "Large")], "choose"),
+                V::progress("Result", 10, 3),
+            ],
+        )
+        .transition(Transition::Slide, 7);
+        let view = serde_json::to_value(child.map(|e| (42, e))).unwrap();
+        assert_eq!(view["effect"], "slide");
+        assert_eq!(view["body"]["on"], json!([42, "open"]));
+        let children = &view["body"]["children"];
+        assert_eq!(children[0]["key"], "field");
+        assert_eq!(children[0]["body"]["on"], json!([42, "type"]));
+        assert_eq!(children[0]["body"]["submit"], json!([42, "submit"]));
+        assert_eq!(children[1]["value"], 0);
+        assert_eq!(children[2]["value"], 3);
+        assert_eq!(children[3]["on"], json!([42, "choose"]));
+        assert_eq!(children[4]["value"], 3);
+    }
+}
