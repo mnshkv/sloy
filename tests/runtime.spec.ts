@@ -1908,3 +1908,74 @@ test('a failed storage transaction leaves the prior version untouched and can be
     ],
   })
 })
+
+test('the IndexedDB index materializes each getAll result once, regardless of length', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const store = await ui.openRecordStore<number>('materialize')
+    store.enqueue(Array.from({ length: 1000 }, (_, n) => ({ put: ['large', 'row-' + n, n] })))
+    await store.flush()
+    const prototype = IDBRequest.prototype
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'result')!
+    const calls = new Map<IDBRequest, number>()
+    try {
+      Object.defineProperty(prototype, 'result', {
+        ...descriptor,
+        get(this: IDBRequest) {
+          calls.set(this, (calls.get(this) ?? 0) + 1)
+          return descriptor.get!.call(this)
+        },
+      })
+      const rows = await store.load('large')
+      return { length: rows.length, max: Math.max(...calls.values()) }
+    } finally {
+      Object.defineProperty(prototype, 'result', descriptor)
+      await store.close()
+    }
+  }, './index.js')
+  expect(result).toEqual({ length: 1000, max: 1 })
+})
+
+test('a reload handoff only replays pending JSON at its own revision', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const key = 'handoff',
+      slot = 'sloy.reload.' + key
+    const open = () => ui.openRecordStore<string>(key, undefined, { recoverOnReload: true })
+    const sample = (writer: string, revision: number) =>
+      JSON.stringify({
+        writer,
+        revision,
+        current: [{ put: ['', '1', 'pending'] }],
+        queued: [{ put: ['', '2', 'later'] }],
+      })
+    sessionStorage.setItem(slot, sample('old', 0))
+    const restored = await open()
+    const first = restored.initial
+    await restored.close()
+    sessionStorage.setItem(slot, sample('different', 0))
+    const stale = await open()
+    const after = stale.initial
+    await stale.close()
+    const batch = await open()
+    batch.enqueue([{ put: ['', '3', 'new'] }])
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    const captured = sessionStorage.getItem(slot)
+    await batch.close()
+    const committed = await open()
+    const last = committed.initial
+    await committed.close()
+    return { first, after, last, captured: !!captured, left: sessionStorage.getItem(slot) }
+  }, './index.js')
+  expect(result.first).toEqual({
+    revision: 1,
+    rows: [
+      ['1', 'pending'],
+      ['2', 'later'],
+    ],
+  })
+  expect(result.after).toEqual(result.first)
+  expect(result.last).toEqual({ revision: 2, rows: [...result.first.rows, ['3', 'new']] })
+  expect(result.captured).toBe(true)
+  expect(result.left).toBeNull()
+})

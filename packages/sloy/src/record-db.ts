@@ -1,3 +1,5 @@
+import { keyId } from './dom.js'
+
 /** The index lives in collection ''. Files have their own object store and
  * never enter the JSON bridge. All keys are [collection, id] pairs. */
 export type Records<R> = [key: string, value: R][]
@@ -26,19 +28,27 @@ function open(key: string) {
   })
 }
 
+type Version = { revision: number; writer?: string }
+const versionOf = (value: number | Version | undefined): Version =>
+  typeof value === 'object' ? value : { revision: value ?? 0 }
+
 function read<R>(db: IDBDatabase, collection: string) {
-  return new Promise<{ revision: number; rows: Records<R> }>((resolve, reject) => {
+  return new Promise<Version & { rows: Records<R> }>((resolve, reject) => {
     const tx = db.transaction(['meta', 'rows'], 'readonly')
     const store = tx.objectStore('rows')
     const range = bounds(collection)
     const revision = tx.objectStore('meta').get('revision')
     const keys = store.getAllKeys(range)
     const data = store.getAll(range)
-    tx.oncomplete = () =>
+    tx.oncomplete = () => {
+      // In WebKit reading IDBRequest.result inside the loop can re-materialize
+      // the whole getAll() array for EVERY row. Keep the work linear.
+      const values = data.result
       resolve({
-        revision: revision.result ?? 0,
-        rows: keys.result.map((key, i) => [(key as string[])[1], data.result[i]]),
+        ...versionOf(revision.result),
+        rows: keys.result.map((key, i) => [(key as string[])[1], values[i]]),
       })
+    }
     tx.onabort = () => reject(tx.error || new Error('Failed to read records'))
   })
 }
@@ -48,7 +58,13 @@ function conflict() {
 }
 
 type StoredFile = Omit<FileWrite, 'data'> & { data: Blob | { bytes: ArrayBuffer; type: string } }
-function commit<R>(db: IDBDatabase, expected: number, writes: RecordWrite<R>[], blobs: StoredFile[]) {
+function commit<R>(
+  db: IDBDatabase,
+  expected: number,
+  writes: RecordWrite<R>[],
+  blobs: StoredFile[],
+  writer?: string,
+) {
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(names, 'readwrite')
     let failure: unknown
@@ -60,7 +76,7 @@ function commit<R>(db: IDBDatabase, expected: number, writes: RecordWrite<R>[], 
       try {
         // Compare and write in the same transaction. A stale PWA cannot
         // overwrite a more recent commit from another tab or process.
-        if ((seq.result ?? 0) !== expected) throw conflict()
+        if (versionOf(seq.result).revision !== expected) throw conflict()
         const rows = tx.objectStore('rows')
         const files = tx.objectStore('files')
         for (const { collection, id, data } of blobs) files.put(data, [collection, id])
@@ -81,7 +97,7 @@ function commit<R>(db: IDBDatabase, expected: number, writes: RecordWrite<R>[], 
             }
           }
         }
-        meta.put(expected + 1, 'revision')
+        meta.put(writer ? { revision: expected + 1, writer } : expected + 1, 'revision')
       } catch (error) {
         failure = error
         tx.abort()
@@ -90,13 +106,64 @@ function commit<R>(db: IDBDatabase, expected: number, writes: RecordWrite<R>[], 
   })
 }
 
+// Reloading a page can cancel IndexedDB's asynchronous compare-and-write
+// before its first success callback. Keep a tab-local handoff ONLY during
+// pagehide, never on a keystroke. Binary batches can't safely be replayed
+// without their files. Revision + writer distinguish a half-drained queue
+// from an intervening edit in a different window.
+type Handoff<R> = {
+  revision: number
+  writer: string
+  current?: RecordWrite<R>[] | null
+  queued: RecordWrite<R>[]
+}
+async function recover<R>(db: IDBDatabase, key: string, writer: string) {
+  let raw
+  try {
+    raw = sessionStorage.getItem(key)
+  } catch {
+    return
+  }
+  if (!raw) return
+  const saved: Handoff<R> = JSON.parse(raw)
+  const req = db.transaction('meta').objectStore('meta').get('revision')
+  const latest = await new Promise<Version>((ok, fail) => {
+    req.onsuccess = () => ok(versionOf(req.result))
+    req.onerror = () => fail(req.error)
+  })
+  let ops: RecordWrite<R>[] = []
+  if (latest.revision === saved.revision && saved.current !== null) {
+    ops = (saved.current ?? []).concat(saved.queued)
+  } else if (
+    saved.current !== undefined &&
+    latest.revision === saved.revision + 1 &&
+    latest.writer === saved.writer
+  ) {
+    ops = saved.queued
+  }
+  if (ops.length) await commit(db, latest.revision, ops, [], writer)
+  try {
+    sessionStorage.removeItem(key)
+  } catch {
+    /* version check prevents duplicate replay */
+  }
+}
+
 /** A single owner serializes transactions. Writes received in the same turn
  * share a commit. An error is sticky until an explicit retry or close. */
-export async function openRecordStore<R>(key: string, onError?: (error: unknown) => void) {
+export async function openRecordStore<R>(
+  key: string,
+  onError?: (error: unknown) => void,
+  options: { /** Opt in only for JSON-compatible records. */ recoverOnReload?: boolean } = {},
+) {
   const db = await open(key)
-  let initial: Awaited<ReturnType<typeof read<R>>>
+  const reloadKey = 'sloy.reload.' + key
+  const writer = options.recoverOnReload ? keyId() : undefined
+  let initial: { revision: number; rows: Records<R> }
   try {
-    initial = await read<R>(db, '')
+    if (writer) await recover<R>(db, reloadKey, writer)
+    const { revision, rows } = await read<R>(db, '')
+    initial = { revision, rows }
   } catch (error) {
     db.close()
     throw error
@@ -108,16 +175,30 @@ export async function openRecordStore<R>(key: string, onError?: (error: unknown)
   let error: unknown
   let closed = false
   let active: Promise<void> | undefined
+  let current: RecordWrite<R>[] | null | undefined
+  function handoff(event: PageTransitionEvent) {
+    if (!writer || event.persisted || closed || error) return
+    const queued = blobs.length ? [] : queue
+    if (!current?.length && !queued.length) return
+    const pending: Handoff<R> = { revision, writer, current, queued }
+    try {
+      sessionStorage.setItem(reloadKey, JSON.stringify(pending))
+    } catch (reason) {
+      onError?.(reason)
+    }
+  }
+  if (writer) window.addEventListener('pagehide', handoff)
   async function drain() {
     while (queue.length || blobs.length) {
       const writes = queue,
         files = blobs
       queue = []
       blobs = []
+      current = files.length ? null : writes
       try {
         if (files.length && !useBuffers) {
           try {
-            await commit(db, revision, writes, files)
+            await commit(db, revision, writes, files, writer)
             revision++
             continue
           } catch (e) {
@@ -134,7 +215,7 @@ export async function openRecordStore<R>(key: string, onError?: (error: unknown)
         const buffers: StoredFile[] = []
         for (const { collection, id, data } of files)
           buffers.push({ collection, id, data: { bytes: await data.arrayBuffer(), type: data.type } })
-        await commit(db, revision, writes, buffers)
+        await commit(db, revision, writes, buffers, writer)
         revision++
       } catch (reason) {
         queue = writes.concat(queue)
@@ -142,6 +223,8 @@ export async function openRecordStore<R>(key: string, onError?: (error: unknown)
         error = reason
         onError?.(reason)
         return
+      } finally {
+        current = undefined
       }
     }
   }
@@ -199,6 +282,7 @@ export async function openRecordStore<R>(key: string, onError?: (error: unknown)
     },
     async close() {
       closed = true
+      if (writer) window.removeEventListener('pagehide', handoff)
       try {
         await flush()
       } finally {

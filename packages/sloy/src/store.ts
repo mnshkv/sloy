@@ -23,7 +23,7 @@ export async function mountRecords<M, R = unknown>(
   const report = options.onStorageError ?? ((e: unknown) => console.error(e))
   const [moduleResult, storageResult] = await Promise.allSettled([
     sceneBridge<M, StoredEvent<M, R>, StoredFrame<M, R>>(source),
-    openRecordStore<R>(options.key, report),
+    openRecordStore<R>(options.key, report, { recoverOnReload: true }),
   ])
   if (storageResult.status === 'rejected') throw storageResult.reason
   const db = storageResult.value
