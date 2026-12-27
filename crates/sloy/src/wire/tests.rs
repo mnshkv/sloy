@@ -128,6 +128,36 @@ fn tagged_untagged_and_maps() {
 }
 
 #[test]
+fn custom_enum_visitors_can_borrow_names_and_request_typed_keys() {
+    use serde::de::VariantAccess;
+    struct Code<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Code<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("a unit variant")
+        }
+        fn visit_enum<A: de::EnumAccess<'de>>(self, access: A) -> std::result::Result<T, A::Error> {
+            let (key, variant) = access.variant::<T>()?;
+            variant.unit_variant()?;
+            Ok(key)
+        }
+    }
+    fn code<'de, T: Deserialize<'de>>(text: &'de str) -> Result<T> {
+        let mut reader = Reader {
+            rest: text,
+            depth: 0,
+            key: false,
+        };
+        reader.deserialize_enum("Event", &[], Code(std::marker::PhantomData))
+    }
+    assert_eq!(code::<&str>(r#""Reload""#).unwrap(), "Reload");
+    assert_eq!(code::<u8>(r#"{"1":null}"#).unwrap(), 1);
+    assert!(code::<u8>(r#""1""#).is_err());
+    assert!(code::<u8>(r#"{"1":false}"#).is_err());
+    assert!(from_str::<Action>(r#""Edit""#).is_err());
+}
+
+#[test]
 fn strings_and_escapes() {
     let text = String::from_iter((0..=0x7f).filter_map(char::from_u32));
     round_trip(text);
@@ -198,6 +228,8 @@ fn numbers_have_json_syntax_and_checked_ranges() {
         compare::<u8>(s);
         compare::<i64>(s);
         compare::<u64>(s);
+        compare::<std::num::Saturating<u8>>(s);
+        compare::<std::num::Saturating<i64>>(s);
         compare::<i128>(s);
         compare::<u128>(s);
         assert_eq!(
@@ -206,6 +238,9 @@ fn numbers_have_json_syntax_and_checked_ranges() {
             "{s}"
         );
     }
+    // Integer input to a float visitor must not round twice through f64.
+    compare::<f32>("9007199791611905");
+    compare::<f32>("-9007199791611905");
     round_trip((i128::MIN, i128::MAX, u128::MAX));
     round_trip((std::f64::consts::PI, f32::MIN, -123.5f32));
     assert!(from_str::<f64>("-0").unwrap().is_sign_negative());

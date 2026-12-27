@@ -4,7 +4,7 @@
 //! substitutes serde_json for apps requiring its extended data model.
 #![forbid(unsafe_code)]
 
-use serde::de::{self, DeserializeOwned, DeserializeSeed, Deserializer, IntoDeserializer, Visitor};
+use serde::de::{self, DeserializeOwned, DeserializeSeed, Deserializer, Visitor};
 use std::{borrow::Cow, fmt};
 
 type Result<T> = std::result::Result<T, Error>;
@@ -318,50 +318,95 @@ impl<'de> de::MapAccess<'de> for Items<'_, 'de> {
     }
 }
 
-impl<'de> de::EnumAccess<'de> for &mut Reader<'de> {
+// Both "Reload" and {"Reload":null} select a unit variant. Keeping the
+// original reader lets borrowed variant names and typed map keys work.
+struct Variant<'r, 'de> {
+    reader: &'r mut Reader<'de>,
+    unit: bool,
+}
+
+impl<'r, 'de> Variant<'r, 'de> {
+    fn payload(self) -> Result<&'r mut Reader<'de>> {
+        if self.unit {
+            Err(invalid())
+        } else {
+            Ok(self.reader)
+        }
+    }
+}
+
+impl<'de> de::EnumAccess<'de> for Variant<'_, 'de> {
     type Error = Error;
     type Variant = Self;
     fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self)> {
-        if self.head() != b'"' {
+        let reader = &mut *self.reader;
+        if reader.head() != b'"' {
             return Err(invalid());
         }
-        let value = seed.deserialize(&mut *self)?;
-        self.ws();
-        self.expect(":")?;
-        self.ws();
+        reader.key = !self.unit;
+        let value = seed.deserialize(&mut *reader)?;
+        reader.key = false;
+        if !self.unit {
+            reader.ws();
+            reader.expect(":")?;
+            reader.ws();
+        }
         Ok((value, self))
     }
 }
 
-impl<'de> de::VariantAccess<'de> for &mut Reader<'de> {
+impl<'de> de::VariantAccess<'de> for Variant<'_, 'de> {
     type Error = Error;
     fn unit_variant(self) -> Result<()> {
-        self.expect("null")
+        if self.unit {
+            Ok(())
+        } else {
+            self.reader.expect("null")
+        }
     }
     fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value> {
-        seed.deserialize(self)
+        seed.deserialize(self.payload()?)
     }
     fn tuple_variant<V: Visitor<'de>>(self, _: usize, visitor: V) -> Result<V::Value> {
-        self.deserialize_seq(visitor)
+        self.payload()?.deserialize_seq(visitor)
     }
     fn struct_variant<V: Visitor<'de>>(
         self,
         _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value> {
-        self.deserialize_struct("", &[], visitor)
+        self.payload()?.deserialize_struct("", &[], visitor)
+    }
+}
+
+// JSON chooses signed or unsigned dispatch by the literal, independently
+// of the requested type. This matters for saturating and float visitors.
+// Integer-only schemas must not link the float parser.
+fn visit_number<'de, const FLOAT: bool, V: Visitor<'de>>(
+    raw: &str,
+    visitor: V,
+) -> Result<V::Value> {
+    if raw.starts_with('-') {
+        if raw != "-0"
+            && let Ok(n) = raw.parse::<i64>()
+        {
+            return visitor.visit_i64(n);
+        }
+    } else if let Ok(n) = raw.parse::<u64>() {
+        return visitor.visit_u64(n);
+    }
+    if FLOAT {
+        visitor.visit_f64(float(raw)?)
+    } else {
+        Err(invalid())
     }
 }
 
 macro_rules! integers {
-    ($method:ident, $visit:ident) => {
-        fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
-            let n = self.number()?;
-            if n == "-0" {
-                return Err(invalid());
-            }
-            visitor.$visit(n.parse().map_err(|_| invalid())?)
-        }
+    ($($method:ident),+) => {
+        $(fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
+            visit_number::<false, _>(self.number()?, visitor)
+        })+
     };
 }
 
@@ -375,18 +420,7 @@ impl<'de> Deserializer<'de> for &mut Reader<'de> {
             b'"' => self.deserialize_str(visitor),
             b'[' => self.deserialize_seq(visitor),
             b'{' => self.deserialize_map(visitor),
-            _ => {
-                let raw = self.number()?;
-                if let Ok(n) = raw.parse::<u64>() {
-                    return visitor.visit_u64(n);
-                }
-                if raw != "-0"
-                    && let Ok(n) = raw.parse::<i64>()
-                {
-                    return visitor.visit_i64(n);
-                }
-                visitor.visit_f64(float(raw)?)
-            }
+            _ => visit_number::<true, _>(self.number()?, visitor),
         }
     }
 
@@ -406,26 +440,30 @@ impl<'de> Deserializer<'de> for &mut Reader<'de> {
         visitor.visit_bool(value)
     }
 
-    integers!(deserialize_i8, visit_i64);
-    integers!(deserialize_i16, visit_i64);
-    integers!(deserialize_i32, visit_i64);
-    integers!(deserialize_i64, visit_i64);
+    integers!(
+        deserialize_i8,
+        deserialize_i16,
+        deserialize_i32,
+        deserialize_i64,
+        deserialize_u8,
+        deserialize_u16,
+        deserialize_u32,
+        deserialize_u64
+    );
     // Like serde_json, i128 parses the integer directly, including -0.
     fn deserialize_i128<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
         visitor.visit_i128(self.number()?.parse().map_err(|_| invalid())?)
     }
-    integers!(deserialize_u8, visit_u64);
-    integers!(deserialize_u16, visit_u64);
-    integers!(deserialize_u32, visit_u64);
-    integers!(deserialize_u64, visit_u64);
-    integers!(deserialize_u128, visit_u128);
+    fn deserialize_u128<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
+        visitor.visit_u128(self.number()?.parse().map_err(|_| invalid())?)
+    }
 
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
         self.deserialize_f64(visitor)
     }
 
     fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
-        visitor.visit_f64(float(self.number()?)?)
+        visit_number::<true, _>(self.number()?, visitor)
     }
 
     fn deserialize_char<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
@@ -529,12 +567,14 @@ impl<'de> Deserializer<'de> for &mut Reader<'de> {
         _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value> {
-        if self.head() == b'"' {
-            return visitor.visit_enum(self.string()?.into_deserializer());
+        let unit = self.head() == b'"';
+        if !unit {
+            self.enter("{")?;
         }
-        self.enter("{")?;
-        let result = visitor.visit_enum(&mut *self)?;
-        self.leave("}")?;
+        let result = visitor.visit_enum(Variant { reader: self, unit })?;
+        if !unit {
+            self.leave("}")?;
+        }
         Ok(result)
     }
     fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value> {
