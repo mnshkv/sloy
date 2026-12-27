@@ -316,7 +316,9 @@
         pct: 'p95',
         cold: 'p50',
       }
-      const areas = { start: 'Старт', input: 'Отклик', list: 'Прокрутка' }
+      const areas = { start: 'Старт', input: 'Отклик' }
+      if (s.inputSeries) areas.dom = 'До DOM'
+      areas.list = 'Прокрутка'
       if (s.plan.effects) areas.effect = 'WebGL'
       const listModes = { lazy: 'Окно строк', eager: 'Все 1 000' }
       const times = { p50: 'Медиана', p95: 'p95' }
@@ -343,6 +345,7 @@
         node.replaceChildren()
         for (const [id, label] of Object.entries(choices)) {
           const button = el('button', '', label)
+          button.dataset[key] = id
           button.setAttribute('aria-pressed', String(state[key] === id))
           button.onclick = () => {
             choose(key, id)
@@ -394,7 +397,7 @@
             note: 'Фактически запрошенные тела ответов, gzip уровня 6. Включены движки. 1 КБ = 1 000 байт. Нажмите на строку для разбивки.',
           }
         }
-        if (area === 'input') {
+        if (area === 'input' || area === 'dom') {
           filter('action', 'Действие', inputNames)
           const separate = action === 'editor' || action === 'search'
           if (!separate) filter('mode', 'Вариант списка', listModes)
@@ -406,6 +409,18 @@
             editor: 'Ввод в первый блок из 1 000',
             search: 'Поиск по 10 000 записям',
           }[action]
+          if (area === 'dom')
+            return {
+              heading,
+              unit: 'мс',
+              digits: 3,
+              field: pct,
+              stats: r => r.dom[separate ? action : mode][action],
+              note:
+                'Отдельный замер от ' +
+                (separate ? 'input' : 'click') +
+                ' до изменения строки состояния. Во всех сборках используется одинаковый MutationObserver. Время до появления кадра сюда не входит.',
+            }
           return {
             heading,
             unit: 'мс',
@@ -458,8 +473,11 @@
         else if (selected.graphics.some(x => x.includes('Metal Renderer'))) parts.push('Metal')
         if (n)
           parts.push(
-            (state.area === 'start' ? 'открытий ' : state.area === 'input' ? 'событий ' : 'интервалов ') +
-              n.toLocaleString('ru-RU'),
+            (state.area === 'start'
+              ? 'открытий '
+              : state.area === 'input' || state.area === 'dom'
+                ? 'событий '
+                : 'интервалов ') + n.toLocaleString('ru-RU'),
           )
         if (c.field === 'p50' || c.field === 'p95') parts.push(c.field)
         if (!rate) parts.push('меньше — лучше')
@@ -519,7 +537,7 @@
           detail.append(el('p', 'small', fmt(b.gzip, 0) + ' байт после gzip из ' + fmt(b.raw, 0) + ' байт'))
         } else {
           const percent = c.field === 'p50' ? 0 : 1
-          const digits = state.area === 'start' ? 1 : 2
+          const digits = state.area === 'start' ? 1 : state.area === 'dom' ? 3 : 2
           const series = stat.byRound.map(t => fmt(t[percent], digits))
           let line =
             'p50 ' +
@@ -532,6 +550,18 @@
           if (state.area === 'effect' || state.area === 'list')
             line += ' · свыше 25 мс ' + stat.over25 + ' из ' + stat.n
           detail.append(el('p', 'dist', line))
+          if (state.area === 'dom')
+            detail.append(
+              el(
+                'p',
+                'small',
+                'Совпавших меток времени ' +
+                  stat.zeros +
+                  ' из ' +
+                  stat.n +
+                  '. Значения около шага таймера могут меняться между прогонами.',
+              ),
+            )
           if (state.area === 'input')
             detail.append(
               el(
@@ -577,11 +607,16 @@
         const sw = rows.some(r => r.graphics.some(x => x.includes('SwiftShader')))
         $('caveat').textContent =
           c.note + note + (sw ? ' Chromium использовал программный SwiftShader.' : '')
-        const run = 'раундов ' + s.plan.rounds + ' · сборок ' + s.plan.apps.length
+        const measurement = state.area === 'dom' ? s.inputSeries : s
+        const run = 'раундов ' + measurement.plan.rounds + ' · сборок ' + s.plan.apps.length
         const size = state.area === 'effect' ? '390 × 844, DPR 3' : '469 × 669, DPR 1'
-        $('environment').textContent = [s.host.cpu, s.host.os, size, run, s.startedAt.slice(0, 10)].join(
-          ' · ',
-        )
+        $('environment').textContent = [
+          s.host.cpu,
+          s.host.os,
+          size,
+          run,
+          measurement.startedAt.slice(0, 10),
+        ].join(' · ')
       }
       draw()
     </script>

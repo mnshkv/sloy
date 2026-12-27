@@ -171,3 +171,41 @@ export function reportInputs(data) {
     })),
   )
 }
+
+// This is a separate series. Never pool it with pointerdown-to-frame data
+// or join recordings with different browser versions or application bytes.
+export function includeInputs(summary, raw, diagnostic) {
+  const { plan, runs, startedAt, completedAt } = diagnostic
+  const timings = summarizeInputs(diagnostic)
+  assert.deepEqual(plan.apps, raw.plan.apps, 'Different application selection')
+  assert.deepEqual(plan.engines, raw.plan.engines, 'Different browser selection')
+  assert.equal(plan.isolated, raw.plan.isolated, 'Different browser isolation')
+  assert.equal(
+    Boolean(plan.smoke),
+    raw.plan.samples === 6 && raw.plan.cold === 1,
+    'Mixed smoke and full runs',
+  )
+  assert.deepEqual(diagnostic.builds, raw.builds, 'Different builds')
+  assert.deepEqual(diagnostic.source, raw.source, 'Different measurement sources')
+  for (const key of ['cpu', 'arch']) assert.equal(diagnostic.host[key], raw.host[key], 'Different host')
+  for (const key of ['runner', 'playwright'])
+    assert.equal(diagnostic.versions[key], raw.versions[key], 'Different driver')
+  for (const { id, engine, version } of summary.rows) {
+    const same = r => r.id === id && r.engine === engine
+    const check = runs.find(same)
+    assert.equal(check.version, version, 'Different browser version')
+    const sorted = files => files.slice().sort((a, b) => a.path.localeCompare(b.path))
+    assert.deepEqual(
+      sorted(check.assets),
+      sorted(raw.runs.find(same).assets),
+      'Different input assets for ' + id,
+    )
+  }
+  summary.inputSeries = { plan, startedAt, completedAt }
+  for (const { id, engine, mode, name, ...stats } of timings) {
+    const row = summary.rows.find(r => r.id === id && r.engine === engine)
+    const dom = (row.dom ??= {})
+    const group = (dom[mode] ??= {})
+    group[name] = stats
+  }
+}

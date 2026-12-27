@@ -63,6 +63,12 @@ export function markdown(s) {
     `Половина результатов укладывается в p50, 95% — в p95. В таблицах используются ближайшие ранги без отсечения выбросов. Для каждой пары сборки и движка за ${count(p.rounds, 'раунд', 'раунда', 'раундов')} измерили ${count(p.cold * p.rounds, 'открытие', 'открытия', 'открытий')} каждого списка, ${count(p.samples * p.rounds, 'событие', 'события', 'событий')} каждого вида и ${count(p.steps * p.rounds, 'интервал', 'интервала', 'интервалов')} на профиль прокрутки.`,
     '[Методика и запуск](../../README.md) · [Исходные наблюдения в JSON, gzip](raw.json.gz) · [Интерактивный отчёт для скачивания](report.html) · [Сводная таблица CSV](summary.csv)',
   ]
+  if (s.inputSeries) {
+    const input = s.inputSeries.plan
+    out.push(
+      `[Отдельная серия до изменения DOM](inputs.json.gz) использует те же файлы приложений и версии браузеров. За ${count(input.rounds, 'раунд', 'раунда', 'раундов')} получено ${count(input.rounds * input.samples, 'событие', 'события', 'событий')} каждого вида на сборку и движок. Эти наблюдения не включены в основной замер отклика.`,
+    )
+  }
   if (measured.some(sha => sha !== v.revision))
     out.push(
       'Версии измерителя — ' +
@@ -125,6 +131,33 @@ export function markdown(s) {
         ['Поиск, 10 000 записей', r => fmt(r.input.search.search.p95, 2)],
       ]),
     )
+    if (s.inputSeries) {
+      const metrics = [
+        ['Выбор строки', 'toggle'],
+        ['Карточка', 'preview'],
+        ['Панель Duo', 'rail'],
+      ]
+      const times = (label, mode, action) => [
+        label,
+        r => {
+          const { p50, p95 } = r.dom[mode][action]
+          return fmt(p50, 3) + ' / ' + fmt(p95, 3)
+        },
+      ]
+      out.push(
+        '### От события до изменения DOM, p50 / p95 в мс',
+        'В списках отсчёт начинается с `click`, в полях с `input`. Одинаковый MutationObserver фиксирует изменение строки состояния. Ожидание события и показ кадра сюда не входят. Небольшие различия порядка разрешения таймера могут меняться между повторами.',
+        table(rows, [
+          ...['lazy', 'eager'].flatMap(mode =>
+            metrics.map(([label, action]) =>
+              times(label + (mode === 'lazy' ? ', окно' : ', все строки'), mode, action),
+            ),
+          ),
+          times('Ввод, 1 000 блоков', 'editor', 'editor'),
+          times('Поиск, 10 000 записей', 'search', 'search'),
+        ]),
+      )
+    }
     if (sloy.length > 1) {
       out.push(
         '### Обновление состояния в Sloy',
@@ -204,6 +237,7 @@ export function csv(s) {
     for (const [mode, actions] of Object.entries(r.input))
       for (const [name, timing] of Object.entries(actions)) {
         line(mode, name, 'ms', null, timing)
+        if (r.dom) line(mode, name + '_dom', 'ms', null, r.dom[mode][name])
         if (includeVersions && r.id.startsWith('sloy')) {
           line(mode, name + '_signal', 'ms', null, timing.signal)
           line(mode, name + '_first_check', '%', timing.firstCheckPct)

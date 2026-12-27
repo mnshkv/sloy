@@ -70,7 +70,9 @@ for (const engine of [webkit, chromium]) {
           const profile = value('profile')
           const action = value('action')
           const point = document.querySelector('#detail .signal')
+          const dom = document.querySelector('#areas [aria-pressed=true]').dataset.area === 'dom'
           const signal =
+            !dom &&
             action &&
             apps.some(k => k.startsWith('sloy-')) &&
             id.startsWith('sloy') &&
@@ -88,10 +90,11 @@ for (const engine of [webkit, chromium]) {
           if (value('start') === 'ready') expected = current.startup[mode][value('cold')]
           else if (value('start') === 'gzip') expected = current.bytes.gzip / 1000
           else if (value('start') === 'js') expected = (current.bytes.js + current.bytes.wasm) / 1000
-          else if (action) expected = current.input[mode ?? action][action][value('pct')]
+          else if (action)
+            expected = (dom ? current.dom : current.input)[mode ?? action][action][value('pct')]
           else expected = (profile ? current.effects[profile] : current.scroll[mode])[value('interval')]
           const printed = selected.querySelector('.number').textContent.replace(/\s/g, '').replace(',', '.')
-          const tolerance = printed.match(/\.(\d+)/)?.[1].length === 2 ? 0.00501 : 0.05001
+          const tolerance = 0.5 * 10 ** -(printed.match(/\.(\d+)/)?.[1].length ?? 0) + 0.000001
           if (!(Math.abs(parseFloat(printed) - expected) < tolerance))
             throw Error([engine, id, printed, expected].join(' '))
           checked++
@@ -113,6 +116,8 @@ for (const engine of [webkit, chromium]) {
             }
           }
         }
+        if (Boolean(document.querySelector('#areas [data-area=dom]')) !== Boolean(rows[0].dom))
+          throw Error('Missing or unexpected DOM series')
         if (all('#engines button').length !== engines.length) throw Error('Missing engine')
         for (let j = 0; j < engines.length; j++) {
           all('#engines button')[j].click()

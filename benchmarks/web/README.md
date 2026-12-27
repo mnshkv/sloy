@@ -134,8 +134,6 @@ npm run test:selection -- --baseline
 npm test -- sloy-base sloy-page-base sloy sloy-page react
 npm test -- --gpu sloy-base sloy-page-base sloy sloy-page react
 npm run bench -- --apps=sloy-base,sloy-page-base,sloy,sloy-page,react --engines=webkit,chromium-gpu --no-effects --rounds=10 --out=results/edge
-npm run report -- results/edge/raw.json
-npm run test:report -- results/edge
 ```
 
 [Проверка обмена](tools/check-selection.mjs) сравнивает полную проекцию, восстановленное представление и при наличии `--baseline` исходную сборку после каждого события. Объём ответов в JSON измеряется внутри приложения. В сетевой трафик эти данные не входят. У Atlas на Sloy выбор теперь использует `Retained::selection`, поиск использует `LiteralFilter`. Для такого же изменения в приложении нужно подключить эти API. Внешнее поведение сверяем по состоянию и снимкам, файлы React сравниваем побайтно.
@@ -148,7 +146,11 @@ npm run test:report -- results/edge
 node tools/taps.mjs --extended --smoke --software
 node tools/taps.mjs --extended
 node tools/taps.mjs --read=results/inputs.json.gz
+npm run report -- results/edge/raw.json --inputs=results/inputs.json.gz
+npm run test:report -- results/edge
 ```
+
+Ключ `--inputs` добавляет в отчёт режим «До DOM» и строки `*_dom` в CSV. События из дополнительного прогона остаются отдельной выборкой. Проверяются версии браузеров и драйвера, модель и архитектура процессора, ревизии исходников, SHA-256 и размеры ресурсов. При несовпадении команда завершится с ошибкой. Для отчёта только с основными метриками пропустите `--inputs`.
 
 Сценарий [inputs](tools/workloads.mjs) отправляет настоящие касания и нажатия клавиш. Для обычного и виртуального списков из 1 000 строк отсчёт начинается с `click` при выборе строки, открытии карточки и переносе панели. В редакторе из 1 000 блоков и при поиске среди 10 000 записей отсчёт начинается с `input`. Конечная метка во всех случаях берётся в начале вызова `MutationObserver` для строки статуса. Проверяется ожидаемый текст после каждого действия. Время доставки события и вывод кадра на экран в этот интервал не входят.
 
