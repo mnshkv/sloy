@@ -300,9 +300,9 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
   const bar = features?.pageTools<M>(el, tree, sink, options)
-  // A toolbar-free page still reserves the status rail on a Duo.
-  const toolbar = bar?.el ?? h('div', { class: 'sl-toolbar', role: 'toolbar', hidden: true })
-  el.append(toolbar, navigationContent(scroll))
+  // Compact pages have no navigation layers to move independently of a toolbar.
+  if (bar) el.append(bar.el, navigationContent(scroll))
+  else el.append(scroll)
   let title: string | undefined
   let bodyKey: string | undefined
   let appear: M | undefined
@@ -321,15 +321,13 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     el,
     axis(axis: BarAxis, stacked = true) {
       if (el.dataset.bar !== axis) el.dataset.bar = axis
-      if (bar) bar.axis(axis, stacked)
-      else if (toolbar.getAttribute('aria-orientation') !== axis)
-        toolbar.setAttribute('aria-orientation', axis)
+      bar?.axis(axis, stacked)
     },
     update(page: Page<M>) {
       if (title !== page.title) {
         heading.textContent = title = page.title
         el.setAttribute('aria-label', title)
-        toolbar.setAttribute('aria-label', title)
+        bar?.el.setAttribute('aria-label', title)
       }
       bar?.update(page.toolbar ?? [])
       if (page.search && !search) {
@@ -489,34 +487,88 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
   }
 }
 
+// Assign the page before observing the viewport. The first onChange
+// callback runs synchronously and can itself cause a scene update.
+function showPage<M>(root: HTMLElement, page: ReturnType<typeof pageHost<M>>, options: SceneOptions) {
+  root.classList.add('sl-single')
+  root.replaceChildren(page.el)
+  return observeViewport(
+    root,
+    traits => {
+      page.axis(traits.axis)
+      options.onChange?.(traits)
+    },
+    options,
+  )
+}
+
+function sceneTheme() {
+  let theme: ReturnType<typeof createThemeScope> | undefined
+  return (value?: Theme) => {
+    if (value) (theme ??= createThemeScope(document.documentElement)).update(value)
+    else if (theme) {
+      theme.dispose()
+      theme = undefined
+    }
+  }
+}
+
+function clearScene(root: HTMLElement) {
+  root.classList.remove('sl-scene', 'sl-single')
+  for (const attr of ['axis', 'layout', 'keyboard']) root.removeAttribute('data-' + attr)
+}
+
+// The page entry mounts the same content and viewport without pulling
+// route, presentation and split-view state into the application bundle.
+export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
+  const theme = sceneTheme()
+  let page: ReturnType<typeof pageHost<M>> | undefined
+  let viewport: ReturnType<typeof observeViewport> | undefined
+  return {
+    update(frame: Scene<M>) {
+      const outer = frame.kind === 'themed' ? frame.base : frame
+      if (outer.kind !== 'page' || outer.toolbar?.length) {
+        const feature = outer.kind === 'page' ? 'toolbars' : outer.kind
+        throw new TypeError('Use @sloy/ui and base.css for ' + feature)
+      }
+      theme(frame.kind === 'themed' ? frame.theme : undefined)
+      if (!page) {
+        root.classList.add('sl-scene')
+        page = pageHost(sink, options)
+        viewport = showPage(root, page, options)
+      }
+      page.update(outer)
+    },
+    refresh() {
+      viewport?.refresh()
+    },
+    swapSide() {
+      viewport?.swapSide()
+    },
+    dispose() {
+      theme()
+      viewport?.dispose()
+      page?.dispose()
+      page = viewport = undefined
+      clearScene(root)
+    },
+  }
+}
+
 /** Retains a page, path or set of columns until the root kind changes.
  * For custom persistence or effects, send events to your own store. */
 export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
-  return createSceneHost(root, sink, options, completeScene)
-}
-
-const completeScene = { fullPage, stackHost, tabHost, NavigationSplitView, sheetHost, alertHost }
-
-// The single-page entry does not reference the optional host factories. Both
-// modes keep the same viewport, themes, reconciliation and teardown paths.
-export function createSceneHost<M>(
-  root: HTMLElement,
-  sink: Sink<M>,
-  options: SceneOptions,
-  features?: typeof completeScene,
-) {
   type Host = ReturnType<typeof pageHost<M>>
   let single: Host | undefined, panes: Record<Column, Host> | undefined
   let viewport: ReturnType<typeof observeViewport> | undefined
   let split: NavigationSplitView | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
   let tabs: ReturnType<typeof tabHost<M>> | undefined
-  let theme: ReturnType<typeof createThemeScope> | undefined
+  const theme = sceneTheme()
   let current: BaseScene<M> | undefined
   let form: ReturnType<typeof sheetHost<M>> | undefined
   let prompt: ReturnType<typeof alertHost<M>> | undefined
   const layout = (traits: SceneTraits) => {
-    single?.axis(traits.axis)
     stack?.axis(traits.axis)
     tabs?.layout(traits)
     if (panes) {
@@ -528,8 +580,7 @@ export function createSceneHost<M>(
     options.onChange?.(traits)
   }
   const reset = () => {
-    theme?.dispose()
-    theme = undefined
+    theme()
     prompt?.dispose()
     prompt = undefined
     form?.dispose()
@@ -542,8 +593,7 @@ export function createSceneHost<M>(
     single?.dispose()
     if (panes) for (const pane of Object.values(panes)) pane.dispose()
     current = single = panes = viewport = split = stack = undefined
-    root.classList.remove('sl-scene', 'sl-single')
-    for (const attr of ['axis', 'layout', 'keyboard']) root.removeAttribute('data-' + attr)
+    clearScene(root)
   }
   const route = (kind: 'back' | 'dismiss') => {
     if (current?.kind === 'split') sink({ action: current[kind] })
@@ -551,22 +601,13 @@ export function createSceneHost<M>(
   return {
     update(frame: Scene<M>) {
       const outer = frame.kind === 'themed' ? frame.base : frame
-      if (!features && (outer.kind !== 'page' || outer.toolbar?.length)) {
-        const feature = outer.kind === 'page' ? 'toolbars' : outer.kind
-        throw new TypeError('Use @sloy/ui and base.css for ' + feature)
-      }
       const content = outer.kind === 'alert' ? outer.base : outer
       const alert = outer.kind === 'alert' ? outer.alert : undefined
       const scene = content.kind === 'presented' ? content.base : content
       const presented = content.kind === 'presented' ? content.sheet : undefined
       if (current && current.kind !== scene.kind) reset()
       // Full-screen scenes and their modal surfaces share a single document.
-      if (frame.kind === 'themed')
-        (theme ??= createThemeScope(document.documentElement)).update(frame.theme)
-      else if (theme) {
-        theme.dispose()
-        theme = undefined
-      }
+      theme(frame.kind === 'themed' ? frame.theme : undefined)
       if (
         prompt &&
         (prompt.id !== alert?.id ||
@@ -585,32 +626,30 @@ export function createSceneHost<M>(
       current = scene
       if (scene.kind === 'page') {
         if (!single) {
-          single = pageHost(sink, options, features?.fullPage)
-          root.classList.add('sl-single')
-          root.replaceChildren(single.el)
-          viewport = observeViewport(root, layout, options)
+          single = pageHost(sink, options, fullPage)
+          viewport = showPage(root, single, options)
         }
         single.update(scene)
       } else if (scene.kind === 'tabs') {
         if (!tabs) {
-          tabs = features!.tabHost(root, sink, (el, send) => features!.stackHost(el, send, options))
+          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options))
           viewport = observeViewport(root, layout, options)
         }
         tabs.update(scene)
       } else if (scene.kind === 'stack') {
         if (!stack) {
-          stack = features!.stackHost(root, sink, options)
+          stack = stackHost(root, sink, options)
           viewport = observeViewport(root, layout, options)
         }
         stack.update(scene)
       } else {
         if (!panes) {
           panes = {
-            sidebar: pageHost(sink, options, features?.fullPage),
-            content: pageHost(sink, options, features?.fullPage),
-            detail: pageHost(sink, options, features?.fullPage),
+            sidebar: pageHost(sink, options, fullPage),
+            content: pageHost(sink, options, fullPage),
+            detail: pageHost(sink, options, fullPage),
           }
-          split = new features!.NavigationSplitView({
+          split = new NavigationSplitView({
             ...options,
             root,
             current: scene.current,
@@ -627,11 +666,11 @@ export function createSceneHost<M>(
       }
       if (presented) {
         if (form) form.update(presented)
-        else form = features!.sheetHost(presented, sink, options)
+        else form = sheetHost(presented, sink, options)
       }
       if (alert) {
         if (prompt) prompt.update(alert)
-        else prompt = features!.alertHost(alert, sink)
+        else prompt = alertHost(alert, sink)
       }
     },
     swapSide() {
@@ -654,7 +693,7 @@ export function mountScene<M>(
   initial: M,
   options: SceneOptions = {},
 ) {
-  return mountSceneHost(root, source, initial, options, completeScene)
+  return mountSceneHost(root, source, initial, options, createScene)
 }
 
 export async function mountSceneHost<M>(
@@ -662,13 +701,13 @@ export async function mountSceneHost<M>(
   source: ModuleSource,
   initial: M,
   options: SceneOptions,
-  features?: typeof completeScene,
+  create: typeof createScene,
 ) {
   const bridge = await sceneBridge<M, UiEvent<M>, Scene<M>>(source)
   const dispatch = (event: UiEvent<M>) => {
     bridge.update(event, scene.update)
   }
-  const scene = createSceneHost<M>(root, dispatch, options, features)
+  const scene = create<M>(root, dispatch, options)
   try {
     dispatch({ action: initial })
   } catch (error) {
@@ -701,7 +740,7 @@ export function mountLocal<M, S = unknown>(
   initial: M,
   options: LocalSceneOptions,
 ) {
-  return mountLocalHost<M, S>(root, source, initial, options, completeScene)
+  return mountLocalHost<M, S>(root, source, initial, options, createScene)
 }
 
 export async function mountLocalHost<M, S = unknown>(
@@ -709,7 +748,7 @@ export async function mountLocalHost<M, S = unknown>(
   source: ModuleSource,
   initial: M,
   options: LocalSceneOptions,
-  features?: typeof completeScene,
+  create: typeof createScene,
 ) {
   const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(source)
   const storage = options.storage ?? localStorage
@@ -730,7 +769,7 @@ export async function mountLocalHost<M, S = unknown>(
       else throw error
     }
   }
-  const scene = createSceneHost<M>(root, dispatch, options, features)
+  const scene = create<M>(root, dispatch, options)
   try {
     dispatch(saved === null ? { action: initial } : { restore: JSON.parse(saved) })
   } catch (error) {

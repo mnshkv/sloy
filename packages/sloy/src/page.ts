@@ -4,7 +4,7 @@ import type { ModuleSource } from './bridge.js'
 import type { Theme } from './style.js'
 import { createViewHost, mountView, type UiEvent, type PageView as View } from './view.js'
 import {
-  createSceneHost,
+  createPageScene,
   mountLocalHost,
   mountSceneHost,
   type SceneOptions as FullOptions,
@@ -40,7 +40,7 @@ export function createScene<M>(
   sink: (event: UiEvent<M>) => void,
   options: SceneOptions = {},
 ): { update(frame: Scene<M>): void; refresh(): void; swapSide(): void; dispose(): void } {
-  return createSceneHost(root, sink, options)
+  return createPageScene(root, sink, options)
 }
 
 export function mountScene<M>(
@@ -49,7 +49,7 @@ export function mountScene<M>(
   initial: M,
   options: SceneOptions = {},
 ) {
-  return mountSceneHost(root, source, initial, options)
+  return mountSceneHost(root, source, initial, options, createPageScene)
 }
 
 export function mountLocal<M, S = unknown>(
@@ -58,5 +58,5 @@ export function mountLocal<M, S = unknown>(
   initial: M,
   options: LocalSceneOptions,
 ) {
-  return mountLocalHost<M, S>(root, source, initial, options)
+  return mountLocalHost<M, S>(root, source, initial, options, createPageScene)
 }

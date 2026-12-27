@@ -100,7 +100,8 @@ type ViewHost<M> = {
   extensions?: Extensions
   images?: ImageAssets
   windowed?: WindowHost<M>
-  editor?: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
+  options?: ViewOptions
+  editors?: Editors
 }
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
@@ -572,6 +573,33 @@ function patch<M>(
   return node
 }
 
+// Allocated only when a full view actually mounts a document editor.
+class Editors extends Map<HTMLElement, EditorHandle> {
+  command(command: EditorCommand, anchor: HTMLButtonElement) {
+    const active = document.activeElement
+    let current: EditorHandle | undefined
+    for (const [el, editor] of this) {
+      current ??= editor
+      if (el.contains(active)) {
+        current = editor
+        break
+      }
+    }
+    if (!current) return false
+    current.command(command, anchor)
+    return true
+  }
+
+  prune(target?: HTMLElement) {
+    for (const [el, editor] of this) {
+      if (!target?.contains(el)) {
+        editor.dispose()
+        this.delete(el)
+      }
+    }
+  }
+}
+
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
@@ -591,10 +619,19 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       el.toggleAttribute('data-animated', view.animated)
       break
     }
-    case 'documentEditor':
-      if (!host.editor) throw new TypeError('Document editors require createView or a scene')
-      host.editor(el, view, value => sink({ input: [node.on!, value] }))
+    case 'documentEditor': {
+      if (!host.options) throw new TypeError('Document editors require createView or a scene')
+      if (!host.options.editor)
+        throw new TypeError('Enable document editing with mountRecords() or editor: documentEditor()')
+      const editors = (host.editors ??= new Editors())
+      let handle = editors.get(el)
+      if (!handle) {
+        handle = host.options.editor(el, value => sink({ input: [node.on!, value] }))
+        editors.set(el, handle)
+      }
+      handle.update(view)
       break
+    }
     case 'menu':
       ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
       break
@@ -684,7 +721,6 @@ export function createViewHost<M>(
 ) {
   let root: Mounted<M> | undefined
   let last: View<M> | undefined
-  let editors: Map<HTMLElement, EditorHandle> | undefined
   let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
   // Assets also belong to recycled rows. Lists and document editors have
@@ -713,26 +749,11 @@ export function createViewHost<M>(
     extensions,
     images: options.images,
     windowed,
-    editor(el, view, send) {
-      if (!options.editor)
-        throw new TypeError('Enable document editing with mountRecords() or editor: documentEditor()')
-      editors ??= new Map()
-      let handle = editors.get(el)
-      if (!handle) {
-        handle = options.editor(el, send)
-        editors.set(el, handle)
-      }
-      handle.update(view)
-    },
+    options,
   }
   return {
     editorCommand(command: EditorCommand, anchor: HTMLButtonElement) {
-      if (!editors?.size) return false
-      const current =
-        Array.from(editors.entries()).find(([el]) => el.contains(document.activeElement))?.[1] ??
-        editors.values().next().value!
-      current.command(command, anchor)
-      return true
+      return host.editors?.command(command, anchor) ?? false
     },
     update(tree: View<M>) {
       // An unchanged acknowledged root has already been reconciled. Visible
@@ -742,13 +763,7 @@ export function createViewHost<M>(
       last = tree
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
       extensions?.cancelReveals()
-      if (editors)
-        for (const [el, editor] of editors) {
-          if (!target.contains(el)) {
-            editor.dispose()
-            editors.delete(el)
-          }
-        }
+      host.editors?.prune(target)
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
         for (const [cells, list] of lists) {
@@ -760,8 +775,8 @@ export function createViewHost<M>(
         }
     },
     dispose() {
-      if (editors) for (const editor of editors.values()) editor.dispose()
-      editors = undefined
+      host.editors?.prune()
+      host.editors = undefined
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
       if (root) extensions?.cancelReveals(root.el)

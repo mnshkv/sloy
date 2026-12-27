@@ -75,12 +75,16 @@ function outerLandscape(g: SceneGeometry) {
  * viewport determines the tappable edge. A large trailing safe inset within
  * that viewport is usable below the system indicators, unlike a missing strip. */
 export function sideBarSpace(g: SceneGeometry): SideBarSpace {
+  return spaceFor(g, windowSide(g), outerLandscape(g))
+}
+
+function spaceFor(g: SceneGeometry, side: WindowSide, landscape: boolean): SideBarSpace {
   const { width: w, height: h, displayWidth: dw, displayHeight: dh } = g
   if (!g.touch || w > 1060 || h > 750 || Math.min(w, h) < 300) return 'none'
-  if (windowSide(g) !== 'full') return w / h < 0.6 ? 'reserved' : 'shared'
+  if (side !== 'full') return w / h < 0.6 ? 'reserved' : 'shared'
   const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
   if (gap >= 64 && gap <= 108) return 'reserved'
-  if (outerLandscape(g)) return w / h < 1.4 ? 'reserved' : 'shared'
+  if (landscape) return w / h < 1.4 ? 'reserved' : 'shared'
   if ((g.rightInset ?? g.sideInset) >= 64) return 'shared'
   // On full-bleed Home Screen windows the safe inset can be zero. Recognise
   // the two compact display proportions, including Display Zoom. Don't put
@@ -100,10 +104,14 @@ export function sideBarSpace(g: SceneGeometry): SideBarSpace {
 /** A short display with a system strip at its side, or a wide touch layout.
  * A tall display keeps horizontal bars even when the keyboard covers half of it. */
 export function barAxis(g: SceneGeometry): BarAxis {
+  return axisFor(g, windowSide(g), outerLandscape(g))
+}
+
+function axisFor(g: SceneGeometry, side: WindowSide, landscape: boolean): BarAxis {
   const { width: w, height: h, displayWidth: dw, displayHeight: dh } = g
   if (!g.touch || w > 1060 || Math.min(w, h) < 300) return 'horizontal'
   const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
-  if (windowSide(g) !== 'full' || outerLandscape(g)) return 'vertical'
+  if (side !== 'full' || landscape) return 'vertical'
   const sideChrome = g.sideInset >= 64 || (gap >= 64 && gap <= 108)
   const wideTouch = w > h && h <= 708 && w / h < 1.85 && (w >= 710 || sideChrome || g.segmented)
   const shortTouch = w <= 495 && h <= 735 && (sideChrome || w / h > 0.65 || g.segmented)
@@ -196,27 +204,30 @@ export function observeViewport(
     const origin = windowOrigin()
     if (origin !== lastOrigin || previous?.width !== w) touchOrigin = undefined
     lastOrigin = origin
+    const leftInset = parseFloat(css.paddingLeft)
+    const rightInset = parseFloat(css.paddingRight)
     const geometry = {
       width: w,
       height: baseline,
       displayWidth: screen.width,
       displayHeight: screen.height,
       touch: media.matches || navigator.maxTouchPoints > 0,
-      sideInset: Math.max(parseFloat(css.paddingLeft), parseFloat(css.paddingRight)),
-      rightInset: parseFloat(css.paddingRight),
-      leftInset: parseFloat(css.paddingLeft),
+      sideInset: Math.max(leftInset, rightInset),
+      leftInset,
+      rightInset,
       outerWidth: window.outerWidth,
       windowX: touchOrigin ?? origin,
       segmented: hasSideDisplay || segments.matches || verticalSegments.matches,
     }
     const detected = windowSide(geometry)
+    const landscape = outerLandscape(geometry)
     if (detected !== lastSide) swapped = false
     lastSide = detected
     watchOrigin(detected !== 'full')
     const side = swapped ? (detected === 'left' ? 'right' : 'left') : detected
-    const sideBar = sideBarSpace(geometry)
-    const axis = preference === 'automatic' ? barAxis(geometry) : preference
-    html.toggleAttribute('data-sl-outer-landscape', axis === 'vertical' && outerLandscape(geometry))
+    const sideBar = spaceFor(geometry, detected, landscape)
+    const axis = preference === 'automatic' ? axisFor(geometry, detected, landscape) : preference
+    html.toggleAttribute('data-sl-outer-landscape', axis === 'vertical' && landscape)
     // On a fold, screen.width can still describe the previous panel.
     if (sideBar !== 'none') hasSideDisplay = true
     set('--sl-height', visible + 'px')

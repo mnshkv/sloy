@@ -98,6 +98,20 @@ test('page.js points unsupported controls and navigation to the full SDK', async
     const cases: Scene<string>[] = [
       { kind: 'page', ...frame },
       { kind: 'stack', pages: [{ id: 'status', page: frame }], back: 'back' },
+      {
+        kind: 'page',
+        ...frame,
+        toolbar: [{ placement: 'navigation', label: 'Назад', symbol: '‹', on: 'back' }],
+      },
+      {
+        kind: 'themed',
+        theme: { name: 'hig' },
+        base: {
+          kind: 'alert',
+          base: { kind: 'page', ...frame },
+          alert: { id: 'prompt', title: 'Заголовок', message: 'Сообщение', dismiss: 'close' },
+        },
+      },
     ]
     return cases.map(input => {
       const host = createScene<string>(document.querySelector('main')!, () => {})
@@ -114,6 +128,8 @@ test('page.js points unsupported controls and navigation to the full SDK', async
   expect(errors).toEqual([
     expect.stringMatching(/@sloy\/ui.*base\.css.*badge/),
     expect.stringMatching(/@sloy\/ui.*base\.css.*stack/),
+    expect.stringMatching(/@sloy\/ui.*base\.css.*toolbars/),
+    expect.stringMatching(/@sloy\/ui.*base\.css.*alert/),
   ])
 })
 
@@ -190,4 +206,52 @@ test('single-page controls retain their layout, theme and search in both profile
     layouts.push(signatures.frames)
   }
   expect(layouts[1]).toEqual(layouts[0])
+})
+
+test('a toolbar-free page leaves the outer rail clear across Duo window swaps and releases its theme', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 469, height: 669 })
+  for (const compact of [false, true]) {
+    const entry = await loadProfile(page, compact)
+    const result = await page.evaluate(async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const html = document.documentElement
+      html.dataset.slTheme = 'app'
+      const root = document.querySelector('main')!
+      const host = createScene<string>(root, () => {})
+      const frame = { kind: 'page', title: 'Экран', body: { kind: 'text', text: 'Текст' } } as const
+      const themed = { kind: 'themed', theme: { name: 'hig' }, base: frame } as const
+      const layout = () => {
+        const rect = root.querySelector('.sl-page-scroll')!.getBoundingClientRect()
+        return { side: html.dataset.slWindowSide, left: rect.left, right: innerWidth - rect.right }
+      }
+      host.update(themed)
+      const before = layout()
+      host.swapSide()
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      const after = layout()
+      host.update(frame)
+      const plain = html.dataset.slTheme
+      host.update(themed)
+      host.dispose()
+      return {
+        before,
+        after,
+        plain,
+        restored: html.dataset.slTheme,
+        empty:
+          !root.firstChild && !root.hasAttribute('data-axis') && !html.hasAttribute('data-sl-window-side'),
+      }
+    }, entry)
+    expect([result.before, result.after]).toEqual(
+      expect.arrayContaining([
+        { side: 'left', left: 84, right: 12 },
+        { side: 'right', left: 12, right: 84 },
+      ]),
+    )
+    expect(result.plain).toBe('app')
+    expect(result.restored).toBe('app')
+    expect(result.empty).toBe(true)
+  }
 })

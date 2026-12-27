@@ -55,6 +55,7 @@
 
 /* The bar is a sibling of the scrolling layer. Stop its two changing
    offsets here so a window swap doesn't restyle every row and text run. */
+.sl-page > .sl-page-scroll,
 .sl-motion-clip {
   --sl-rail-rest-top: initial;
   --sl-rail-top: initial;
