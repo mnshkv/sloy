@@ -1,0 +1,433 @@
+//! Application state and effects. Rust owns the callbacks and data. The host
+//! receives only serializable commands, never source code or arbitrary callbacks.
+use crate::{App, Changes, Records, Retained, Scene, UiEvent, retained::RetainedApp};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{collections::BTreeMap, time::Duration};
+
+pub mod testing;
+
+pub type AppResult = Result<(), String>;
+
+/// One model per mounted app. Keep state in this model or its child components.
+/// Returning an error discards the event's writes and commands. It does not
+/// roll back changes you made to your own fields.
+pub trait Application: Default + 'static {
+    type Action: DeserializeOwned + Serialize;
+    /// Values kept on this device. Use `()` for apps without persistent data.
+    type Record: DeserializeOwned + Serialize;
+
+    /// Called once on both first run and restore, before the first view.
+    fn start(&mut self, _rows: Records<Self::Record>, _cx: &mut Context<Self>) -> AppResult {
+        Ok(())
+    }
+    fn update(&mut self, event: UiEvent<Self::Action>, cx: &mut Context<Self>) -> AppResult;
+    fn view(&self) -> Scene<Self::Action>;
+    fn view_with(&self, _retained: &Retained) -> Scene<Self::Action> {
+        self.view()
+    }
+    /// Visibility or connectivity changed. Inspect the new state in `cx`.
+    fn environment_changed(&mut self, _previous: Environment, cx: &mut Context<Self>) -> AppResult {
+        cx.preserve_scene();
+        Ok(())
+    }
+    fn loaded(
+        &mut self,
+        _collection: String,
+        _rows: Records<Self::Record>,
+        _cx: &mut Context<Self>,
+    ) -> AppResult {
+        Err("Unexpected collection".into())
+    }
+    fn matches(
+        &mut self,
+        _query: String,
+        _names: Vec<String>,
+        _cx: &mut Context<Self>,
+    ) -> AppResult {
+        Err("Unexpected search results".into())
+    }
+    fn idle(&mut self, cx: &mut Context<Self>) -> AppResult {
+        cx.preserve_scene();
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub struct Environment {
+    /// A browser connectivity hint. A request may still fail when true.
+    pub online: bool,
+    pub visible: bool,
+}
+impl Default for Environment {
+    fn default() -> Self {
+        Self {
+            online: true,
+            visible: true,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HttpError {
+    Network,
+    Timeout,
+    Status(u16),
+    InvalidRequest,
+    InvalidJson,
+    TooLarge,
+}
+
+/// A same-origin or CORS HTTP(S) request. The default timeout is 15 seconds.
+/// URLs may be relative to the application, e.g. `"./data/events.json"`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    url: String,
+    method: &'static str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    headers: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body: Option<String>,
+    timeout: u32,
+}
+
+fn milliseconds(duration: Duration) -> u32 {
+    duration.as_millis().clamp(1, i32::MAX as u128) as u32
+}
+
+impl Request {
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+    pub fn method(&self) -> &str {
+        self.method
+    }
+    pub fn body(&self) -> Option<&str> {
+        self.body.as_deref()
+    }
+    pub fn headers(&self) -> &[(String, String)] {
+        &self.headers
+    }
+
+    pub fn get(url: impl Into<String>) -> Self {
+        Self {
+            method: "GET",
+            url: url.into(),
+            headers: vec![],
+            body: None,
+            timeout: 15_000,
+        }
+    }
+    pub fn post(url: impl Into<String>) -> Self {
+        Self {
+            method: "POST",
+            ..Self::get(url)
+        }
+    }
+    pub fn put(url: impl Into<String>) -> Self {
+        Self {
+            method: "PUT",
+            ..Self::get(url)
+        }
+    }
+    pub fn patch(url: impl Into<String>) -> Self {
+        Self {
+            method: "PATCH",
+            ..Self::get(url)
+        }
+    }
+    pub fn delete(url: impl Into<String>) -> Self {
+        Self {
+            method: "DELETE",
+            ..Self::get(url)
+        }
+    }
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+    pub fn timeout(mut self, duration: Duration) -> Self {
+        self.timeout = milliseconds(duration);
+        self
+    }
+    pub fn json(mut self, value: &impl Serialize) -> Result<Self, String> {
+        if self.method == "GET" {
+            return Err("A GET request cannot have a body".into());
+        }
+        self.body = Some(serde_json::to_string(value).map_err(|e| e.to_string())?);
+        if !self
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        {
+            self = self.header("Content-Type", "application/json");
+        }
+        Ok(self)
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Command {
+    Fetch(u32, Request),
+    After(u32, u32),
+    Cancel(u32),
+    Toast(String),
+}
+
+#[doc(hidden)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Completion {
+    Elapsed,
+    Text(String),
+    Failed(HttpError),
+}
+
+struct Task<M> {
+    id: u32,
+    complete: Box<dyn FnOnce(Completion) -> Option<M>>,
+}
+
+struct Scheduled<M> {
+    command: Command,
+    task: Task<M>,
+}
+
+/// A scoped outbox. A key identifies at most one pending timer or request.
+/// Reusing a key cancels the previous task, even across different task types.
+pub struct Context<A: Application> {
+    pub records: Changes<A::Record>,
+    environment: Environment,
+    next: u32,
+    active: BTreeMap<String, Task<A::Action>>,
+    scheduled: BTreeMap<String, Option<Scheduled<A::Action>>>,
+    commands: Vec<Command>,
+}
+
+impl<A: Application> Default for Context<A> {
+    fn default() -> Self {
+        Self {
+            records: Changes::default(),
+            environment: Environment::default(),
+            next: 0,
+            active: BTreeMap::new(),
+            scheduled: BTreeMap::new(),
+            commands: Vec::new(),
+        }
+    }
+}
+
+impl<A: Application> Context<A> {
+    pub fn environment(&self) -> Environment {
+        self.environment
+    }
+    pub fn preserve_scene(&mut self) {
+        self.records.preserve_scene()
+    }
+    pub fn toast(&mut self, message: impl Into<String>) {
+        self.commands.push(Command::Toast(message.into()));
+    }
+    fn schedule(
+        &mut self,
+        key: String,
+        command: impl FnOnce(u32) -> Command,
+        complete: impl FnOnce(Completion) -> Option<A::Action> + 'static,
+    ) {
+        self.next = self.next.wrapping_add(1);
+        let id = self.next;
+        self.scheduled.insert(
+            key,
+            Some(Scheduled {
+                command: command(id),
+                task: Task {
+                    id,
+                    complete: Box::new(complete),
+                },
+            }),
+        );
+    }
+    /// Schedule a single action. Repeatedly using the same key debounces it.
+    pub fn after(&mut self, key: impl Into<String>, delay: Duration, action: A::Action) {
+        self.schedule(
+            key.into(),
+            |id| Command::After(id, milliseconds(delay)),
+            move |result| matches!(result, Completion::Elapsed).then_some(action),
+        );
+    }
+    /// Decode successful responses into your Rust type before dispatching.
+    pub fn request_json<T: DeserializeOwned>(
+        &mut self,
+        key: impl Into<String>,
+        request: Request,
+        action: impl FnOnce(Result<T, HttpError>) -> A::Action + 'static,
+    ) {
+        self.request_text(key, request, move |response| {
+            action(
+                response.and_then(|text| {
+                    serde_json::from_str(&text).map_err(|_| HttpError::InvalidJson)
+                }),
+            )
+        })
+    }
+    /// A successful response may be empty (e.g. 204 No Content).
+    pub fn request_text(
+        &mut self,
+        key: impl Into<String>,
+        request: Request,
+        action: impl FnOnce(Result<String, HttpError>) -> A::Action + 'static,
+    ) {
+        self.schedule(
+            key.into(),
+            |id| Command::Fetch(id, request),
+            move |result| match result {
+                Completion::Text(text) => Some(action(Ok(text))),
+                Completion::Failed(error) => Some(action(Err(error))),
+                Completion::Elapsed => None,
+            },
+        );
+    }
+    pub fn cancel(&mut self, key: impl Into<String>) {
+        self.scheduled.insert(key.into(), None);
+    }
+    pub fn pending(&self, key: &str) -> bool {
+        self.scheduled
+            .get(key)
+            .map_or_else(|| self.active.contains_key(key), Option::is_some)
+    }
+    fn resolve(&mut self, id: u32, result: Completion) -> Option<A::Action> {
+        let key = self
+            .active
+            .iter()
+            .find(|(_, task)| task.id == id)?
+            .0
+            .clone();
+        let task = self.active.remove(&key)?;
+        (task.complete)(result)
+    }
+    fn commit(&mut self, result: AppResult) -> Result<(Changes<A::Record>, Vec<Command>), String> {
+        // An event can stage a replacement, then fail. Keep any older live
+        // task until we know the event has been accepted.
+        let changes = std::mem::take(&mut self.records);
+        let mut commands = std::mem::take(&mut self.commands);
+        let scheduled = std::mem::take(&mut self.scheduled);
+        result?;
+        for (key, next) in scheduled {
+            if let Some(task) = self.active.remove(&key) {
+                commands.push(Command::Cancel(task.id));
+            }
+            if let Some(Scheduled { command, task }) = next {
+                commands.push(command);
+                self.active.insert(key, task);
+            }
+        }
+        Ok((changes, commands))
+    }
+}
+
+// Decode the outer key first so a large restore is deserialized only once.
+#[doc(hidden)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Message<M, R> {
+    Launch(Records<R>, Environment),
+    Environment(Environment),
+    Resolve(u32, Completion),
+    Loaded(String, Records<R>),
+    Matches(String, Vec<String>),
+    Idle,
+    Action(M),
+    Input(M, String),
+    Toggle(M, bool),
+}
+
+#[derive(Serialize)]
+pub struct Frame<M, R> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene: Option<Scene<M>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unchanged: bool,
+    #[serde(skip_serializing_if = "Changes::is_empty")]
+    pub changes: Changes<R>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    commands: Vec<Command>,
+}
+
+/// Host-independent runtime. `app!(Model)` instantiates it on the web.
+#[derive(Default)]
+pub struct Runtime<A: Application> {
+    pub model: A,
+    context: Context<A>,
+}
+
+impl<A: Application> Runtime<A> {
+    fn apply(
+        &mut self,
+        event: Message<A::Action, A::Record>,
+        retained: &Retained,
+    ) -> Result<Frame<A::Action, A::Record>, String> {
+        let cx = &mut self.context;
+        let model = &mut self.model;
+        let result = match event {
+            Message::Launch(rows, env) => {
+                cx.environment = env;
+                model.start(rows, cx)
+            }
+            Message::Environment(env) => {
+                let old = std::mem::replace(&mut cx.environment, env);
+                model.environment_changed(old, cx)
+            }
+            Message::Resolve(id, result) => match cx.resolve(id, result) {
+                Some(action) => model.update(UiEvent::Action(action), cx),
+                None => {
+                    cx.preserve_scene();
+                    Ok(())
+                }
+            },
+            Message::Loaded(name, rows) => model.loaded(name, rows, cx),
+            Message::Matches(query, names) => model.matches(query, names, cx),
+            Message::Idle => model.idle(cx),
+            Message::Action(action) => model.update(UiEvent::Action(action), cx),
+            Message::Input(action, value) => model.update(UiEvent::Input(action, value), cx),
+            Message::Toggle(action, value) => model.update(UiEvent::Toggle(action, value), cx),
+        };
+        let (changes, commands) = cx.commit(result)?;
+        let unchanged = changes.preserve_scene && retained.scene;
+        Ok(Frame {
+            scene: (!unchanged).then(|| model.view_with(retained)),
+            unchanged,
+            changes,
+            commands,
+        })
+    }
+}
+
+impl<A: Application> App for Runtime<A> {
+    type Message = Message<A::Action, A::Record>;
+    type Frame = Frame<A::Action, A::Record>;
+    fn update(&mut self, event: Self::Message) -> Result<Self::Frame, String> {
+        self.apply(event, &Retained::default())
+    }
+}
+
+impl<A: Application> RetainedApp for Runtime<A> {
+    fn render(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize, String> {
+        self.apply(event, retained)
+    }
+}
+
+/// Export an application with automatic dependency tracking and retained views.
+#[macro_export]
+macro_rules! app {
+    ($model:ty) => {
+        $crate::export!($crate::Runtime<$model>, reactive);
+    };
+}
+
+#[cfg(test)]
+mod tests;

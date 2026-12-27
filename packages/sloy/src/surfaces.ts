@@ -228,7 +228,7 @@ export type MenuItem = {
   disabled?: boolean
 }
 export type Anchor = HTMLElement | { x: number; y: number }
-export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = '') {
+export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = '', onClose?: () => void) {
   const rect = () =>
     anchor instanceof HTMLElement
       ? anchor.getBoundingClientRect()
@@ -243,6 +243,7 @@ export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = ''
     observer.disconnect()
     edges.disconnect()
     controller.abort()
+    onClose?.()
   })
   frame.el.append(body)
   const place = () => {
@@ -296,8 +297,9 @@ export function menu(
   anchor: Anchor,
   items: (MenuItem | false | null | undefined | 'line')[],
   title = 'Действия',
+  onClose?: () => void,
 ) {
-  const body = h('div', { class: 'sl-menu', role: 'menu' })
+  const body = h('div', { class: 'sl-menu', role: 'menu', 'aria-label': title })
   const choices: HTMLButtonElement[] = []
   for (const item of items) {
     if (!item) continue
@@ -328,7 +330,7 @@ export function menu(
     if (!item.disabled) choices.push(entry)
     body.append(entry)
   }
-  const frame = popup(anchor, body, title)
+  const frame = popup(anchor, body, title, '', onClose)
   frame.el.onkeydown = e => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()

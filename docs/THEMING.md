@@ -16,7 +16,7 @@
 ## Начать с готовой темы
 
 ```sh
-npm run create -- ../MyApp --minimal --theme material3
+npm run new -- ../MyApp --theme material3
 ```
 
 Варианты `--theme` работают со всеми [шаблонами](FRAMEWORK.md#создать-проект). Генератор устанавливает `data-sl-theme` в `index.html` и начальный цвет запуска в манифесте PWA. По умолчанию используется HIG. Изменение имени темы в `package.json` само по себе не меняет интерфейс.
@@ -91,7 +91,7 @@ pub fn personal() -> Theme {
 }
 ```
 
-`colors::hig` содержит 18 пар системных цветов iOS. `colors::material3` содержит 12 пар ролей для базовой схемы Material 3. Например, `colors::material3::TERTIARY` можно использовать в любой теме. Роли `Accent`, `OnAccent`, `Background`, `Panel`, `Text`, `Muted`, `Divider` и `Danger` применяются ко всему поддереву. Локальная именованная тема начинает свою схему заново. Два режима проверяйте отдельно.
+`colors::hig` содержит 18 пар системных цветов iOS. `colors::material3` содержит 31 пару ролей для базовой схемы Material 3. Например, `colors::material3::TERTIARY` можно использовать в любой теме. Роли `Accent`, `OnAccent`, `Background`, `Panel`, `Text`, `Muted`, `Divider`, `Outline`, `Danger`, `OnDanger`, `SecondaryContainer` и `OnSecondaryContainer` применяются ко всему поддереву. Локальная именованная тема начинает свою схему заново. Два режима проверяйте отдельно.
 
 Цвета HIG взяты из [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/color/). Для акцента используются #0088FF и #0091FF. Для небольших надписей Sloy повышает контраст смешиванием с цветом текста. При системном повышенном контрасте загружаются альтернативные оттенки. Тема Material 3 использует [палитру AndroidX](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/PaletteTokens.kt) и роли [светлой](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ColorLightTokens.kt) и [тёмной](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ColorDarkTokens.kt) схем. Primary соответствует #6750A4 и #D0BCFF. Это реализации Sloy на веб-платформе. Возможности платформенного динамического цвета из обоев устройства здесь не используются.
 
@@ -122,12 +122,48 @@ pub fn personal() -> Theme {
 
 | Что изменить | Переменные CSS |
 | --- | --- |
-| Действия и надписи на цветном фоне | `--sl-accent`, `--sl-on-accent`, `--sl-bright`, `--sl-on-bright`, `--sl-danger` |
+| Действия и надписи на цветном фоне | `--sl-accent`, `--sl-on-accent`, `--sl-bright`, `--sl-on-bright`, `--sl-danger`, `--sl-on-danger` |
 | Текст и поверхности | `--sl-text`, `--sl-muted`, `--sl-panel`, `--sl-soft`, `--sl-glass`, `--sl-line`, `--sl-hover` |
+| Контур, активная вкладка и тональные кнопки | `--sl-outline`, `--sl-secondary`, `--sl-on-secondary` |
 | Типографика | `--sl-font`, `--sl-font-size` на корне документа, `--sl-heading-font` |
 | Форма и интервалы | `--sl-radius`, `--sl-control-radius`, `--sl-control-height`, `--sl-spacing`, `--sl-row-spacing` |
 | Кнопки | `--sl-button-fill`, `--sl-button-ink`, `--sl-button-radius`, `--sl-button-weight`, `--sl-button-padding` |
 | Группы строк | `--sl-group-radius`, `--sl-group-inset`, `--sl-group-shadow` |
 | Панель команд и всплывающие окна | `--sl-toolbar-fill`, `--sl-toolbar-radius`, `--sl-surface-radius` |
 
-Для собственного хоста на TypeScript есть `createThemeScope(element)`. Вызов `scope.update({ name: 'material3', radius: 12 })` применяет параметры. `scope.dispose()` возвращает прежние значения атрибута и встроенных размеров. В `mountScene` и `mountLocal` это уже делает сцена.
+Для собственного хоста на TypeScript есть `createThemeScope(element)`. Вызов `scope.update({ name: 'material3', radius: 12 })` применяет параметры. `scope.dispose()` возвращает прежние значения атрибута и встроенных размеров. В `mountApplication`, `mountScene`, `mountRecords` и `mountLocal` это уже делает сцена.
+
+## От макета к компоненту
+
+Для сверки размеров, состояний и цветовых ролей мы использовали [Apple Design Resources](https://developer.apple.com/design/resources/) для iOS, iPadOS и macOS 27 и [Material 3 Design Kit](https://m3.material.io/blog/material-3-figma-design-kit). В веб-приложение входят собственные представления Sloy, CSS и SVG. Файлы библиотек Figma, шрифты Apple и нативные библиотеки платформ в поставку не входят.
+
+| Назначение | API Sloy | HIG | Material 3 |
+| --- | --- | --- | --- |
+| Основное действие | `View::button` | Кнопка с заливкой или оттенком | Filled, Tonal, Outlined или Text по `ButtonStyle` |
+| Переключатель | `View::switch` | 64 × 28 для касаний, 54 × 24 при точном указателе и широком окне | 52 × 32 и строка высотой от 48 |
+| Флажок | `View::toggle` | Системный флажок | Рисунок 18 × 18 внутри строки |
+| Ввод и поиск | `View::field`, `Page::searchable` | Скруглённые поля, поиск в капсуле | Строка поиска высотой 56 |
+| Выбор | `View::segmented` | Перемещение выделения | Сегменты с общей границей и заполнением выбранного |
+| Состояние | `View::progress`, `View::activity_indicator` | Линия или индикатор 20 | Линия или круговой индикатор 40 |
+| Значение | `View::slider` | Ползунок 38 × 24, дорожка 6 | Ручка 4 × 44, дорожка 16 с разрывом |
+| Счётчик | `View::badge`, `Tab::badge` | Системный красный | Error и On Error |
+| Предупреждение | `Scene::alert` | Панель шириной до 300 | Панель шириной до 312 и отступами 24 |
+| Основная навигация | `Tabs` | Отдельная плавающая панель высотой 62 | Нижняя панель 64 с индикатором 56 × 32 или боковая шириной 96 |
+
+Размеры указаны в CSS-пикселях при стандартном масштабе и достаточном месте. Содержимое, системные отступы, клавиатура и переменные приложения влияют на доступный размер. На [iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo) панель использует внешний край окна. Если система отвела PWA только часть экрана, команды остаются внутри неё. Для двух, трёх, четырёх и пяти вкладок высота панели HIG составляет 110, 177, 210 и 260 при наличии свободного места. При нехватке высоты панель прокручивается.
+
+В Material 3 тема выбирает светлую или тёмную схему по `color-scheme`. При `prefers-contrast: more` для встроенных ролей используются пары Light High Contrast и Dark High Contrast. Заданные вручную цвета имеют приоритет. Для собственной пары `Accent`, `Danger` или `SecondaryContainer` Sloy подбирает чёрный или белый текст отдельно в светлом и тёмном режимах. Для явного выбора задайте `OnAccent`, `OnDanger` или `OnSecondaryContainer`.
+
+```rust
+use sloy::{colors::material3, ColorRole, Theme};
+
+pub fn meetings() -> Theme {
+    Theme::material3()
+        .color_pair(ColorRole::Accent, material3::TERTIARY)
+        .color_pair(ColorRole::OnAccent, material3::ON_TERTIARY)
+        .color_pair(ColorRole::SecondaryContainer, material3::TERTIARY_CONTAINER)
+        .color_pair(ColorRole::OnSecondaryContainer, material3::ON_TERTIARY_CONTAINER)
+}
+```
+
+[Панель навигации](https://developer.android.com/develop/ui/compose/components/navigation-bar) и [переключатель](https://developer.android.com/develop/ui/compose/components/switch) в Compose полезны при переносе состояния и действий. Выбор темы меняет визуальные параметры существующих элементов. За разметку, обработку жестов, доступность и сохранение значений отвечает веб-слой Sloy.

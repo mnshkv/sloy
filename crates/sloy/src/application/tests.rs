@@ -1,0 +1,151 @@
+use super::{testing::TestApp, *};
+use crate::{Page, View};
+use serde_json::{json, to_value};
+
+#[derive(Default)]
+struct Model {
+    number: u32,
+    error: Option<HttpError>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Action {
+    Read,
+    Reject,
+    Save,
+    Stop,
+    #[serde(skip)]
+    Result(Result<u32, HttpError>),
+}
+
+impl Application for Model {
+    type Action = Action;
+    type Record = u32;
+    fn start(&mut self, rows: Records<u32>, cx: &mut Context<Self>) -> AppResult {
+        self.number = rows.first().map_or(0, |(_, n)| *n);
+        if cx.environment().online {
+            cx.after("work", Duration::from_millis(120), Action::Read);
+        }
+        Ok(())
+    }
+    fn update(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
+        let UiEvent::Action(action) = event else {
+            return Ok(());
+        };
+        match action {
+            Action::Read => {
+                cx.request_json("work", Request::get("./item"), Action::Result);
+                cx.preserve_scene();
+            }
+            Action::Save => {
+                cx.request_json("work", Request::post("./unused"), Action::Result);
+                cx.request_text("work", Request::put("./item").json(&self.number)?, |_| {
+                    Action::Read
+                });
+            }
+            Action::Reject => {
+                cx.cancel("work");
+                cx.toast("never");
+                cx.records.put("n", 11);
+                return Err("reject".into());
+            }
+            Action::Stop => cx.cancel("work"),
+            Action::Result(Ok(n)) => {
+                self.number = n;
+                cx.toast("done");
+                cx.records.put("n", n);
+            }
+            Action::Result(Err(e)) => self.error = Some(e),
+        }
+        Ok(())
+    }
+    fn view(&self) -> Scene<Action> {
+        Page::new("Demo", View::text(self.number.to_string())).into()
+    }
+}
+
+#[test]
+fn real_update_loop_without_browser() -> AppResult {
+    let mut app = TestApp::<Model>::launch(vec![("n".into(), 5)], Environment::default())?;
+    assert_eq!(app.model().number, 5);
+    assert_eq!(app.delay("work"), Some(Duration::from_millis(120)));
+    assert!(app.reply_text("work", "").is_err());
+    app.fire("work")?;
+    assert_eq!(app.request("work").unwrap().url(), "./item");
+    assert!(app.fire("work").is_err());
+    assert!(app.action(Action::Reject).is_err());
+    app.reply_json("work", &6)?;
+    assert_eq!(app.model().number, 6);
+    assert_eq!(app.toasts().collect::<Vec<_>>(), ["done"]);
+    assert_eq!(
+        to_value(&app.frame().changes).unwrap(),
+        json!({"writes":[{"put":["","n",6]}]})
+    );
+    assert!(app.reply_json("work", &0).is_err());
+    Ok(())
+}
+
+#[test]
+fn only_last_task_per_key_starts_and_cancel_is_final() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.action(Action::Save)?;
+    let request = app.request("work").unwrap();
+    assert_eq!(request.method(), "PUT");
+    assert_eq!(request.body(), Some("0"));
+    assert_eq!(request.headers()[0].1, "application/json");
+    assert_eq!(app.frame().commands.len(), 2); // cancel timer, one HTTP request
+    app.action(Action::Stop)?;
+    assert!(app.reply_text("work", "").is_err());
+    assert!(app.request("work").is_none());
+    Ok(())
+}
+
+#[test]
+fn wire_decodes_only_current_responses_and_skips_reprojection() {
+    let mut app = Runtime::<Model>::default();
+    let mut retained = Retained::default();
+    let mut dispatch = |event, retained: &Retained| {
+        let msg = serde_json::from_value(event).unwrap();
+        to_value(app.apply(msg, retained).unwrap()).unwrap()
+    };
+    let first = dispatch(
+        json!({"launch":[[],{"online":false,"visible":true}]}),
+        &retained,
+    );
+    assert!(first.get("scene").is_some());
+    assert!(first.get("commands").is_none());
+    retained.scene = true;
+    let a = dispatch(json!({"action":"Read"}), &retained);
+    assert_eq!(a["unchanged"], true);
+    assert!(a.get("scene").is_none());
+    let b = dispatch(json!({"action":"Read"}), &retained);
+    assert_eq!(b["commands"][0], json!({"cancel":1}));
+    for id in [1, 3] {
+        assert_eq!(
+            dispatch(json!({"resolve":[id,{"text":"5"}]}), &retained),
+            json!({"unchanged":true})
+        );
+    }
+    let updated = dispatch(json!({"resolve":[2,{"text":"9"}]}), &retained);
+    assert_eq!(updated["changes"]["writes"][0]["put"][2], 9);
+    assert_eq!(
+        dispatch(json!({"resolve":[2,{"text":"7"}]}), &retained),
+        json!({"unchanged":true})
+    );
+    assert_eq!(app.model.number, 9);
+}
+
+#[test]
+fn error_variants_and_request_validation() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.fire("work")?;
+    app.reply_text("work", "bad json")?;
+    assert_eq!(app.model().error, Some(HttpError::InvalidJson));
+    app.action(Action::Read)?;
+    app.fail("work", HttpError::Status(504))?;
+    assert_eq!(app.model().error, Some(HttpError::Status(504)));
+    assert!(Request::get("./item").json(&7).is_err());
+    assert_eq!(milliseconds(Duration::ZERO), 1);
+    assert_eq!(milliseconds(Duration::MAX), i32::MAX as u32);
+    Ok(())
+}

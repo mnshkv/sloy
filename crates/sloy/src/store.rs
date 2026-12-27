@@ -36,7 +36,7 @@ pub struct Changes<R> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     idle: bool,
     #[serde(skip)]
-    preserve_scene: bool,
+    pub(crate) preserve_scene: bool,
 }
 
 impl<R> Default for Changes<R> {

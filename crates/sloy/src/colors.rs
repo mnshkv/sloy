@@ -22,7 +22,7 @@ pub mod hig {
     pub const GRAY6: [u32; 2] = [0xf2f2f7, 0x1c1c1e];
 }
 
-/// Baseline Material 3 roles.
+/// Material 3 Design Kit roles in light, dark order.
 pub mod material3 {
     pub const PRIMARY: [u32; 2] = [0x6750a4, 0xd0bcff];
     pub const SECONDARY: [u32; 2] = [0x625b71, 0xccc2dc];
@@ -36,6 +36,25 @@ pub mod material3 {
     pub const SURFACE_CONTAINER: [u32; 2] = [0xf3edf7, 0x211f26];
     pub const OUTLINE: [u32; 2] = [0x79747e, 0x938f99];
     pub const OUTLINE_VARIANT: [u32; 2] = [0xcac4d0, 0x49454f];
+    pub const ON_PRIMARY: [u32; 2] = [0xffffff, 0x381e72];
+    pub const INVERSE_PRIMARY: [u32; 2] = [0xd0bcff, 0x6750a4];
+    pub const ON_PRIMARY_CONTAINER: [u32; 2] = [0x4f378a, 0xeaddff];
+    pub const ON_SECONDARY_CONTAINER: [u32; 2] = [0x4a4459, 0xe8def8];
+    pub const ON_SECONDARY: [u32; 2] = [0xffffff, 0x332d41];
+    pub const ON_ERROR_CONTAINER: [u32; 2] = [0x852221, 0xf9dedc];
+    pub const SURFACE_CONTAINER_LOW: [u32; 2] = [0xf7f2fa, 0x1d1b20];
+    pub const SURFACE_CONTAINER_HIGH: [u32; 2] = [0xece6f0, 0x2b2930];
+    pub const ON_TERTIARY_CONTAINER: [u32; 2] = [0x633b48, 0xffd8e4];
+    pub const ON_SURFACE: [u32; 2] = [0x1d1b20, 0xe6e0e9];
+    pub const INVERSE_SURFACE: [u32; 2] = [0x322f35, 0xe6e0e9];
+    pub const SURFACE_VARIANT: [u32; 2] = [0xe7e0ec, 0x49454f];
+    pub const ON_SURFACE_VARIANT: [u32; 2] = [0x49454f, 0xcac4d0];
+    pub const INVERSE_ON_SURFACE: [u32; 2] = [0xf5eff7, 0x322f35];
+    pub const SURFACE_CONTAINER_LOWEST: [u32; 2] = [0xffffff, 0x0f0d13];
+    pub const SURFACE_CONTAINER_HIGHEST: [u32; 2] = [0xe6e0e9, 0x36343b];
+    pub const ON_ERROR: [u32; 2] = [0xffffff, 0x601410];
+    pub const ON_TERTIARY: [u32; 2] = [0xffffff, 0x492532];
+    pub const SCRIM: [u32; 2] = [0x000000, 0x000000];
 }
 
 /// Relative luminance of an sRGB color, in the range 0..=1.

@@ -1,4 +1,42 @@
-use crate::{UiEvent, View};
+use crate::{Page, Search, ToolbarItem, UiEvent, View};
+
+impl<M> Page<M> {
+    /// Lift all actions from a reusable screen, including its toolbar,
+    /// search bindings and appearance hook, into the application's enum.
+    pub fn map<N>(self, mut f: impl FnMut(M) -> N) -> Page<N> {
+        Page {
+            title: self.title,
+            body: self.body.map_with(&mut f),
+            toolbar: self
+                .toolbar
+                .into_iter()
+                .map(|t| ToolbarItem {
+                    label: t.label,
+                    symbol: t.symbol,
+                    placement: t.placement,
+                    on: f(t.on),
+                    group: t.group,
+                    priority: t.priority,
+                    disabled: t.disabled,
+                    collapsed_only: t.collapsed_only,
+                    menu_only: t.menu_only,
+                    editor_command: t.editor_command,
+                    when_editing: t.when_editing,
+                    destructive: t.destructive,
+                })
+                .collect(),
+            search: self.search.map(|search| {
+                Box::new(Search {
+                    label: search.label,
+                    value: search.value,
+                    on: f(search.on),
+                    submit: search.submit.map(&mut f),
+                })
+            }),
+            on_appear: self.on_appear.map(|m| Box::new(f(*m))),
+        }
+    }
+}
 
 impl<M> UiEvent<M> {
     /// Route an event back to a child without decoding its field or toggle
@@ -154,6 +192,38 @@ impl<M> View<M> {
                 label,
                 checked,
                 on: f(on),
+            },
+            Label { text, symbol } => Label { text, symbol },
+            Badge { text } => Badge { text },
+            ActivityIndicator { label } => ActivityIndicator { label },
+            DatePicker {
+                label,
+                value,
+                mode,
+                min,
+                max,
+                on,
+            } => DatePicker {
+                label,
+                value,
+                mode,
+                min,
+                max,
+                on: f(on),
+            },
+            Menu { label, items } => Menu {
+                label,
+                items: items
+                    .into_iter()
+                    .map(|item| crate::MenuAction {
+                        label: item.label,
+                        on: f(item.on),
+                        symbol: item.symbol,
+                        selected: item.selected,
+                        disabled: item.disabled,
+                        destructive: item.destructive,
+                    })
+                    .collect(),
             },
             Labeled { label, value } => Labeled { label, value },
             Progress {

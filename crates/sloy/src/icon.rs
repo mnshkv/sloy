@@ -4,6 +4,17 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Icon {
+    Home,
+    Person,
+    Settings,
+    Calendar,
+    Bookmark,
+    Star,
+    Heart,
+    Refresh,
+    Plus,
+    Filter,
+    Clock,
     Back,
     Sidebar,
     Folder,

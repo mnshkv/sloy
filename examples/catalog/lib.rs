@@ -12,6 +12,9 @@ use sloy::{
     TextStyle, ToolbarItem as Tool, Transition, UiApp, UiEvent, View,
 };
 
+include!("snippets/alert.rs");
+include!("snippets/tabs.rs");
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Example {
     #[default]
@@ -37,6 +40,14 @@ pub enum Example {
     Code,
     Theme,
     ColorPicker,
+    DatePicker,
+    TimePicker,
+    Label,
+    Badge,
+    ActivityIndicator,
+    Menu,
+    Alert,
+    Tabs,
     Row,
     Column,
     ZStack,
@@ -73,12 +84,24 @@ const INDEX: &[Entry] = &[
     entry!(Toggle, 0, "✓", "Флажок"),
     entry!(Switch, 0, "◐", "Переключатель настройки"),
     entry!(ColorPicker, 0, "◈", "Цвет и ввод HEX"),
+    entry!(DatePicker, 0, "◫", "Дата в календаре"),
+    entry!(TimePicker, 0, "◷", "Выбор времени"),
     entry!(Field, 1, "T", "Строка с подтверждением"),
     entry!(TextEditor, 1, "¶", "Многострочный текст"),
     entry!(DocumentEditor, 1, "¶", "Форматирование и чек-листы"),
     entry!(Slider, 1, "⊶", "Ползунок"),
     entry!(Stepper, 1, "±", "Шаг изменения"),
     entry!(Button, 1, "↗", "Кнопка действия"),
+    entry!(Menu, 1, "≡", "Меню действий"),
+    entry!(Label, 2, "A", "Подпись с символом"),
+    entry!(Badge, 2, "ⓘ", "Счётчик в строке"),
+    entry!(
+        ActivityIndicator,
+        2,
+        "◌",
+        "Загрузка без известной длительности"
+    ),
+    entry!(Alert, 2, "!", "Предупреждение и подтверждение"),
     entry!(Progress, 2, "◔", "Индикатор прогресса"),
     entry!(Labeled, 2, "≡", "Подпись и значение"),
     entry!(Disclosure, 2, "⌄", "Раскрывающийся блок"),
@@ -89,6 +112,7 @@ const INDEX: &[Entry] = &[
     entry!(Motion, 2, "◈", "Анимация изменения"),
     entry!(Destination, 3, "→", "Строка с описанием"),
     entry!(NavigationLink, 3, "›", "Переход к разделу"),
+    entry!(Tabs, 3, "▥", "Панель вкладок и разделы"),
     entry!(Modal, 3, "▣", "Модальная форма"),
     entry!(Row, 4, "↔", "Строка и свободное место"),
     entry!(Column, 4, "↕", "Колонка с интервалом"),
@@ -102,6 +126,11 @@ const INDEX: &[Entry] = &[
 #[derive(Serialize, Deserialize, Debug)]
 pub enum Input {
     Select,
+    Date,
+    Time,
+    Sort(bool),
+    ShowAlert,
+    ShowTabs,
     Color,
     Text,
     Submit,
@@ -125,6 +154,7 @@ pub enum Action {
     Groups,
     Category(Option<String>),
     OpenExample(Example),
+    Tab(bool),
     Query,
     First,
     Edit(Input),
@@ -140,6 +170,8 @@ pub enum Action {
 
 struct Values {
     choice: State<String>,
+    date: State<String>,
+    time: State<String>,
     color: State<u32>,
     range: State<sloy::ListRange>,
     language: State<String>,
@@ -155,6 +187,8 @@ impl Default for Values {
     fn default() -> Self {
         Self {
             choice: State::new("day".to_owned()),
+            date: State::new("2027-03-18".into()),
+            time: State::new("09:30".into()),
             range: State::default(),
             color: State::new(sloy::colors::hig::BLUE[0]),
             language: State::new("rust".into()),
@@ -183,6 +217,8 @@ pub struct Catalog {
     code: State<bool>,
     values: Values,
     modal: Option<String>,
+    alert: bool,
+    tab: Option<bool>,
     appearance: State<Appearance>,
     editor: Option<Editor>,
     event: String,
@@ -198,6 +234,8 @@ impl Default for Catalog {
             code: State::new(true),
             values: Values::default(),
             modal: None,
+            alert: false,
+            tab: None,
             appearance: State::default(),
             editor: None,
             event: String::new(),
@@ -215,6 +253,12 @@ impl Catalog {
                     || entry.title.to_lowercase().contains(&query)
                     || (!query.is_empty()
                         && match entry.id {
+                            Example::Tabs => "tabview tabbar navigationbar",
+                            Example::ActivityIndicator => {
+                                "progressview circularprogressindicator spinner"
+                            }
+                            Example::Alert => "alertdialog confirmationdialog",
+                            Example::Menu => "dropdownmenu popupmenubutton",
                             Example::Row => "hstack spacer",
                             Example::Column => "vstack",
                             Example::ZStack => "box stack positioned",
@@ -286,15 +330,26 @@ impl Catalog {
                     include_str!(concat!("snippets/", $name, ".rs")).trim_end(),
                 )
             };
-            (View::$method:ident($first:expr, $($arg:expr),+ $(,)?)) => {
-                (View::$method($first,$($arg),+),
-                   concat!("View::",stringify!($method),"(\n    ",stringify!($first),",\n",$("    ",stringify!($arg),",\n",)+")"))
+            (View::$method:ident($first:expr $(, $arg:expr)* $(,)?)) => {
+                (View::$method($first $(,$arg)*),
+                   concat!("View::",stringify!($method),"(\n    ",stringify!($first),",\n",$("    ",stringify!($arg),",\n",)*")"))
             };
             ($view:expr) => {
                 ($view, stringify!($view))
             };
         }
         match *self.example.get() {
+            DatePicker => preview!(file "date"),
+            TimePicker => preview!(View::time_picker("Начало", values.time.get(), Input::Time)),
+            Label => preview!(View::label("Избранное", sloy::Icon::Star)),
+            Badge => preview!(file "badge"),
+            Menu => preview!(file "menu"),
+            ActivityIndicator => preview!(View::activity_indicator("Загрузка…")),
+            Alert => (alert_button(), include_str!("snippets/alert.rs")),
+            Tabs => (
+                View::button("Открыть вкладки", Input::ShowTabs),
+                include_str!("snippets/tabs.rs"),
+            ),
             Segmented => preview!(View::segmented(
                 "Период",
                 values.choice.get(),
@@ -380,6 +435,11 @@ impl UiApp for Catalog {
     type Action = Action;
 
     fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
+        if self.alert {
+            self.event = format!("{event:?}");
+            self.alert = false;
+            return Ok(());
+        }
         if let Some(editor) = &mut self.editor {
             match event {
                 UiEvent::Action(Cancel | Back) => self.editor = None,
@@ -424,6 +484,19 @@ impl UiApp for Catalog {
         }
         match event {
             UiEvent::Action(Start) => {}
+            UiEvent::Action(Edit(Input::ShowAlert)) => self.alert = true,
+            UiEvent::Action(Edit(Input::ShowTabs)) => self.tab = Some(false),
+            UiEvent::Action(Tab(value)) => self.tab = Some(value),
+            UiEvent::Action(Back) if self.tab.is_some() => self.tab = None,
+            UiEvent::Input(Edit(Input::Date), value) => {
+                self.values.date.set(value);
+            }
+            UiEvent::Input(Edit(Input::Time), value) => {
+                self.values.time.set(value);
+            }
+            UiEvent::Action(Edit(Input::Sort(value))) => {
+                self.values.checked.set(value);
+            }
             UiEvent::Action(Customize) => self.editor = Some(Editor::new(*self.appearance.get())),
             UiEvent::Action(Back) => {
                 self.current = match self.current {
@@ -514,6 +587,9 @@ impl UiApp for Catalog {
     }
 
     fn body(&self) -> Scene<Action> {
+        if let Some(saved) = self.tab {
+            return tab_example(saved).theme(self.appearance.get().theme());
+        }
         let sidebar = Page::new(
             "Sloy",
             View::column([
@@ -670,6 +746,9 @@ impl UiApp for Catalog {
                 .theme(editor.draft.controls());
         }
         let scene = scene.theme(self.appearance.get().theme());
+        if self.alert {
+            return alert_example(scene);
+        }
         if let Some(value) = &self.modal {
             scene.sheet(
                 Sheet::new(

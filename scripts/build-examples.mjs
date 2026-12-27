@@ -11,20 +11,25 @@ for (const app of ['counter', 'packing', 'catalog']) {
 
 // Build the same scaffold the CLI ships. Only the compiler output is
 // reused from the workspace so tests don't need another npm or Cargo install.
-const scratch = mkdtempSync(resolve('examples/notebook/build-'))
-try {
-  const app = createApp(join(scratch, 'Notebook'), { template: 'notes', name: 'Заметки' })
-  const outDir = resolve('examples/notebook/dist')
-  copyFileSync('examples/notebook/public/notebook.wasm', join(app, 'public/app.wasm'))
-  await build({
-    configFile: false,
-    root: app,
-    base: './',
-    build: { target: 'es2022', outDir, emptyOutDir: true },
-  })
-  buildOffline(outDir)
-} finally {
-  rmSync(scratch, { recursive: true, force: true })
+for (const [example, template, name] of [
+  ['notebook', 'notes', 'Заметки'],
+  ['tabs', 'tabs', 'День дизайна'],
+]) {
+  const scratch = mkdtempSync(resolve('examples/' + example + '/build-'))
+  try {
+    const app = createApp(join(scratch, example), { template, name })
+    const outDir = resolve('examples/' + example + '/dist')
+    copyFileSync('examples/' + example + '/public/' + example + '.wasm', join(app, 'public/app.wasm'))
+    await build({
+      configFile: false,
+      root: app,
+      base: './',
+      build: { target: 'es2022', outDir, emptyOutDir: true },
+    })
+    buildOffline(outDir)
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
 }
 
 // A portable copy of the real catalog, including its Rust model. Bundle the

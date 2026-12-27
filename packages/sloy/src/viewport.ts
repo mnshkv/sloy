@@ -56,6 +56,21 @@ export function windowSide(g: SceneGeometry): WindowSide {
   return 'right'
 }
 
+// With the outer display rotated, the camera moves to the bottom of the
+// rail. Require matching display geometry so small landscape phones keep
+// their horizontal navigation. A clipped web view can be one rail narrower.
+function outerLandscape(g: SceneGeometry) {
+  const { width: w, height: h } = g
+  if (!g.touch || h < 395 || h > 510 || w <= h) return false
+  const display = Math.max(g.displayWidth, g.displayHeight)
+  const full = Math.abs(w / h - 678 / 466) < 0.016
+  const cropped = Math.abs((w + 84) / h - 678 / 466) < 0.016
+  return (
+    (full && (Math.abs(display - w) < 3 || g.segmented)) ||
+    (cropped && (Math.abs(display - w - 84) < 12 || g.segmented))
+  )
+}
+
 /** Screen metrics can describe the previous panel during a fold. The layout
  * viewport determines the tappable edge. A large trailing safe inset within
  * that viewport is usable below the system indicators, unlike a missing strip. */
@@ -65,6 +80,7 @@ export function sideBarSpace(g: SceneGeometry): SideBarSpace {
   if (windowSide(g) !== 'full') return w / h < 0.6 ? 'reserved' : 'shared'
   const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
   if (gap >= 64 && gap <= 108) return 'reserved'
+  if (outerLandscape(g)) return w / h < 1.4 ? 'reserved' : 'shared'
   if ((g.rightInset ?? g.sideInset) >= 64) return 'shared'
   // On full-bleed Home Screen windows the safe inset can be zero. Recognise
   // the two compact display proportions, including Display Zoom. Don't put
@@ -87,7 +103,7 @@ export function barAxis(g: SceneGeometry): BarAxis {
   const { width: w, height: h, displayWidth: dw, displayHeight: dh } = g
   if (!g.touch || w > 1060 || Math.min(w, h) < 300) return 'horizontal'
   const gap = (w > h ? Math.max(dw, dh) : Math.min(dw, dh)) - w
-  if (windowSide(g) !== 'full') return 'vertical'
+  if (windowSide(g) !== 'full' || outerLandscape(g)) return 'vertical'
   const sideChrome = g.sideInset >= 64 || (gap >= 64 && gap <= 108)
   const wideTouch = w > h && h <= 708 && w / h < 1.85 && (w >= 710 || sideChrome || g.segmented)
   const shortTouch = w <= 495 && h <= 735 && (sideChrome || w / h > 0.65 || g.segmented)
@@ -200,6 +216,7 @@ export function observeViewport(
     const side = swapped ? (detected === 'left' ? 'right' : 'left') : detected
     const sideBar = sideBarSpace(geometry)
     const axis = preference === 'automatic' ? barAxis(geometry) : preference
+    html.toggleAttribute('data-sl-outer-landscape', axis === 'vertical' && outerLandscape(geometry))
     // On a fold, screen.width can still describe the previous panel.
     if (sideBar !== 'none') hasSideDisplay = true
     set('--sl-height', visible + 'px')
@@ -289,6 +306,7 @@ export function observeViewport(
       delete html.dataset.slWindowSide
       delete html.dataset.slSideBar
       html.removeAttribute('data-sl-keyboard')
+      html.removeAttribute('data-sl-outer-landscape')
     },
   }
 }

@@ -394,3 +394,108 @@
 .sl-split:not([data-layout='stack']) .sl-window-row:has(.sl-destination[aria-current='page']) {
   background: var(--sl-secondary, var(--sl-hover));
 }
+
+.sl-label,
+.sl-activity,
+.sl-date-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-label > :first-child {
+  flex: none;
+  color: var(--sl-action, var(--sl-accent));
+}
+.sl-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-width: 1.65em;
+  padding: 2px 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  background: var(--sl-secondary, var(--sl-hover));
+  color: var(--sl-on-secondary, var(--sl-action, var(--sl-accent)));
+}
+.sl-activity {
+  color: var(--sl-muted);
+  font-size: var(--sl-caption-size, 0.9rem);
+}
+.sl-spinner {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid currentColor;
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: sl-spin 0.95s linear infinite;
+}
+@keyframes sl-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.sl-date-picker {
+  justify-content: space-between;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.sl-date-picker input {
+  margin-inline-start: auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 0;
+  font-size: max(16px, 1rem);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--sl-control-radius, 14px);
+  color: var(--sl-text);
+  background: var(--sl-hover);
+  accent-color: var(--sl-accent);
+}
+.sl-date-picker input:invalid {
+  outline: 2px solid var(--sl-critical, var(--sl-danger));
+}
+.sl-menu-trigger {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  overflow-wrap: anywhere;
+}
+.sl-menu-trigger::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.8px 1.8px 0;
+  transform: translateY(-2px) rotate(45deg);
+  margin-inline-start: 2px;
+}
+.sl-menu-trigger[aria-expanded='true']::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.sl-alert p {
+  overflow-wrap: anywhere;
+}
+.sl-alert button {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .sl-badge,
+  .sl-date-picker input {
+    border: 1px solid ButtonText;
+  }
+}

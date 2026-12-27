@@ -16,6 +16,10 @@ pub enum ColorRole {
     Muted,
     Divider,
     Danger,
+    OnDanger,
+    Outline,
+    SecondaryContainer,
+    OnSecondaryContainer,
 }
 
 /// A named palette from the app's stylesheet, with optional local metrics.

@@ -16,7 +16,7 @@ static PRESETS: LazyLock<BTreeMap<String, Preset>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("palettes.json")).expect("built-in palettes")
 });
 
-const ROLES: [(ColorRole, &str, &str); 8] = [
+const ROLES: [(ColorRole, &str, &str); 12] = [
     (ColorRole::Accent, "accent", "Акцент"),
     (ColorRole::OnAccent, "onAccent", "Текст на акценте"),
     (ColorRole::Background, "background", "Фон"),
@@ -25,6 +25,18 @@ const ROLES: [(ColorRole, &str, &str); 8] = [
     (ColorRole::Muted, "muted", "Подписи"),
     (ColorRole::Divider, "divider", "Разделитель"),
     (ColorRole::Danger, "danger", "Ошибка"),
+    (ColorRole::OnDanger, "onDanger", "Текст ошибки"),
+    (ColorRole::Outline, "outline", "Контур"),
+    (
+        ColorRole::SecondaryContainer,
+        "secondaryContainer",
+        "Фон выделения",
+    ),
+    (
+        ColorRole::OnSecondaryContainer,
+        "onSecondaryContainer",
+        "Текст выделения",
+    ),
 ];
 
 fn hex(value: &str) -> u32 {
@@ -78,10 +90,17 @@ impl Appearance {
             return pair;
         }
         let (role, key, _) = ROLES[index];
-        if role == ColorRole::OnAccent
-            && let Some(accent) = self.colors[0]
+        let background = match role {
+            ColorRole::OnAccent => Some(ColorRole::Accent),
+            ColorRole::OnDanger => Some(ColorRole::Danger),
+            ColorRole::OnSecondaryContainer => Some(ColorRole::SecondaryContainer),
+            _ => None,
+        };
+        if let Some(pair) = background
+            .and_then(|bg| ROLES.iter().position(|v| v.0 == bg))
+            .and_then(|i| self.colors[i])
         {
-            return accent.map(colors::contrasting_ink);
+            return pair.map(colors::contrasting_ink);
         }
         PRESETS[self.name].colors[key].each_ref().map(|c| hex(c))
     }
@@ -375,6 +394,25 @@ mod tests {
                     colors::material3::SURFACE_CONTAINER,
                     colors::material3::OUTLINE,
                     colors::material3::OUTLINE_VARIANT,
+                    colors::material3::ON_PRIMARY,
+                    colors::material3::INVERSE_PRIMARY,
+                    colors::material3::ON_PRIMARY_CONTAINER,
+                    colors::material3::ON_SECONDARY_CONTAINER,
+                    colors::material3::ON_SECONDARY,
+                    colors::material3::ON_ERROR_CONTAINER,
+                    colors::material3::SURFACE_CONTAINER_LOW,
+                    colors::material3::SURFACE_CONTAINER_HIGH,
+                    colors::material3::ON_TERTIARY_CONTAINER,
+                    colors::material3::ON_SURFACE,
+                    colors::material3::INVERSE_SURFACE,
+                    colors::material3::SURFACE_VARIANT,
+                    colors::material3::ON_SURFACE_VARIANT,
+                    colors::material3::INVERSE_ON_SURFACE,
+                    colors::material3::SURFACE_CONTAINER_LOWEST,
+                    colors::material3::SURFACE_CONTAINER_HIGHEST,
+                    colors::material3::ON_ERROR,
+                    colors::material3::ON_TERTIARY,
+                    colors::material3::SCRIM,
                 ],
             ),
         ] {

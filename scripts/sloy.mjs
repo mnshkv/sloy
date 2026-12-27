@@ -3,21 +3,25 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { add } from '../templates/app/add.mjs'
 import { createApp, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
-  sloy create <каталог> [--template minimal|stack|split|notes] [--name "Название"] [--theme hig|material3]
+  sloy new <каталог> [--name "Название"] [--theme hig|material3]
+  sloy add screen <имя> [--title "Заголовок"]
+  sloy add component <имя>
+  sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy --version
 
-По умолчанию создаётся stack. Для split также работает --split.
+new создаёт чистый проект app. create по умолчанию выбирает stack.
 В созданном проекте сначала выполните npm ci.`
 
-function create(args) {
+function create(args, fallback = 'stack') {
   let directory, template, name, theme
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
@@ -37,11 +41,10 @@ function create(args) {
     else throw new Error('Лишний аргумент: ' + arg)
   }
   if (!directory) throw new Error(usage)
+  template ??= fallback
   const app = createApp(directory, { template, name, theme })
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
-  console.log(
-    'Sloy ' + version + ' · ' + (template || 'stack') + '\n\ncd ' + path + '\nnpm ci\nnpm run dev',
-  )
+  console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\nnpm run dev')
 }
 
 function doctor(json) {
@@ -100,6 +103,8 @@ function run() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || ['-h', '--help', 'help'].includes(command)) return console.log(usage)
   if (['-v', '--version', 'version'].includes(command)) return console.log(version)
+  if (command === 'new') return create(args, 'app')
+  if (command === 'add') return console.log(add(args))
   if (command === 'create') return create(args)
   if (command === 'doctor' && (!args.length || (args.length === 1 && args[0] === '--json')))
     return doctor(args.length > 0)

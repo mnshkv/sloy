@@ -11,7 +11,14 @@ import { createApp, version } from './new.mjs'
 import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
-const palettes = { minimal: 'material3', stack: 'hig', split: 'hig', notes: 'material3' }
+const palettes = {
+  tabs: 'material3',
+  app: 'material3',
+  minimal: 'material3',
+  stack: 'hig',
+  split: 'hig',
+  notes: 'material3',
+}
 const title = 'Тест "UI" </title><b>& $&'
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
@@ -32,6 +39,17 @@ async function checkBrowser(engine, url, template, directory) {
     await page.goto(url)
     await page.locator('.install').waitFor()
     assert.equal(await page.locator('html').getAttribute('data-sl-theme'), palettes[template])
+    // CSS minifiers can shorten, split or normalize color expressions.
+    // Read what the browser actually paints in the light palette.
+    const preset = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      probe.style.cssText = 'color-scheme:light;color:var(--sl-accent)'
+      document.body.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    assert.equal(preset, palettes[template] === 'material3' ? 'rgb(103, 80, 164)' : 'rgb(0, 136, 255)')
     assert.equal(await page.title(), title)
     assert.equal(await page.locator('.sl-page').count(), 0)
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
@@ -53,7 +71,13 @@ async function checkBrowser(engine, url, template, directory) {
     let row
     const progress = page.getByRole('progressbar')
     const checkSaved = async () => {
-      if (template === 'minimal') {
+      if (template === 'tabs') {
+        await page.getByRole('tab', { name: 'Мой план, 1' }).tap()
+        await page.getByRole('tabpanel').getByText('Тихие интерфейсы', { exact: true }).waitFor()
+      } else if (template === 'app') {
+        await page.getByRole('heading', { name: title, exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Профиль «Я»', exact: true }).waitFor()
+      } else if (template === 'minimal') {
         await progress.waitFor()
         assert.equal(await progress.getAttribute('aria-valuenow'), '1')
       } else if (template === 'notes') {
@@ -61,7 +85,17 @@ async function checkBrowser(engine, url, template, directory) {
         assert(await row.isChecked())
       } else assert(await row.isChecked())
     }
-    if (template === 'minimal') {
+    if (template === 'tabs') {
+      await page.getByRole('tabpanel').getByText('Тихие интерфейсы', { exact: true }).tap()
+      await page.getByRole('button', { name: 'Добавить в план' }).tap()
+      await page.getByRole('button', { name: 'Назад' }).tap()
+    } else if (template === 'app') {
+      await checkSaved()
+      await page.getByRole('button', { name: 'Профиль «Я»', exact: true }).tap()
+      await page.getByRole('heading', { name: 'Профиль «Я»', exact: true }).waitFor()
+      await page.getByText('Элемент интерфейса').waitFor()
+      await page.getByRole('button', { name: 'Назад' }).tap()
+    } else if (template === 'minimal') {
       await page.getByRole('button', { name: 'Значение +1' }).click()
     } else if (template === 'notes') {
       row = page.getByRole('checkbox', { name: 'Загрузить карту' })
@@ -215,6 +249,36 @@ async function checkGuide(cwd) {
   })
 }
 
+// Run the public single-file application unchanged with the generated host.
+async function checkApplicationGuide(cwd) {
+  const guide = readFileSync('docs/APPLICATIONS.md', 'utf8')
+  const code = guide.split('```rust\n')[1]?.split('\n```')[0]
+  assert(code, 'Missing application example')
+  writeFileSync(join(cwd, 'src/lib.rs'), code + '\n')
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+  for (const command of ['test', 'build'])
+    execFileSync(npm, ['run', command], { cwd, env, stdio: 'inherit' })
+  await withBuild(join(cwd, 'dist'), async url => {
+    const browser = await webkit.launch()
+    try {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(6000)
+      await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+      await page.goto(url)
+      const toggle = page.getByRole('switch', { name: 'Напоминания' })
+      await page.getByText('Выключены', { exact: true }).waitFor()
+      await toggle.check()
+      await page.getByText('Включены', { exact: true }).waitFor()
+      await page.reload()
+      await page.getByText('Включены', { exact: true }).waitFor()
+      assert(await toggle.isChecked())
+      console.log('webkit single-file application built, tested and restored from IndexedDB')
+    } finally {
+      await browser.close()
+    }
+  })
+}
+
 // Compile the document guide with the unmodified generated browser host.
 async function checkDocumentGuide(cwd) {
   const guide = readFileSync('docs/DOCUMENTS.md', 'utf8')
@@ -343,7 +407,24 @@ try {
   for (const template of Object.keys(palettes)) {
     const cwd = join(temp, 'Пример ' + template)
     const theme = palettes[template]
-    run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
+    if (template === 'app') {
+      run(temp, 'new', cwd, '--name', title, '--theme', theme)
+      run(cwd, 'add', 'screen', 'user_profile', '--title', 'Профиль «Я»')
+      execFileSync(process.execPath, ['add.mjs', 'component', 'profile_card'], { cwd, env })
+      const screen = join(cwd, 'src/screens/user_profile.rs')
+      const source = readFileSync(screen, 'utf8')
+      assert.throws(() => run(cwd, 'add', 'screen', 'user_profile'), /уже существует/)
+      for (const name of ['mod', 'self', 'a/b', '../outside', 'not-rust', 'gen', '9bad']) {
+        assert.throws(() => run(cwd, 'add', 'component', name), /snake_case/)
+      }
+      assert.throws(() => run(cwd, 'add', 'screen', 'test', '--title', 'a\nb'), /однострочный/)
+      assert.equal(readFileSync(screen, 'utf8'), source)
+      writeFileSync(
+        screen,
+        source.replace('View::column([])', 'crate::components::profile_card::view("Элемент интерфейса")'),
+      )
+      assert(!readFileSync(join(cwd, 'main.ts'), 'utf8').includes('mountRecords'))
+    } else run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
     const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.name, title)
     assert(readFileSync(join(cwd, 'index.html'), 'utf8').includes('&lt;/title&gt;&lt;b&gt;&amp; $&'))
@@ -377,6 +458,7 @@ try {
       await checkDev(cwd, env)
       await checkThemeGuide(cwd)
     }
+    if (template === 'app') await checkApplicationGuide(cwd)
     if (template === 'stack') await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)
   }

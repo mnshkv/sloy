@@ -1,0 +1,9 @@
+View::row([
+    View::label(
+        "Входящие",
+        sloy::Icon::Folder,
+    ),
+    View::spacer(),
+    View::badge(8),
+])
+.align(Align::Center)

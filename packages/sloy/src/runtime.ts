@@ -1,0 +1,154 @@
+import type { ModuleSource } from './bridge.js'
+import type { EditorFactory, EditorOptions } from './editor-model.js'
+import type { Records } from './record-db.js'
+import { mountRecordHost, type HostDriver, type RecordSceneOptions } from './record-host.js'
+import { toast } from './surfaces.js'
+
+type Environment = { online: boolean; visible: boolean }
+type HttpRequest = {
+  url: string
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  headers?: [string, string][]
+  body?: string
+  timeout: number
+}
+type Failure = 'timeout' | 'network' | 'invalidRequest' | 'tooLarge' | { status: number }
+type Completion = 'elapsed' | { text: string } | { failed: Failure }
+type Event<R> =
+  { launch: [Records<R>, Environment] } | { environment: Environment } | { resolve: [number, Completion] }
+type Command =
+  { fetch: [number, HttpRequest] } | { after: [number, number] } | { cancel: number } | { toast: string }
+
+// Bound decoded bytes too. A compressed or chunked response has no reliable
+// Content-Length and the result must also fit into a single Wasm message.
+const maxResponseBytes = 4 * 1024 * 1024
+async function execute(input: HttpRequest, signal: AbortSignal): Promise<Completion> {
+  let request: Request
+  try {
+    const url = new URL(input.url, document.baseURI)
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
+      return { failed: 'invalidRequest' }
+    request = new Request(url, {
+      method: input.method,
+      headers: input.headers,
+      body: input.body,
+      signal,
+    })
+  } catch {
+    return { failed: 'invalidRequest' }
+  }
+  try {
+    const response = await fetch(request)
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      return { failed: { status: response.status } }
+    }
+    if (!response.body) return { text: '' }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let size = 0
+    let text = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return { text: text + decoder.decode() }
+      size += value.byteLength
+      if (size > maxResponseBytes) {
+        void reader.cancel().catch(() => {})
+        return { failed: 'tooLarge' }
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+  } catch {
+    return { failed: 'network' }
+  }
+}
+
+function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Command> {
+  const pending = new Map<number, () => void>()
+  let hidden = false
+  const environment = () => ({ online: navigator.onLine, visible: !hidden && !document.hidden })
+  let current = environment()
+  const update = () => {
+    const next = environment()
+    if (current.online === next.online && current.visible === next.visible) return
+    current = next
+    send({ environment: next })
+  }
+  const hide = () => {
+    hidden = true
+    update()
+  }
+  const show = () => {
+    hidden = false
+    update()
+  }
+  const cancel = (id: number) => {
+    const stop = pending.get(id)
+    pending.delete(id)
+    stop?.()
+  }
+  const resolve = (id: number, result: Completion) => {
+    // Some transports complete an already aborted request. Never deliver it.
+    if (pending.delete(id)) send({ resolve: [id, result] })
+  }
+  const start = (id: number, input: HttpRequest) => {
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      resolve(id, { failed: 'timeout' })
+    }, input.timeout)
+    pending.set(id, () => {
+      clearTimeout(timeout)
+      controller.abort()
+    })
+    void execute(input, controller.signal).then(result => {
+      clearTimeout(timeout)
+      resolve(id, result)
+    })
+  }
+  return {
+    initial({ rows }) {
+      window.addEventListener('online', update)
+      window.addEventListener('offline', update)
+      window.addEventListener('pagehide', hide)
+      window.addEventListener('pageshow', show)
+      document.addEventListener('visibilitychange', update)
+      return { launch: [rows, current] }
+    },
+    run(commands) {
+      for (const command of commands) {
+        if ('cancel' in command) cancel(command.cancel)
+        else if ('fetch' in command) start(...command.fetch)
+        else if ('after' in command) {
+          const [id, ms] = command.after
+          const timer = window.setTimeout(() => resolve(id, 'elapsed'), ms)
+          pending.set(id, () => clearTimeout(timer))
+        } else toast(command.toast)
+      }
+    },
+    dispose() {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+      document.removeEventListener('visibilitychange', update)
+      for (const id of pending.keys()) cancel(id)
+    },
+  }
+}
+
+export type ApplicationOptions = RecordSceneOptions & {
+  /** Pass documentEditor to opt in to document editing with persistent media. */
+  makeEditor?: (options: EditorOptions) => EditorFactory
+}
+
+/** Use with sloy::app!(Model). The Rust start hook replaces a synthetic
+ * initial action. The third argument preserves launchApp compatibility. */
+export function mountApplication<M = unknown, R = unknown>(
+  root: HTMLElement,
+  source: ModuleSource,
+  _initial: unknown,
+  options: ApplicationOptions,
+) {
+  return mountRecordHost<M, R, Event<R>, Command>(root, source, options, effects<R>, options.makeEditor)
+}

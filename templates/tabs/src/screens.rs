@@ -1,0 +1,164 @@
+use super::*;
+
+pub fn view(model: &Model) -> Scene<Action> {
+    use Section::*;
+    let count = model.bookmarks.positions.get().len();
+    let mut saved = Tab::new("saved", "Мой план", Icon::Bookmark, Action::Select(Saved));
+    if count > 0 {
+        saved = saved.badge(count);
+    }
+    let tabs = [
+        Tab::new(
+            "agenda",
+            "Программа",
+            Icon::Calendar,
+            Action::Select(Agenda),
+        ),
+        saved,
+        Tab::new(
+            "settings",
+            "Настройки",
+            Icon::Settings,
+            Action::Select(Settings),
+        ),
+    ];
+    let (id, path) = match model.section {
+        Agenda => ("agenda", &model.agenda),
+        Saved => ("saved", &model.saved),
+        Settings => {
+            let page = model.preferences.view(model.online).map(Action::Settings);
+            return Tabs::new("settings", tabs, page).into();
+        }
+    };
+    let stack = path.stack(Action::Back, |route| match route {
+        Route::List => (id.to_owned(), list(model, model.section == Saved)),
+        Route::Session(id) => (id.to_string(), detail(model, *id)),
+    });
+    Tabs::new(id, tabs, stack).into()
+}
+
+fn list(model: &Model, saved: bool) -> Page<Action> {
+    let mut content = vec![];
+    if !model.online {
+        content.push(View::text("Без сети").text_style(TextStyle::Caption));
+    }
+    if !saved {
+        match &model.status {
+            Status::Failed(message) => content.push(
+                View::column([
+                    View::text(message),
+                    View::button("Повторить", Action::Refresh),
+                ])
+                .padding(16)
+                .surface(Surface::Panel),
+            ),
+            Status::Loading => content.push(View::activity_indicator("Обновляем программу…")),
+            Status::Ready => {}
+        }
+    }
+    if saved || !model.sessions.get().is_empty() || matches!(model.status, Status::Ready) {
+        let id = if saved { "saved" } else { "schedule" };
+        content.push(View::component(id, || rows(model, saved)));
+    }
+    if saved {
+        Page::new("Мой план", View::column(content))
+    } else {
+        Page::new("Программа", View::column(content))
+            .searchable(
+                Search::new("Тема, спикер или зал", &model.query, Action::Search)
+                    .submit(Action::ApplySearch),
+            )
+            .toolbar([ToolbarItem::new(
+                Placement::Primary,
+                "Обновить",
+                Icon::Refresh,
+                Action::Refresh,
+            )])
+    }
+}
+
+pub(super) fn rows(model: &Model, saved: bool) -> View<Action> {
+    let results = if saved {
+        &model.bookmarks
+    } else {
+        &model.matches
+    };
+    let positions = results.positions.get();
+    if positions.is_empty() {
+        return View::text(if saved {
+            "Откройте выступление и добавьте его в план."
+        } else if model.filter.get().is_empty() {
+            "В программе пока нет выступлений."
+        } else {
+            "По вашему запросу ничего не найдено."
+        });
+    }
+    let sessions = model.sessions.get();
+    let favorites = model.favorites.get();
+    let row = |i: usize| {
+        let item = &sessions[positions[i]];
+        View::destination(
+            &item.title,
+            format!("{} · {} · {}", item.time, item.room, item.speaker),
+            if favorites.contains(&item.id) {
+                Icon::Bookmark
+            } else {
+                Icon::Clock
+            },
+            false,
+            Action::Open(item.id),
+        )
+        .key(item.id)
+    };
+    if positions.len() > 48 {
+        View::lazy_list(
+            "",
+            72,
+            positions.len(),
+            *results.range.get(),
+            Action::Window(model.section),
+            row,
+        )
+    } else {
+        View::list((0..positions.len()).map(row))
+    }
+}
+
+fn detail(model: &Model, id: u32) -> Page<Action> {
+    let Some(item) = model.sessions.get().iter().find(|item| item.id == id) else {
+        return Page::new(
+            "Программа",
+            View::text("Этого выступления больше нет в программе."),
+        );
+    };
+    let saved = model.favorites.get().contains(&id);
+    Page::new(
+        &item.title,
+        View::column([
+            View::column([
+                View::text(format!("{} · {}", item.time, item.room))
+                    .text_style(TextStyle::Headline),
+                View::text(&item.speaker),
+            ])
+            .gap(4)
+            .padding(16)
+            .surface(Surface::Panel)
+            .corner_radius(18),
+            View::text(&item.description),
+            View::button(
+                if saved {
+                    "Убрать из плана"
+                } else {
+                    "Добавить в план"
+                },
+                Action::Save(id),
+            )
+            .button_style(if saved {
+                ButtonStyle::Tinted
+            } else {
+                ButtonStyle::Prominent
+            }),
+        ])
+        .gap(18),
+    )
+}

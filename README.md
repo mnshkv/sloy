@@ -2,11 +2,11 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для устанавливаемых веб-приложений. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**Ветка разработки 0.2** · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md) · [Предыдущий выпуск 0.1](https://github.com/mnshkv/sloy/releases/tag/v0.1.0-alpha.1)
+**Ветка разработки 0.2** · [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md) · [Предыдущий выпуск 0.1](https://github.com/mnshkv/sloy/releases/tag/v0.1.0-alpha.1)
 
 ## Открыть каталог
 
-Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. Внутри 29 интерактивных примеров с исходниками. Страница содержит сам модуль Wasm и работает без сети и сервера.
+Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. Внутри 37 интерактивных примеров с исходниками. Страница содержит сам модуль Wasm и работает без сети и сервера.
 
 Для разработки из исходников понадобятся Node.js 22.13 или новее, npm и Rust через rustup. Версию Rust и цель `wasm32-unknown-unknown` задаёт [rust-toolchain.toml](rust-toolchain.toml).
 
@@ -30,20 +30,38 @@ npm run dev
 ## Создать проект
 
 ```sh
-npm run create -- ../MyApp --template minimal --name "Мой проект" --theme material3
+npm run new -- ../MyApp --name "Мой проект" --theme material3
 cd ../MyApp
 npm ci
+npm run add -- screen user_profile --title "Профиль"
+npm run add -- component profile_card
+npm test
 npm run dev
 ```
 
+В шаблоне `app` новый экран автоматически появляется в списке на главной странице. Используйте `crate::components::profile_card::view("Анна")` в `src/screens/user_profile.rs`. [Пошаговый пример](docs/APPLICATIONS.md) показывает, как собрать приложение на Rust, сохранить настройки и проверить его без браузера.
+
 | Шаблон | С чего начать |
 | --- | --- |
+| [app](templates/project/lib.rs) | `npm run new` создаёт чистый проект с `Application`, типизированными маршрутами и генераторами экранов и компонентов |
+| [tabs](templates/tabs/src/lib.rs) | Вкладки с отдельными путями, запрос JSON, избранное в IndexedDB, поиск по списку и настройки |
 | [minimal](templates/minimal/lib.rs) | Один экран, `State<i32>`, индикатор прогресса, пошаговый ввод и сохранение значения |
-| [stack](templates/app/src/lib.rs) | Список, переход к форме, отмена свайпом и сохранение. Используется по умолчанию |
+| [stack](templates/app/src/lib.rs) | Список, переход к форме, отмена свайпом и сохранение. Используется по умолчанию в `npm run create` |
 | [split](templates/split/lib.rs) | Три колонки, поле поиска, фильтр и выбор раздела. На узком экране колонки открываются по очереди |
 | [notes](templates/notebook/lib.rs) | Документы, папки, поиск, вложения, корзина и автономная работа. Экраны и действия написаны на Rust |
 
 Параметр `--theme` необязателен. Доступны `hig` и `material3`. Каталог проекта должен быть новым. Генератор копирует библиотеки в `vendor`. После создания проекта исходный репозиторий ему не нужен. При разработке экран доступен во вкладке. Команда `npm run build` создаёт в `dist` версию для установки как PWA. В обычной вкладке этой версии открывается инструкция по установке. Для локальной проверки выполните `npm run serve`.
+
+## Приложение с вкладками
+
+```sh
+npm run create -- ../Agenda --template tabs --theme material3
+cd ../Agenda
+npm ci
+npm run dev
+```
+
+Откройте выступление, добавьте его в план и переключитесь между вкладками. [Экраны](templates/tabs/src/screens.rs) задают назначение кнопок. Sloy выбирает нижнюю или боковую навигацию по доступной области. В [модели](templates/tabs/src/lib.rs) подставьте URL своего API вместо локального `sessions.json`. [Тесты](templates/tabs/src/tests.rs) работают без сети и таймеров браузера.
 
 ## Приложение с документами
 
@@ -95,10 +113,10 @@ Page::new("Мой проект", counter).into()
 | `npm run build` и `npm run serve` | Сборка библиотек и примеров, локальный каталог |
 | `npm run lint` и `npm run format:check` | TypeScript, rustfmt, Clippy и Prettier |
 | `npm test` | Rust, сборка, совпадение полных и реактивных сцен, WebKit и Chromium |
-| `npm run test:sdk` | Четыре проекта во временной папке, примеры из руководств, пересборка, обновление и автономный запуск |
+| `npm run test:sdk` | Шесть проектов во временной папке, примеры из руководств, пересборка, обновление и автономный запуск |
 | `npm run bench:ui -- 1000 40` | Замеры работы со списками и навигацией после `npm run build` |
 | `npm run bench:documents -- 10000 1000 40` | Ввод, сохранение, поиск, переходы, обмен с Wasm и количество элементов DOM на большой библиотеке |
-| `npm run bundle` | SDK, исходники, четыре шаблона, каталог, два пакета TGZ и контрольные суммы в `artifacts/next` |
+| `npm run bundle` | SDK, исходники, шесть шаблонов, каталог, два пакета TGZ и контрольные суммы в `artifacts/next` |
 | `npm run verify:bundle` | Установка CLI из архива и повторная сборка исходников и шаблонов вне репозитория |
 
 Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/next/apps/notes).

@@ -43,6 +43,57 @@ impl<T: UiApp> App for T {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum DateMode {
+    Date,
+    Time,
+    DatetimeLocal,
+}
+
+/// A command in an anchored menu. Use selected for checkable options.
+#[derive(Debug, Serialize)]
+pub struct MenuAction<M> {
+    pub label: String,
+    pub on: M,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<crate::Symbol>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub destructive: bool,
+}
+impl<M> MenuAction<M> {
+    pub fn new(label: impl Into<String>, on: M) -> Self {
+        Self {
+            label: label.into(),
+            on,
+            symbol: None,
+            selected: None,
+            disabled: false,
+            destructive: false,
+        }
+    }
+    pub fn symbol(mut self, symbol: impl Into<crate::Symbol>) -> Self {
+        self.symbol = Some(symbol.into());
+        self
+    }
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+}
+
 /// Children without a key use structural identity. Give siblings stable,
 /// unique keys when they can be added, removed, filtered or reordered.
 #[derive(Debug, Serialize)]
@@ -158,6 +209,30 @@ pub enum View<M> {
         value: String,
         options: Vec<(String, String)>,
         on: M,
+    },
+    Label {
+        text: String,
+        symbol: crate::Symbol,
+    },
+    Badge {
+        text: String,
+    },
+    ActivityIndicator {
+        label: String,
+    },
+    DatePicker {
+        label: String,
+        value: String,
+        mode: DateMode,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max: Option<String>,
+        on: M,
+    },
+    Menu {
+        label: String,
+        items: Vec<MenuAction<M>>,
     },
     Labeled {
         label: String,
@@ -366,6 +441,69 @@ impl<M> View<M> {
                 .map(|(key, title)| (key.into(), title.into()))
                 .collect(),
             on,
+        }
+    }
+    /// Decorative symbol and visible text, read once by screen readers.
+    pub fn label(text: impl Into<String>, symbol: impl Into<crate::Symbol>) -> Self {
+        Self::Label {
+            text: text.into(),
+            symbol: symbol.into(),
+        }
+    }
+    pub fn badge(value: impl ToString) -> Self {
+        Self::Badge {
+            text: value.to_string(),
+        }
+    }
+    /// Indeterminate work. Use progress for tasks with a known total.
+    pub fn activity_indicator(label: impl Into<String>) -> Self {
+        Self::ActivityIndicator {
+            label: label.into(),
+        }
+    }
+    /// Keep local dates as YYYY-MM-DD. No UTC conversion on the bridge.
+    pub fn date_picker(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self::date_input(DateMode::Date, label, value, on)
+    }
+    /// Time on a local clock (HH:MM).
+    pub fn time_picker(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self::date_input(DateMode::Time, label, value, on)
+    }
+    pub fn date_input(
+        mode: DateMode,
+        label: impl Into<String>,
+        value: impl Into<String>,
+        on: M,
+    ) -> Self {
+        Self::DatePicker {
+            label: label.into(),
+            value: value.into(),
+            mode,
+            min: None,
+            max: None,
+            on,
+        }
+    }
+    /// Supply native input limits in the same format as the value.
+    pub fn date_range(mut self, start: impl Into<String>, end: impl Into<String>) -> Self {
+        let mut inner = &mut self;
+        while let Self::Keyed { body, .. }
+        | Self::Styled { body, .. }
+        | Self::Padding { body, .. }
+        | Self::Transition { body, .. } = inner
+        {
+            inner = body;
+        }
+        if let Self::DatePicker { min, max, .. } = inner {
+            *min = Some(start.into());
+            *max = Some(end.into());
+        }
+        self
+    }
+    pub fn menu(label: impl Into<String>, items: impl IntoIterator<Item = MenuAction<M>>) -> Self {
+        Self::Menu {
+            label: label.into(),
+            items: items.into_iter().collect(),
         }
     }
     pub fn labeled(label: impl Into<String>, value: impl ToString) -> Self {
@@ -706,6 +844,115 @@ impl<M> Stack<M> {
     }
 }
 
+impl<T: PartialEq> crate::Navigation<T> {
+    /// Project the path with stable keys. The platform button, gesture and
+    /// system back action all deliver the same message to the model.
+    pub fn stack<M, K: ToString>(
+        &self,
+        back: M,
+        mut page: impl FnMut(&T) -> (K, Page<M>),
+    ) -> Stack<M> {
+        let pages = self
+            .path()
+            .iter()
+            .map(|item| {
+                let (key, page) = page(item);
+                StackPage {
+                    id: key.to_string(),
+                    page,
+                }
+            })
+            .collect();
+        Stack {
+            pages,
+            back,
+            back_label: "Назад".into(),
+        }
+    }
+}
+
+/// A top-level destination. Use stable IDs even when labels are localized.
+#[derive(Debug, Serialize)]
+pub struct Tab<M> {
+    pub id: String,
+    pub label: String,
+    pub symbol: crate::Symbol,
+    pub on: M,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
+}
+impl<M> Tab<M> {
+    pub fn new(
+        id: impl ToString,
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        on: M,
+    ) -> Self {
+        Self {
+            id: id.to_string(),
+            label: label.into(),
+            symbol: symbol.into(),
+            on,
+            badge: None,
+        }
+    }
+    pub fn badge(mut self, value: impl ToString) -> Self {
+        self.badge = Some(value.to_string());
+        self
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TabContent<M> {
+    Page(Page<M>),
+    Stack(Stack<M>),
+}
+impl<M> From<Page<M>> for TabContent<M> {
+    fn from(value: Page<M>) -> Self {
+        Self::Page(value)
+    }
+}
+impl<M> From<Stack<M>> for TabContent<M> {
+    fn from(value: Stack<M>) -> Self {
+        Self::Stack(value)
+    }
+}
+
+/// Project only the selected page or stack. Keep each tab's path and data
+/// in Rust. The host retains visited panels for native scroll restoration.
+#[derive(Debug, Serialize)]
+pub struct Tabs<M> {
+    pub selected: String,
+    pub items: Vec<Tab<M>>,
+    pub content: TabContent<M>,
+    pub label: String,
+}
+impl<M> Tabs<M> {
+    pub fn new(
+        selected: impl ToString,
+        items: impl IntoIterator<Item = Tab<M>>,
+        content: impl Into<TabContent<M>>,
+    ) -> Self {
+        Self {
+            selected: selected.to_string(),
+            items: items.into_iter().collect(),
+            content: content.into(),
+            label: "Разделы".into(),
+        }
+    }
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+}
+
+impl<M> From<Tabs<M>> for Scene<M> {
+    fn from(value: Tabs<M>) -> Self {
+        Self::Tabs(Box::new(value))
+    }
+}
+
 /// Modal form projected from the same state as the parent scene. Keep the
 /// same id while editing. To dismiss, return the base scene without the form.
 #[derive(Debug, Serialize)]
@@ -780,12 +1027,75 @@ impl<M> Sheet<M> {
     }
 }
 
+/// A short, model-owned prompt. Omit a confirming action for an
+/// informational alert. Escape and backdrop dismissal send the safe action.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alert<M> {
+    pub id: String,
+    pub title: String,
+    pub message: String,
+    pub dismiss: M,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dismiss_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<AlertAction<M>>,
+}
+#[derive(Debug, Serialize)]
+pub struct AlertAction<M> {
+    pub label: String,
+    pub on: M,
+    pub destructive: bool,
+}
+impl<M> Alert<M> {
+    pub fn new(
+        id: impl ToString,
+        title: impl Into<String>,
+        message: impl Into<String>,
+        dismiss: M,
+    ) -> Self {
+        Self {
+            id: id.to_string(),
+            title: title.into(),
+            message: message.into(),
+            dismiss,
+            dismiss_label: None,
+            action: None,
+        }
+    }
+    pub fn dismiss_label(mut self, label: impl Into<String>) -> Self {
+        self.dismiss_label = Some(label.into());
+        self
+    }
+    pub fn confirm(mut self, label: impl Into<String>, on: M) -> Self {
+        self.action = Some(AlertAction {
+            label: label.into(),
+            on,
+            destructive: false,
+        });
+        self
+    }
+    pub fn destructive(mut self, label: impl Into<String>, on: M) -> Self {
+        self.action = Some(AlertAction {
+            label: label.into(),
+            on,
+            destructive: true,
+        });
+        self
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Scene<M> {
     Page(Page<M>),
     Stack(Stack<M>),
     Split(Box<Split<M>>),
+    Tabs(Box<Tabs<M>>),
+    Alert {
+        base: Box<Self>,
+        alert: Box<Alert<M>>,
+    },
     Themed {
         theme: crate::Theme,
         base: Box<Self>,
@@ -796,10 +1106,23 @@ pub enum Scene<M> {
     },
 }
 impl<M> Scene<M> {
-    /// A scene has one presentation slot. Replacing its sheet never nests it.
+    /// Alerts can be presented on top of a sheet. A new alert replaces the old one.
+    pub fn alert(self, alert: Alert<M>) -> Self {
+        let base = match self {
+            Self::Themed { theme, base } => return base.alert(alert).theme(theme),
+            Self::Alert { base, .. } => base,
+            other => Box::new(other),
+        };
+        Self::Alert {
+            base,
+            alert: Box::new(alert),
+        }
+    }
+    /// A scene has one sheet slot. Replacing the sheet never nests it.
     pub fn sheet(self, sheet: Sheet<M>) -> Self {
         let base = match self {
             Self::Themed { theme, base } => return base.sheet(sheet).theme(theme),
+            Self::Alert { base, alert } => return base.sheet(sheet).alert(*alert),
             Self::Presented { base, .. } => base,
             other => Box::new(other),
         };
@@ -834,6 +1157,25 @@ mod tests {
         Draft,
         Create,
         Done(u32),
+    }
+
+    #[test]
+    fn local_date_bounds_survive_wrappers_and_action_mapping() {
+        let view = View::date_picker("Date", "2027-01-01", 1)
+            .padding(4)
+            .key("day")
+            .transition(Transition::Fade, 1)
+            .date_range("2026-12-20", "2027-01-03")
+            .map(|n| n + 1);
+        let mut value = to_value(view).unwrap();
+        while let Some(body) = value.get_mut("body").map(serde_json::Value::take) {
+            value = body;
+        }
+        assert_eq!(
+            value,
+            json!({"kind":"datePicker","mode":"date","label":"Date",
+            "value":"2027-01-01","on":2,"min":"2026-12-20","max":"2027-01-03"})
+        );
     }
 
     #[test]

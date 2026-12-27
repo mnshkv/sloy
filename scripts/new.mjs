@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
-export const templates = ['minimal', 'stack', 'split', 'notes']
+export const templates = ['app', 'tabs', 'minimal', 'stack', 'split', 'notes']
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
@@ -61,6 +61,8 @@ export function createApp(
       put(file, read('templates/app/' + file).replace('name = "sloy_app"', 'name = "' + crate + '"'))
     }
     const model = {
+      app: 'templates/project/lib.rs',
+      tabs: 'templates/tabs/src/lib.rs',
       stack: 'templates/app/src/lib.rs',
       minimal: 'templates/minimal/lib.rs',
       split: 'templates/split/lib.rs',
@@ -71,10 +73,29 @@ export function createApp(
       'src/lib.rs',
       read(model).replaceAll('"Мой проект"', () => JSON.stringify(title)),
     )
+    if (template === 'app') {
+      copy('templates/project/screens', 'src/screens')
+      copy('templates/project/components', 'src/components')
+      copy('templates/app/add.mjs', 'add.mjs')
+      put(
+        'src/screens/home.rs',
+        read('templates/project/screens/home.rs').replace('"Мой проект"', () => JSON.stringify(title)),
+      )
+    }
+    if (template === 'tabs') {
+      for (const file of ['screens.rs', 'settings.rs', 'tests.rs'])
+        copy('templates/tabs/src/' + file, 'src/' + file)
+      copy('templates/tabs/public/sessions.json', 'public/sessions.json')
+    }
     if (template === 'notes') {
       for (const file of ['library.rs', 'screens.rs']) copy('templates/notebook/' + file, 'src/' + file)
     }
-    const host = template === 'notes' ? 'mountRecords' : 'mountLocal'
+    const host =
+      template === 'app' || template === 'tabs'
+        ? 'mountApplication'
+        : template === 'notes'
+          ? 'mountRecords'
+          : 'mountLocal'
     put(
       'main.ts',
       read('templates/app/main.ts')
@@ -91,8 +112,10 @@ export function createApp(
     const manifest = JSON.parse(read('templates/app/public/manifest.webmanifest'))
     if (theme) manifest.background_color = manifest.theme_color = colors[theme]
     json('public/manifest.webmanifest', { ...manifest, name: title, short_name: title })
+    const manifestApp = JSON.parse(read('templates/app/package.json'))
+    if (template === 'app') manifestApp.scripts.add = 'node add.mjs'
     json('package.json', {
-      ...JSON.parse(read('templates/app/package.json')),
+      ...manifestApp,
       sloy: { version, template, theme },
     })
     return out

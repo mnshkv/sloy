@@ -1,0 +1,12 @@
+[package]
+name = "tabs"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sloy.workspace = true
+serde.workspace = true

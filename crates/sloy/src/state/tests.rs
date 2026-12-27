@@ -192,3 +192,34 @@ fn bridge_retries_unapplied_views_and_unsaved_snapshots_separately() {
     let raw: Value = serde_json::from_slice(&bridge.output).unwrap();
     assert_eq!(raw["ok"]["scene"]["body"]["body"]["text"], "15");
 }
+
+#[test]
+fn an_acknowledged_delta_keeps_dependencies_only_while_the_host_has_the_scene() {
+    let mut cache = Observation::default();
+    let mut data = State::new("one");
+    let make = |s: &State<&str>| V::component("result", || V::text(*s.get()));
+    draw(&mut cache, || make(&data));
+    let mut retained = ack(&cache);
+    retained.scene = true;
+    cache.project(&retained, || Ok(())).unwrap();
+    assert!(
+        draw(&mut cache, || make(&data))["body"]
+            .get("body")
+            .is_none()
+    );
+    cache.project(&retained, || Ok(())).unwrap();
+    data.set("two");
+    assert_eq!(
+        draw(&mut cache, || make(&data))["body"]["body"]["text"],
+        "two"
+    );
+    retained = ack(&cache);
+    retained.scene = true;
+    cache.project(&retained, || Ok(())).unwrap();
+    retained.views.as_mut().unwrap().clear();
+    let fresh = cache.project(&retained, || Ok(make(&data))).unwrap();
+    assert_eq!(
+        serde_json::to_value(fresh).unwrap()["body"]["body"]["text"],
+        "two"
+    );
+}

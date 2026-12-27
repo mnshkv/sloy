@@ -14,6 +14,12 @@ npm run dev
 - `theme.css` задаёт цвета. Название хранится в Rust, `index.html` и `public/manifest.webmanifest`.
 - `vendor` содержит библиотеку Rust и готовый ESM с типами. Версия SDK и имя шаблона записаны в `package.json`.
 
+## Экраны и данные
+
+Имя шаблона указано в `package.json` в поле `sloy.template`. В чистом проекте `app` выполните `npm run add -- screen user_profile --title "Профиль"` и `npm run add -- component profile_card`. В новом экране можно вызвать `crate::components::profile_card::view("Анна")`. Команда добавления экрана обновляет `src/screens/mod.rs` и навигацию стартовой страницы.
+
+В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
+
 ## Настроить оформление
 
 Выберите палитру в `index.html` через `<html lang="ru" data-sl-theme="material3">` или вызовите `scene.theme("material3")` в Rust. Встроены `hig` и `material3`. `.theme("hig")` у представления меняет только это поддерево. Укажите `.button_style(sloy::ButtonStyle::Prominent).style("save")` у кнопки и добавьте в `theme.css` правило для неё.

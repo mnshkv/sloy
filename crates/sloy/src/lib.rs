@@ -67,6 +67,23 @@ impl<T: PartialEq> Navigation<T> {
     }
 }
 
+pub mod application;
+pub use application::testing;
+pub use application::{AppResult, Application, Context, Environment, HttpError, Request, Runtime};
+
+/// Common types for an application or reusable component.
+pub mod prelude {
+    pub use crate::{
+        Alert, Align, Anchor, AppResult, Application, ButtonStyle, ColorRole, Column, Context,
+        DateMode, Environment, HttpError, Icon, Insets, Justify, Layout, Length, ListRange,
+        MenuAction, Navigation, Page, Placement, Records, Request, Retained, Scene, Search, Sheet,
+        Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
+        UiEvent, View, app,
+    };
+    pub use serde::{Deserialize, Serialize};
+    pub use std::time::Duration;
+}
+
 pub mod colors;
 mod document;
 mod icon;
@@ -76,6 +93,7 @@ pub use lazy::ListRange;
 mod local;
 mod map;
 mod retained;
+mod routes;
 mod search;
 pub use search::{SearchKey, TextQuery};
 mod state;
@@ -94,8 +112,8 @@ pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, Theme, ViewStyle};
 pub use view::{
-    Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, Transition, UiApp,
-    UiEvent, View,
+    Alert, AlertAction, Column, DateMode, MenuAction, Page, Placement, Scene, Search, Sheet, Split,
+    Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
 };
 
 #[derive(Serialize)]

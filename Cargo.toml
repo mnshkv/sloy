@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/sloy", "examples/catalog", "examples/counter", "examples/packing", "templates/notebook"]
+members = ["crates/sloy", "examples/catalog", "examples/counter", "examples/packing", "templates/notebook", "templates/tabs"]
 resolver = "3"
 
 [workspace.package]

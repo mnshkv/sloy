@@ -1,4 +1,4 @@
-import { test, expect, action, duo } from './ui-fixtures'
+import { test, expect, action, duo, phone } from './ui-fixtures'
 import { join } from 'node:path'
 import type { Scene, Stack } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
@@ -2294,5 +2294,394 @@ test('idle work yields to an immediate search, touches no visible nodes and canc
     beforeFrame: 0,
     afterFrame: 1,
     afterClose: 0,
+  })
+})
+
+test('tabs mount lazily, keep independent stacks, ignore hidden Back and restore native scroll', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: string[] = []
+    const root = document.querySelector('main')!
+    let selected = 'a'
+    let visits = 0
+    let detail = false
+    let remove = false
+    const host = ui.createScene<string>(root, event => {
+      if (!('action' in event)) return
+      const { action } = event
+      events.push(action)
+      if (action === 'visit') {
+        visits++
+        return
+      }
+      if (action === 'open') detail = true
+      else if (action === 'back') detail = false
+      else selected = action
+      render()
+    })
+    function render() {
+      const item = { id: 'a', label: 'Список', symbol: { icon: 'list' as const }, on: 'a' }
+      const other = { id: 'b', label: 'Профиль', symbol: { icon: 'person' as const }, on: 'b', badge: '2' }
+      host.update({
+        kind: 'tabs',
+        selected,
+        items: remove ? [other] : [item, other],
+        content:
+          selected === 'a'
+            ? {
+                kind: 'stack',
+                back: 'back',
+                pages: [
+                  {
+                    id: 'list',
+                    page: {
+                      title: 'Список',
+                      onAppear: 'visit',
+                      toolbar: [
+                        { placement: 'primary', label: 'Открыть', symbol: { icon: 'plus' }, on: 'open' },
+                      ],
+                      body: {
+                        kind: 'column',
+                        children: Array.from({ length: 150 }, (_, i) => ({
+                          kind: 'text',
+                          text: 'Строка ' + i,
+                        })),
+                      },
+                    },
+                  },
+                  ...(detail
+                    ? [
+                        {
+                          id: 'detail',
+                          page: { title: 'Подробности', body: { kind: 'text' as const, text: 'Значение' } },
+                        },
+                      ]
+                    : []),
+                ],
+              }
+            : { kind: 'page', title: 'Профиль', body: { kind: 'text', text: 'Параметры' } },
+      })
+    }
+    render()
+    return {
+      events,
+      visits: () => visits,
+      dispose: host.dispose,
+      remove() {
+        remove = true
+        render()
+      },
+    }
+  }, './index.js')
+  const tabs = page.getByRole('tablist')
+  await expect(tabs).toHaveAttribute('aria-orientation', 'vertical')
+  await expect(page.locator('.sl-page')).toHaveCount(1)
+  const scroll = page.locator('[data-route="list"] .sl-page-scroll')
+  await scroll.evaluate(el => (el.scrollTop = 540))
+  await expect.poll(() => model.evaluate(m => m.visits())).toBe(1)
+  await action(page, 'Открыть').click()
+  await expect(page.getByRole('heading', { name: 'Подробности' })).toBeVisible()
+  const other = page.getByRole('tab', { name: 'Профиль, 2' })
+  await other.click()
+  await expect(other).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  expect(await model.evaluate(m => m.events)).not.toContain('back')
+  await other.press('ArrowUp')
+  await expect(page.getByRole('heading', { name: 'Подробности' })).toBeVisible()
+  await action(page, 'Назад').click()
+  await expect.poll(() => model.evaluate(m => m.visits())).toBe(2)
+  await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(540)
+  await page.getByRole('tab', { name: 'Список' }).press('End')
+  await expect(other).toBeFocused()
+  await model.evaluate(m => m.remove())
+  await expect(page.locator('[data-route="list"]')).toHaveCount(0)
+  await model.evaluate(m => m.dispose())
+  await expect(page.locator('main > *')).toHaveCount(0)
+})
+
+test('Duo tab destinations and page actions share the outer rail without overlapping', async ({ page }) => {
+  const host = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const host = ui.createScene<string>(document.querySelector('main')!, () => {})
+    host.update({
+      kind: 'tabs',
+      selected: '0',
+      items: Array.from({ length: 5 }, (_, i) => ({
+        id: String(i),
+        on: String(i),
+        label: 'Длинное название раздела ' + i,
+        symbol: { icon: 'home' as const },
+      })),
+      content: {
+        kind: 'page',
+        title: 'Проверка',
+        body: { kind: 'text', text: 'Текст' },
+        toolbar: Array.from({ length: 6 }, (_, i) => ({
+          placement: 'primary' as const,
+          label: 'Команда ' + i,
+          symbol: { icon: 'plus' as const },
+          on: 'cmd',
+        })),
+      },
+    })
+    return host
+  }, './index.js')
+  const tabs = page.getByRole('tablist')
+  await expect(tabs).toBeVisible()
+  await expect(page.getByRole('toolbar')).toBeVisible()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const tools = box('.sl-toolbar')
+        const tabs = box('.sl-tab-bar')
+        return tabs.top - tools.bottom
+      }),
+    )
+    .toBeGreaterThanOrEqual(8)
+  const rect = (await tabs.boundingBox())!
+  expect(rect.x).toBeGreaterThan(310)
+  expect(rect.width).toBeGreaterThanOrEqual(44)
+  expect(rect.y + rect.height).toBeLessThanOrEqual(678)
+  await host.evaluate(h => h.dispose())
+})
+
+test.describe('full-width Duo tab layouts', () => {
+  test.use({ viewport: duo.screen })
+  test('Duo displays use the outer edge and clear the camera in both orientations', async ({ page }) => {
+    await page.addStyleTag({ url: './themes.css' })
+    const host = await page.evaluateHandle(async entry => {
+      const { createScene }: UI = await import(entry)
+      Object.defineProperty(window, 'screenX', { configurable: true, value: 0 })
+      const root = document.querySelector('main')!
+      const host = createScene<string>(root, e => {
+        if ('action' in e && e.action.startsWith('tab')) {
+          selected = e.action
+          draw()
+        }
+      })
+      let count = 3,
+        selected = 'tab0'
+      function draw(size = count) {
+        count = size
+        host.update({
+          kind: 'themed',
+          theme: { name: 'hig' },
+          base: {
+            kind: 'tabs',
+            selected,
+            items: Array.from({ length: count }, (_, i) => ({
+              id: 'tab' + i,
+              on: 'tab' + i,
+              label: 'Вкладка ' + i,
+              symbol: { icon: 'home' as const },
+            })),
+            content: {
+              kind: 'page',
+              title: 'Программа конференции в Санкт-Петербурге',
+              body: { kind: 'field', label: 'Проверка', value: 'черновик', on: 'name' },
+              toolbar: [
+                { placement: 'navigation', symbol: { icon: 'back' }, label: 'Назад', on: 'back' },
+                ...Array.from({ length: 5 }, (_, i) => ({
+                  placement: 'primary' as const,
+                  symbol: { icon: 'plus' as const },
+                  label: 'Команда ' + i,
+                  on: 'add',
+                })),
+              ],
+            },
+          },
+        })
+      }
+      draw()
+      return { draw, dispose: host.dispose }
+    }, './index.js')
+    const bar = page.getByRole('tablist')
+    const main = page.locator('main')
+    const html = page.locator('html')
+    const x = async () => Math.round((await bar.boundingBox())!.x)
+    for (const [count, height] of [
+      [2, 110],
+      [3, 177],
+      [4, 210],
+      [5, 260],
+    ]) {
+      await host.evaluate((h, n) => h.draw(n), count)
+      await expect(bar).toHaveCSS('width', '48px')
+      await expect.poll(async () => Math.round((await bar.boundingBox())!.height)).toBe(height)
+      await expect.poll(x).toBe(394)
+      expect(await bar.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+    }
+    await page.setViewportSize({ width: 678, height: 466 })
+    await expect(html).toHaveAttribute('data-sl-outer-landscape', '')
+    await expect.poll(x).toBe(606)
+    await expect
+      .poll(async () => {
+        const b = (await bar.boundingBox())!
+        return Math.round(b.y + b.height)
+      })
+      .toBe(392)
+    await expect(page.locator('.sl-more:visible')).toHaveCount(1)
+    const check = async () =>
+      page.evaluate(() => {
+        const tabs = document.querySelector('.sl-tab-bar')!.getBoundingClientRect()
+        const commands = Array.from(document.querySelectorAll('.sl-toolbar button'))
+          .map(el => el.getBoundingClientRect())
+          .filter(b => b.width)
+        const title = document.querySelector<HTMLElement>('.sl-page-title')!
+        const t = title.getBoundingClientRect()
+        return (
+          commands.length > 0 &&
+          commands.every(
+            b => b.bottom <= tabs.top - 6 && b.top >= 22 && (t.right <= b.left || t.left >= b.right),
+          ) &&
+          title.clientWidth >= title.scrollWidth - 1
+        )
+      })
+    await expect.poll(check).toBe(true)
+    await page.setViewportSize({ width: 669, height: 951 })
+    await expect(main).toHaveAttribute('data-dock', 'bottom')
+    await expect(bar).toHaveCSS('height', '62px')
+    await page.setViewportSize({ width: 951, height: 669 })
+    await expect(main).toHaveAttribute('data-dock', 'side')
+    await expect.poll(x).toBe(879)
+    await expect.poll(check).toBe(true)
+    await page.setViewportSize({ width: 469, height: 669 })
+    await expect(html).toHaveAttribute('data-sl-window-side', 'left')
+    await expect.poll(x).toBe(24)
+    await expect.poll(check).toBe(true)
+    const field = page.getByRole('textbox', { name: 'Проверка' })
+    await field.focus()
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'screenX', { value: 482, configurable: true })
+      window.dispatchEvent(new Event('resize'))
+    })
+    await expect(html).toHaveAttribute('data-sl-window-side', 'right')
+    await expect.poll(x).toBe(397)
+    await expect.poll(check).toBe(true)
+    await expect(field).toBeFocused()
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport!, 'height', { configurable: true, value: 340 })
+      visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expect(bar).toBeHidden()
+    await expect(field).toBeVisible()
+    await page.evaluate(() => {
+      Reflect.deleteProperty(visualViewport!, 'height')
+      visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expect(bar).toBeVisible()
+    await page.setViewportSize({ width: 402, height: 874 })
+    await expect(main).toHaveAttribute('data-dock', 'bottom')
+    for (const [count, width] of [
+      [2, 188],
+      [3, 274],
+      [4, 360],
+      [5, 360],
+    ]) {
+      await host.evaluate((h, n) => h.draw(n), count)
+      await expect(bar).toHaveCSS('width', width + 'px')
+    }
+    await main.evaluate(el => {
+      el.setAttribute('dir', 'rtl')
+    })
+    await page.getByRole('tab').first().press('ArrowLeft')
+    await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
+    await host.evaluate(h => h.dispose())
+    await expect(html).not.toHaveAttribute('data-sl-outer-landscape', '')
+  })
+})
+
+test.describe('Material 3 navigation and roles', () => {
+  test.use(phone)
+  test('light, dark, increased contrast and custom role pairs repaint in place', async ({ page }) => {
+    await page.addStyleTag({ url: './themes.css' })
+    const state = await page.evaluateHandle(async entry => {
+      const ui: UI = await import(entry)
+      const root = document.querySelector('main')!
+      const host = ui.createScene<string>(root, () => {})
+      const render = (custom = false, name = 'material3') =>
+        host.update({
+          kind: 'themed',
+          theme: {
+            name,
+            colors: custom
+              ? {
+                  secondaryContainer: [0x162235, 0xeffafe],
+                  danger: [0xfedcba, 0x010201],
+                }
+              : undefined,
+          },
+          base: {
+            kind: 'tabs',
+            selected: 'a',
+            items: [
+              { id: 'a', label: 'Главная', symbol: { icon: 'home' }, on: 'a' },
+              { id: 'b', label: 'Профиль', symbol: { icon: 'person' }, on: 'b', badge: '2' },
+            ],
+            content: {
+              kind: 'page',
+              title: 'Страница',
+              body: {
+                kind: 'column',
+                children: [
+                  { kind: 'field', label: 'Имя', value: 'Катя', on: 'user' },
+                  { kind: 'switch', label: 'Звук', checked: true, on: 'sound' },
+                ],
+              },
+            },
+          },
+        })
+      render()
+      return { render, dispose: host.dispose }
+    }, './index.js')
+    const glyph = page.getByRole('tab', { name: 'Главная' }).locator('.sl-tab-symbol')
+    const badge = page.getByRole('tab', { name: 'Профиль, 2' }).locator('.sl-tab-badge')
+    const bar = page.getByRole('tablist')
+    const field = page.getByRole('textbox', { name: 'Имя' })
+    const control = page.getByRole('switch')
+    const node = await field.elementHandle()
+    await field.focus()
+    await field.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 3))
+    const scheme = (name: string) => page.evaluate(n => (document.documentElement.dataset.theme = n), name)
+    const checkPair = async (surface: string, ink: string, danger: string, onDanger: string) => {
+      await expect(glyph).toHaveCSS('background-color', surface)
+      await expect(glyph).toHaveCSS('color', ink)
+      await expect(badge).toHaveCSS('background-color', danger)
+      await expect(badge).toHaveCSS('color', onDanger)
+    }
+    await expect(bar).toHaveCSS('height', '64px')
+    await expect(glyph).toHaveCSS('width', '56px')
+    await expect(glyph).toHaveCSS('height', '32px')
+    await expect(control).toHaveCSS('width', '52px')
+    await expect(control).toHaveCSS('height', '32px')
+    await checkPair('rgb(232, 222, 248)', 'rgb(74, 68, 89)', 'rgb(179, 38, 30)', 'rgb(255, 255, 255)')
+    await scheme('dark')
+    await checkPair('rgb(74, 68, 88)', 'rgb(232, 222, 248)', 'rgb(242, 184, 181)', 'rgb(96, 20, 16)')
+    await page.emulateMedia({ contrast: 'more' })
+    await checkPair('rgb(211, 193, 255)', 'rgb(0, 0, 0)', 'rgb(255, 249, 249)', 'rgb(0, 0, 0)')
+    await scheme('light')
+    await checkPair('rgb(73, 57, 113)', 'rgb(255, 255, 255)', 'rgb(68, 15, 14)', 'rgb(255, 255, 255)')
+    await state.evaluate(s => s.render(true))
+    await checkPair('rgb(22, 34, 53)', 'rgb(255, 255, 255)', 'rgb(254, 220, 186)', 'rgb(0, 0, 0)')
+    await scheme('dark')
+    await checkPair('rgb(239, 250, 254)', 'rgb(0, 0, 0)', 'rgb(1, 2, 1)', 'rgb(255, 255, 255)')
+    await state.evaluate(s => s.render(false, 'hig'))
+    await expect(control).toHaveCSS('width', '64px')
+    await expect(bar).toHaveCSS('height', '62px')
+    await state.evaluate(s => s.render())
+    await expect(bar).toHaveCSS('height', '64px')
+    expect(
+      await node!.evaluate(el => {
+        const input = el as HTMLInputElement
+        return [document.activeElement === el, input.selectionStart, input.selectionEnd]
+      }),
+    ).toEqual([true, 1, 3])
+    await page.setViewportSize({ width: 1050, height: 820 })
+    await expect(bar).toHaveAttribute('aria-orientation', 'vertical')
+    await expect(bar).toHaveCSS('width', '96px')
+    await state.evaluate(s => s.dispose())
   })
 })

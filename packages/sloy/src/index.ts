@@ -63,6 +63,7 @@ export class Queue {
 }
 export * from './pwa.js'
 export { launchApp } from './application.js'
+export { mountApplication, type ApplicationOptions } from './runtime.js'
 
 export * from './navigation.js'
 export * from './viewport.js'

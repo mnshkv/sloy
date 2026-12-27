@@ -41,6 +41,10 @@ const roles: Record<ColorRole, string> = {
   muted: 'Подписи',
   divider: 'Разделитель',
   danger: 'Ошибка',
+  onDanger: 'Текст ошибки',
+  outline: 'Контур',
+  secondaryContainer: 'Фон выделения',
+  onSecondaryContainer: 'Текст выделения',
 }
 const keys = Object.keys(colorVariables) as ColorRole[]
 let custom: Partial<Record<ColorRole, ColorPair>> = {}
@@ -137,8 +141,15 @@ const channelIndex = () => (dark.checked ? 1 : 0)
 function pair(key: ColorRole): ColorPair {
   const set = custom[key]
   if (set) return set
-  if (key === 'onAccent' && custom.accent)
-    return [contrastingInk(custom.accent[0]), contrastingInk(custom.accent[1])]
+  const background =
+    key === 'onAccent'
+      ? custom.accent
+      : key === 'onDanger'
+        ? custom.danger
+        : key === 'onSecondaryContainer'
+          ? custom.secondaryContainer
+          : undefined
+  if (background) return [contrastingInk(background[0]), contrastingInk(background[1])]
   const [light, night] = palettes[palette].colors[key]
   return [parseInt(light, 16), parseInt(night, 16)]
 }
@@ -223,6 +234,7 @@ function paint() {
     low('text', 'panel') ||
     low('text', 'background') ||
     low('onAccent', 'accent') ||
+    low('onSecondaryContainer', 'secondaryContainer') ||
     (palette === 'material3' && low('accent', 'background'))
       ? 'Низкий контраст текста. Проверьте цвета в примере.'
       : ''
@@ -231,7 +243,14 @@ function paint() {
     ':root[data-sl-theme="' + palette + '"],',
     '[data-sl-theme="' + palette + '"] {',
     ...keys
-      .filter(key => custom[key] || key === 'accent' || key === 'onAccent')
+      .filter(
+        key =>
+          custom[key] ||
+          key === 'accent' ||
+          key === 'onAccent' ||
+          (key === 'onDanger' && custom.danger) ||
+          (key === 'onSecondaryContainer' && custom.secondaryContainer),
+      )
       .flatMap(key => [
         '  ' + colorVariables[key] + ': light-dark(',
         '    ' + pair(key).map(colorHex).join(', ') + ');',

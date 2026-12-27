@@ -4,10 +4,12 @@ Sloy состоит из библиотеки Rust и веб-слоя `@sloy/ui`
 
 ## Создать проект
 
-В корне исходников выполните `npm ci`. В распакованном `sloy-sdk` генератор уже готов. Выберите новый путь в существующей папке и одну из четырёх команд.
+В корне исходников выполните `npm ci`. В распакованном `sloy-sdk` генератор уже готов. Выберите новый путь в существующей папке и подходящий шаблон. Для первого проекта с генераторами экранов есть [отдельная инструкция](APPLICATIONS.md).
 
 ```sh
-npm run create -- ../MyApp --minimal
+npm run new -- ../MyApp --theme material3
+npm run create -- ../Agenda --template tabs
+npm run create -- ../MyCounter --minimal
 npm run create -- ../MyStack
 npm run create -- ../MySplit --split --name "Разделы"
 npm run create -- ../MyNotes --template notes --name "Заметки"
@@ -15,6 +17,8 @@ npm run create -- ../MyNotes --template notes --name "Заметки"
 
 | Шаблон | Пример |
 | --- | --- |
+| [app](../templates/project/lib.rs) | Чистый проект, модули экранов и компонентов, `sloy::routes!` |
+| [tabs](../templates/tabs/src/lib.rs) | Расписание, вкладки, запросы, локальные записи и тесты на Rust |
 | [minimal](../templates/minimal/lib.rs) | Один экран с `State` и локальным снимком |
 | [stack](../templates/app/src/lib.rs) | Стек экранов, правка и отмена |
 | [split](../templates/split/lib.rs) | Адаптивные колонки, поиск и выбор |
@@ -36,7 +40,7 @@ npm run dev
 
 ## Описать экран
 
-У каждого состояния есть свой тип действий. В Rust метод `handle` обновляет данные, затем `body` определяет экран. Текст и атрибуты передаются как данные. В этом примере кнопки, ввод и нажатие Enter сходятся в одном обработчике.
+Следующий пример использует компактный интерфейс `UiApp` и полностью заменяет `src/lib.rs` и `main.ts` проекта. Для работы с уже настроенным `mountApplication` используйте [пример из одного файла](APPLICATIONS.md#полное-приложение-из-одного-файла). В `UiApp` метод `handle` обновляет данные, затем `body` определяет экран. Текст и атрибуты передаются как данные. В этом примере кнопки, ввод и нажатие Enter сходятся в одном обработчике.
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -233,8 +237,9 @@ panel.show([
 
 | Задача | Что использовать |
 | --- | --- |
+| Несколько экранов, сеть, таймеры и данные | [`Application`](APPLICATIONS.md), `sloy::app!(Model)`, `mountApplication`, для тестов `sloy::testing::TestApp` |
 | Пара кнопок и вывод текста | `App` с `Frame = View<Action>` и `mount`, как в `examples/counter` |
-| Форма, панель и адаптивные колонки | `UiApp` с `Page`, `Stack` или `Split` и `mountScene` |
+| Форма, панель и адаптивная навигация | `UiApp` с `Page`, `Stack`, `Tabs` или `Split` и `mountScene` |
 | Небольшая модель с сохранением | `LocalState`, `Local<T>` и `mountLocal` |
 | Собственная обработка ввода и побочных эффектов | `createView` или `createScene` с функцией отправки событий |
 | Редактор блоков, коллекции и медиа | `View::document_editor`, `Stored<T>` и `mountRecords` |
@@ -243,7 +248,7 @@ panel.show([
 | Жесты и видимая область | `contextActions`, `swipeActions`, `backSwipe`, `panX`, `observeViewport`, `revealRect` |
 | Установка и обновления | `requireStandalone`, `watchReleases` и `buildOffline` из `@sloy/ui/offline` |
 
-`UiEvent` передаёт отдельные значения для действия, текста и флага. В JSON это `{"action":"Add"}`, `{"input":["Draft","Карта"]}` и `{"toggle":[{"Pack":2},true]}`. Для меняющегося списка используйте `.key(item.id)`. Позиция в массиве подходит только при неизменном порядке и добавлении в конец. В `SectionList` функция `version` должна перечислить все свойства, влияющие на строку. Без неё строка формируется заново.
+`Application::update` и `UiApp::handle` принимают `UiEvent`. Он передаёт отдельные значения для действия, текста и флага. В JSON это `{"action":"Add"}`, `{"input":["Draft","Карта"]}` и `{"toggle":[{"Pack":2},true]}`. Для меняющегося списка используйте `.key(item.id)`. Позиция в массиве подходит только при неизменном порядке и добавлении в конец. В `SectionList` функция `version` должна перечислить все свойства, влияющие на строку. Без неё строка формируется заново.
 
 ## Длинные списки
 

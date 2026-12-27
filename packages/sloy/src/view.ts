@@ -1,5 +1,7 @@
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
+import { bindMenu, type MenuView } from './action-menu.js'
+export type { MenuAction } from './action-menu.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
 import { colorHex, styleBinding, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
@@ -11,6 +13,7 @@ import {
   cancelReveals,
   controlElement,
   patchControl,
+  syncSlider,
   reveal,
   type Control,
   type Transition,
@@ -20,6 +23,7 @@ export type { Transition } from './controls.js'
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
 type NodeView<M> =
   | Control<M>
+  | MenuView<M>
   | DocumentView<M>
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
   | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
@@ -71,6 +75,7 @@ type Mounted<M> = {
   on?: M
   submit?: M | null
   value?: string
+  menu?: (view: MenuView<M>) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
 const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
@@ -97,6 +102,17 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
         h('button', { type: 'button' }),
         h('div', 'sl-disclosure-panel', h('div', 'sl-disclosure-clip', h('div', 'sl-column'))),
       )
+    case 'menu':
+      return h('button', {
+        type: 'button',
+        class: 'sl-button sl-menu-trigger',
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+      })
+    case 'label':
+    case 'badge':
+    case 'datePicker':
+    case 'activityIndicator':
     case 'segmented':
     case 'progress':
     case 'destination':
@@ -189,9 +205,11 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
           sink({ input: [node.on!, e.target.value] })
       }
       break
+    case 'datePicker':
     case 'slider': {
       const input = el.lastElementChild as HTMLInputElement
       input.oninput = () => {
+        if (kind === 'slider') syncSlider(input)
         nativeEdit(el)
         sink({ input: [node.on!, input.value] })
       }
@@ -346,6 +364,13 @@ function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: Vi
       if (!host) throw new TypeError('Document editors require createView or a scene')
       host.editor(el, view, value => sink({ input: [node.on!, value] }))
       break
+    case 'menu':
+      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
+      break
+    case 'label':
+    case 'badge':
+    case 'activityIndicator':
+    case 'datePicker':
     case 'stepper':
     case 'slider':
     case 'code':

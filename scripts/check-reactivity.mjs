@@ -35,7 +35,7 @@ function step(event) {
     }
     return value
   })
-  return { full: size(expected), observed: size(response), rebuilt }
+  return { full: size(expected), observed: size(response), rebuilt, detail: expected.base?.detail }
 }
 const action = action => step({ action })
 const open = id => action({ OpenExample: id })
@@ -77,7 +77,12 @@ action('Customize')
 step({ input: [{ Design: 'Radius' }, '24'] })
 action('Cancel')
 const lazy = open('LazyList')
-assert(lazy.full < 14000, 'initial lazy slice was not bounded')
+// The catalog's index grows as we add examples. Budget the demo itself,
+// including its code, and verify the exact number of rows in the first slice.
+const initial = lazy.detail.body.body.body.children[0].body.children.find(v => v.kind === 'lazyList')
+assert.equal(initial.count, 100000)
+assert.equal(initial.children.length, 32)
+assert(size(lazy.detail) < 5200, 'initial lazy slice was not bounded')
 const jump = { input: [{ Edit: 'Range' }, JSON.stringify({ start: 99966, end: 100000, focus: 1 })] }
 const far = step(jump)
 assert(far.observed < 9500, 'lazy jump serialized the gap')
@@ -93,7 +98,9 @@ console.log(
     rows: 1000,
     fullSceneBytes: choice.full,
     observedSceneBytes: choice.observed,
-    lazyCount: 100000,
+    lazyCount: initial.count,
+    lazyInitialRows: initial.children.length,
+    lazyInitialDetailBytes: size(lazy.detail),
     lazyJumpBytes: far.observed,
   }),
 )

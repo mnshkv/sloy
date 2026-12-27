@@ -56,9 +56,11 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
   const page = (p: Pick<Page<M>, 'body'>) => {
     p.body = expand(p.body)
   }
-  const content = frame.kind === 'themed' ? frame.base : frame
+  const outer = frame.kind === 'themed' ? frame.base : frame
+  const content = outer.kind === 'alert' ? outer.base : outer
   if (content.kind === 'presented') page(content.sheet)
-  const scene = content.kind === 'presented' ? content.base : content
+  const base = content.kind === 'presented' ? content.base : content
+  const scene = base.kind === 'tabs' ? base.content : base
   if (scene.kind === 'page') page(scene)
   else if (scene.kind === 'stack') for (const layer of scene.pages) page(layer.page)
   else {

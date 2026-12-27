@@ -11,9 +11,18 @@ export const colorVariables = {
   muted: '--sl-muted',
   divider: '--sl-line',
   danger: '--sl-danger',
+  onDanger: '--sl-on-danger',
+  outline: '--sl-outline',
+  secondaryContainer: '--sl-secondary',
+  onSecondaryContainer: '--sl-on-secondary',
 } as const
 export type ColorRole = keyof typeof colorVariables
 export type ColorPair = readonly [light: number, dark: number]
+const inkOn: Partial<Record<ColorRole, ColorRole>> = {
+  onAccent: 'accent',
+  onDanger: 'danger',
+  onSecondaryContainer: 'secondaryContainer',
+}
 const roles = Object.keys(colorVariables) as ColorRole[]
 export function colorHex(value: number) {
   return '#' + (value & 0xffffff).toString(16).padStart(6, '0')
@@ -96,8 +105,10 @@ export function createThemeScope(el: HTMLElement) {
     if (colors || hasColors) {
       for (const role of roles) {
         let pair = colors?.[role]
-        if (role === 'onAccent' && !pair && valid(colors?.accent)) {
-          pair = [contrastingInk(colors.accent[0]), contrastingInk(colors.accent[1])]
+        const on = inkOn[role]
+        const background = on && colors?.[on]
+        if (!pair && valid(background)) {
+          pair = [contrastingInk(background[0]), contrastingInk(background[1])]
         }
         property(
           colorVariables[role],

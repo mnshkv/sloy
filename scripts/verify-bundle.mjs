@@ -104,6 +104,19 @@ async function testStarter(dir, template) {
       page.setDefaultTimeout(10000)
       await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
       await page.goto(url)
+      if (template === 'tabs') {
+        await page.getByText('Тихие интерфейсы', { exact: true }).tap()
+        await page.getByRole('button', { name: 'Добавить в план' }).tap()
+        await page.getByRole('tab', { name: 'Мой план, 1' }).tap()
+        await page.reload()
+        await page.getByRole('tab', { name: 'Мой план, 1' }).waitFor()
+        return
+      }
+      if (template === 'app') {
+        await page.getByRole('heading', { name: 'sloy-app', exact: true }).waitFor()
+        assert.equal(await page.locator('.sl-page').count(), 1)
+        return
+      }
       if (template === 'minimal') {
         await page.getByRole('button', { name: 'Значение +1' }).tap()
         assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '1')
@@ -155,7 +168,8 @@ function installCLI(file, version) {
   assert(diagnostics.ok)
   assert.equal(diagnostics.version, version)
   for (const [name, template] of starters) {
-    command('create', name, '--template', template)
+    if (template === 'app') command('new', name)
+    else command('create', name, '--template', template)
     compare(join(cwd, name), join(workspace, name))
   }
   console.log('Installed executable CLI from TGZ offline and reproduced all templates')
@@ -192,7 +206,7 @@ async function checkCatalog(directory) {
       await page.goto(url)
       await page.getByRole('radio', { name: 'Неделя' }).click()
       assert(await page.getByRole('radio', { name: 'Неделя' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 29)
+      assert.equal(await page.locator('.sl-destination').count(), 37)
       await page.locator('[data-column=detail]').getByRole('button', { name: 'Оформление' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('radio', { name: 'Material 3' }).click()
@@ -212,7 +226,7 @@ async function checkCatalog(directory) {
       await page.goto(pathToFileURL(portable).href)
       await page.getByRole('radio', { name: 'Месяц' }).click()
       assert(await page.getByRole('radio', { name: 'Месяц' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 29)
+      assert.equal(await page.locator('.sl-destination').count(), 37)
       await page.goto(pathToFileURL(join(sdk, 'themes.html')).href)
       await page.getByRole('button', { name: 'Material 3' }).click()
       await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('bordered')

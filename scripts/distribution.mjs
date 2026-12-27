@@ -2,6 +2,8 @@ import { resolve } from 'node:path'
 export const output = resolve('artifacts/next')
 export const references = ['catalog.html', 'themes.html']
 export const starters = new Map([
+  ['sloy-app', 'app'],
+  ['sloy-tabs', 'tabs'],
   ['sloy-minimal', 'minimal'],
   ['sloy-starter', 'stack'],
   ['sloy-split', 'split'],

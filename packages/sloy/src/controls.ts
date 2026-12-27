@@ -4,6 +4,18 @@ import { reconcileChildren } from './reconcile.js'
 
 export type Transition = 'fade' | 'slide' | 'scale'
 export type Control<M> =
+  | { kind: 'label'; text: string; symbol: SymbolContent }
+  | { kind: 'badge'; text: string }
+  | { kind: 'activityIndicator'; label: string }
+  | {
+      kind: 'datePicker'
+      label: string
+      value: string
+      mode: 'date' | 'time' | 'datetime-local'
+      min?: string
+      max?: string
+      on: M
+    }
   | {
       kind: 'segmented'
       label: string
@@ -27,8 +39,29 @@ function variable(el: HTMLElement, name: string, value: string) {
   if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value)
 }
 
+/** Also runs for native edits whose Rust handler can skip the whole frame. */
+export function syncSlider(input: HTMLInputElement) {
+  const min = Number(input.min),
+    span = Number(input.max) - min
+  variable(input, '--sl-slider-value', String(span > 0 ? (input.valueAsNumber - min) / span : 0))
+  text(input.previousElementSibling!, input.value)
+}
+
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'label':
+      return h('span', 'sl-label', h('span', { 'aria-hidden': true }), h('span'))
+    case 'badge':
+      return h('span', 'sl-badge')
+    case 'activityIndicator':
+      return h(
+        'div',
+        { class: 'sl-activity', role: 'progressbar' },
+        h('span', { class: 'sl-spinner', 'aria-hidden': true }),
+        h('span'),
+      )
+    case 'datePicker':
+      return h('label', 'sl-date-picker', h('span'), h('input'))
     case 'code':
       return h('pre', 'sl-code', h('code'))
     case 'labeled':
@@ -209,6 +242,27 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
+    case 'label':
+      setSymbol(first, view.symbol)
+      text(last, view.text)
+      break
+    case 'badge':
+      text(el, view.text)
+      break
+    case 'activityIndicator':
+      attr(el, 'aria-label', view.label)
+      text(last, view.label)
+      break
+    case 'datePicker': {
+      const input = last as HTMLInputElement
+      text(first, view.label)
+      attr(input, 'aria-label', view.label)
+      if (input.type !== view.mode) input.type = view.mode
+      if (input.min !== (view.min ?? '')) input.min = view.min ?? ''
+      if (input.max !== (view.max ?? '')) input.max = view.max ?? ''
+      if (input.value !== view.value) input.value = view.value
+      break
+    }
     case 'code':
       patchCode(el, view)
       break
@@ -256,7 +310,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
         attr(input, 'max', String(max))
         if (input.disabled !== (min === max)) input.disabled = min === max
         if (input.value !== String(n)) input.value = String(n)
-        text(first.nextElementSibling!, String(n))
+        syncSlider(input)
       } else {
         attr(el, 'aria-label', view.label)
         text(first.nextElementSibling!, String(n))

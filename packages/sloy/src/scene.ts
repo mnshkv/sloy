@@ -1,3 +1,7 @@
+import { alertHost, type Alert } from './alert.js'
+export type { Alert } from './alert.js'
+import { tabHost, type Tabs } from './tabs.js'
+export type { Tab, Tabs } from './tabs.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
 import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
@@ -56,6 +60,7 @@ export interface Stack<M> {
 type BaseScene<M> =
   | ({ kind: 'page' } & Page<M>)
   | Stack<M>
+  | Tabs<M>
   | ({
       kind: 'split'
       current: Column
@@ -63,7 +68,8 @@ type BaseScene<M> =
       back: M
       dismiss: M
     } & Record<Column, Page<M>>)
-type ContentScene<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
+type Underlay<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
+type ContentScene<M> = Underlay<M> | { kind: 'alert'; base: Underlay<M>; alert: Alert<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
 export type SceneOptions = {
   editor?: EditorFactory
@@ -344,7 +350,7 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
   const pop = () => {
     if (layers.length > 1) sink({ action: model.back })
   }
-  const platform = platformBack(() => layers.length > 1, pop)
+  const platform = platformBack(() => !root.hidden && layers.length > 1, pop)
   const remove = (layer: Layer) => {
     if (retiring.delete(layer)) layer.host.dispose()
   }
@@ -370,6 +376,11 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
     axis(value: BarAxis) {
       axis = value
       for (const layer of layers) layer.host.axis(value)
+    },
+    suspend() {
+      const top = layers.at(-1)
+      if (top) top.host.el.inert = true
+      platform.refresh()
     },
     update(next: Stack<M>) {
       if (!next.pages.length) throw new Error('A navigation stack needs a root page')
@@ -453,12 +464,15 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   let viewport: ReturnType<typeof observeViewport> | undefined
   let split: NavigationSplitView | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
+  let tabs: ReturnType<typeof tabHost<M>> | undefined
   let theme: ReturnType<typeof createThemeScope> | undefined
   let current: BaseScene<M> | undefined
   let form: ReturnType<typeof sheetHost<M>> | undefined
+  let prompt: ReturnType<typeof alertHost<M>> | undefined
   const layout = (traits: SceneTraits) => {
     single?.axis(traits.axis)
     stack?.axis(traits.axis)
+    tabs?.layout(traits)
     if (panes) {
       const collapsed = traits.layout === 'stack'
       panes.detail.axis(traits.axis, collapsed)
@@ -470,8 +484,12 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   const reset = () => {
     theme?.dispose()
     theme = undefined
+    prompt?.dispose()
+    prompt = undefined
     form?.dispose()
     form = undefined
+    tabs?.dispose()
+    tabs = undefined
     stack?.dispose()
     split?.dispose()
     viewport?.dispose()
@@ -486,7 +504,9 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   }
   return {
     update(frame: Scene<M>) {
-      const content = frame.kind === 'themed' ? frame.base : frame
+      const outer = frame.kind === 'themed' ? frame.base : frame
+      const content = outer.kind === 'alert' ? outer.base : outer
+      const alert = outer.kind === 'alert' ? outer.alert : undefined
       const scene = content.kind === 'presented' ? content.base : content
       const presented = content.kind === 'presented' ? content.sheet : undefined
       if (current && current.kind !== scene.kind) reset()
@@ -496,6 +516,16 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       else if (theme) {
         theme.dispose()
         theme = undefined
+      }
+      if (
+        prompt &&
+        (prompt.id !== alert?.id ||
+          !prompt.el.open ||
+          form?.id !== presented?.id ||
+          (form && !form.el.open))
+      ) {
+        prompt.dispose()
+        prompt = undefined
       }
       if (form && (form.id !== presented?.id || !form.el.open)) {
         form.dispose()
@@ -511,6 +541,12 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
           viewport = observeViewport(root, layout, options)
         }
         single.update(scene)
+      } else if (scene.kind === 'tabs') {
+        if (!tabs) {
+          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options))
+          viewport = observeViewport(root, layout, options)
+        }
+        tabs.update(scene)
       } else if (scene.kind === 'stack') {
         if (!stack) {
           stack = stackHost(root, sink, options)
@@ -542,6 +578,10 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       if (presented) {
         if (form) form.update(presented)
         else form = sheetHost(presented, sink, options)
+      }
+      if (alert) {
+        if (prompt) prompt.update(alert)
+        else prompt = alertHost(alert, sink)
       }
     },
     swapSide() {

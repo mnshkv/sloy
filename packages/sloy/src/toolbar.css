@@ -39,6 +39,11 @@
   --sl-rail-width: 60px;
   --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2);
 }
+:root[data-sl-side-bar][data-sl-outer-landscape] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-bottom: 74px;
+  --sl-tools-reserve: 70px;
+}
 :root[data-sl-side-bar][data-sl-keyboard] {
   --sl-rail-button: 44px;
   --sl-rail-bottom: 6px;

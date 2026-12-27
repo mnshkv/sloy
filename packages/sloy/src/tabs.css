@@ -1,0 +1,168 @@
+/* The tab bar is the sibling of the moving stacks. No screen transition
+   should translate a destination or place another hit target over it. */
+.sl-tabs {
+  position: fixed;
+  inset: var(--sl-top) 0 auto;
+  height: var(--sl-height);
+  max-width: var(--sl-width, 100%);
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--sl-soft);
+  --sl-tab-height: max(56px, 3.75rem);
+  --sl-tab-width: max(96px, 6rem);
+  --sl-tab-gap: 10px;
+}
+.sl-tabs > .sl-tab-panel {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.sl-tab-bar {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  background: var(--sl-panel);
+  color: var(--sl-muted);
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  z-index: 3;
+  overflow: auto;
+}
+.sl-tab {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  flex: 1 0 48px;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  outline-offset: -4px;
+}
+.sl-tab-symbol {
+  display: grid;
+  place-items: center;
+  width: min(100%, 52px);
+  font-size: 22px;
+  line-height: 1;
+  min-height: 28px;
+  border-radius: 20px;
+}
+.sl-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sl-tab-badge {
+  position: absolute;
+  left: calc(50% + 5px);
+  top: 3px;
+  max-width: calc(50% - 6px);
+  font-size: 11px;
+  line-height: 17px;
+  min-width: 17px;
+  padding-inline: 4px;
+  border-radius: 20px;
+  background: var(--sl-danger);
+  color: var(--sl-on-danger, #fff);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sl-tab[aria-selected='true'] {
+  color: var(--sl-action, var(--sl-accent));
+  font-weight: 650;
+}
+.sl-tab[aria-selected='true'] .sl-tab-symbol {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+:root[data-sl-theme='material3'] .sl-tab[aria-selected='true'] .sl-tab-symbol {
+  background: var(--sl-secondary);
+  color: var(--sl-on-secondary);
+}
+.sl-tab:active {
+  background: var(--sl-hover);
+}
+.sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
+  bottom: calc(var(--sl-tab-height) + var(--sl-bottom));
+}
+.sl-tabs[data-dock='bottom'] > .sl-tab-bar {
+  inset: auto 0 0;
+  border-top: 1px solid var(--sl-line);
+  height: calc(var(--sl-tab-height) + var(--sl-bottom));
+  padding: 0 env(safe-area-inset-right) var(--sl-bottom) env(safe-area-inset-left);
+}
+.sl-tabs[data-dock='leading'] > .sl-tab-panel {
+  inset-inline-start: calc(var(--sl-tab-width) + env(safe-area-inset-left));
+}
+.sl-tabs[data-dock='leading'] > .sl-tab-bar {
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--sl-line);
+  width: calc(var(--sl-tab-width) + env(safe-area-inset-left));
+  flex-direction: column;
+  padding: max(20px, var(--sl-safe)) 4px max(12px, var(--sl-bottom)) max(4px, env(safe-area-inset-left));
+  gap: 8px;
+}
+.sl-tabs[data-dock='leading'] .sl-tab {
+  flex: 0 0 var(--sl-tab-height);
+  border-radius: 16px;
+}
+.sl-tabs[data-keyboard]:not([data-dock='leading']) > .sl-tab-bar {
+  display: none;
+}
+
+/* Share the outer rail with page actions. Keep the status cluster clear
+   and reserve space for overflow even with many destinations. */
+.sl-tabs[data-dock='side'] {
+  --sl-tab-rail: min(
+    calc(var(--sl-tab-count) * var(--sl-tab-step, var(--sl-rail-button)) + var(--sl-tab-insets, 0px)),
+    max(
+      var(--sl-rail-button),
+      calc(var(--sl-height) - var(--sl-rail-top) - var(--sl-rail-bottom) - var(--sl-tools-reserve, 144px))
+    )
+  );
+}
+.sl-tabs[data-dock='side'] > .sl-tab-bar {
+  bottom: var(--sl-rail-bottom);
+  right: var(--sl-rail-end);
+  width: var(--sl-rail-button);
+  height: var(--sl-tab-rail);
+  flex-direction: column;
+  border-radius: 99px;
+  box-shadow:
+    0 0 0 1px var(--sl-line),
+    0 4px 14px #0000000a;
+}
+:root[data-sl-window-side='left'] .sl-tabs[data-dock='side'] > .sl-tab-bar {
+  left: var(--sl-rail-end);
+  right: auto;
+}
+.sl-tabs[data-dock='side'] .sl-tab {
+  flex: 0 0 var(--sl-rail-button);
+  padding: 0;
+}
+.sl-tabs[data-dock='side'] .sl-tab-symbol {
+  height: 100%;
+  border-radius: 50%;
+}
+.sl-tabs[data-dock='side'] .sl-tab-label {
+  display: none;
+}
+.sl-tabs[data-dock='side']:not([data-keyboard]) .sl-page > .sl-toolbar[aria-orientation='vertical'] {
+  margin-bottom: calc(var(--sl-tab-rail) + var(--sl-rail-bottom) + var(--sl-tab-gap));
+}
+:root:not([data-sl-side-bar]) .sl-tabs[data-dock='side'] .sl-page:has(> .sl-toolbar[hidden]) {
+  padding-inline-end: var(--sl-rail-width);
+}
+@media (forced-colors: active) {
+  .sl-tab[aria-selected='true'] {
+    outline: 2px solid Highlight;
+  }
+}

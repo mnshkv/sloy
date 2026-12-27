@@ -158,7 +158,14 @@ impl Observation {
             if let Some(error) = pass.error {
                 return Err(error);
             }
-            self.saved = pass.next;
+            // A delta can acknowledge the current scene without calling view().
+            // Keep its dependency clocks. The next pass prunes anything the
+            // host no longer acknowledges, including a fully replaced scene.
+            self.saved = if retained.scene && pass.next.is_empty() {
+                pass.previous
+            } else {
+                pass.next
+            };
         }
         Ok(result)
     }

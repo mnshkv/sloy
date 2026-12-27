@@ -4,7 +4,7 @@
 
 ## События
 
-`View<M>` описывает интерфейс. Тип `M` задаёт допустимые действия. Обработчик `UiApp::handle` принимает `UiEvent<M>`. Из поля ввода приходит строка, из переключателя приходит логическое значение. Модель проверяет полученные данные и возвращает актуальное состояние через `body`.
+`View<M>` описывает интерфейс. Тип `M` задаёт допустимые действия. События `UiEvent<M>` принимает `Application::update` или `UiApp::handle`. Из поля ввода приходит строка, из переключателя приходит логическое значение. Модель проверяет полученные данные и возвращает актуальное состояние через `view` или `body`.
 
 | В каталоге | Вызов Rust | Результат |
 | --- | --- | --- |
@@ -13,13 +13,20 @@
 | Toggle | `View::toggle(label, checked, on)` | `Toggle(on, bool)` от флажка |
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
+| DatePicker | `View::date_picker(label, value, on).date_range(min, max)` | `Input(on, "YYYY-MM-DD")`. Дата календаря без пересчёта в UTC |
+| TimePicker | `View::time_picker(label, value, on)` | Локальное время в `Input(on, "HH:MM")`. Для даты и времени вместе используйте `date_input(DateMode::DatetimeLocal, …)` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
 | DocumentEditor | `View::document_editor(collection, label, &doc, edit)` | `Input(edit, patch)`. Передайте изменение в `Document::apply` или `apply_stored` |
 | ColorPicker | `View::color_picker(label, 0x0088ff, on)` | `Input(on, "#0088ff")` при выборе цвета или полном вводе HEX |
 | Slider | `View::slider(label, n, 0..=10, on)` | `Input(on, text)`. Преобразуйте текст в `i32` |
 | Stepper | `View::stepper(label, n, 0..=10, on)` | `Input(on, text)` со следующим допустимым значением |
 | Button | `View::button(label, on)` | `Action(on)`. Вариант меняется через `.button_style(ButtonStyle::Prominent)` |
+| Menu | `View::menu(label, [MenuAction::new(title, on)])` | `Action(on)` от выбранной команды. Можно задать значок, выделение и недоступность |
+| Alert | `scene.alert(Alert::new(id, title, message, cancel).confirm(label, on))` | При закрытии приходит действие отмены. Для удаления используйте `.destructive(label, on)` |
 | Theme | `view.theme("hig")` | Меняет оформление группы вместе с дочерними элементами |
+| Label | `View::label(text, Icon::Star)` | Значок с подписью |
+| Badge | `View::badge(n)` | Небольшой счётчик. У вкладок есть `tab.badge(n)` |
+| ActivityIndicator | `View::activity_indicator(label)` | Индикатор ожидания с доступным названием и учётом сокращения движения |
 | Progress | `View::progress(label, n, total)` | Значение от нуля до `total`. Нулевой предел включает неопределённый прогресс |
 | Labeled | `View::labeled(label, value)` | Подпись и значение в одной строке |
 | Disclosure | `View::disclosure(title, open, on, children)` | `Toggle(on, bool)`. Скрытые элементы остаются смонтированы и исключаются из фокуса |
@@ -29,9 +36,18 @@
 | Motion | `view.transition(Transition::Slide, value)` | Мягкое появление при изменении значения. Также доступны `Fade` и `Scale` |
 | Destination | `View::destination(title, detail, symbol, selected, on)` | `Action(on)`. На широком экране отмечает выбранную строку |
 | NavigationLink | `View::navigation_link(title, selected, on)` | `Action(on)` для перехода без подписи и значка |
+| Tabs | `Tabs::new(selected, items, content)` | `Action(on)` от одной из видимых вкладок. Внутри можно разместить `Page` или `Stack` |
 | Modal | `scene.sheet(Sheet::new(id, title, body, cancel, confirm))` | Действия подтверждения и отмены, отдельные события полей формы |
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
+
+## Переходы, формы и команды
+
+У вкладки есть стабильный ключ, подпись, символ и собственное действие. Храните выбранный ключ и пути `Navigation` у модели. В `Tabs::new` передавайте содержимое активного раздела. Вкладки располагаются снизу на телефоне, вдоль края в широком окне и в общей боковой полосе на Duo. Стрелки перемещаются по оси панели, а Home и End выбирают первый и последний разделы. [Пример трёх вкладок](APPLICATIONS.md#данные-вкладки-и-поиск).
+
+В `scene.sheet(form).alert(prompt)` закрытие предупреждения оставляет форму и её черновик на экране. После обработки события верните сцену без предупреждения. Стабильный `id` сохраняет открытый диалог, смена `id` заменяет его. Для меню `MenuAction::new(label, on)` поддерживает `.symbol(Icon::Star)`, `.selected(true)`, `.disabled(true)` и `.destructive()`.
+
+В полях даты и времени браузер выбирает локализованный интерфейс. При очистке поля модель получает пустую строку. Указывайте границы в том же формате, что и значение, и проверяйте их в модели перед сохранением.
 
 ## Команды и ввод
 
