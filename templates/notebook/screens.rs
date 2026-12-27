@@ -91,7 +91,9 @@ impl Notebook {
             ))
         }
         if sections.is_empty() {
-            let text = if !self.lib.query.trim().is_empty() {
+            let text = if self.lib.searching {
+                "Ищем в тексте…"
+            } else if !self.lib.query.trim().is_empty() {
                 "Ничего не найдено"
             } else if self.lib.filter == Filter::Trash {
                 "Здесь нет удалённых заметок"
@@ -110,6 +112,11 @@ impl Notebook {
     fn detail(&self, cache: &Retained) -> Page<Action> {
         let back = Tool::new(At::Navigation, "Назад", Icon::Back, Action::Back).collapsed_only();
         let Some(active) = &self.active else {
+            if self.auto_select {
+                return Page::new("", View::progress("Открытие", 0, 0))
+                    .toolbar([back, compose()])
+                    .on_appear(Action::DetailAppeared);
+            }
             let body = if self.requested.is_some() {
                 View::progress("Открытие", 0, 0)
             } else {
@@ -144,16 +151,22 @@ impl Notebook {
         if note.deleted {
             tools.extend([
                 Tool::new(At::Bottom, "Восстановить", Icon::Restore, Action::Restore),
-                Tool::new(At::Bottom, "Удалить навсегда", Icon::Trash, Action::Erase),
+                Tool::new(At::Bottom, "Удалить навсегда", Icon::Trash, Action::Erase).destructive(),
             ]);
         } else {
             tools.extend([
-                command(At::Bottom, "Чек-лист", Icon::Checklist, Cmd::Checklist),
+                command(At::Confirmation, "Готово", Icon::Done, Cmd::Done).when_editing(true),
+                Tool::new(At::Bottom, "Формат", Icon::Format, Action::Editor)
+                    .editor_command(Cmd::Format)
+                    .priority(80)
+                    .when_editing(true),
+                command(At::Bottom, "Чек-лист", Icon::Checklist, Cmd::Checklist).priority(68),
                 command(At::Bottom, "Вложение", Icon::Attach, Cmd::Attach),
                 command(At::Bottom, "Рисунок", Icon::Draw, Cmd::Draw),
-                compose(),
-                Tool::new(At::Secondary, "Формат", "Aa", Action::Editor)
+                compose().when_editing(false),
+                Tool::new(At::Secondary, "Формат", Icon::Format, Action::Editor)
                     .editor_command(Cmd::Format)
+                    .when_editing(false)
                     .menu_only(),
                 command(At::Secondary, "Таблица", Icon::Table, Cmd::Table).menu_only(),
                 command(At::Secondary, "Отменить ввод", Icon::Undo, Cmd::Undo).menu_only(),
@@ -172,7 +185,9 @@ impl Notebook {
                 .menu_only(),
                 Tool::new(At::Secondary, "Переместить", Icon::Move, Action::Move).menu_only(),
                 Tool::new(At::Secondary, "Теги", Icon::Tag, Action::Tags).menu_only(),
-                Tool::new(At::Secondary, "Удалить", Icon::Trash, Action::Trash).menu_only(),
+                Tool::new(At::Secondary, "Удалить", Icon::Trash, Action::Trash)
+                    .destructive()
+                    .menu_only(),
             ])
         }
         Page::new("", body).toolbar(tools)
@@ -214,6 +229,7 @@ impl Notebook {
                     Icon::Trash,
                     Action::RemoveFolder,
                 )
+                .destructive()
                 .menu_only(),
             );
         }

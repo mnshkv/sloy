@@ -142,7 +142,12 @@ export class Toolbar {
     const rest = this.config.menu?.(this.more) || []
     const extra = this.overflow.map(({ button: b, overflow }): MenuItem => ({
       text: b.getAttribute('aria-label') || b.title,
-      icon: b.querySelector('svg')?.cloneNode(true),
+      icon:
+        b.querySelector('svg')?.cloneNode(true) ??
+        (b.textContent && b.textContent.length <= 3
+          ? h('span', { class: 'sl-menu-symbol', 'aria-hidden': true }, b.textContent)
+          : undefined),
+      danger: b.classList.contains('sl-danger'),
       disabled: b.disabled,
       action: () => (overflow ? overflow(this.more) : b.click()),
     }))

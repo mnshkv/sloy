@@ -19,6 +19,7 @@ pub enum Icon {
     Trash,
     Sort,
     Table,
+    Format,
     Undo,
     Redo,
     Search,

@@ -23,12 +23,15 @@ export interface Tool<M> {
   collapsedOnly?: boolean
   menuOnly?: boolean
   editorCommand?: EditorCommand
+  whenEditing?: boolean
+  destructive?: boolean
 }
 export interface Page<M> {
   title: string
   body: View<M>
   toolbar?: Tool<M>[]
   search?: Search<M>
+  onAppear?: M
 }
 export interface Sheet<M> {
   id: string
@@ -150,7 +153,22 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   let controls: Control[] = []
   let title: string | undefined
   let bodyKey: string | undefined
+  let appear: M | undefined
+  let showing = false
+  let visibility: MutationObserver | undefined
+  const appeared = () => {
+    if (appear === undefined || !el.isConnected || el.inert) {
+      showing = false
+      return
+    }
+    if (showing) return
+    showing = true
+    sink({ action: appear })
+  }
   let collapsed = true
+  let editing = false
+  let editingTools = false
+  let blurFrame = 0
   let items: Tool<M>[] = []
   bar.el.hidden = true
   const controlFor = (tool: Tool<M>): Control => {
@@ -173,7 +191,13 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
     return control
   }
   const updateBar = () => {
-    const tools = collapsed ? items : items.filter(t => !t.collapsedOnly)
+    const tools =
+      collapsed && !editingTools
+        ? items
+        : items.filter(
+            t =>
+              (collapsed || !t.collapsedOnly) && (t.whenEditing === undefined || t.whenEditing === editing),
+          )
     // Fitting a toolbar measures the layout of the entire scene. A change
     // to a command's payload, enabled state or glyph doesn't change its slot.
     const rebuild =
@@ -207,6 +231,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
         control = controls[i]
       control.on = tool.on
       control.editorCommand = tool.editorCommand
+      control.button.classList.toggle('sl-danger', !!tool.destructive)
       if (control.symbol !== tool.symbol)
         setSymbol(control.button.firstElementChild!, (control.symbol = tool.symbol))
       if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
@@ -216,6 +241,35 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
       bar.set(controls)
     }
   }
+  const updateEditing = () => {
+    const active = document.activeElement
+    // Tab and a pointer down may move focus to a command before its click.
+    // Keep the same slots under the finger until the action runs.
+    if (editing && bar.el.contains(active)) return
+    const next =
+      !!active &&
+      el.contains(active) &&
+      active.matches(
+        'input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password]):not([readonly]), textarea:not([readonly]), [contenteditable=true]',
+      )
+    if (editing === next) return
+    editing = next
+    if (editingTools) updateBar()
+  }
+  const focusIn = () => {
+    cancelAnimationFrame(blurFrame)
+    updateEditing()
+  }
+  const focusOut = () => {
+    // A focus transfer (for instance between table cells) is one change.
+    cancelAnimationFrame(blurFrame)
+    blurFrame = requestAnimationFrame(updateEditing)
+  }
+  bar.el.onmousedown = e => {
+    if (editing && editingTools && (e.target as Element).closest('button')) e.preventDefault()
+  }
+  el.addEventListener('focusin', focusIn)
+  el.addEventListener('focusout', focusOut)
   return {
     el,
     axis(axis: BarAxis, stacked = true) {
@@ -233,6 +287,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
         bar.el.setAttribute('aria-label', title)
       }
       items = page.toolbar ?? []
+      editingTools = items.some(t => t.whenEditing !== undefined)
       updateBar()
       if (page.search && !search) {
         search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск')
@@ -248,8 +303,24 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
         scroll.scrollTop = 0
       }
       tree.update(page.body)
+      appear = page.onAppear
+      if (appear !== undefined && !visibility) {
+        // Wait until the entire host frame is applied and acknowledged.
+        visibility = new MutationObserver(appeared)
+        visibility.observe(el, { attributes: true, attributeFilter: ['inert'] })
+        queueMicrotask(appeared)
+      } else if (appear === undefined && visibility) {
+        visibility.disconnect()
+        showing = false
+        visibility = undefined
+      }
     },
     dispose() {
+      el.removeEventListener('focusin', focusIn)
+      el.removeEventListener('focusout', focusOut)
+      cancelAnimationFrame(blurFrame)
+      appear = undefined
+      visibility?.disconnect()
       search?.dispose()
       tree.dispose()
       controls = []

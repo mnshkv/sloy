@@ -55,5 +55,10 @@ export async function openBridge<Event, Frame>(source: ModuleSource) {
     if ('error' in reply) throw new Error(reply.error)
     return reply.ok
   }
-  return { send, retained: typeof wasm.send_retained === 'function' }
+  return {
+    send,
+    retained: typeof wasm.send_retained === 'function',
+    // Linear memory high-water mark. Never expose the borrowed buffer.
+    memoryBytes: () => wasm.memory.buffer.byteLength,
+  }
 }

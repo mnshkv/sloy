@@ -33,9 +33,14 @@ async function measure(blocks, count) {
     return result
   }
   const restored = step({ restore: index })
-  assert.equal(restored.changes.load, 'body/1')
+  const indexMemory = wire.memoryBytes()
+  assert.equal(restored.changes?.load, undefined)
+  assert.equal(restored.scene.detail.onAppear, 'DetailAppeared')
+  const selected = step({ action: { Open: 1 } })
+  assert.equal(selected.changes.load, 'body/1')
   assert(size(restored) < 17000, 'The host received too many index entries')
   step({ loaded: ['body/1', body] })
+  const documentMemory = wire.memoryBytes()
   step({ action: { Open: 1 } })
   const input = (i, text) => ({
     input: [
@@ -70,6 +75,8 @@ async function measure(blocks, count) {
   return {
     count,
     blocks,
+    indexMemory,
+    documentMemory,
     indexBytes: size(restored),
     editBytes: size(edit),
     titleBytes: size(rename),

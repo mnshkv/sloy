@@ -186,6 +186,21 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           const visibleRows = target.querySelectorAll('.sl-window-row').length
           if (!target.querySelector('[aria-posinset="' + count + '"]'))
             throw Error('End of the library was not rendered')
+          // Change the last digit, keeping matches visible for each string.
+          // Includes the search input event, Rust filter and list reconciliation.
+          // The debounced scan of unopened bodies is deliberately separate.
+          const field = target.querySelector('[data-column=content] input[type=search]')
+          field.focus({ preventScroll: true })
+          let term = false
+          const query = value => {
+            field.value = value
+            field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+          }
+          const search = await measure(() => query((term = !term) ? 'заметка 2' : 'заметка 3'), 1)
+          if (!target.querySelector('.sl-window-row')?.textContent.toLowerCase().includes(field.value))
+            throw Error('Stale search result')
+          if (document.activeElement !== field) throw Error('Lost search focus')
+          query('')
           await app.dispose()
           const saved = await openRecordStore(key)
           const rows = await saved.load('body/1')
@@ -201,6 +216,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             persist,
             navigation,
             scrollJump,
+            search,
             visibleRows,
             mountedBlocks,
           }

@@ -19,6 +19,7 @@ pub enum Action {
     Filter(Filter),
     Query,
     First,
+    DetailAppeared,
     Range(bool),
     Open(Id),
     New,
@@ -50,6 +51,7 @@ struct Active {
     id: Id,
     doc: Document,
     dirty: bool,
+    files_changed: bool,
     fresh: bool,
 }
 pub struct Notebook {
@@ -58,6 +60,8 @@ pub struct Notebook {
     sidebar: bool,
     active: Option<Active>,
     requested: Option<Id>,
+    open_first: bool,
+    auto_select: bool,
     modal: Option<Modal>,
     draft: String,
     pinned: ListRange,
@@ -77,6 +81,8 @@ impl Default for Notebook {
             sidebar: true,
             active: None,
             requested: None,
+            open_first: false,
+            auto_select: false,
             modal: None,
             draft: String::new(),
             pinned: ListRange::default(),
@@ -135,6 +141,7 @@ impl Notebook {
             id,
             doc: trip,
             dirty: false,
+            files_changed: false,
             fresh: false,
         });
         self.refresh(false);
@@ -155,6 +162,7 @@ impl Notebook {
             .or_else(|| self.active.as_ref().map(|a| a.id))
     }
     fn close(&mut self) {
+        self.auto_select = false;
         self.requested = None;
         if let Some(active) = self.active.take() {
             if active.fresh
@@ -166,10 +174,15 @@ impl Notebook {
             {
                 self.lib.erase(active.id);
                 self.lib.filter();
-            } else if active.dirty {
-                self.lib
-                    .changes
-                    .keep_files(scope(active.id), active.doc.files());
+            } else {
+                if active.files_changed {
+                    self.lib
+                        .changes
+                        .keep_files(scope(active.id), active.doc.files());
+                }
+                if active.dirty {
+                    self.lib.filter();
+                }
             }
         }
         self.session += 1;
@@ -189,7 +202,8 @@ impl Notebook {
     }
     fn create(&mut self) {
         self.close();
-        self.lib.query.clear();
+        self.open_first = false;
+        self.lib.search(String::new());
         let folder = match self.lib.filter {
             Filter::Folder(f) => f,
             Filter::Pinned | Filter::Tag(_) | Filter::All => 0,
@@ -206,6 +220,7 @@ impl Notebook {
             id,
             doc,
             dirty: false,
+            files_changed: false,
             fresh: true,
         });
         self.current = Column::Detail;
@@ -230,6 +245,7 @@ impl Notebook {
         }
         if receipt.style_changed {
             note.media(&active.doc);
+            active.files_changed |= media.1 || note.files;
         }
         let first = !active.dirty;
         if first {
@@ -256,7 +272,8 @@ impl Notebook {
     }
     fn set_filter(&mut self, filter: Filter) {
         self.close();
-        self.lib.query.clear();
+        self.open_first = false;
+        self.lib.search(String::new());
         self.lib.filter = filter;
         self.current = Column::Content;
         self.refresh(true);
@@ -348,9 +365,7 @@ impl UiApp for Notebook {
                         && active.dirty
                     {
                         active.dirty = false;
-                        self.lib
-                            .changes
-                            .keep_files(scope(active.id), active.doc.files());
+                        self.lib.search(self.lib.query.clone());
                         self.refresh(false);
                     }
                 }
@@ -368,12 +383,23 @@ impl UiApp for Notebook {
             UiEvent::Action(First) => {
                 if let Some(&id) = self.lib.pinned.first().or_else(|| self.lib.regular.first()) {
                     self.open(id)
+                } else {
+                    self.open_first = self.lib.searching;
+                }
+            }
+            UiEvent::Action(DetailAppeared) if self.auto_select => {
+                self.auto_select = false;
+                if let Some(&id) = self.lib.pinned.first().or_else(|| self.lib.regular.first()) {
+                    self.requested = Some(id);
+                    self.lib.changes.load(scope(id));
+                    self.list_version += 1;
                 }
             }
             UiEvent::Action(New) => self.create(),
             UiEvent::Action(Open(id)) => self.open(id),
             UiEvent::Input(Query, text) => {
-                self.lib.query = text;
+                self.open_first = false;
+                self.lib.search(text);
                 self.refresh(true);
             }
             UiEvent::Input(Range(pin), s) => {
@@ -462,9 +488,19 @@ impl RecordState for Notebook {
     }
     fn restore(&mut self, records: Records<Record>) -> Result<(), String> {
         self.lib.restore(records)?;
-        if let Some(&id) = self.lib.pinned.first().or_else(|| self.lib.regular.first()) {
-            self.requested = Some(id);
-            self.lib.changes.load(scope(id));
+        self.auto_select = !self.lib.notes.is_empty();
+        Ok(())
+    }
+    fn matches(&mut self, query: String, names: Vec<String>) -> Result<(), String> {
+        if self.lib.accept_hits(&query, names) {
+            self.lib.filter();
+            self.list_version += 1;
+            if std::mem::take(&mut self.open_first)
+                && self.current == Column::Content
+                && let Some(&id) = self.lib.pinned.first().or_else(|| self.lib.regular.first())
+            {
+                self.open(id);
+            }
         }
         Ok(())
     }
@@ -478,6 +514,7 @@ impl RecordState for Notebook {
             doc,
             fresh: false,
             dirty: false,
+            files_changed: false,
         });
         self.requested = None;
         self.session += 1;

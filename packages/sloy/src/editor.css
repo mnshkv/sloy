@@ -13,6 +13,15 @@
   padding-inline: clamp(21px, 4.5cqi, 28px) clamp(10px, 3.6cqi, 26px);
   max-width: 770px;
 }
+.sl-document-host:not(.sl-page-body > *) {
+  padding: 12px 14px 12px 26px;
+  background: var(--sl-panel);
+  border-radius: var(--sl-radius);
+}
+.sl-document-host:not(.sl-page-body > *) .sl-document {
+  padding: 0;
+  min-height: 120px;
+}
 .sl-document {
   color: var(--sl-text);
   font-size: max(16px, var(--sl-body-size, 17px));

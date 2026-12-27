@@ -8,6 +8,7 @@ export type RecordWrite<R> =
   | { remove: [string, string] }
   | { clear: string }
   | { keepFiles: [string, string[]] }
+export type RecordQuery = { text: string; prefix: string; fields: string[] }
 export type FileWrite = { collection: string; id: string; data: Blob }
 
 const bounds = (name: string) => IDBKeyRange.bound([name], [name, []], false, true)
@@ -51,6 +52,45 @@ function read<R>(db: IDBDatabase, collection: string) {
     }
     tx.onabort = () => reject(tx.error || new Error('Failed to read records'))
   })
+}
+
+// Read only durable rows. Blobs stay in their own object store. Transactions
+// end between pages so an abandoned search never pins the writer.
+async function scan(db: IDBDatabase, query: RecordQuery, signal?: AbortSignal) {
+  const { prefix } = query
+  const term = query.text.trim().toLowerCase()
+  const fields = new Set(query.fields)
+  if (!term || !fields.size) return []
+  const matches = (value: unknown, include = false): boolean => {
+    if (typeof value === 'string') return include && value.toLowerCase().includes(term)
+    if (!value || typeof value !== 'object') return false
+    if (Array.isArray(value)) return value.some(v => matches(v, include))
+    for (const k of Object.keys(value))
+      if (matches((value as Record<string, unknown>)[k], fields.has(k))) return true
+    return false
+  }
+  const found = new Set<string>()
+  const pageSize = 256
+  let range = IDBKeyRange.lowerBound(prefix ? [prefix] : ['', []], !prefix)
+  while (!signal?.aborted) {
+    const [keys, rows] = await new Promise<[IDBValidKey[], unknown[]]>((ok, fail) => {
+      const tx = db.transaction('rows', 'readonly')
+      const store = tx.objectStore('rows')
+      const keys = store.getAllKeys(range, pageSize)
+      const rows = store.getAll(range, pageSize)
+      tx.oncomplete = () => ok([keys.result, rows.result])
+      tx.onabort = () => fail(tx.error || new Error('Failed to search records'))
+    })
+    if (signal?.aborted) return []
+    for (let i = 0; i < keys.length; i++) {
+      const name = (keys[i] as string[])[0]
+      if (!name.startsWith(prefix)) return [...found]
+      if (!found.has(name) && matches(rows[i])) found.add(name)
+    }
+    if (keys.length < pageSize) break
+    range = IDBKeyRange.lowerBound(keys[keys.length - 1], true)
+  }
+  return [...found]
 }
 
 function conflict() {
@@ -259,6 +299,11 @@ export async function openRecordStore<R>(
       const page = await read<R>(db, collection)
       if (page.revision !== current) throw conflict()
       return page.rows
+    },
+    async search(query: RecordQuery, signal?: AbortSignal) {
+      assertOpen()
+      await flush()
+      return scan(db, query, signal)
     },
     async file(collection: string, id: string): Promise<Blob | undefined> {
       assertOpen()

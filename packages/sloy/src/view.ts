@@ -41,7 +41,7 @@ type NodeView<M> =
   | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; on: M }
-  | { kind: 'navigationLink'; text: string; selected: boolean; on: M }
+  | { kind: 'navigationLink'; text: string; selected?: boolean; on: M }
   | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
   | { kind: 'textEditor'; label: string; value: string; on: M }
   | { kind: 'colorPicker'; label: string; value: number; on: M }

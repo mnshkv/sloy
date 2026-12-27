@@ -16,6 +16,13 @@ enum Change<R> {
     KeepFiles(String, Vec<String>),
 }
 
+#[derive(Debug, Serialize)]
+struct RecordQuery {
+    text: String,
+    prefix: String,
+    fields: Vec<String>,
+}
+
 /// Outbox drained by `Stored` after a successful event. Data never crosses the
 /// bridge again merely because another part of the scene was redrawn.
 #[derive(Debug, Serialize)]
@@ -24,6 +31,8 @@ pub struct Changes<R> {
     writes: Vec<Change<R>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     load: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search: Option<RecordQuery>,
     #[serde(skip)]
     preserve_scene: bool,
 }
@@ -33,6 +42,7 @@ impl<R> Default for Changes<R> {
         Self {
             writes: vec![],
             load: None,
+            search: None,
             preserve_scene: false,
         }
     }
@@ -66,6 +76,17 @@ impl<R> Changes<R> {
     pub fn load(&mut self, collection: impl Into<String>) {
         self.load = Some(collection.into());
     }
+    /// Match text in the named JSON fields, including nested objects and
+    /// arrays. The host scans collections beginning with the prefix in
+    /// bounded batches. Only matching collection names cross back into Rust.
+    /// Use an empty query to cancel an earlier search.
+    pub fn search(&mut self, text: impl Into<String>, prefix: impl Into<String>, fields: &[&str]) {
+        self.search = Some(RecordQuery {
+            text: text.into(),
+            prefix: prefix.into(),
+            fields: fields.iter().map(|name| (*name).into()).collect(),
+        });
+    }
     /// Only for events already reflected in the host, such as native text
     /// input with no other visible effects. Skip projection and reconciliation
     /// for this event only. Full renders and first mounts are never skipped.
@@ -73,7 +94,7 @@ impl<R> Changes<R> {
         self.preserve_scene = true;
     }
     pub fn is_empty(&self) -> bool {
-        self.writes.is_empty() && self.load.is_none()
+        self.writes.is_empty() && self.load.is_none() && self.search.is_none()
     }
 }
 
@@ -81,6 +102,9 @@ pub trait RecordState: UiApp {
     type Record: Serialize + DeserializeOwned;
     fn changes(&mut self) -> &mut Changes<Self::Record>;
     fn restore(&mut self, index: Records<Self::Record>) -> Result<(), String>;
+    fn matches(&mut self, _query: String, _collections: Vec<String>) -> Result<(), String> {
+        Err("Unexpected search results".into())
+    }
     fn loaded(
         &mut self,
         _collection: String,
@@ -98,6 +122,7 @@ pub struct Stored<T>(pub T);
 pub enum RecordMessage<M, R> {
     Restore { restore: Records<R> },
     Loaded { loaded: (String, Records<R>) },
+    Matches { matches: (String, Vec<String>) },
     Event(UiEvent<M>),
 }
 
@@ -118,6 +143,9 @@ impl<T: RecordState> Stored<T> {
             RecordMessage::Loaded {
                 loaded: (name, records),
             } => self.0.loaded(name, records),
+            RecordMessage::Matches {
+                matches: (query, names),
+            } => self.0.matches(query, names),
             RecordMessage::Event(event) => self.0.handle(event),
         };
         // A rejected event must not leave writes for an unrelated future action.

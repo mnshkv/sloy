@@ -1979,3 +1979,71 @@ test('a reload handoff only replays pending JSON at its own revision', async ({ 
   expect(result.captured).toBe(true)
   expect(result.left).toBeNull()
 })
+
+test('paged text lookup ignores file bytes, order rows and other collections', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const store = await ui.openRecordStore<unknown>('query')
+    const docs = Array.from({ length: 700 }, (_, i) => ({
+      put: ['pages/1', 'b' + i, { Part: { block: { text: i === 698 ? 'проверка' : '123' } } }] as [
+        string,
+        string,
+        unknown,
+      ],
+    }))
+    store.enqueue(
+      [
+        ...docs,
+        { put: ['pages/1', 'tail', { text: 'проверка' }] },
+        { put: ['pages/2', 'order', { order: ['проверка'] }] },
+        { put: ['pages/2', 'file', { file: { id: 'проверка' } }] },
+        { put: ['pages/3', 'b', { cells: [['оценка', 'Проверка']] }] },
+        { put: ['other', 'b', { text: 'Проверка' }] },
+      ],
+      [{ collection: 'pages/2', id: 'f', data: new Blob(['Проверка']) }],
+    )
+    const q = { text: 'ПРОВЕРКА', prefix: 'pages/', fields: ['text', 'cells'] }
+    const matches = await store.search(q)
+    const controller = new AbortController()
+    const pending = store.search(q, controller.signal)
+    controller.abort()
+    const aborted = await pending
+    store.enqueue([{ clear: 'pages/3' }])
+    const remaining = await store.search(q)
+    await store.close()
+    return { matches, aborted, remaining }
+  }, './index.js')
+  expect(result).toEqual({ matches: ['pages/1', 'pages/3'], aborted: [], remaining: ['pages/1'] })
+})
+
+test('onAppear observes actual page visibility, never dispatching into a disposed host', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const actions: string[] = []
+    const root = document.querySelector('main')!
+    const host = ui.createScene<string>(root, e => {
+      'action' in e && actions.push(e.action)
+    })
+    const layer = (id: string) => ({
+      id,
+      page: { title: id, onAppear: id, body: { kind: 'text' as const, text: id } },
+    })
+    const dispatch = (...ids: string[]) =>
+      host.update({ kind: 'stack', back: 'back', pages: ids.map(layer) })
+    dispatch('home')
+    await Promise.resolve()
+    dispatch('home')
+    await Promise.resolve()
+    dispatch('home', 'document')
+    await Promise.resolve()
+    dispatch('home')
+    await Promise.resolve()
+    dispatch('home', 'closing')
+    host.dispose()
+    await Promise.resolve()
+    return actions
+  }, './index.js')
+  expect(result).toEqual(['home', 'document', 'home'])
+})

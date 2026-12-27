@@ -1,7 +1,7 @@
 //! Application data. This module has no browser or UI dependencies.
 use serde::{Deserialize, Serialize};
 use sloy::{BlockStyle, Changes, Document, DocumentRecord, Records};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Id = u32;
 
@@ -122,6 +122,8 @@ pub struct Library {
     pub sort: Sort,
     pub filter: Filter,
     pub query: String,
+    pub searching: bool,
+    hits: BTreeSet<Id>,
     pub pinned: Vec<Id>,
     pub regular: Vec<Id>,
     pub tags: Vec<String>,
@@ -258,8 +260,44 @@ impl Library {
         self.tags.sort();
         self.tags.dedup();
     }
+    pub fn search(&mut self, query: String) {
+        if query.is_empty() && self.query.is_empty() {
+            return;
+        }
+        self.query = query;
+        self.hits.clear();
+        let lookup = self.query.trim();
+        self.searching = !lookup.is_empty() && !lookup.starts_with('#');
+        self.changes.search(
+            if self.searching { lookup } else { "" },
+            "body/",
+            &["text", "cells", "name"],
+        );
+    }
+    pub fn accept_hits(&mut self, query: &str, names: Vec<String>) -> bool {
+        if !self.searching || self.query.trim() != query {
+            return false;
+        }
+        self.searching = false;
+        self.hits = names
+            .iter()
+            .filter_map(|v| v.strip_prefix("body/")?.parse().ok())
+            .collect();
+        true
+    }
     pub fn filter(&mut self) {
         let query = self.query.trim().trim_start_matches('#').to_lowercase();
+        let tags_only = self.query.trim_start().starts_with('#');
+        let folders: BTreeSet<_> = if query.is_empty() || tags_only {
+            BTreeSet::new()
+        } else {
+            self.folders
+                .keys()
+                .copied()
+                .chain([0])
+                .filter(|&id| self.folder_name(id).to_lowercase().contains(&query))
+                .collect()
+        };
         let mut pinned = Vec::new();
         let mut regular = Vec::new();
         for (&id, n) in &self.notes {
@@ -277,32 +315,32 @@ impl Library {
             if !include {
                 continue;
             }
-            if !query.is_empty()
-                && !n.name().to_lowercase().contains(&query)
-                && !n.preview.to_lowercase().contains(&query)
-                && !self.folder_name(n.folder).to_lowercase().contains(&query)
+            if (!query.is_empty() || tags_only)
                 && !n.tags.iter().any(|t| t.contains(&query))
+                && (tags_only
+                    || (!self.hits.contains(&id)
+                        && !folders.contains(&n.folder)
+                        && !n.name().to_lowercase().contains(&query)
+                        && !n.preview.to_lowercase().contains(&query)))
             {
                 continue;
             }
             if n.pinned && !n.deleted {
-                pinned.push(id)
+                pinned.push(n)
             } else {
-                regular.push(id)
+                regular.push(n)
             }
         }
         // Filtering/sorting is outside row builders and never runs on a
         // keystroke unless the user is editing the search query itself.
         for ids in [&mut pinned, &mut regular] {
             match self.sort {
-                Sort::Edited => ids.sort_by_key(|id| std::cmp::Reverse(self.notes[id].rank)),
+                Sort::Edited => ids.sort_by_key(|n| std::cmp::Reverse(n.rank)),
                 Sort::Created => ids.reverse(),
-                Sort::Alphabetical => {
-                    ids.sort_by_cached_key(|id| self.notes[id].name().to_lowercase())
-                }
+                Sort::Alphabetical => ids.sort_by_cached_key(|n| n.name().to_lowercase()),
             }
         }
-        self.pinned = pinned;
-        self.regular = regular;
+        self.pinned = pinned.into_iter().map(|n| n.id).collect();
+        self.regular = regular.into_iter().map(|n| n.id).collect();
     }
 }

@@ -107,6 +107,7 @@ pub enum View<M> {
     },
     NavigationLink {
         text: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
         selected: bool,
         on: M,
     },
@@ -187,6 +188,7 @@ pub enum View<M> {
         copy: Option<Box<[String; 3]>>,
     },
     Destination {
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
         selected: bool,
         title: String,
         detail: String,
@@ -510,6 +512,7 @@ pub struct ToolbarItem<M> {
     pub group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<i32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
     #[serde(rename = "collapsedOnly", skip_serializing_if = "std::ops::Not::not")]
     pub collapsed_only: bool,
@@ -517,6 +520,10 @@ pub struct ToolbarItem<M> {
     pub menu_only: bool,
     #[serde(rename = "editorCommand", skip_serializing_if = "Option::is_none")]
     pub editor_command: Option<crate::EditorCommand>,
+    #[serde(rename = "whenEditing", skip_serializing_if = "Option::is_none")]
+    pub when_editing: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub destructive: bool,
 }
 impl<M> ToolbarItem<M> {
     pub fn new(
@@ -536,6 +543,8 @@ impl<M> ToolbarItem<M> {
             collapsed_only: false,
             menu_only: false,
             editor_command: None,
+            when_editing: None,
+            destructive: false,
         }
     }
     pub fn group(mut self, group: impl Into<String>) -> Self {
@@ -554,6 +563,17 @@ impl<M> ToolbarItem<M> {
     /// action is the fallback when no editor is mounted.
     pub fn editor_command(mut self, command: crate::EditorCommand) -> Self {
         self.editor_command = Some(command);
+        self
+    }
+    /// Make the host switch between reading and editing controls without
+    /// dispatching more events to Wasm or inspecting the software keyboard.
+    pub fn when_editing(mut self, editing: bool) -> Self {
+        self.when_editing = Some(editing);
+        self
+    }
+    /// Use the theme's destructive role in both the bar and its overflow menu.
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
         self
     }
     /// Keep a secondary command in the overflow menu on either axis.
@@ -602,6 +622,8 @@ pub struct Page<M> {
     pub toolbar: Vec<ToolbarItem<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<Box<Search<M>>>,
+    #[serde(rename = "onAppear", skip_serializing_if = "Option::is_none")]
+    pub on_appear: Option<Box<M>>,
 }
 impl<M> Page<M> {
     pub fn new(title: impl Into<String>, body: View<M>) -> Self {
@@ -610,10 +632,17 @@ impl<M> Page<M> {
             body,
             toolbar: vec![],
             search: None,
+            on_appear: None,
         }
     }
     pub fn toolbar(mut self, items: impl IntoIterator<Item = ToolbarItem<M>>) -> Self {
         self.toolbar = items.into_iter().collect();
+        self
+    }
+    /// Send an action when the page actually becomes interactive, including
+    /// after an unfold. A hidden column doesn't need its detail records yet.
+    pub fn on_appear(mut self, action: M) -> Self {
+        self.on_appear = Some(Box::new(action));
         self
     }
     pub fn searchable(mut self, query: Search<M>) -> Self {

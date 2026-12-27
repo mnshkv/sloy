@@ -22,6 +22,7 @@ pub enum Example {
     Disclosure,
     Field,
     TextEditor,
+    DocumentEditor,
     Toggle,
     Switch,
     Picker,
@@ -74,6 +75,7 @@ const INDEX: &[Entry] = &[
     entry!(ColorPicker, 0, "◈", "Цвет и ввод HEX"),
     entry!(Field, 1, "T", "Строка с подтверждением"),
     entry!(TextEditor, 1, "¶", "Многострочный текст"),
+    entry!(DocumentEditor, 1, "¶", "Форматирование и чек-листы"),
     entry!(Slider, 1, "⊶", "Ползунок"),
     entry!(Stepper, 1, "±", "Шаг изменения"),
     entry!(Button, 1, "↗", "Кнопка действия"),
@@ -111,6 +113,8 @@ pub enum Input {
     Open,
     Choose(u32),
     Range,
+    Document,
+    Command,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -141,6 +145,8 @@ struct Values {
     language: State<String>,
     value: State<i32>,
     text: State<String>,
+    document: sloy::Document,
+    session: State<()>,
     checked: State<bool>,
     expanded: State<bool>,
     counter: State<u32>,
@@ -154,6 +160,13 @@ impl Default for Values {
             language: State::new("rust".into()),
             value: State::new(4),
             text: State::default(),
+            document: sloy::Document::new([
+                sloy::Block::new(1, sloy::BlockStyle::Heading, "Встреча"),
+                sloy::Block::check(2, "Проверить макет", true),
+                sloy::Block::check(3, "Собрать отзывы", false),
+            ])
+            .unwrap(),
+            session: State::default(),
             checked: State::new(true),
             expanded: State::default(),
             counter: State::default(),
@@ -306,6 +319,7 @@ impl Catalog {
                 Input::Text,
                 Input::Submit
             )),
+            DocumentEditor => preview!(file "document"),
             TextEditor => preview!(View::text_editor(
                 "Описание",
                 values.text.get(),
@@ -399,12 +413,13 @@ impl UiApp for Catalog {
             }
             return Ok(());
         }
-        if !matches!(event, UiEvent::Input(Edit(Input::Range), _))
-            && matches!(
-                event,
-                UiEvent::Input(Edit(_), _) | UiEvent::Toggle(Edit(_), _) | UiEvent::Action(Edit(_))
-            )
-        {
+        if !matches!(
+            event,
+            UiEvent::Input(Edit(Input::Range | Input::Document), _)
+        ) && matches!(
+            event,
+            UiEvent::Input(Edit(_), _) | UiEvent::Toggle(Edit(_), _) | UiEvent::Action(Edit(_))
+        ) {
             self.event = format!("{event:?}").chars().take(180).collect();
         }
         match event {
@@ -443,6 +458,15 @@ impl UiApp for Catalog {
             UiEvent::Toggle(ShowCode, expand) => {
                 self.code.set(expand);
             }
+            UiEvent::Input(Edit(Input::Document), payload) => {
+                let change = self.values.document.apply(&payload)?;
+                self.event = format!(
+                    "Input(Document)\nАбзац {} · заменено {} · вставлено {}",
+                    change.at + 1,
+                    change.removed,
+                    change.inserted
+                );
+            }
             UiEvent::Input(Edit(Input::Range), s) => {
                 self.values.range.set(sloy::ListRange::parse(&s)?);
             }
@@ -479,7 +503,7 @@ impl UiApp for Catalog {
             UiEvent::Action(Edit(Input::Increment)) => {
                 self.values.counter.update(|n| *n = n.saturating_add(1))
             }
-            UiEvent::Action(Edit(Input::Submit | Input::Choose(_))) => {}
+            UiEvent::Action(Edit(Input::Submit | Input::Command | Input::Choose(_))) => {}
             UiEvent::Action(Edit(Input::Open)) => self.select(Example::Stepper),
             UiEvent::Action(Edit(Input::Present)) => {
                 self.modal = Some(self.values.text.get().clone())
@@ -579,6 +603,34 @@ impl UiApp for Catalog {
                 .style("example-code"),
             ])
         });
+        let mut tools = vec![
+            Tool::new(Placement::Navigation, "Компоненты", "‹", Back).collapsed_only(),
+            Tool::new(Placement::Secondary, "Оформление", "◐", Customize),
+            Tool::new(Placement::Secondary, "Сбросить", "↺", Reset),
+        ];
+        if entry.id == Example::DocumentEditor {
+            use sloy::{EditorCommand as Command, Icon};
+            for (label, icon, cmd) in [
+                ("Формат", Icon::Format, Command::Format),
+                ("Чек-лист", Icon::Checklist, Command::Checklist),
+                ("Отменить ввод", Icon::Undo, Command::Undo),
+            ] {
+                tools.push(
+                    Tool::new(Placement::Bottom, label, icon, Edit(Input::Command))
+                        .editor_command(cmd),
+                )
+            }
+            tools.push(
+                Tool::new(
+                    Placement::Confirmation,
+                    "Готово",
+                    Icon::Done,
+                    Edit(Input::Command),
+                )
+                .editor_command(Command::Done)
+                .when_editing(true),
+            );
+        }
         let detail = Page::new(
             entry.title,
             View::column([
@@ -595,11 +647,7 @@ impl UiApp for Catalog {
             .key(entry.title)
             .transition(Transition::Fade, entry.title),
         )
-        .toolbar([
-            Tool::new(Placement::Navigation, "Компоненты", "‹", Back).collapsed_only(),
-            Tool::new(Placement::Secondary, "Оформление", "◐", Customize),
-            Tool::new(Placement::Secondary, "Сбросить", "↺", Reset),
-        ]);
+        .toolbar(tools);
         let scene: Scene<_> = Split {
             sidebar,
             content,
