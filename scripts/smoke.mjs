@@ -332,11 +332,24 @@ async function checkPlatformGuide(cwd) {
           gl?.getExtension('WEBGL_lose_context')?.loseContext()
           return !!gl
         })
-        if (webgl) await mesh.locator('canvas').waitFor()
-        await page.getByRole('switch', { name: 'Остановить анимацию' }).check()
-        await mesh.locator('canvas').waitFor({ state: 'detached' })
+        const pause = page.getByRole('switch', { name: 'Остановить анимацию' })
+        if (webgl) {
+          await mesh.locator('canvas').waitFor()
+          await pause.waitFor()
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          await mesh.locator('canvas').waitFor({ state: 'detached' })
+          await pause.waitFor({ state: 'detached' })
+          await page.emulateMedia({ reducedMotion: 'no-preference' })
+          await mesh.locator('canvas').waitFor()
+          await pause.check()
+          await mesh.locator('canvas').waitFor({ state: 'detached' })
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          await pause.waitFor({ state: 'detached' })
+          await page.emulateMedia({ reducedMotion: 'no-preference' })
+          await pause.waitFor()
+        }
         await page.getByRole('button', { name: 'Включить HIG' }).click()
-        assert(await page.getByRole('switch', { name: 'Остановить анимацию' }).isChecked())
+        if (webgl) assert(await pause.isChecked())
         await page.getByRole('button', { name: 'Включить Material 3' }).click()
         await mesh.locator('canvas').waitFor({ state: 'detached' })
         // Exercise the real Wasm command and the OS file input with a
@@ -402,6 +415,8 @@ async function checkPlatformGuide(cwd) {
       await mesh.waitFor({ timeout: 6000 })
       assert((await mesh.evaluate(el => getComputedStyle(el).backgroundImage)).includes('radial-gradient'))
       assert.equal(await page.locator('canvas').count(), 0)
+      await page.getByRole('button', { name: 'Включить HIG' }).click()
+      assert.equal(await page.getByRole('switch', { name: 'Остановить анимацию' }).count(), 0)
     } finally {
       await browser.close()
     }

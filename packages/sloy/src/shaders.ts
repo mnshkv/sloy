@@ -1,3 +1,5 @@
+import { setMeshEnabled } from './display.js'
+
 /**
  * Optional host-side animation. No WebGL code is imported by the main entry.
  * All instances have a CSS background, so they can share one drawing surface.
@@ -170,6 +172,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
       }
       if (!ready) {
         failed = true
+        setMeshEnabled(false)
         program?.dispose()
         program = undefined
         return stop()
@@ -271,6 +274,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
     dispose() {
       if (active !== host) return
       active = undefined
+      setMeshEnabled(false)
       stop()
       events.abort()
       layers.disconnect()
@@ -286,6 +290,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
     e => {
       e.preventDefault()
       lost = true
+      setMeshEnabled(false)
       program = undefined
       ready = false
       stop()
@@ -296,6 +301,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
     'webglcontextrestored',
     () => {
       failed = lost = false
+      setMeshEnabled(true)
       select()
     },
     listen,
@@ -320,6 +326,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
   motion.addEventListener('change', select, listen)
   connection?.addEventListener('change', select, listen)
   active = host
+  setMeshEnabled(true)
   if (!customElements.get('sloy-mesh')) {
     customElements.define(
       'sloy-mesh',

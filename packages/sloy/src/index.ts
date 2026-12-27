@@ -65,6 +65,7 @@ export * from './pwa.js'
 export * from './platform.js'
 export type { ImageAssets } from './picture.js'
 export { launchApp } from './application.js'
+export { watchDisplay, type DisplaySettings } from './display.js'
 export { mountApplication, type ApplicationOptions } from './runtime.js'
 
 export * from './navigation.js'

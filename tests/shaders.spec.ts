@@ -1,5 +1,5 @@
 import { test, expect, phone, openRuntime } from './ui-fixtures'
-import type { View } from '@sloy/ui'
+import type { DisplaySettings, View } from '@sloy/ui'
 
 type UI = typeof import('@sloy/ui')
 type Shaders = typeof import('@sloy/ui/shaders')
@@ -12,6 +12,8 @@ test('a CSS mesh works without the shader module and when WebGL is blocked', asy
     const entry = './index.js'
     const ui: UI = await import(entry)
     const view = ui.createView(document.querySelector('main')!, () => {})
+    const enabled: boolean[] = []
+    const stop = ui.watchDisplay(value => enabled.push(value.meshEnabled))
     let contexts = 0
     HTMLCanvasElement.prototype.getContext = () => {
       contexts++
@@ -23,7 +25,7 @@ test('a CSS mesh works without the shader module and when WebGL is blocked', asy
       const shaders: Shaders = await import(entry)
       return shaders.enableMeshGradients()
     }
-    return { enable, count: () => contexts }
+    return { enable, count: () => contexts, enabled: () => enabled, stop }
   })
   const mesh = page.locator('sloy-mesh')
   await expect(mesh).toHaveCSS('background-image', /radial-gradient/)
@@ -31,6 +33,8 @@ test('a CSS mesh works without the shader module and when WebGL is blocked', asy
   expect(await model.evaluate(m => m.count())).toEqual(0)
   const renderer = await model.evaluateHandle(m => m.enable())
   await expect.poll(() => model.evaluate(m => m.count())).toEqual(1)
+  await expect.poll(() => model.evaluate(m => m.enabled())).toEqual([false, true, false])
+  await model.evaluate(m => m.stop())
   await page.setViewportSize({ width: 340, height: 720 })
   await expect(mesh).toHaveCSS('background-image', /radial-gradient/)
   await expect(page.locator('canvas')).toHaveCount(0)
@@ -168,7 +172,7 @@ test('resumes after context loss, and obeys data saving and page suspension', as
   const host = await page.evaluateHandle(async () => {
     const entry = './index.js',
       module = './shaders.js'
-    const { createView }: UI = await import(entry)
+    const { createView, watchDisplay }: UI = await import(entry)
     const { enableMeshGradients }: Shaders = await import(module)
     const connection = Object.assign(new EventTarget(), { saveData: true })
     Object.defineProperty(navigator, 'connection', { value: connection })
@@ -181,6 +185,8 @@ test('resumes after context loss, and obeys data saving and page suspension', as
       return Reflect.apply(original, this, args)
     } as typeof original
     let frames = 0
+    const snapshots: DisplaySettings[] = []
+    const stop = watchDisplay(value => snapshots.push(value))
     const renderer = enableMeshGradients({
       onFrame() {
         frames++
@@ -192,6 +198,8 @@ test('resumes after context loss, and obeys data saving and page suspension', as
     }
     return {
       save,
+      enabled: () => snapshots.at(-1)?.meshEnabled,
+      stop,
       count: () => count,
       frames: () => frames,
       dispose() {
@@ -232,11 +240,89 @@ test('resumes after context loss, and obeys data saving and page suspension', as
   if (await loss.evaluate(value => !!value)) {
     await loss.evaluate(value => value!.lose())
     await expect(surface).toHaveCount(0)
+    await expect.poll(() => host.evaluate(h => h.enabled())).toBe(false)
     await expect(mesh).toHaveCSS('background-image', /radial-gradient/)
     const stopped = await host.evaluate(h => h.frames())
     await loss.evaluate(value => value!.restore())
     await expect(surface).toBeVisible()
+    await expect.poll(() => host.evaluate(h => h.enabled())).toBe(true)
     await expect.poll(() => host.evaluate(h => h.frames())).toBeGreaterThan(stopped)
   }
   await host.evaluate(h => h.dispose())
+  await expect.poll(() => host.evaluate(h => h.enabled())).toBe(false)
+  await host.evaluate(h => h.stop())
+})
+
+test('a display subscription delivers only distinct values and cancels queued changes', async ({
+  page,
+}) => {
+  await page.emulateMedia({
+    colorScheme: 'light',
+    reducedMotion: 'no-preference',
+    contrast: 'no-preference',
+  })
+  const watch = await page.evaluateHandle(async entry => {
+    const { watchDisplay }: UI = await import(entry)
+    const connection = Object.assign(new EventTarget(), { saveData: false })
+    Object.defineProperty(navigator, 'connection', { value: connection })
+    const history: DisplaySettings[] = []
+    const cancelled: DisplaySettings[] = []
+    watchDisplay(v => cancelled.push(v))()
+    const stop = watchDisplay(v => history.push(v))
+    const save = (value: boolean) => {
+      connection.saveData = value
+      connection.dispatchEvent(new Event('change'))
+    }
+    return {
+      values: () => history,
+      changes: () => {
+        save(true)
+        save(false)
+        save(true)
+      },
+      reset: () => {
+        save(false)
+        stop()
+        stop()
+      },
+      skipped: () => cancelled,
+    }
+  }, './index.js')
+  expect(await watch.evaluate(w => w.skipped())).toEqual([])
+  const light = {
+    dark: false,
+    moreContrast: false,
+    reducedMotion: false,
+    saveData: false,
+    meshEnabled: false,
+  }
+  expect(await watch.evaluate(w => w.values())).toEqual([light])
+  await watch.evaluate(w => w.changes())
+  await watch.evaluate(w => w.changes())
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  expect(await watch.evaluate(w => w.values())).toEqual([light, { ...light, saveData: true }])
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce', contrast: 'more' })
+  const system = await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches)
+  await expect
+    .poll(() => watch.evaluate(w => w.values().at(-1)))
+    .toEqual({
+      ...light,
+      dark: true,
+      reducedMotion: true,
+      moreContrast: system,
+      saveData: true,
+    })
+  const before = await watch.evaluate(w => w.values())
+  await watch.evaluate(w => w.reset())
+  await page.emulateMedia({
+    colorScheme: 'light',
+    reducedMotion: 'no-preference',
+    contrast: 'no-preference',
+  })
+  await page.evaluate(
+    () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  expect(await watch.evaluate(w => w.values())).toEqual(before)
+  expect(await watch.evaluate(w => w.skipped())).toEqual([])
+  await watch.dispose()
 })

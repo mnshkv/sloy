@@ -43,6 +43,18 @@ impl<A: Application> TestApp<A> {
             _ => None,
         }
     }
+    /// Deliver an update without consuming the subscription.
+    pub fn display_changed(&mut self, key: &str, settings: DisplaySettings) -> AppResult {
+        let id = self
+            .runtime
+            .context
+            .active
+            .get(key)
+            .map(|task| task.id)
+            .filter(|id| matches!(self.pending.get(id), Some(Command::WatchDisplay(_))))
+            .ok_or_else(|| format!("No display subscription for {key}"))?;
+        self.send(Message::Display(id, settings))
+    }
     pub fn photo_source(&self, key: &str) -> Option<PhotoSource> {
         let id = self.runtime.context.active.get(key)?.id;
         match self.pending.get(&id)? {
@@ -74,6 +86,7 @@ impl<A: Application> TestApp<A> {
         for command in &self.last.commands {
             match command {
                 Command::Fetch(id, _)
+                | Command::WatchDisplay(id)
                 | Command::After(id, _)
                 | Command::Platform(id, _)
                 | Command::PickPhoto(id, ..) => {

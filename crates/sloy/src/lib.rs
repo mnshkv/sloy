@@ -70,19 +70,20 @@ impl<T: PartialEq> Navigation<T> {
 pub mod application;
 pub use application::testing;
 pub use application::{
-    AppResult, Application, Context, Environment, HttpError, PhotoResult, PhotoSource, PickedPhoto,
-    PlatformError, PlatformRequest, PlatformResult, Request, Runtime, ShareContent,
+    AppResult, Application, Context, DisplaySettings, Environment, HttpError, PhotoResult,
+    PhotoSource, PickedPhoto, PlatformError, PlatformRequest, PlatformResult, Request, Runtime,
+    ShareContent,
 };
 
 /// Common types for an application or reusable component.
 pub mod prelude {
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, ButtonStyle, ColorRole, Column, Context,
-        DateMode, Environment, FilterChip, HttpError, Icon, ImageFit, Insets, Justify, Layout,
-        Length, ListRange, MenuAction, Navigation, Page, PhotoResult, PhotoSource, PickedPhoto,
-        Placement, PlatformError, PlatformRequest, PlatformResult, Records, Request, Retained,
-        RowHeight, Scene, Search, ShareContent, Sheet, Split, Stack, State, Surface, Symbol, Tab,
-        Tabs, TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, app,
+        DateMode, DisplaySettings, Environment, FilterChip, HttpError, Icon, ImageFit, Insets,
+        Justify, Layout, Length, ListRange, MenuAction, Navigation, Page, PhotoResult, PhotoSource,
+        PickedPhoto, Placement, PlatformError, PlatformRequest, PlatformResult, Records, Request,
+        Retained, RowHeight, Scene, Search, ShareContent, Sheet, Split, Stack, State, Surface,
+        Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, app,
     };
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;

@@ -3,6 +3,7 @@ import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { Records } from './record-db.js'
 import { mountRecordHost, type HostDriver, type RecordSceneOptions } from './record-host.js'
 import { requestPlatform, type PlatformRequest, type PlatformError } from './platform.js'
+import { watchDisplay, type DisplaySettings } from './display.js'
 import { PhotoPicker, type PhotoResult, type PhotoSource } from './photos.js'
 import { toast } from './surfaces.js'
 
@@ -22,11 +23,15 @@ type Completion =
   | { text: string }
   | { failed: Failure }
 type Event<R> =
-  { launch: [Records<R>, Environment] } | { environment: Environment } | { resolve: [number, Completion] }
+  | { display: [number, DisplaySettings] }
+  | { launch: [Records<R>, Environment] }
+  | { environment: Environment }
+  | { resolve: [number, Completion] }
 type Command =
   | { platform: [number, PlatformRequest] }
   | { pickPhoto: [number, string, PhotoSource] }
   | { releasePhoto: string }
+  | { watchDisplay: number }
   | { fetch: [number, HttpRequest] }
   | { after: [number, number] }
   | { cancel: number }
@@ -134,7 +139,13 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
         if ('cancel' in command) cancel(command.cancel)
         else if ('fetch' in command) start(...command.fetch)
         else if ('releasePhoto' in command) photos?.release(command.releasePhoto)
-        else if ('pickPhoto' in command) {
+        else if ('watchDisplay' in command) {
+          const id = command.watchDisplay
+          pending.set(
+            id,
+            watchDisplay(value => send({ display: [id, value] })),
+          )
+        } else if ('pickPhoto' in command) {
           const [id, key, source] = command.pickPhoto
           const controller = new AbortController()
           pending.set(id, () => controller.abort())

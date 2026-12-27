@@ -72,6 +72,27 @@ impl Default for Environment {
     }
 }
 
+/// Browser preferences and the state of the optional mesh renderer.
+/// Dark and contrast describe the system, independent of a local theme override.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DisplaySettings {
+    pub dark: bool,
+    pub more_contrast: bool,
+    pub reduced_motion: bool,
+    pub save_data: bool,
+    /// The renderer is installed and has not reported a failure or context loss.
+    /// The first WebGL context is still requested lazily.
+    pub mesh_enabled: bool,
+}
+impl DisplaySettings {
+    /// Whether to offer an animation control. Pausing a surface does not
+    /// change this flag, so the same control can resume it.
+    pub fn allows_mesh_animation(self) -> bool {
+        self.mesh_enabled && !self.reduced_motion && !self.save_data
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HttpError {
@@ -179,6 +200,7 @@ enum Command {
     Platform(u32, PlatformRequest),
     PickPhoto(u32, String, PhotoSource),
     ReleasePhoto(String),
+    WatchDisplay(u32),
     After(u32, u32),
     Cancel(u32),
     Toast(String),
@@ -195,9 +217,14 @@ pub enum Completion {
     Failed(HttpError),
 }
 
+enum Handler<M> {
+    Once(Box<dyn FnOnce(Completion) -> Option<M>>),
+    Display(Box<dyn Fn(DisplaySettings) -> M>),
+}
+
 struct Task<M> {
     id: u32,
-    complete: Box<dyn FnOnce(Completion) -> Option<M>>,
+    handler: Handler<M>,
 }
 
 struct Scheduled<M> {
@@ -205,7 +232,7 @@ struct Scheduled<M> {
     task: Task<M>,
 }
 
-/// A scoped outbox. A key identifies at most one pending timer or request.
+/// A scoped outbox. A key identifies at most one task or subscription.
 /// Reusing a key cancels the previous task, even across different task types.
 pub struct Context<A: Application> {
     pub records: Changes<A::Record>,
@@ -245,16 +272,34 @@ impl<A: Application> Context<A> {
         command: impl FnOnce(u32) -> Command,
         complete: impl FnOnce(Completion) -> Option<A::Action> + 'static,
     ) {
+        self.stage(key, command, Handler::Once(Box::new(complete)))
+    }
+    /// Deliver an initial snapshot followed by distinct changes. Call once
+    /// at startup or on entering a screen. Cancel with the same key on exit.
+    pub fn watch_display(
+        &mut self,
+        key: impl Into<String>,
+        action: impl Fn(DisplaySettings) -> A::Action + 'static,
+    ) {
+        self.stage(
+            key.into(),
+            Command::WatchDisplay,
+            Handler::Display(Box::new(action)),
+        )
+    }
+    fn stage(
+        &mut self,
+        key: String,
+        command: impl FnOnce(u32) -> Command,
+        handler: Handler<A::Action>,
+    ) {
         self.next = self.next.wrapping_add(1);
         let id = self.next;
         self.scheduled.insert(
             key,
             Some(Scheduled {
                 command: command(id),
-                task: Task {
-                    id,
-                    complete: Box::new(complete),
-                },
+                task: Task { id, handler },
             }),
         );
     }
@@ -307,14 +352,22 @@ impl<A: Application> Context<A> {
             .map_or_else(|| self.active.contains_key(key), Option::is_some)
     }
     fn resolve(&mut self, id: u32, result: Completion) -> Option<A::Action> {
-        let key = self
-            .active
-            .iter()
-            .find(|(_, task)| task.id == id)?
-            .0
-            .clone();
-        let task = self.active.remove(&key)?;
-        (task.complete)(result)
+        let (key, task) = self.active.iter().find(|(_, task)| task.id == id)?;
+        if !matches!(task.handler, Handler::Once(_)) {
+            return None;
+        }
+        let task = self.active.remove(&key.clone())?;
+        let Handler::Once(complete) = task.handler else {
+            unreachable!()
+        };
+        complete(result)
+    }
+    fn display(&self, id: u32, settings: DisplaySettings) -> Option<A::Action> {
+        let task = self.active.values().find(|task| task.id == id)?;
+        match &task.handler {
+            Handler::Display(action) => Some(action(settings)),
+            Handler::Once(_) => None,
+        }
     }
     fn commit(&mut self, result: AppResult) -> Result<(Changes<A::Record>, Vec<Command>), String> {
         // An event can stage a replacement, then fail. Keep any older live
@@ -344,6 +397,7 @@ pub enum Message<M, R> {
     Launch(Records<R>, Environment),
     Environment(Environment),
     Resolve(u32, Completion),
+    Display(u32, DisplaySettings),
     Loaded(String, Records<R>),
     Matches(String, Vec<String>),
     Idle,
@@ -388,6 +442,13 @@ impl<A: Application> Runtime<A> {
                 let old = std::mem::replace(&mut cx.environment, env);
                 model.environment_changed(old, cx)
             }
+            Message::Display(id, settings) => match cx.display(id, settings) {
+                Some(action) => model.update(UiEvent::Action(action), cx),
+                None => {
+                    cx.preserve_scene();
+                    Ok(())
+                }
+            },
             Message::Resolve(id, result) => match cx.resolve(id, result) {
                 Some(action) => model.update(UiEvent::Action(action), cx),
                 None => {

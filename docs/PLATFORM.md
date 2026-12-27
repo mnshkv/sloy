@@ -23,6 +23,7 @@ const INVITE: &str = "Экскурсия по набережной · суббо
 pub struct Model {
     hig: bool,
     still: bool,
+    offer_motion: bool,
     show_text: bool,
     cover: Option<PickedPhoto>,
 }
@@ -30,6 +31,8 @@ pub struct Model {
 #[derive(Serialize, Deserialize)]
 pub enum Action {
     Appearance,
+    #[serde(skip)]
+    Display(DisplaySettings),
     Still,
     Pick(PhotoSource),
     Clear,
@@ -45,9 +48,21 @@ impl Application for Model {
     type Action = Action;
     type Record = ();
 
+    fn start(&mut self, _: Records<()>, cx: &mut Context<Self>) -> AppResult {
+        cx.watch_display("display", Action::Display);
+        Ok(())
+    }
+
     fn update(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
         use Action::*;
         match event {
+            UiEvent::Action(Display(settings)) => {
+                let offer = settings.allows_mesh_animation();
+                if self.offer_motion == offer || self.cover.is_some() {
+                    cx.preserve_scene();
+                }
+                self.offer_motion = offer;
+            }
             UiEvent::Action(Appearance) => self.hig = !self.hig,
             UiEvent::Toggle(Still, value) => self.still = value,
             UiEvent::Action(Pick(source)) => {
@@ -105,7 +120,7 @@ impl Application for Model {
                 .button_style(ButtonStyle::Prominent));
         }
         items.push(View::menu("Обложка", choices).button_style(ButtonStyle::Tinted));
-        if self.cover.is_none() {
+        if self.cover.is_none() && self.offer_motion {
             items.push(View::switch("Остановить анимацию", self.still, Action::Still));
         }
         let theme = if self.hig { Theme::hig() } else { Theme::material3() };
@@ -142,6 +157,33 @@ sloy::app!(Model);
 У `keep_screen_awake` обработчик вызывается при отказе или **по окончании** удержания. Операционная система может освободить экран досрочно. Веб-слой освобождает его при скрытии окна и при завершении приложения, включая разрешение, полученное уже после отмены. После возврата новое включение требует нового запроса. Не сохраняйте этот выбор в настройках по умолчанию.
 
 [Тесты на Rust](../templates/tabs/src/tests.rs) используют `app.platform("share")` и `app.reply_platform("share", Err(PlatformError::Cancelled))?`. Они работают без устройства, подключения к сети и доступа к личным данным. При проверке на телефоне отдельно проверьте запуск с иконки, разрешения, сворачивание, отмену и режим энергосбережения.
+
+## Настройки экрана
+
+Вызовите `cx.watch_display("display", Action::Display)` в `start` или при открытии нужного экрана. Для вложенного компонента можно передать замыкание, например `move |settings| Action::Panel(id, settings)`. Первое сообщение содержит текущие настройки. Последующие приходят, только когда значения меняются. В обработчике можно сохранить нужные поля в модели и вызвать `cx.preserve_scene()`, если вид экрана не изменился.
+
+| Поле `DisplaySettings` | Сигнал |
+| --- | --- |
+| `dark` | Системное предпочтение [тёмной схемы](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme). Локальная тема Sloy может отличаться. |
+| `more_contrast` | Пользователь запросил [повышенный контраст](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast). |
+| `reduced_motion` | Включено [уменьшение движения](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion). |
+| `save_data` | Браузер сообщает об [экономии трафика](https://developer.mozilla.org/en-US/docs/Web/API/NetworkInformation/saveData). Если сигнал недоступен, поле равно `false`. |
+| `mesh_enabled` | Модуль анимации включён и не сообщил об ошибке или потере контекста. WebGL создаётся только при появлении видимого фона. |
+
+Для кнопки паузы используйте `settings.allows_mesh_animation()`. Она учитывает движение, экономию трафика и состояние модуля. Пауза по кнопке хранится отдельно в модели. После возврата системных настроек пользователь может продолжить анимацию. Рендерер сам останавливает невидимые поверхности.
+
+При уходе с экрана вызовите `cx.cancel("display")`. Замена задачи с тем же ключом и закрытие приложения также удаляют слушатели. Без подписки Sloy не передаёт эти значения в Rust. В тесте отправьте снимок через `app.display_changed("display", settings)?`. Для веб-слоя есть `watchDisplay` из `@sloy/ui`. Он возвращает функцию отписки и получает [события медиазапросов](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList/change_event) без цикла опроса.
+
+Из TypeScript можно пометить свою панель для контрастных стилей. При отключении панели вызовите `stop()`.
+
+```ts
+import { watchDisplay } from '@sloy/ui'
+
+const panel = document.querySelector<HTMLElement>('[role="toolbar"]')
+const stop = watchDisplay(({ moreContrast }) => {
+  panel?.toggleAttribute('data-high-contrast', moreContrast)
+})
+```
 
 ## Медиатека и камера
 

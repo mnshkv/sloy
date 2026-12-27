@@ -7,6 +7,7 @@ struct Model {
     number: u32,
     error: Option<HttpError>,
     photo: Option<PhotoResult>,
+    display: Vec<DisplaySettings>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -17,6 +18,8 @@ enum Action {
     Stop,
     Pick(PhotoSource),
     RemovePhoto,
+    Watch,
+    Display(DisplaySettings),
     #[serde(skip)]
     Picked(PhotoResult),
     #[serde(skip)]
@@ -60,6 +63,8 @@ impl Application for Model {
                 self.photo = None;
                 cx.release_photo("portrait");
             }
+            Action::Watch => cx.watch_display("work", Action::Display),
+            Action::Display(value) => self.display.push(value),
             Action::Stop => cx.cancel("work"),
             Action::Result(Ok(n)) => {
                 self.number = n;
@@ -193,5 +198,79 @@ fn photo_selection_is_typed_replaced_and_released_per_slot() -> AppResult {
         app.reply_photo("portrait", Err(PlatformError::Denied))
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn display_observation_reuses_task_lifetime_across_updates_and_cancel() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    let light = DisplaySettings {
+        mesh_enabled: true,
+        ..Default::default()
+    };
+    let reduced = DisplaySettings {
+        reduced_motion: true,
+        ..light
+    };
+    assert!(light.allows_mesh_animation());
+    assert!(!reduced.allows_mesh_animation());
+    assert!(
+        !DisplaySettings {
+            save_data: true,
+            ..light
+        }
+        .allows_mesh_animation()
+    );
+    assert!(!DisplaySettings::default().allows_mesh_animation());
+    assert!(app.display_changed("work", light).is_err());
+    app.action(Action::Watch)?;
+    assert_eq!(
+        to_value(&app.frame().commands).unwrap(),
+        json!([{"cancel":1},{"watchDisplay":2}])
+    );
+    assert!(app.fire("work").is_err());
+    app.display_changed("work", light)?;
+    assert!(app.action(Action::Reject).is_err());
+    app.display_changed("work", reduced)?;
+    assert_eq!(app.model().display, [light, reduced]);
+    app.action(Action::Read)?;
+    assert!(app.display_changed("work", light).is_err());
+    app.reply_json("work", &7)?;
+    app.action(Action::Watch)?;
+    app.action(Action::Stop)?;
+    assert!(app.display_changed("work", light).is_err());
+    Ok(())
+}
+
+#[test]
+fn late_display_events_do_not_consume_another_subscription_or_request() -> AppResult {
+    let mut app = Runtime::<Model>::default();
+    let mut retained = Retained::default();
+    let mut dispatch = |event, retained: &Retained| {
+        let msg = serde_json::from_value(event).unwrap();
+        to_value(app.apply(msg, retained).unwrap()).unwrap()
+    };
+    dispatch(
+        json!({"launch":[[],{"online":false,"visible":true}]}),
+        &retained,
+    );
+    retained.scene = true;
+    dispatch(json!({"action":"Watch"}), &retained);
+    dispatch(json!({"action":"Watch"}), &retained);
+    for stale in [json!({"display":[1,{}]}), json!({"resolve":[2,"elapsed"]})] {
+        assert_eq!(dispatch(stale, &retained), json!({"unchanged":true}));
+    }
+    let update = json!({"dark":true,"moreContrast":true,"reducedMotion":true,"saveData":true,"meshEnabled":true});
+    dispatch(json!({"display":[2,update]}), &retained);
+    dispatch(json!({"action":"Read"}), &retained);
+    for id in [2, 3] {
+        assert_eq!(
+            dispatch(json!({"display":[id,{}]}), &retained),
+            json!({"unchanged":true})
+        );
+    }
+    dispatch(json!({"resolve":[3,{"text":"9"}]}), &retained);
+    assert_eq!(app.model.number, 9);
+    assert_eq!(to_value(&app.model.display).unwrap(), json!([update]));
     Ok(())
 }
