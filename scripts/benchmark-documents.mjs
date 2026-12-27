@@ -79,6 +79,11 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           const doc = target.querySelector('.sl-document')
           if (!doc?.querySelector('[data-block="' + blocks + '"]'))
             throw Error('Expected the last paragraph')
+          const percentiles = times => {
+            times.sort((a, b) => a - b)
+            const ms = p => Number(times[Math.ceil(p * times.length) - 1].toFixed(3))
+            return { p50: ms(0.5), p95: ms(0.95) }
+          }
           const measure = async (run, batch = 3) => {
             const times = []
             for (let i = -6; i < samples; i++) {
@@ -90,9 +95,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
               }
               if (i >= 0) times.push((performance.now() - start) / batch)
             }
-            times.sort((a, b) => a - b)
-            const ms = p => Number(times[Math.ceil(p * times.length) - 1].toFixed(3))
-            return { p50: ms(0.5), p95: ms(0.95) }
+            return percentiles(times)
           }
           function caret(i) {
             doc.focus({ preventScroll: true })
@@ -194,6 +197,26 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           }
           const navigation = await measure(toggle, 1)
           if (!doc.isConnected) throw Error('Reopening the active document lost its host')
+          // A side correction takes effect during the next animation frame.
+          // Time the work within it, excluding the wait for the frame itself.
+          const back = target.querySelector('[data-column=detail] button[aria-label="Назад"]')
+          const swaps = []
+          await tick()
+          for (let i = -6; i < samples; i++) {
+            const wasLeft = back.getBoundingClientRect().x < innerWidth / 2
+            let start
+            requestAnimationFrame(() => {
+              start = performance.now()
+            })
+            app.swapSide()
+            await tick()
+            const { x, width } = back.getBoundingClientRect()
+            if (i >= 0) swaps.push(performance.now() - start)
+            const isLeft = x < innerWidth / 2
+            if (!width || wasLeft === isLeft || !doc.isConnected)
+              throw Error('Side change lost the editor or did not move Back')
+          }
+          const swapSide = percentiles(swaps)
           action('Back')
           const scroll = target.querySelector('[data-column=content] .sl-page-scroll')
           let forward = false
@@ -279,6 +302,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             preview,
             persist,
             navigation,
+            swapSide,
             scrollJump,
             search,
             firstSearchMs,
