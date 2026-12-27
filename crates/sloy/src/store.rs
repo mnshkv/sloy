@@ -24,6 +24,8 @@ pub struct Changes<R> {
     writes: Vec<Change<R>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     load: Option<String>,
+    #[serde(skip)]
+    preserve_scene: bool,
 }
 
 impl<R> Default for Changes<R> {
@@ -31,6 +33,7 @@ impl<R> Default for Changes<R> {
         Self {
             writes: vec![],
             load: None,
+            preserve_scene: false,
         }
     }
 }
@@ -62,6 +65,12 @@ impl<R> Changes<R> {
     /// wins. Confirm the current selection in `RecordState::loaded`.
     pub fn load(&mut self, collection: impl Into<String>) {
         self.load = Some(collection.into());
+    }
+    /// Only for events already reflected in the host, such as native text
+    /// input with no other visible effects. Skip projection and reconciliation
+    /// for this event only. Full renders and first mounts are never skipped.
+    pub fn preserve_scene(&mut self) {
+        self.preserve_scene = true;
     }
     pub fn is_empty(&self) -> bool {
         self.writes.is_empty() && self.load.is_none()
@@ -103,8 +112,7 @@ impl<T: RecordState> Stored<T> {
     fn apply(
         &mut self,
         event: RecordMessage<T::Action, T::Record>,
-        retained: &Retained,
-    ) -> Result<RecordFrame<T::Action, T::Record>, String> {
+    ) -> Result<Changes<T::Record>, String> {
         let result = match event {
             RecordMessage::Restore { restore } => self.0.restore(restore),
             RecordMessage::Loaded {
@@ -115,10 +123,7 @@ impl<T: RecordState> Stored<T> {
         // A rejected event must not leave writes for an unrelated future action.
         let changes = std::mem::take(self.0.changes());
         result?;
-        Ok(RecordFrame {
-            scene: self.0.body_with(retained),
-            changes,
-        })
+        Ok(changes)
     }
 }
 
@@ -126,8 +131,22 @@ impl<T: RecordState> App for Stored<T> {
     type Message = RecordMessage<T::Action, T::Record>;
     type Frame = RecordFrame<T::Action, T::Record>;
     fn update(&mut self, event: Self::Message) -> Result<Self::Frame, String> {
-        self.apply(event, &Retained::default())
+        let changes = self.apply(event)?;
+        Ok(RecordFrame {
+            scene: self.0.body_with(&Retained::default()),
+            changes,
+        })
     }
+}
+#[derive(Serialize)]
+#[serde(untagged)]
+enum StoredUpdate<M, R> {
+    Scene(RecordFrame<M, R>),
+    Delta {
+        unchanged: bool,
+        #[serde(skip_serializing_if = "Changes::is_empty")]
+        changes: Changes<R>,
+    },
 }
 impl<T: RecordState> RetainedApp for Stored<T> {
     fn render(
@@ -135,7 +154,17 @@ impl<T: RecordState> RetainedApp for Stored<T> {
         event: Self::Message,
         retained: &Retained,
     ) -> Result<impl Serialize, String> {
-        self.apply(event, retained)
+        let changes = self.apply(event)?;
+        if changes.preserve_scene && retained.scene {
+            return Ok(StoredUpdate::Delta {
+                unchanged: true,
+                changes,
+            });
+        }
+        Ok(StoredUpdate::Scene(RecordFrame {
+            scene: self.0.body_with(retained),
+            changes,
+        }))
     }
 }
 

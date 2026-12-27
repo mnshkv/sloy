@@ -223,24 +223,34 @@ impl Notebook {
                 .doc
                 .apply_stored(text, &scope(id), &mut self.lib.changes, Record::Part)?;
         let note = self.lib.notes.get_mut(&id).unwrap();
-        let before = note.clone();
+        let before = (receipt.at < 8).then(|| (note.title.clone(), note.preview.clone()));
+        let media = (note.checks, note.files);
         if receipt.at < 8 {
             note.excerpt(&active.doc)
         }
         if receipt.style_changed {
             note.media(&active.doc);
         }
-        if !active.dirty {
+        let first = !active.dirty;
+        if first {
             self.lib.rank += 1;
             note.rank = self.lib.rank;
             active.dirty = true;
         }
         // One minute precision is enough for the list. An edit elsewhere
         // in the document should only persist that one paragraph.
-        note.modified = receipt.time / 60_000;
-        if *note != before {
+        let minute = receipt.time / 60_000;
+        let visible = before
+            .is_some_and(|(title, preview)| title != note.title || preview != note.preview)
+            || media != (note.checks, note.files);
+        if visible || first || note.modified != minute {
+            note.modified = minute;
             self.lib.save(id);
+        }
+        if visible {
             self.list_version += 1;
+        } else {
+            self.lib.changes.preserve_scene();
         }
         Ok(())
     }

@@ -100,6 +100,7 @@ function copySource() {
       'bundle',
       'check-dev',
       'check-reactivity',
+      'check-records',
       'distribution',
       'icons',
       'library',

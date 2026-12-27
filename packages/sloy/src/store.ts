@@ -9,7 +9,9 @@ export type RecordSceneOptions = SceneOptions & {
   key: string
   onStorageError?: (reason: unknown) => void
 }
-type StoredFrame<M, R> = { scene: Scene<M>; changes?: { writes?: RecordWrite<R>[]; load?: string } }
+type StoredFrame<M, R> = ({ scene: Scene<M> } | { unchanged: true }) & {
+  changes?: { writes?: RecordWrite<R>[]; load?: string }
+}
 type StoredEvent<M, R> = UiEvent<M> | { restore: Records<R> } | { loaded: [string, Records<R>] }
 
 /** Use with `sloy::export!(Stored<App>, reactive)`. Only the startup index is
@@ -22,7 +24,7 @@ export async function mountRecords<M, R = unknown>(
 ) {
   const report = options.onStorageError ?? ((e: unknown) => console.error(e))
   const [moduleResult, storageResult] = await Promise.allSettled([
-    sceneBridge<M, StoredEvent<M, R>, StoredFrame<M, R>>(source),
+    sceneBridge<M, StoredEvent<M, R>, StoredFrame<M, R>>(source, true),
     openRecordStore<R>(options.key, report, { recoverOnReload: true }),
   ])
   if (storageResult.status === 'rejected') throw storageResult.reason

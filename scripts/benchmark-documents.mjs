@@ -209,6 +209,9 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
       )
       assert.deepEqual(errors, [])
       assert(result.visibleRows > 0 && result.visibleRows < 40)
+      assert(result.mountedBlocks <= 128)
+      assert.equal(result.oneEdit.elsewhere, 0)
+      assert(result.oneEdit.received < result.oneEdit.sent + 128, 'Unrelated scene in the reply')
       assert.equal(result.oneEdit.rows.filter(r => r === 'body/1/b/' + blocks).length, 1)
       console.log(
         JSON.stringify({

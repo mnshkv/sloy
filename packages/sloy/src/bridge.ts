@@ -38,7 +38,10 @@ export async function openBridge<Event, Frame>(source: ModuleSource) {
     throw new TypeError('Expected a Sloy module. Use sloy::export!(AppName) in your Rust entry point.')
   const encoder = new TextEncoder(),
     decoder = new TextDecoder()
-  const send = (event: Event, retained?: { views: Record<string, string>; snapshot?: string }): Frame => {
+  const send = (
+    event: Event,
+    retained?: { views: Record<string, string>; snapshot?: string; scene?: boolean },
+  ): Frame => {
     const dispatch = retained && wasm.send_retained
     const json = JSON.stringify(dispatch ? { event, retained } : event)
     if (json === undefined) throw new TypeError('Events must be JSON serializable')

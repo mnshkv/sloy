@@ -77,12 +77,14 @@ function sceneOf<M>(frame: Scene<M> | LocalUpdate<M, unknown>): Scene<M> {
 
 /** Retain only the last successfully applied frame of this instance. Raw
  * connect() and older Wasm modules always exchange self-contained frames. */
-export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unknown>>(
+export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unknown> | { unchanged: true }>(
   source: ModuleSource,
+  acceptDeltas = false,
 ) {
   const bridge = await openBridge<E, F>(source)
   let views = new Map<string, Part<M>>()
   let snapshot: string | undefined
+  let acknowledged = false
   return {
     update(event: E, apply: (frame: Scene<M>) => void): F {
       const frame = bridge.send(
@@ -91,19 +93,28 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
           ? {
               views: Object.fromEntries(Array.from(views, ([name, part]) => [name, part.version])),
               snapshot,
+              scene: (acceptDeltas && acknowledged) || undefined,
             }
           : undefined,
       )
+      if ('unchanged' in frame) {
+        if (!frame.unchanged || !acceptDeltas || !acknowledged)
+          throw new Error('Missing acknowledged scene')
+        return frame
+      }
       const scene = sceneOf<M>(frame)
       const next = bridge.retained ? resolve(scene, views) : undefined
+      acknowledged = false
       apply(scene)
       if (next) views = next
+      acknowledged = true
       return frame
     },
     saved(version?: string | null) {
       snapshot = version ?? undefined
     },
     clear() {
+      acknowledged = false
       views.clear()
       snapshot = undefined
     },

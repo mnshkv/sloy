@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 pub struct Retained {
     pub(crate) views: Option<BTreeMap<String, String>>,
     snapshot: Option<String>,
+    #[serde(default)]
+    pub(crate) scene: bool,
 }
 
 impl Retained {
