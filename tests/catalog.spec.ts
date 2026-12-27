@@ -558,6 +558,8 @@ test('normal copyable text wraps on narrow screens and preserves the exact clipb
   const original = 'Прогулка по набережной\nВстречаемся в субботу в 11:00 у фонтана.'
   await expect(body).toHaveText(original)
   await page.setViewportSize({ width: 320, height: 568 })
+  // The viewport observer applies the new column layout on the next frame.
+  await expect(page.locator('main')).toHaveAttribute('data-layout', 'stack')
   const fits = await body.evaluate(
     el =>
       el.scrollWidth <= el.clientWidth &&
