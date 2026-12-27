@@ -1,4 +1,5 @@
 import { h } from './dom.js'
+import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
 import { styleBinding, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
@@ -21,6 +22,10 @@ type NodeView<M> =
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
   | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
   | { kind: 'row' | 'column' | 'list'; children: View<M>[] }
+  | { kind: 'zStack'; anchor: Anchor; children: View<M>[] }
+  | { kind: 'grid'; minCellWidth: number; children: View<M>[] }
+  | { kind: 'padding'; insets: Insets; body: View<M> }
+  | { kind: 'spacer' }
   | { kind: 'section'; title: string; rowHeight?: number; children: View<M>[] }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; on: M }
@@ -76,6 +81,12 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
     case 'code':
     case 'labeled':
       return controlElement(kind)
+    case 'spacer':
+      return h('div', { class: 'sl-spacer', 'aria-hidden': 'true' })
+    case 'zStack':
+      return h('div', 'sl-zstack')
+    case 'grid':
+    case 'padding':
     case 'row':
     case 'column':
       return h('div', 'sl-' + kind)
@@ -308,10 +319,20 @@ function patch<M>(
       node.value = view.value
       break
     }
+    case 'spacer':
+      break
+    case 'padding':
+      patchInsets(el, view.insets)
+      patchChildren(el, node, [view.body], sink, windows)
+      break
+    case 'zStack':
+    case 'grid':
     case 'section':
     case 'list':
     case 'column':
     case 'row': {
+      if (view.kind === 'grid') patchGrid(el, view.minCellWidth)
+      if (view.kind === 'zStack') patchAnchor(el, view.anchor)
       const section = view.kind === 'section'
       if (section && node.text !== (view.title ?? ''))
         el.firstElementChild!.textContent = node.text = view.title ?? ''

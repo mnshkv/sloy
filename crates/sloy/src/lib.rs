@@ -67,12 +67,14 @@ impl<T: PartialEq> Navigation<T> {
     }
 }
 
+mod layout;
 mod local;
 mod map;
 mod retained;
 mod state;
 mod style;
 mod view;
+pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
 pub use state::{Observation, State};

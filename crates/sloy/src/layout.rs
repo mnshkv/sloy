@@ -1,0 +1,273 @@
+//! Layout is local to the parent. Rows and columns distribute their available
+//! space. Grids use the width of their container, including in a split pane.
+//! Padding and frames are real boundaries, so modifier order is observable.
+use crate::View;
+use serde::Serialize;
+
+/// Cross-axis alignment of children in a row or column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Align {
+    Start,
+    Center,
+    End,
+    Stretch,
+    Baseline,
+}
+
+/// Distribution of free space along the main axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Justify {
+    Start,
+    Center,
+    End,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
+}
+
+/// Placement within a shared rectangle. Start and end follow text direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Anchor {
+    TopStart,
+    Top,
+    TopEnd,
+    Start,
+    Center,
+    End,
+    BottomStart,
+    Bottom,
+    BottomEnd,
+}
+
+/// Colors are semantic roles, resolved by the nearest theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Surface {
+    Panel,
+    Soft,
+    Tint,
+    Accent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextStyle {
+    Title,
+    Headline,
+    Body,
+    Label,
+    Caption,
+}
+
+/// Logical edge insets in CSS pixels, clockwise from the block start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Insets([u16; 4]);
+impl Insets {
+    pub const fn new(top: u16, end: u16, bottom: u16, start: u16) -> Self {
+        Self([top, end, bottom, start])
+    }
+    pub const fn symmetric(horizontal: u16, vertical: u16) -> Self {
+        Self::new(vertical, horizontal, vertical, horizontal)
+    }
+}
+impl From<u16> for Insets {
+    fn from(all: u16) -> Self {
+        Self([all; 4])
+    }
+}
+
+/// A requested extent. Widths are constrained by the containing block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Length {
+    Fill,
+    #[serde(untagged)]
+    Px(u16),
+}
+
+/// Inline modifiers that share a single element. Missing values defer to CSS.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layout {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<Align>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub justify: Option<Justify>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<Length>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<Length>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_width: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_height: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corner_radius: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<Surface>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_style: Option<TextStyle>,
+}
+
+impl<M> View<M> {
+    /// Stack children in source order, with the last child on top.
+    pub fn zstack(anchor: Anchor, children: impl IntoIterator<Item = Self>) -> Self {
+        Self::ZStack {
+            anchor,
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Fit as many columns as the parent allows, always keeping at least one.
+    pub fn grid(min_cell_width: u16, children: impl IntoIterator<Item = Self>) -> Self {
+        Self::Grid {
+            min_cell_width: min_cell_width.max(1),
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Absorb unused space on the main axis of a row or a bounded column.
+    pub fn spacer() -> Self {
+        Self::Spacer
+    }
+
+    /// Keep a keyed child's identity at the sibling boundary when wrapping it.
+    fn wrap_layout(self, wrap: impl FnOnce(Self) -> Self) -> Self {
+        match self {
+            Self::Keyed { key, body } => wrap(*body).key(key),
+            view => wrap(view),
+        }
+    }
+
+    /// Add space around the current view, preserving the control's own padding.
+    pub fn padding(self, insets: impl Into<Insets>) -> Self {
+        self.wrap_layout(|view| Self::Padding {
+            insets: insets.into(),
+            body: Box::new(view),
+        })
+    }
+
+    /// Center a child inside a fixed frame. Use zstack for another anchor.
+    pub fn frame(self, width: u16, height: u16) -> Self {
+        self.wrap_layout(|view| {
+            Self::zstack(Anchor::Center, [view])
+                .width(width)
+                .height(height)
+        })
+    }
+
+    /// Reuse a set of inline modifiers. Replaces the previous inline layout
+    /// at this boundary, leaving keys, theme, button style and actions intact.
+    pub fn layout(self, layout: Layout) -> Self {
+        self.styled(|style| style.layout = Some(Box::new(layout)))
+    }
+    fn modify(self, edit: impl FnOnce(&mut Layout)) -> Self {
+        self.styled(|style| edit(style.layout.get_or_insert_with(Box::default)))
+    }
+    pub fn gap(self, px: u16) -> Self {
+        self.modify(|layout| layout.gap = Some(px))
+    }
+    pub fn align(self, value: Align) -> Self {
+        self.modify(|layout| layout.align = Some(value))
+    }
+    pub fn justify(self, value: Justify) -> Self {
+        self.modify(|layout| layout.justify = Some(value))
+    }
+    pub fn wrap(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.wrap = Some(enabled))
+    }
+    /// Positive weights divide remaining space proportionally. Zero requests
+    /// the child's intrinsic extent instead.
+    pub fn weight(self, units: u16) -> Self {
+        self.modify(|layout| layout.weight = Some(units))
+    }
+    pub fn width(self, px: u16) -> Self {
+        self.modify(|layout| layout.width = Some(Length::Px(px)))
+    }
+    pub fn height(self, px: u16) -> Self {
+        self.modify(|layout| layout.height = Some(Length::Px(px)))
+    }
+    pub fn fill_width(self) -> Self {
+        self.modify(|layout| layout.width = Some(Length::Fill))
+    }
+    pub fn fill_height(self) -> Self {
+        self.modify(|layout| layout.height = Some(Length::Fill))
+    }
+    pub fn max_width(self, px: u16) -> Self {
+        self.modify(|layout| layout.max_width = Some(px))
+    }
+    pub fn min_height(self, px: u16) -> Self {
+        self.modify(|layout| layout.min_height = Some(px))
+    }
+    pub fn corner_radius(self, px: u16) -> Self {
+        self.modify(|layout| layout.corner_radius = Some(px))
+    }
+    pub fn surface(self, role: Surface) -> Self {
+        self.modify(|layout| layout.surface = Some(role))
+    }
+    pub fn text_style(self, role: TextStyle) -> Self {
+        self.modify(|layout| layout.text_style = Some(role))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, to_value};
+
+    #[test]
+    fn boundaries_keep_keys_and_translate_nested_actions() {
+        let body = View::row([
+            View::button("Save", 1).weight(2),
+            View::spacer(),
+            View::grid(120, [View::button("Open", 2)]),
+        ])
+        .key("row")
+        .align(Align::Center)
+        .gap(9)
+        .padding(Insets::symmetric(12, 8))
+        .surface(Surface::Panel)
+        .padding(4)
+        .map(|value| value + 10);
+        let v = to_value(body).unwrap();
+        assert_eq!(v["key"], "row");
+        let outer = &v["body"];
+        assert_eq!(outer["insets"], json!([4, 4, 4, 4]));
+        let inner = &outer["body"];
+        assert_eq!(inner["style"]["layout"], json!({"surface":"panel"}));
+        assert_eq!(inner["body"]["insets"], json!([8, 12, 8, 12]));
+        let row = &inner["body"]["body"];
+        assert_eq!(row["style"]["layout"], json!({"align":"center","gap":9}));
+        let children = &row["body"]["children"];
+        assert_eq!(children[0]["body"]["on"], 11);
+        assert_eq!(children[1]["kind"], "spacer");
+        assert_eq!(children[2]["minCellWidth"], 120);
+        assert_eq!(children[2]["children"][0]["on"], 12);
+    }
+
+    #[test]
+    fn sizes_and_stack_alignment_are_stable_wire_values() {
+        let layer = View::<()>::text("A")
+            .key(7)
+            .frame(44, 44)
+            .fill_width()
+            .max_width(100);
+        let v = to_value(layer).unwrap();
+        assert_eq!(v["key"], "7");
+        assert_eq!(
+            v["body"]["style"]["layout"],
+            json!({"width":"fill","height":44,"maxWidth":100})
+        );
+        assert_eq!(v["body"]["body"]["kind"], "zStack");
+        assert_eq!(v["body"]["body"]["anchor"], "center");
+    }
+}

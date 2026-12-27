@@ -1,3 +1,5 @@
+import { layoutBinding, type Layout } from './layout.js'
+
 /** Metrics in CSS pixels. Theme names are selectors, never raw CSS. */
 export type Theme = {
   name?: string
@@ -6,7 +8,7 @@ export type Theme = {
   controlHeight?: number
 }
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
-export type ViewStyle = { name?: string; buttonStyle?: ButtonStyle; theme?: Theme }
+export type ViewStyle = { name?: string; buttonStyle?: ButtonStyle; theme?: Theme; layout?: Layout }
 
 const dimensions = [
   ['radius', '--sl-radius', 0, 48],
@@ -56,8 +58,14 @@ export function createThemeScope(el: HTMLElement) {
 
 export function styleBinding(el: HTMLElement) {
   let scope: ReturnType<typeof createThemeScope> | undefined
+  let layout: ReturnType<typeof layoutBinding> | undefined
   return (style?: ViewStyle) => {
     attribute(el, 'data-sl-style', style?.name)
+    if (style?.layout) (layout ??= layoutBinding(el))(style.layout)
+    else if (layout) {
+      layout()
+      layout = undefined
+    }
     attribute(el, 'data-sl-button-style', style?.buttonStyle)
     if (style?.theme) (scope ??= createThemeScope(el)).update(style.theme)
     else if (scope) {

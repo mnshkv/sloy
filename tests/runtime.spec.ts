@@ -1569,3 +1569,178 @@ test('built-in button styles keep readable text on day and night surfaces and ac
   await expect(submit).toHaveCSS('font-weight', '700')
   await expect(page.locator('[data-sl-style=plain]')).not.toHaveCSS('border-radius', '4px')
 })
+
+test('nested layouts share available space, honor logical insets and reflow without remounting', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '340px'
+    const calls: unknown[] = []
+    const ui = createView<string>(root, event => calls.push(event))
+    function draw(small = false, rtl = false) {
+      const dir = rtl ? 'rtl' : 'ltr'
+      const width = small ? '239px' : '340px'
+      if (root.dir !== dir) root.dir = dir
+      if (root.style.width !== width) root.style.width = width
+      const tile = (key: string): import('@sloy/ui').View<string> => ({
+        kind: 'keyed',
+        key,
+        body: { kind: 'button', text: key, on: key },
+      })
+      ui.update({
+        kind: 'column',
+        children: [
+          {
+            kind: 'styled',
+            style: { layout: { width: 'fill', gap: 10, wrap: false, align: 'center' } },
+            body: {
+              kind: 'row',
+              children: [
+                { kind: 'styled', style: { layout: { weight: 1 } }, body: { kind: 'text', text: 'One' } },
+                { kind: 'styled', style: { layout: { weight: 2 } }, body: { kind: 'text', text: 'Two' } },
+              ],
+            },
+          },
+          {
+            kind: 'styled',
+            style: { layout: { width: 'fill', gap: 4 } },
+            body: {
+              kind: 'row',
+              children: [{ kind: 'text', text: 'A' }, { kind: 'spacer' }, { kind: 'text', text: 'B' }],
+            },
+          },
+          {
+            kind: 'styled',
+            style: { layout: { width: 'fill', gap: 8 } },
+            body: { kind: 'grid', minCellWidth: 120, children: [tile('A1'), tile('B2')] },
+          },
+          {
+            kind: 'styled',
+            style: { layout: { width: 'fill', height: 80 } },
+            body: {
+              kind: 'zStack',
+              anchor: 'bottomEnd',
+              children: [
+                { kind: 'text', text: 'Behind' },
+                { kind: 'button', text: 'Front', on: 'front' },
+              ],
+            },
+          },
+          {
+            kind: 'styled',
+            style: { layout: { width: 500, maxWidth: 300 } },
+            body: {
+              kind: 'padding',
+              insets: [6, 8, 10, 14],
+              body: {
+                kind: 'styled',
+                style: { layout: { surface: 'panel', cornerRadius: 8 } },
+                body: {
+                  kind: 'padding',
+                  insets: [3, 4, 5, 6],
+                  body: { kind: 'field', label: 'Title', value: 'Morning', on: 'input' },
+                },
+              },
+            },
+          },
+        ],
+      })
+    }
+    draw()
+    return { root, draw, calls, ui }
+  }, './index.js')
+  const growth = page.locator('.sl-row').first().locator('p')
+  expect((await growth.first().boundingBox())!.width).toBeCloseTo(110, 0)
+  expect((await growth.last().boundingBox())!.width).toBeCloseTo(220, 0)
+  const edge = page.locator('.sl-row').last().locator('p').last()
+  const end = (await edge.boundingBox())!
+  expect(end.x + end.width).toBeCloseTo(340, 0)
+  const tile = action(page, 'B2')
+  const a = action(page, 'A1')
+  expect((await a.boundingBox())!.y).toBe((await tile.boundingBox())!.y)
+  const overlay = page.locator('.sl-zstack')
+  const front = action(page, 'Front')
+  const outer = (await overlay.boundingBox())!,
+    inner = (await front.boundingBox())!
+  expect(inner.x + inner.width).toBeCloseTo(outer.width, 0)
+  expect(inner.y + inner.height).toBeCloseTo(outer.y + outer.height, 0)
+  await front.click()
+  const field = page.getByRole('textbox')
+  await field.focus()
+  const original = await field.elementHandle()
+  await field.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 4))
+  const pad = page.locator('.sl-padding').first()
+  expect((await pad.boundingBox())!.width).toBe(300)
+  expect((await field.boundingBox())!.x - (await pad.boundingBox())!.x).toBe(20)
+  const changes = await model.evaluate(({ draw, root }) => {
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true })
+    draw()
+    const mutations = observer.takeRecords().map(r => r.attributeName || r.type)
+    observer.disconnect()
+    return mutations
+  })
+  expect(changes).toEqual([])
+  await model.evaluate(state => state.draw(true, true))
+  expect((await pad.boundingBox())!.width).toBe(239)
+  expect((await field.boundingBox())!.x).toBe(12)
+  expect((await tile.boundingBox())!.y).toBeGreaterThan((await a.boundingBox())!.y)
+  expect((await front.boundingBox())!.x).toBe(0)
+  await expect(field).toBeFocused()
+  expect(
+    await original!.evaluate((el: HTMLInputElement) => [
+      el.isConnected,
+      el.selectionStart,
+      el.selectionEnd,
+    ]),
+  ).toEqual([true, 1, 4])
+  await tile.click()
+  expect(await model.evaluate(s => s.calls)).toEqual([{ action: 'front' }, { action: 'B2' }])
+  await model.evaluate(s => s.ui.dispose())
+  await model.dispose()
+})
+
+test('removing a layout modifier restores existing CSS and leaves unrelated inline styles alone', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const ui = createView<string>(root, () => {})
+    const body = { kind: 'text' as const, text: 'Value' }
+    ui.update(body)
+    const el = root.firstElementChild as HTMLElement
+    el.style.cssText = 'max-width:185px!important; height:82px'
+    const styled: import('@sloy/ui').View<string> = {
+      kind: 'styled',
+      style: { layout: { maxWidth: 160, surface: 'tint', textStyle: 'caption' } },
+      body,
+    }
+    ui.update(styled)
+    const edited = [el.style.maxWidth, el.style.height, el.dataset.slSurface, el.dataset.slTextStyle]
+    const watcher = new MutationObserver(() => {})
+    watcher.observe(el, { attributes: true, childList: true })
+    ui.update(styled)
+    const same = watcher.takeRecords().length
+    watcher.disconnect()
+    ui.update(body)
+    return {
+      same,
+      edited,
+      removed: [
+        el.style.maxWidth,
+        el.style.getPropertyPriority('max-width'),
+        el.style.height,
+        el.hasAttribute('data-sl-surface'),
+        el.isConnected,
+      ],
+    }
+  }, './index.js')
+  expect(result).toEqual({
+    same: 0,
+    edited: ['min(100%, 160px)', '82px', 'tint', 'caption'],
+    removed: ['185px', 'important', '82px', false, true],
+  })
+})

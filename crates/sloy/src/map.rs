@@ -30,6 +30,22 @@ impl<M> View<M> {
             Row { children } => Row {
                 children: children_of(children, f),
             },
+            ZStack { anchor, children } => ZStack {
+                anchor,
+                children: children_of(children, f),
+            },
+            Grid {
+                min_cell_width,
+                children,
+            } => Grid {
+                min_cell_width,
+                children: children_of(children, f),
+            },
+            Spacer => Spacer,
+            Padding { insets, body } => Padding {
+                insets,
+                body: Box::new(body.map_with(f)),
+            },
             List { children } => List {
                 children: children_of(children, f),
             },

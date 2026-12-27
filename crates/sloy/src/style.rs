@@ -67,10 +67,12 @@ pub struct ViewStyle {
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Box<crate::Layout>>,
 }
 
 impl<M> View<M> {
-    fn styled(self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
+    pub(crate) fn styled(self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
         // Keep the key outermost for sibling matching and windowed lists.
         let (mut style, body) = match self {
             Self::Keyed { key, body } => return body.styled(edit).key(key),

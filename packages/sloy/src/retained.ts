@@ -37,10 +37,15 @@ function resolve<M>(frame: Scene<M>, previous: Map<string, Part<M>>) {
       const inner = expand(view.body)
       const part = inner.kind === 'keyed' ? inner.body : inner
       if (part.kind === 'styled') {
+        const layout =
+          part.style.layout && view.style.layout
+            ? { ...part.style.layout, ...view.style.layout }
+            : undefined
         view.style = { ...part.style, ...view.style }
+        if (layout) view.style.layout = layout
         view.body = part.body
       } else view.body = part
-    } else if (view.kind === 'transition') {
+    } else if (view.kind === 'transition' || view.kind === 'padding') {
       view.body = expand(view.body)
     } else if ('children' in view) {
       if (view.kind === 'section' && view.rowHeight !== undefined) wireRows.add(view.children)

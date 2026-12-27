@@ -3,6 +3,7 @@ export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
 export * from './view.js'
+export type { Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle } from './layout.js'
 export {
   bindAppearance,
   createThemeScope,

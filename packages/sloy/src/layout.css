@@ -1,0 +1,84 @@
+/* The pane or parent sets the available width, including inside a sheet.
+   Nested layouts can shrink without leaking a child's intrinsic text width. */
+.sl-padding,
+.sl-grid,
+.sl-zstack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.sl-grid, .sl-padding, .sl-zstack, .sl-row, .sl-column) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.sl-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sl-cell-width, 160px)), 1fr));
+  gap: var(--sl-spacing, 14px);
+}
+.sl-zstack {
+  isolation: isolate;
+  place-items: center;
+}
+.sl-zstack > * {
+  grid-area: 1 / 1;
+}
+.sl-zstack[data-sl-anchor^='top'] {
+  align-items: start;
+}
+.sl-zstack[data-sl-anchor^='bottom'] {
+  align-items: end;
+}
+.sl-zstack[data-sl-anchor$='start' i] {
+  justify-items: start;
+}
+.sl-zstack[data-sl-anchor$='end' i] {
+  justify-items: end;
+}
+.sl-spacer {
+  flex: 1 1 0px;
+  pointer-events: none;
+  min-width: 0;
+  min-height: 0;
+}
+[data-sl-surface] {
+  border-radius: var(--sl-radius, 16px);
+  color: var(--sl-text);
+}
+[data-sl-surface='soft'] {
+  background: var(--sl-soft);
+}
+[data-sl-surface='panel'] {
+  background: var(--sl-panel);
+}
+[data-sl-surface='tint'] {
+  background: color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel));
+  color: var(--sl-accent);
+}
+[data-sl-surface='accent'] {
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+}
+:is(.sl-page, .sl-sheet-content) [data-sl-surface] > .sl-text,
+.sl-text[data-sl-text-style],
+:is(.sl-page, .sl-sheet-content) .sl-text[data-sl-text-style] {
+  color: inherit;
+}
+.sl-text[data-sl-text-style='title'] {
+  font: var(--sl-title-type, 700 1.5rem/1.16 var(--sl-heading-font, system-ui, sans-serif));
+}
+.sl-text[data-sl-text-style='headline'] {
+  font-weight: var(--sl-headline-weight, 650);
+  font-size: var(--sl-headline-size, 1.08rem);
+  line-height: 1.3;
+}
+.sl-text[data-sl-text-style='body'] {
+  font-size: var(--sl-body-size, 1rem);
+}
+.sl-text[data-sl-text-style='label'] {
+  font-size: 0.9rem;
+  font-weight: var(--sl-label-weight, 550);
+}
+.sl-text[data-sl-text-style='caption'] {
+  font-size: var(--sl-caption-size, 0.82rem);
+}

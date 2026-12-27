@@ -54,6 +54,21 @@ pub enum View<M> {
     Row {
         children: Vec<Self>,
     },
+    #[serde(rename = "zStack")]
+    ZStack {
+        anchor: crate::Anchor,
+        children: Vec<Self>,
+    },
+    Grid {
+        #[serde(rename = "minCellWidth")]
+        min_cell_width: u16,
+        children: Vec<Self>,
+    },
+    Spacer,
+    Padding {
+        insets: crate::Insets,
+        body: Box<Self>,
+    },
     List {
         children: Vec<Self>,
     },
