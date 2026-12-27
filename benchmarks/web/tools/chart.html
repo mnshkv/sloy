@@ -457,8 +457,8 @@
         else if (selected.graphics.some(x => x.includes('Metal Renderer'))) parts.push('Metal')
         if (n)
           parts.push(
-            n.toLocaleString('ru-RU') +
-              (state.area === 'start' ? ' открытий' : state.area === 'input' ? ' событий' : ' интервалов'),
+            (state.area === 'start' ? 'открытий ' : state.area === 'input' ? 'событий ' : 'интервалов ') +
+              n.toLocaleString('ru-RU'),
           )
         if (c.field === 'p50' || c.field === 'p95') parts.push(c.field)
         if (!rate) parts.push('меньше — лучше')
@@ -541,6 +541,18 @@
                   ' мс · на первой проверке подтверждено ' +
                   fmt(stat.firstCheckPct) +
                   ' % событий',
+              ),
+            )
+          if (state.area === 'input' && compareSloy && selected.id.startsWith('sloy') && stat.signal)
+            detail.append(
+              el(
+                'p',
+                'small signal',
+                'До изменения строки состояния в DOM, ' +
+                  c.field +
+                  ' · ' +
+                  fmt(stat.signal[c.field], 2) +
+                  ' мс. Измерено через MutationObserver до проверки кадра.',
               ),
             )
           if (state.area === 'effect' && stat.pixels)

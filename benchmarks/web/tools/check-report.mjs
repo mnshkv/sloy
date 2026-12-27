@@ -69,6 +69,21 @@ for (const engine of [webkit, chromium]) {
           const mode = value('mode')
           const profile = value('profile')
           const action = value('action')
+          const point = document.querySelector('#detail .signal')
+          const signal =
+            action &&
+            apps.some(k => k.startsWith('sloy-')) &&
+            id.startsWith('sloy') &&
+            current.input[mode ?? action][action].signal
+          if (signal) {
+            const field = value('pct')
+            const ms = signal[field].toLocaleString('ru-RU', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })
+            if (!point?.textContent.includes(field + ' · ' + ms + ' мс'))
+              throw Error('Wrong DOM checkpoint for ' + id)
+          } else if (point) throw Error('Unexpected DOM checkpoint for ' + id)
           let expected
           if (value('start') === 'ready') expected = current.startup[mode][value('cold')]
           else if (value('start') === 'gzip') expected = current.bytes.gzip / 1000

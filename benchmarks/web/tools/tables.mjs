@@ -1,5 +1,9 @@
 import { labels } from './config.mjs'
 
+const plural = new Intl.PluralRules('ru')
+export const count = (n, one, few, many) =>
+  n.toLocaleString('ru-RU') + ' ' + ({ one, few, many }[plural.select(n)] ?? many)
+
 export const browserName = id =>
   ({ webkit: 'WebKit', chromium: 'Chromium', 'chromium-gpu': 'Chromium с аппаратным ускорением' })[id]
 export const appName = r =>
@@ -56,7 +60,7 @@ export function markdown(s) {
     `Измерения от ${s.startedAt.slice(0, 10)} на ${h.cpu}, ${h.os}. Playwright ${v.playwright}, ${p.isolated ? 'COOP и COEP включены' : 'без межсайтовой изоляции'}. Версия приложений — ${origin}.`,
     versions.join(', ') + '.',
     'Один и тот же интерфейс с локальными данными и общим шрифтом. Браузеры работают на компьютере с эмуляцией сенсорного ввода. Сравнение относится к этим сборкам и окружению.',
-    `Половина результатов укладывается в p50, 95% — в p95. В таблицах используются ближайшие ранги без отсечения выбросов. Для каждой пары сборки и движка выполнено ${p.rounds} раундов, по ${p.cold * p.rounds} открытий каждого списка, по ${p.samples * p.rounds} событий каждого вида и по ${p.steps * p.rounds} интервалов на профиль прокрутки.`,
+    `Половина результатов укладывается в p50, 95% — в p95. В таблицах используются ближайшие ранги без отсечения выбросов. Для каждой пары сборки и движка за ${count(p.rounds, 'раунд', 'раунда', 'раундов')} измерили ${count(p.cold * p.rounds, 'открытие', 'открытия', 'открытий')} каждого списка, ${count(p.samples * p.rounds, 'событие', 'события', 'событий')} каждого вида и ${count(p.steps * p.rounds, 'интервал', 'интервала', 'интервалов')} на профиль прокрутки.`,
     '[Методика и запуск](../../README.md) · [Исходные наблюдения в JSON, gzip](raw.json.gz) · [Интерактивный отчёт для скачивания](report.html) · [Сводная таблица CSV](summary.csv)',
   ]
   if (measured.some(sha => sha !== v.revision))
@@ -159,7 +163,13 @@ export function markdown(s) {
       ]),
     )
     if (graphics.length)
-      out.push('Рендерер дополнительного слоя WebGL2 по данным браузера — ' + graphics.join(', ') + '.')
+      out.push(
+        p.effects
+          ? 'Рендерер дополнительного слоя WebGL2 по данным браузера — ' + graphics.join(', ') + '.'
+          : 'Серия без фонового эффекта. После замеров браузер сообщил рендерер WebGL2 ' +
+              graphics.join(', ') +
+              '.',
+      )
   }
   return out.join('\n\n') + '\n'
 }

@@ -8,7 +8,7 @@ import { editStatus, focusField, status } from './verify.mjs'
 export const profiles = ['static', 'default', 'low', 'full']
 const shorten = values => values.map(value => +value.toFixed(3))
 
-async function inputs(page, mode, { warmup, samples }) {
+export async function inputs(page, mode, { warmup, samples }) {
   const series = {}
   let sequence = 0
   // Vary spacing before capture. A browser may still align event delivery to

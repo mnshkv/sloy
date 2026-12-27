@@ -1,7 +1,7 @@
 import { Resvg } from '@resvg/resvg-js'
 import { join } from 'node:path'
 import { web } from './config.mjs'
-import { appName, appVersion, browserName, comparesSloy } from './tables.mjs'
+import { appName, appVersion, browserName, comparesSloy, count } from './tables.mjs'
 
 // Draw text, numbers and linear bars from the same summary as the HTML and
 // GitHub tables. Only the PNG leaves the build, never the font binaries.
@@ -69,7 +69,13 @@ export function card(s, engine) {
   const cols = [
     { x: 470, label: 'Загрузка', note: 'КБ после gzip', value: r => r.bytes.gzip / 1000, digits: 1 },
     { x: 846, label: 'Первый экран', note: 'мс, медиана', value: r => r.startup.lazy.p50, digits: 1 },
-    { x: 1222, label: 'Поиск', note: 'мс, p95 события', value: r => r.input.search.search.p95, digits: 2 },
+    {
+      x: 1222,
+      label: 'Поиск',
+      note: 'задержка, p95 в мс',
+      value: r => r.input.search.search.p95,
+      digits: 2,
+    },
   ]
   text(76, 358, 'Сборка', 28, 600)
   text(76, 392, 'Веб-версия', 23, 400, muted)
@@ -98,12 +104,12 @@ export function card(s, engine) {
   })
   const foot = y + rows.length * 114
   box(76, foot, 1448, 1, 0, line)
-  const count = rows[0].startup.lazy.n
+  const opens = rows[0].startup.lazy.n
   const samples = rows[0].input.search.search.n
   text(
     76,
     foot + 47,
-    `${count} холодных открытий на сборку с локального сервера. Поиск по 10 000 записям, ${samples} событий ввода.`,
+    `${count(opens, 'холодное открытие', 'холодных открытия', 'холодных открытий')} на сборку с локального сервера. Поиск по 10 000 записям, ${count(samples, 'событие', 'события', 'событий')} ввода.`,
     24,
     400,
     muted,
