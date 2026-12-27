@@ -485,6 +485,10 @@ class Editor {
         this.media.get(before[0].id)?.dispose()
         this.media.delete(before[0].id)
         this.pages.replace(at)
+      } else if (this.pages?.splice(at, before, insert)) {
+        for (const b of before) this.positions.delete(b.id)
+        const end = remove === insert.length ? at + remove : this.blocks.length
+        for (let i = at; i < end; i++) this.positions.set(this.blocks[i].id, i)
       } else {
         this.releaseMedia()
         this.render()

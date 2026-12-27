@@ -65,6 +65,17 @@ async function measure(blocks, count) {
   assert.equal(rename.scene.sidebar.body.body, undefined)
   assert(JSON.stringify(rename.scene.content).includes('Обновлённый заголовок'))
   assert.equal(rename.changes.writes.length, 2)
+  const splice = (at, remove, insert) =>
+    step({ input: [{ Edit: 1 }, JSON.stringify({ at, remove, insert, time: 1750012345000 })] })
+  // A flat legacy record can migrate once. Subsequent insertions must only
+  // write a bounded run of IDs and the newly inserted paragraph.
+  splice(blocks, [], [{ id: 'new-a', text: 'a' }])
+  const split = splice(blocks + 1, [], [{ id: 'new-b', text: 'b' }])
+  assert(split.unchanged)
+  assert.equal(split.changes.writes.length, 2)
+  assert(size(split) < 2048, 'Inserting one block rewrote the whole order')
+  if (blocks > 256) assert(split.changes.writes[0].put[1].startsWith('o/'))
+  splice(blocks, ['new-a', 'new-b'], [])
   const rewind = step({ action: 'Back' })
   assert(size(rewind) < 17000)
   const editAgain = input(blocks - 1, 'After losing the host')
@@ -80,6 +91,7 @@ async function measure(blocks, count) {
     indexBytes: size(restored),
     editBytes: size(edit),
     titleBytes: size(rename),
+    insertBytes: size(split),
     fullBytes: size(fallback),
   }
 }

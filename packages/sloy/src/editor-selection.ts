@@ -42,6 +42,9 @@ export function renderText(el: HTMLElement, b: DocumentBlock) {
 const editable = (row: Element) => row.querySelector<HTMLElement>('[data-text]')
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement)
 
+// Updates to paragraph offsets on later pages must not mutate their DOM.
+export const pageBounds = new WeakMap<Node, { start: number; end: number }>()
+
 export function readSelection(
   root: HTMLElement,
   positions: Map<string, number>,
@@ -52,17 +55,15 @@ export function readSelection(
     return
   const range = selection.getRangeAt(0)
   function point(node: Node, offset: number, last: boolean): Point | undefined {
-    if (node === root || (node instanceof HTMLElement && node.hasAttribute('data-sl-from'))) {
+    if (node === root || pageBounds.has(node)) {
       const container = node as HTMLElement
       const atEnd = last || offset >= container.children.length
       const child =
         container.children[Math.max(0, Math.min(container.children.length - 1, offset - (last ? 1 : 0)))]
       if (!child) return
       const id = child.getAttribute('data-block')
-      const index =
-        id !== null
-          ? positions.get(id)
-          : Number(child.getAttribute(atEnd ? 'data-sl-to' : 'data-sl-from')) - (atEnd ? 1 : 0)
+      const page = pageBounds.get(child)
+      const index = id !== null ? positions.get(id) : page && (atEnd ? page.end - 1 : page.start)
       if (index === undefined || !blocks[index]) return
       return { index, offset: atEnd ? blocks[index].text.length : 0 }
     }

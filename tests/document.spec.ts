@@ -234,6 +234,8 @@ test('long documents keep the caret and native copy across unmounted paragraphs'
   const doc = editor(page)
   const scroll = page.locator('.sl-page-scroll')
   await expect(doc).toContainText('Абзац 999')
+  expect(await doc.locator('.sl-block-page').count()).toBeLessThan(10)
+  const first = await doc.locator('[data-block=p0]').elementHandle()
   await expect(doc).not.toContainText('Абзац 500')
   const ends = await doc.evaluate(el => {
     el.focus()
@@ -257,6 +259,7 @@ test('long documents keep the caret and native copy across unmounted paragraphs'
   await expect(middle).toHaveText('Анна')
   await page.keyboard.press('Enter')
   await page.keyboard.insertText('Проверка')
+  expect(await first.evaluate(el => el.isConnected)).toBe(true)
   await expect(doc.getByText('Проверка', { exact: true })).toBeInViewport()
   const cursor = await doc.getByText('Проверка', { exact: true }).elementHandle()
   await scroll.evaluate(el => {
@@ -281,5 +284,68 @@ test('long documents keep the caret and native copy across unmounted paragraphs'
     'Проверка',
     'Абзац 501',
   ])
+  await model.evaluate(({ host }) => host.dispose())
+})
+
+test('repeated paragraph breaks split a live page and join again without rebuilding distant rows', async ({
+  page,
+}) => {
+  const model = await setup(page, ['undo', 'redo'])
+  await model.evaluate(({ blocks, host, frame }) => {
+    blocks.splice(
+      0,
+      blocks.length,
+      ...Array.from({ length: 10000 }, (_, i) => ({
+        id: 'p' + i,
+        style: 'paragraph' as const,
+        text: 'Строка ' + i,
+      })),
+    )
+    if (frame.kind !== 'page' || frame.body.kind !== 'documentEditor') throw Error('Wrong fixture')
+    host.update({ ...frame, body: { ...frame.body, blocks: blocks.slice() } })
+  })
+  const doc = editor(page)
+  const first = await doc.locator('[data-block=p0]').elementHandle()
+  await doc.locator('[data-block=p9999] [data-text]').evaluate(el => {
+    const root = el.closest<HTMLElement>('.sl-document')!
+    root.focus({ preventScroll: true })
+    const text = el.firstChild as Text
+    getSelection()!.collapse(text, text.length)
+    for (let i = 0; i < 52; i++) {
+      root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    }
+  })
+  await page.keyboard.insertText('Последняя строка')
+  await expect(doc.getByText('Последняя строка', { exact: true })).toBeInViewport()
+  expect(await model.evaluate(m => m.blocks.length)).toBe(10052)
+  expect(await doc.locator('.sl-block-page').count()).toBeLessThan(12)
+  expect(await rows(page).count()).toBeLessThan(128)
+  const copy = await doc.evaluate(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(range)
+    const clipboardData = new DataTransfer()
+    el.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }))
+    const lines = clipboardData.getData('text/plain').split('\n')
+    return [lines.length, lines[0], lines[5020], lines[9999], lines.at(-1)]
+  })
+  expect(copy).toEqual([10052, 'Строка 0', 'Строка 5020', 'Строка 9999', 'Последняя строка'])
+  await doc.evaluate(el => {
+    for (let i = 0; i < 53; i++) {
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'z',
+          code: 'KeyZ',
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    }
+  })
+  await expect(doc.locator('[data-block=p9999]')).toBeInViewport()
+  expect(await model.evaluate(m => m.blocks.length)).toBe(10000)
+  expect(await first.evaluate(el => el.isConnected)).toBe(true)
   await model.evaluate(({ host }) => host.dispose())
 })

@@ -107,7 +107,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           // No monkey patch or observer is active during the measured samples.
           const typing = await measure(type)
           await app.flush()
-          const audit = async () => {
+          const audit = async (run = type) => {
             const encode = TextEncoder.prototype.encode,
               decode = TextDecoder.prototype.decode
             const put = IDBObjectStore.prototype.put
@@ -133,7 +133,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
                 characterData: true,
                 childList: true,
               })
-              type()
+              run()
               layout()
               const changes = observe.takeRecords()
               measures.mutations = changes.length
@@ -150,6 +150,22 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           const oneEdit = await audit()
           if (!line.isConnected || !doc.contains(getSelection().focusNode))
             throw Error('Lost editor selection')
+          const press = (key, code = key, metaKey = false) => {
+            const e = new KeyboardEvent('keydown', { key, code, metaKey, bubbles: true, cancelable: true })
+            if (doc.dispatchEvent(e)) throw Error('Editor ignored ' + key)
+          }
+          const enter = () => press('Enter')
+          const undo = () => press('z', 'KeyZ', true)
+          const splitUndo = await measure(() => {
+            enter()
+            layout()
+            undo()
+          }, 1)
+          await app.flush()
+          const oneBreak = await audit(enter)
+          undo()
+          await app.flush()
+          if (caret(blocks - 1).textContent !== line.textContent) throw Error('Structural undo lost text')
           const title = caret(0)
           let flip = false
           const preview = await measure(() => {
@@ -182,6 +198,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           }
           const scrollJump = await measure(jump, 1)
           if (!forward) await jump()
+          const pageNodes = doc.querySelectorAll('.sl-block-page').length
           const mountedBlocks = doc.querySelectorAll('[data-block]').length
           const visibleRows = target.querySelectorAll('.sl-window-row').length
           if (!target.querySelector('[aria-posinset="' + count + '"]'))
@@ -237,6 +254,8 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             openMs: Math.round(openMs),
             typing,
             oneEdit,
+            splitUndo,
+            oneBreak,
             preview,
             persist,
             navigation,
@@ -245,6 +264,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             bodySearchMs,
             visibleRows,
             mountedBlocks,
+            pageNodes,
           }
         },
         { count, blocks, samples },
@@ -252,6 +272,9 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
       assert.deepEqual(errors, [])
       assert(result.visibleRows > 0 && result.visibleRows < 40)
       assert(result.mountedBlocks <= 128)
+      assert(result.pageNodes < 16, 'Offscreen page wrappers leaked into the DOM')
+      if (blocks >= 1024)
+        assert(result.oneBreak.received < result.oneBreak.sent + 3072, 'A line break leaked the full order')
       assert.equal(result.oneEdit.elsewhere, 0)
       assert(result.oneEdit.received < result.oneEdit.sent + 128, 'Unrelated scene in the reply')
       assert.equal(result.oneEdit.rows.filter(r => r === 'body/1/b/' + blocks).length, 1)

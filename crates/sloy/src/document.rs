@@ -1,7 +1,9 @@
 //! A portable block document. The host owns native selection, composition
 //! and undo. Rust owns accepted blocks and validates every replacement.
 //! File bytes are addressed by ID and never encoded as JSON.
+mod order;
 use crate::{Changes, Records, View};
+use order::BlockOrder;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -154,6 +156,7 @@ pub enum EditorCommand {
 #[serde(rename_all = "camelCase")]
 pub enum DocumentRecord {
     Order(Vec<String>),
+    Chunks(Vec<String>),
     Block(Block),
 }
 
@@ -182,6 +185,7 @@ pub struct Document {
     // Once the frame is serialized the document is the sole owner again.
     blocks: Arc<Vec<Block>>,
     ids: HashSet<String>,
+    order: BlockOrder,
 }
 impl Default for Document {
     fn default() -> Self {
@@ -202,6 +206,7 @@ impl Document {
             }
         }
         Ok(Self {
+            order: BlockOrder::new(&blocks),
             blocks: Arc::new(blocks),
             ids,
         })
@@ -246,13 +251,7 @@ impl Document {
             .collect()
     }
     pub fn restore(mut rows: Records<DocumentRecord>) -> Result<Self, String> {
-        let index = rows
-            .iter()
-            .position(|(key, _)| key == "order")
-            .ok_or("Missing block order")?;
-        let (_, DocumentRecord::Order(order)) = rows.swap_remove(index) else {
-            return Err("Invalid block order".into());
-        };
+        let (layout, order) = BlockOrder::read(&mut rows)?;
         if order.is_empty() || order.len() != rows.len() {
             return Err("Inconsistent block count".into());
         }
@@ -282,11 +281,10 @@ impl Document {
         Ok(Self {
             blocks: Arc::new(blocks),
             ids: order.into_iter().collect(),
+            order: layout,
         })
     }
-    fn order(&self) -> DocumentRecord {
-        DocumentRecord::Order(self.blocks.iter().map(|b| b.id.clone()).collect())
-    }
+
     /// Write a new document to an empty collection once. Use apply_stored for edits.
     pub fn save<R>(
         &self,
@@ -294,7 +292,7 @@ impl Document {
         writes: &mut Changes<R>,
         wrap: impl Fn(DocumentRecord) -> R,
     ) {
-        writes.put_in(scope, "order", wrap(self.order()));
+        self.order.save(&self.blocks, scope, writes, &wrap);
         for block in self.blocks.iter() {
             writes.put_in(
                 scope,
@@ -362,7 +360,11 @@ impl Document {
         Ok((receipt, remove))
     }
     pub fn apply(&mut self, payload: &str) -> Result<DocumentChange, String> {
-        self.replace(payload).map(|(receipt, _)| receipt)
+        let (receipt, _) = self.replace(payload)?;
+        if receipt.structural {
+            self.order = BlockOrder::new(&self.blocks);
+        }
+        Ok(receipt)
     }
     /// Apply a delta and enqueue only changed records. Validation completes
     /// before any state is modified. The enclosing transaction can also save
@@ -376,7 +378,8 @@ impl Document {
     ) -> Result<DocumentChange, String> {
         let (change, remove) = self.replace(payload)?;
         if change.structural {
-            writes.put_in(scope, "order", wrap(self.order()));
+            self.order
+                .splice(&self.blocks, change, scope, writes, &wrap);
             for id in remove {
                 if !self.ids.contains(&id) {
                     writes.remove_in(scope, format!("b/{id}"));
@@ -465,7 +468,10 @@ mod tests {
         assert_eq!(ops["writes"][1], json!({"remove":["d","b/2"]}));
         let rows = vec![
             ("b/3".into(), DocumentRecord::Block(doc.blocks()[1].clone())),
-            ("order".into(), doc.order()),
+            (
+                "order".into(),
+                DocumentRecord::Order(vec!["1".into(), "3".into()]),
+            ),
             ("b/1".into(), DocumentRecord::Block(doc.blocks()[0].clone())),
         ];
         let restored = Document::restore(rows).unwrap();

@@ -1,4 +1,6 @@
 import { h } from './dom.js'
+import { reconcileChildren } from './reconcile.js'
+import { pageBounds } from './editor-selection.js'
 import { headingLevel, type DocumentBlock } from './editor-model.js'
 
 // Keep a single native editing root. Only long documents need pages. The
@@ -11,6 +13,7 @@ type Page = {
   start: number
   end: number
   height: number
+  offset: number
   mounted: boolean
 }
 function estimate(b: DocumentBlock) {
@@ -22,6 +25,7 @@ function estimate(b: DocumentBlock) {
 export class EditorPages {
   private pages: Page[] = []
   private mounted = new Set<Page>()
+  private folded = false
   private hidden = new Set<number>()
   private numbers = new Map<number, number>()
   private scroll?: HTMLElement
@@ -43,26 +47,25 @@ export class EditorPages {
       const d = headingLevel(b.style)
       if (d <= level && d < 4) level = 5
       if (level < 5) this.hidden.add(i)
-      else if (!readOnly && b.collapsed && d < 4) level = d
+      else if (!readOnly && b.collapsed && d < 4) {
+        level = d
+        this.folded = true
+      }
       if (b.style === 'number') this.numbers.set(i, ++number)
       else number = 0
     }
-    const fragment = document.createDocumentFragment()
     const add = (start: number, end: number) => {
-      const el = h('div', { 'data-sl-from': start, 'data-sl-to': end, class: 'sl-block-page' })
       let height = 0
       for (let i = start; i < end; i++) if (!this.hidden.has(i)) height += estimate(blocks[i])
-      const page = { el, start, end, height, mounted: false }
+      const page = { el: root, start, end, height, offset: 0, mounted: false }
       this.pages.push(page)
-      fragment.append(el)
       if (start <= stride || end === blocks.length) this.mount(page)
-      else this.placeholder(page)
     }
     add(0, 1)
     const last = blocks.length - 1
     for (let i = 1; i < last; i += stride) add(i, Math.min(i + stride, last))
     add(last, last + 1)
-    root.replaceChildren(fragment)
+    this.reconcile()
     queueMicrotask(() => {
       if (this.disposed) return
       const scroll = root.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? root.parentElement
@@ -75,12 +78,46 @@ export class EditorPages {
       this.update()
     })
   }
-  private placeholder(page: Page) {
-    page.el.contentEditable = 'false'
-    page.el.setAttribute('aria-hidden', 'true')
-    page.el.style.height = page.height + 'px'
-    page.mounted = false
-    this.mounted.delete(page)
+  // One spacer per offscreen interval, including across a distant selection.
+  // Hundreds of inert placeholder elements still cost style/layout time
+  // whenever an enclosing navigation pane becomes visible or hidden.
+  private reconcile() {
+    const children: HTMLElement[] = []
+    let i = 0
+    while (i < this.pages.length) {
+      const first = this.pages[i]
+      if (first.mounted) {
+        children.push(first.el)
+        i++
+        continue
+      }
+      const el = h('div', { class: 'sl-block-page', contenteditable: 'false', 'aria-hidden': 'true' })
+      let height = 0
+      while (i < this.pages.length && !this.pages[i].mounted) {
+        const page = this.pages[i++]
+        page.el = el
+        page.offset = height
+        height += page.height
+      }
+      const last = this.pages[i - 1]
+      pageBounds.set(el, {
+        get start() {
+          return first.start
+        },
+        get end() {
+          return last.end
+        },
+      })
+      el.style.height = height + 'px'
+      children.push(el)
+    }
+    reconcileChildren(this.root, children)
+  }
+  private bounds(page: Page) {
+    const rect = page.el.getBoundingClientRect()
+    if (page.mounted) return rect
+    const top = rect.top + page.offset
+    return { top, bottom: top + page.height }
   }
   private row(index: number) {
     const row = this.create(this.blocks[index])
@@ -91,31 +128,95 @@ export class EditorPages {
   }
   private mount(page: Page) {
     if (page.mounted) return
-    page.el.removeAttribute('contenteditable')
-    page.el.removeAttribute('aria-hidden')
-    page.el.style.removeProperty('height')
+    page.el = h('div', 'sl-block-page')
+    pageBounds.set(page.el, page)
     const fragment = document.createDocumentFragment()
     for (let i = page.start; i < page.end; i++) fragment.append(this.row(i))
     page.el.append(fragment)
     page.mounted = true
     this.mounted.add(page)
   }
-  private page(index: number) {
-    return this.pages[
-      index === 0
-        ? 0
-        : index === this.blocks.length - 1
-          ? this.pages.length - 1
-          : 1 + Math.floor((index - 1) / stride)
-    ]
+  private locate(index: number) {
+    let low = 0,
+      high = this.pages.length - 1
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (this.pages[mid].end <= index) low = mid + 1
+      else high = mid
+    }
+    return low
+  }
+  /** Patch a local split, join or short paste. Each mounted page can grow
+   * to twice its initial size before splitting. Other pages keep their
+   * measured heights, native selection targets and live media elements. */
+  splice(at: number, before: DocumentBlock[], insert: DocumentBlock[]) {
+    if (
+      this.blocks.length <= pageThreshold ||
+      this.folded ||
+      this.numbers.size ||
+      insert.length > stride * 2 ||
+      insert.some(b => b.collapsed || b.style === 'number')
+    )
+      return false
+    const i = this.locate(at)
+    const j = before.length ? this.locate(at + before.length - 1) : i
+    const page = this.pages[i],
+      end = this.pages[j]
+    const delta = insert.length - before.length
+    if (!page.mounted || !end.mounted || j - i > 1 || end.end + delta <= page.start) return false
+    if (i !== j) {
+      page.el.append(...Array.from(end.el.children))
+      end.el.remove()
+      this.mounted.delete(end)
+      this.pages.splice(j, 1)
+    }
+    const offset = at - page.start
+    for (const block of before) {
+      this.release(block.id)
+      page.el.children[offset].remove()
+    }
+    const fragment = document.createDocumentFragment()
+    for (let k = 0; k < insert.length; k++) fragment.append(this.row(at + k))
+    page.el.insertBefore(fragment, page.el.children[offset] ?? null)
+    page.end = end.end + delta
+    if (delta) {
+      for (let k = i + 1; k < this.pages.length; k++) {
+        this.pages[k].start += delta
+        this.pages[k].end += delta
+      }
+    }
+    let current = page
+    let position = i
+    while (current.end - current.start > stride * 2) {
+      const el = h('div', 'sl-block-page')
+      const tail = {
+        el,
+        start: current.start + stride,
+        end: current.end,
+        height: 0,
+        offset: 0,
+        mounted: true,
+      }
+      pageBounds.set(el, tail)
+      el.append(...Array.from(current.el.children).slice(stride))
+      current.el.after(el)
+      current.end = tail.start
+      this.pages.splice(++position, 0, tail)
+      this.mounted.add(tail)
+      current = tail
+    }
+    return true
   }
   at(index: number) {
-    const page = this.page(index)
-    this.mount(page)
+    const page = this.pages[this.locate(index)]
+    if (!page.mounted) {
+      this.mount(page)
+      this.reconcile()
+    }
     return page.el.children[index - page.start] as HTMLElement
   }
   replace(index: number) {
-    const page = this.page(index)
+    const page = this.pages[this.locate(index)]
     if (page.mounted) page.el.children[index - page.start]?.replaceWith(this.row(index))
   }
   // Binary search is independent of how far the scroll position jumps.
@@ -124,7 +225,7 @@ export class EditorPages {
       hi = this.pages.length - 1
     while (lo < hi) {
       const mid = (lo + hi) >>> 1
-      if (this.pages[mid].el.getBoundingClientRect().bottom <= y) lo = mid + 1
+      if (this.bounds(this.pages[mid]).bottom <= y) lo = mid + 1
       else hi = mid
     }
     return lo
@@ -138,7 +239,7 @@ export class EditorPages {
     const first = this.firstAfter(top - extra),
       last = this.firstAfter(bottom + extra)
     const anchor = this.pages[this.firstAfter(top)]
-    const before = anchor.el.getBoundingClientRect().top
+    const before = this.bounds(anchor).top
     const selection = getSelection()
     const leaving: Page[] = []
     for (const page of this.mounted) {
@@ -157,22 +258,25 @@ export class EditorPages {
       leaving.push(page)
     }
     let shifted = false
+    let changed = leaving.length > 0
     for (const page of leaving) {
       for (let i = page.start; i < page.end; i++) this.release(this.blocks[i].id)
-      page.el.replaceChildren()
-      this.placeholder(page)
+      page.mounted = false
+      this.mounted.delete(page)
     }
     for (let i = first; i <= last; i++) {
       const page = this.pages[i]
       if (!page.mounted && page.height > 0) {
+        changed = true
         if (page.start < anchor.start) shifted = true
         this.mount(page)
       }
     }
+    if (changed) this.reconcile()
     if (shifted) {
       // Preserve the reading position when estimated heights above it
       // become exact. Account for any native scroll anchoring first.
-      const delta = anchor.el.getBoundingClientRect().top - before
+      const delta = this.bounds(anchor).top - before
       if (Math.abs(delta) > 0.5) scroll.scrollTop += delta
     }
   }
