@@ -52,8 +52,8 @@
   background: var(--sl-panel);
 }
 [data-sl-surface='tint'] {
-  background: color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel));
-  color: var(--sl-accent);
+  background: var(--sl-secondary, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)));
+  color: var(--sl-on-secondary, var(--sl-accent));
 }
 [data-sl-surface='accent'] {
   background: var(--sl-accent);

@@ -182,8 +182,8 @@ async function checkCatalog(directory) {
       assert.equal(await page.locator('.sl-destination').count(), 19)
       await page.locator('[data-column=detail]').getByRole('button', { name: 'Оформление' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('radio', { name: 'Хвоя' }).click()
-      await dialog.getByRole('combobox').selectOption('bordered')
+      await dialog.getByRole('radio', { name: 'Material 3' }).click()
+      await dialog.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('bordered')
       await dialog.getByRole('button', { name: 'Код для проекта' }).click()
       const fromCatalog = await copiedSource(page, dialog, 'Копировать')
       assert(fromCatalog.includes('ButtonStyle::Bordered'))
@@ -201,17 +201,17 @@ async function checkCatalog(directory) {
       assert(await page.getByRole('radio', { name: 'Месяц' }).isChecked())
       assert.equal(await page.locator('.sl-destination').count(), 19)
       await page.goto(pathToFileURL(join(sdk, 'themes.html')).href)
-      await page.getByRole('button', { name: 'Хвоя' }).click()
-      await page.getByRole('combobox').selectOption('bordered')
+      await page.getByRole('button', { name: 'Material 3' }).click()
+      await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('bordered')
       assert.equal(
         await page.locator('code').textContent(),
         fromCatalog,
         'Theme recipes differ for the same settings',
       )
-      await page.getByRole('button', { name: 'Бумага' }).click()
-      await page.getByRole('combobox').selectOption('prominent')
+      await page.getByRole('button', { name: 'HIG' }).click()
+      await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('prominent')
       const fromFile = await copiedSource(page, page, 'Копировать Rust')
-      assert(fromFile.includes('Theme::new("paper")'))
+      assert(fromFile.includes('Theme::hig()'))
       return { fromCatalog, fromFile }
     } finally {
       await browser.close()

@@ -16,7 +16,7 @@ npm run dev
 
 ## Настроить оформление
 
-Выберите палитру в `index.html` через `<html lang="ru" data-sl-theme="forest">` или вызовите `scene.theme("forest")` в Rust. Встроены `iris`, `forest` и `paper`. `.theme("paper")` у представления меняет только это поддерево. Укажите `.button_style(sloy::ButtonStyle::Prominent).style("save")` у кнопки и добавьте в `theme.css` правило для неё.
+Выберите палитру в `index.html` через `<html lang="ru" data-sl-theme="material3">` или вызовите `scene.theme("material3")` в Rust. Встроены `hig` и `material3`. `.theme("hig")` у представления меняет только это поддерево. Укажите `.button_style(sloy::ButtonStyle::Prominent).style("save")` у кнопки и добавьте в `theme.css` правило для неё.
 
 ```css
 [data-sl-style="save"] {

@@ -2,6 +2,21 @@
 //! container, an HTML class list, or a string of arbitrary CSS declarations.
 use crate::{Scene, View};
 use serde::Serialize;
+use std::collections::BTreeMap;
+
+/// Optional color overrides. Each role has a light and a dark value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ColorRole {
+    Accent,
+    OnAccent,
+    Background,
+    Panel,
+    Text,
+    Muted,
+    Divider,
+    Danger,
+}
 
 /// A named palette from the app's stylesheet, with optional local metrics.
 /// Values are CSS pixels. Use the same theme on a scene or just one subtree.
@@ -16,6 +31,8 @@ pub struct Theme {
     spacing: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     control_height: Option<u8>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    colors: BTreeMap<ColorRole, [u32; 2]>,
 }
 impl Theme {
     pub fn new(name: impl Into<String>) -> Self {
@@ -23,6 +40,27 @@ impl Theme {
             name: name.into(),
             ..Self::default()
         }
+    }
+    pub fn hig() -> Self {
+        Self::new("hig")
+    }
+    pub fn material3() -> Self {
+        Self::new("material3")
+    }
+    /// Set two 24-bit 0xRRGGBB colors. The host automatically chooses
+    /// contrasting button text unless OnAccent is provided separately.
+    pub fn accent(self, light: u32, dark: u32) -> Self {
+        self.color(ColorRole::Accent, light, dark)
+    }
+    /// Assign a light/dark pair, for example `colors::hig::ORANGE`.
+    pub fn color_pair(self, role: ColorRole, [light, dark]: [u32; 2]) -> Self {
+        self.color(role, light, dark)
+    }
+    /// Only the low 24 bits of each color are used.
+    pub fn color(mut self, role: ColorRole, light: u32, dark: u32) -> Self {
+        self.colors
+            .insert(role, [light & 0xffffff, dark & 0xffffff]);
+        self
     }
     pub fn radius(mut self, px: u8) -> Self {
         self.radius = Some(px.min(48));
@@ -125,7 +163,7 @@ mod tests {
         let button = View::button("OK", 1)
             .style("old")
             .key("confirm")
-            .theme(Theme::new("forest").control_height(35).spacing(100))
+            .theme(Theme::material3().control_height(35).spacing(100))
             .button_style(ButtonStyle::Prominent)
             .style("save")
             .map(|a| a + 1);
@@ -134,10 +172,23 @@ mod tests {
             json!({
                 "kind":"keyed","key":"confirm","body":{
                     "kind":"styled",
-                    "style":{"theme":{"name":"forest","controlHeight":44,"spacing":64},"buttonStyle":"prominent","name":"save"},
+                    "style":{"theme":{"name":"material3","controlHeight":44,"spacing":64},"buttonStyle":"prominent","name":"save"},
                     "body":{"kind":"button","on":2,"text":"OK"}
                 }
             })
+        );
+    }
+
+    #[test]
+    fn colors_are_optional_24_bit_role_pairs() {
+        assert_eq!(to_value(Theme::hig()).unwrap(), json!({"name":"hig"}));
+        let theme =
+            Theme::material3()
+                .accent(0x102030, 0x345678)
+                .color(ColorRole::OnAccent, 0xffffffff, 0);
+        assert_eq!(
+            to_value(theme).unwrap(),
+            json!({"name":"material3","colors":{"accent":[0x102030,0x345678],"onAccent":[0xffffff,0]}})
         );
     }
 
@@ -146,11 +197,11 @@ mod tests {
         let page = || Scene::from(Page::new("Test", View::text("Body")));
         let sheet = |name: &str| Sheet::new(name, "Sheet", View::text("Body"), 0, 1);
         let first = page()
-            .theme("forest")
+            .theme("material3")
             .sheet(sheet("first"))
-            .theme("paper")
+            .theme("hig")
             .sheet(sheet("last"));
-        let second = page().sheet(sheet("last")).theme("paper");
+        let second = page().sheet(sheet("last")).theme("hig");
         assert_eq!(to_value(first).unwrap(), to_value(second).unwrap());
     }
 }

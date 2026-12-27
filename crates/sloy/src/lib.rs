@@ -67,6 +67,7 @@ impl<T: PartialEq> Navigation<T> {
     }
 }
 
+pub mod colors;
 mod layout;
 mod local;
 mod map;
@@ -78,7 +79,7 @@ pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextSt
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
 pub use state::{Observation, State};
-pub use style::{ButtonStyle, Theme, ViewStyle};
+pub use style::{ButtonStyle, ColorRole, Theme, ViewStyle};
 pub use view::{
     Column, Page, Placement, Scene, Search, Sheet, Split, Stack, ToolbarItem, Transition, UiApp,
     UiEvent, View,

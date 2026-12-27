@@ -14,7 +14,7 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 ```
 
 - Для собственного экрана с готовой навигацией и панелями можно подключить только `@sloy/ui/shell.css`. Для `View` подключите `@sloy/ui/base.css`, он включает стили оболочки.
-- Необязательный `@sloy/ui/themes.css` добавляет палитры `iris`, `forest` и `paper`. `bindAppearance()` синхронизирует светлый и тёмный режимы с системой и цветом PWA. `createThemeScope(element)` управляет палитрой отдельного поддерева. Своё оформление подключайте последним. [Примеры и переменные](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+- Необязательный `@sloy/ui/themes.css` добавляет палитры `hig` и `material3`. `bindAppearance()` синхронизирует светлый и тёмный режимы с системой и цветом PWA. `createThemeScope(element)` управляет палитрой отдельного поддерева. Своё оформление подключайте последним. [Примеры и переменные](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
 - `mountScene` монтирует Rust-модель `UiApp`. Для `sloy::Local<T>` используйте `mountLocal` с уникальным `key` и версией схемы.
 - `compileModule(url)` позволяет загружать Wasm параллельно с интерфейсом. Передайте готовый модуль в `mount`, `mountScene`, `mountLocal` или `connect`. Каждый вызов создаёт независимую модель.
 - `connect<Event, Frame>` даёт функцию синхронной отправки событий после загрузки модуля. Рендерить кадры можно через `createScene` или собственным кодом.

@@ -9,17 +9,16 @@
   --fill: var(--secondary, color-mix(in srgb, currentColor 6%, transparent));
   /* Unlike the sample, the editor has no Sloy :root. Its chrome follows
      the host even when the preview switches to the opposite scheme. */
-  --iris: #4549c2;
-  --forest: #00654f;
-  --paper: #963d20;
+  --hig: #0088ff;
+  --material3: #6750a4;
   --warning-ink: #992900;
-  --tint: var(--iris);
+  --tint: #0064bf;
 }
 @media (prefers-color-scheme: dark) {
   :host {
-    --iris: #b0baff;
-    --forest: #80e0bc;
-    --paper: #ffab8f;
+    --hig: #0091ff;
+    --material3: #d0bcff;
+    --tint: #6eb7ff;
     --warning-ink: #ffb79a;
   }
 }
@@ -29,11 +28,8 @@
     max(env(safe-area-inset-left), clamp(14px, 4vw, 32px));
   box-sizing: border-box;
 }
-:host([data-palette='forest']) {
-  --tint: var(--forest);
-}
-:host([data-palette='paper']) {
-  --tint: var(--paper);
+:host([data-palette='material3']) {
+  --tint: var(--material3);
 }
 .toolbar,
 .swatches,
@@ -80,14 +76,18 @@
   height: 12px;
   border-radius: 50%;
 }
-.iris {
-  background: var(--iris);
+.hig {
+  background: var(--hig);
 }
-.forest {
-  background: var(--forest);
+.material3 {
+  background: var(--material3);
 }
-.paper {
-  background: var(--paper);
+.clear {
+  min-width: 44px;
+  font-size: 21px;
+}
+.clear:disabled {
+  opacity: 0.4;
 }
 .mode,
 .pick {
@@ -131,6 +131,7 @@
   grid-area: sample;
   min-width: 0;
   background: var(--sl-soft);
+  color: var(--sl-text);
   border-radius: var(--radius, 18px);
   padding: 16px;
 }
@@ -182,7 +183,7 @@
   appearance: none;
   cursor: pointer;
   padding: 0 30px 0 12px;
-  max-width: 60%;
+  width: min(65%, 216px);
   text-overflow: ellipsis;
 }
 .choice::after {

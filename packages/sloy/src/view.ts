@@ -1,6 +1,6 @@
 import { h } from './dom.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
-import { styleBinding, type ViewStyle } from './style.js'
+import { colorHex, styleBinding, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { WindowRows } from './window.js'
@@ -32,6 +32,7 @@ type NodeView<M> =
   | { kind: 'navigationLink'; text: string; selected: boolean; on: M }
   | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
   | { kind: 'textEditor'; label: string; value: string; on: M }
+  | { kind: 'colorPicker'; label: string; value: number; on: M }
   | { kind: 'picker'; label: string; value: string; options: readonly (readonly [string, string])[]; on: M }
   | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
 type ElementView<M> = NodeView<M> | { kind: 'styled'; style: ViewStyle; body: NodeView<M> }
@@ -119,6 +120,21 @@ function create(kind: Mounted<unknown>['kind']): HTMLElement {
       })
       return input
     }
+    case 'colorPicker':
+      return h(
+        'div',
+        { class: 'sl-color-picker', role: 'group' },
+        h('span'),
+        h('input', { type: 'color' }),
+        h('input', {
+          type: 'text',
+          autocomplete: 'off',
+          autocapitalize: 'none',
+          spellcheck: 'false',
+          maxlength: 7,
+          dir: 'ltr',
+        }),
+      )
     case 'picker':
       return h('label', 'sl-picker', h('span'), h('select'))
     case 'toggle':
@@ -178,6 +194,32 @@ function mountNode<M>(kind: Mounted<M>['kind'], key: string | undefined, sink: S
             sink({ action: node.submit })
           }
         }
+      break
+    }
+    case 'colorPicker': {
+      const swatch = el.children[1] as HTMLInputElement
+      const hex = el.lastElementChild as HTMLInputElement
+      const accept = (value: string) => {
+        nativeEdit(el)
+        sink({ input: [node.on!, value] })
+      }
+      swatch.oninput = () => accept(swatch.value)
+      hex.oninput = () => {
+        if (/^#?[a-f\d]{6}$/i.test(hex.value)) {
+          hex.removeAttribute('aria-invalid')
+          accept('#' + hex.value.slice(-6).toLowerCase())
+        } else hex.setAttribute('aria-invalid', 'true')
+      }
+      hex.onblur = () => {
+        hex.value = node.value!
+        hex.removeAttribute('aria-invalid')
+      }
+      hex.onkeydown = e => {
+        if (e.key !== 'Escape' && e.key !== 'Enter') return
+        e.preventDefault()
+        e.stopPropagation()
+        hex.blur()
+      }
       break
     }
     case 'picker': {
@@ -363,6 +405,26 @@ function patch<M>(
       node.value = view.value
       // Native editing can change a control even if the model rejected its event.
       if (!composing.has(field) && field.value !== view.value) field.value = view.value
+      break
+    }
+    case 'colorPicker': {
+      const swatch = el.children[1] as HTMLInputElement
+      const hex = el.lastElementChild as HTMLInputElement
+      const changed = node.text !== view.label
+      if (changed) {
+        el.firstElementChild!.textContent = node.text = view.label
+        el.setAttribute('aria-label', view.label)
+        swatch.setAttribute('aria-label', view.label)
+        hex.setAttribute('aria-label', view.label + ' · HEX')
+      }
+      const value = colorHex(view.value)
+      if (swatch.value !== value) swatch.value = value
+      // An incomplete edit stays local until all six digits are present.
+      if (changed || node.value !== value || !hex.hasAttribute('aria-invalid')) {
+        if (hex.value !== value) hex.value = value
+        hex.removeAttribute('aria-invalid')
+      }
+      node.value = value
       break
     }
     case 'picker': {

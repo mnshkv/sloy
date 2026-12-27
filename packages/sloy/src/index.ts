@@ -3,10 +3,25 @@ export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
 export * from './view.js'
-export type { Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle } from './layout.js'
+export type {
+  Align,
+  Anchor as StackAnchor,
+  Insets,
+  Justify,
+  Layout as ViewLayout,
+  Length,
+  Surface as SurfaceRole,
+  TextStyle,
+} from './layout.js'
 export {
   bindAppearance,
   createThemeScope,
+  colorHex,
+  colorLuminance,
+  colorVariables,
+  contrastingInk,
+  type ColorRole,
+  type ColorPair,
   type Appearance,
   type Theme,
   type ViewStyle,

@@ -53,6 +53,7 @@ function copySource() {
     'package-lock.json',
     'gitignore',
     'tsconfig.json',
+    'palettes.json',
     '.gitignore',
   ])
   const exclude = new Set([

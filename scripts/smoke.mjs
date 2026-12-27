@@ -11,7 +11,7 @@ import { createApp, version } from './new.mjs'
 import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
-const palettes = { minimal: 'forest', stack: 'iris', split: 'paper' }
+const palettes = { minimal: 'material3', stack: 'hig', split: 'hig' }
 const title = 'Тест "UI" </title><b>& $&'
 const temp = mkdtempSync(join(tmpdir(), 'sloy-sdk-'))
 const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
@@ -250,13 +250,13 @@ async function checkThemeGuide(cwd) {
       assert.equal(await button.evaluate(el => getComputedStyle(el).borderRadius), '10px')
       assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 53, 129)')
       const local = page.locator('.sl-form-list')
-      assert.equal(await local.getAttribute('data-sl-theme'), 'paper')
-      assert.equal(await local.evaluate(el => getComputedStyle(el).borderRadius), '6px')
+      assert.equal(await local.getAttribute('data-sl-theme'), 'hig')
+      assert.equal(await local.evaluate(el => getComputedStyle(el).borderRadius), '16px')
       const swatch = page.locator('meta[name=theme-color]')
-      assert.equal(await swatch.getAttribute('content'), 'rgb(235, 244, 239)')
+      assert.equal(await swatch.getAttribute('content'), 'rgb(254, 247, 255)')
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
-      assert.equal(await swatch.getAttribute('content'), 'rgb(16, 36, 29)')
+      assert.equal(await swatch.getAttribute('content'), 'rgb(20, 18, 24)')
       assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(176, 200, 255)')
       await local.evaluate(el => el.setAttribute('data-sl-theme', 'ocean'))
       assert.equal(await local.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(25, 39, 57)')

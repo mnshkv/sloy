@@ -213,7 +213,7 @@
   text-align: start;
   padding: var(--sl-button-padding, 9px 0);
   font-weight: var(--sl-button-weight, 500);
-  color: var(--sl-button-ink, var(--sl-accent));
+  color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
 }
 :is(.sl-form-list, .sl-form-body) > .sl-field {
   border: 0;
@@ -309,7 +309,7 @@
   font: inherit;
   font-size: max(1rem, 16px);
   text-align: end;
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -393,9 +393,9 @@
   display: none;
 }
 .sl-split:not([data-layout='stack']) .sl-link[aria-current='page'] {
-  color: var(--sl-text);
   font-weight: 600;
-  background: color-mix(in srgb, var(--sl-bright) 31%, var(--sl-panel));
+  background: var(--sl-secondary, color-mix(in srgb, var(--sl-bright) 31%, var(--sl-panel)));
+  color: var(--sl-on-secondary, var(--sl-text));
 }
 :is(.sl-form-list, .sl-form-body):has(> .sl-link) {
   padding: 6px;

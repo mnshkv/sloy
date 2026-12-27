@@ -10,7 +10,7 @@
 
 Поддерживаются `Page`, `Stack`, `Split`, `Sheet`, `ToolbarItem`, `View::column`, `row`, `section`, `list`, `navigation_link`, `heading`, `text`, `field`, `submit_field`, `text_editor`, `picker`, `button`, `toggle`, `switch`, `segmented`, `stepper`, `slider`, `progress`, `labeled`, `disclosure`, `destination`, `code` и `copyable_code`. Для подвижных элементов списка задавайте `.key(id)`. Ключ должен быть уникальным внутри родителя. Модель передаёт роли команд. Направление панели, доступная высота, анимация и жесты обрабатываются браузерным слоем.
 
-Для темы сцены используйте `scene.theme(Theme::new("forest").radius(16))`. Для отдельной группы есть `view.theme("paper")`. Кнопка `View::button("Сохранить", action).button_style(ButtonStyle::Prominent).style("save")` получает селектор `[data-sl-style="save"]`. Имена палитр определяются в CSS. [Пример оформления](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+Для темы сцены используйте `scene.theme(Theme::material3().radius(16))`. Для отдельной группы есть `view.theme("hig")`. Кнопка `View::button("Сохранить", action).button_style(ButtonStyle::Prominent).style("save")` получает селектор `[data-sl-style="save"]`. Имена палитр определяются в CSS. [Пример оформления](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
 
 Для поиска в колонке используйте `Page::searchable(Search::new("Поиск", &self.query, Action::Query))`. Модель получает строку в `UiEvent::Input`. Кнопку возврата к списку можно пометить `.collapsed_only()`, тогда она исчезнет при размещении колонок рядом.
 

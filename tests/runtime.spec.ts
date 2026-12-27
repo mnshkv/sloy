@@ -1289,7 +1289,7 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
   const result = await page.evaluate(async entry => {
     const ui: UI = await import(entry)
     const html = document.documentElement
-    html.dataset.slTheme = 'paper'
+    html.dataset.slTheme = 'hig'
     html.style.setProperty('--sl-radius', '11px', 'important')
     const root = document.querySelector('main')!
     const log: unknown[] = []
@@ -1309,7 +1309,7 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
               body: styled
                 ? {
                     kind: 'styled' as const,
-                    style: { theme: { name: 'paper', radius: 0 }, name: 'project' },
+                    style: { theme: { name: 'hig', radius: 0 }, name: 'project' },
                     body: field,
                   }
                 : field,
@@ -1329,7 +1329,7 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
         },
       }
       return styled
-        ? { kind: 'themed', theme: { name: 'forest', radius: 22, spacing: 0, controlHeight: 2 }, base }
+        ? { kind: 'themed', theme: { name: 'material3', radius: 22, spacing: 0, controlHeight: 2 }, base }
         : base
     }
     scene.update(frame(false, 'old'))
@@ -1388,9 +1388,9 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
     }
   }, './index.js')
   expect(result.changed).toEqual({
-    name: 'forest',
+    name: 'material3',
     style: 'project',
-    local: 'paper',
+    local: 'hig',
     radius: '0px',
     button: '22px',
     height: '44px',
@@ -1399,7 +1399,7 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
     parent: 'sl-column',
   })
   expect(result.removed).toEqual([false, false, false, false])
-  expect(result.restored).toEqual(['paper', '11px', 'important'])
+  expect(result.restored).toEqual(['hig', '11px', 'important'])
   expect(result.after).toEqual(result.restored)
   expect(result.same).toBe(true)
   expect(result.touched).toEqual([])
@@ -1470,16 +1470,16 @@ test('appearance syncs the PWA theme color with system, app and custom palettes,
   }, './index.js')
   await expect(html).toHaveAttribute('data-theme', 'light')
   await expect(meta).toHaveAttribute('content', 'rgb(243, 243, 246)')
-  await scope.evaluate(({ theme }) => theme.update({ name: 'forest' }))
-  await expect(meta).toHaveAttribute('content', 'rgb(235, 244, 239)')
+  await scope.evaluate(({ theme }) => theme.update({ name: 'material3' }))
+  await expect(meta).toHaveAttribute('content', 'rgb(254, 247, 255)')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(html).toHaveAttribute('data-theme', 'dark')
-  await expect(meta).toHaveAttribute('content', 'rgb(16, 36, 29)')
+  await expect(meta).toHaveAttribute('content', 'rgb(20, 18, 24)')
   await scope.evaluate(({ appearance }) => appearance.setMode('light'))
-  await expect(meta).toHaveAttribute('content', 'rgb(235, 244, 239)')
+  await expect(meta).toHaveAttribute('content', 'rgb(254, 247, 255)')
   await scope.evaluate(({ appearance }) => appearance.setMode('system'))
   await expect(html).toHaveAttribute('data-theme', 'dark')
-  await page.addStyleTag({ content: ':root[data-sl-theme="forest"]{--sl-soft:#1d2e44}' })
+  await page.addStyleTag({ content: ':root[data-sl-theme="material3"]{--sl-soft:#1d2e44}' })
   await scope.evaluate(({ appearance }) => appearance.refresh())
   await expect(meta).toHaveAttribute('content', 'rgb(29, 46, 68)')
   await scope.evaluate(({ appearance, theme }) => {
@@ -1530,7 +1530,7 @@ test('built-in button styles keep readable text on day and night surfaces and ac
     const values = []
     const surface = ui.h('div')
     document.body.append(surface)
-    for (const name of ['', 'iris', 'forest', 'paper'])
+    for (const name of ['', 'material3', 'hig'])
       for (const scheme of ['light', 'dark'] as const) {
         scope.update({ name })
         color.setMode(scheme)
@@ -1554,7 +1554,7 @@ test('built-in button styles keep readable text on day and night surfaces and ac
     scope.dispose()
     return values
   }, './index.js')
-  expect(measurements).toHaveLength(80)
+  expect(measurements).toHaveLength(60)
   for (const value of measurements) {
     expect(value.contrast, value.which).toBeGreaterThanOrEqual(4.5)
     expect(value.height, value.which).toBeGreaterThanOrEqual(44)
@@ -1743,4 +1743,58 @@ test('removing a layout modifier restores existing CSS and leaves unrelated inli
     edited: ['min(100%, 160px)', '82px', 'tint', 'caption'],
     removed: ['185px', 'important', '82px', false, true],
   })
+})
+
+test('color pairs own only their overrides and restore previous inline priority and PWA color', async ({
+  page,
+}) => {
+  await page.addStyleTag({ url: './themes.css' })
+  const scope = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const html = document.documentElement
+    document.head.append(ui.h('meta', { name: 'theme-color', content: '#777777' }))
+    html.style.setProperty('--sl-accent', 'gold', 'important')
+    const appearance = ui.bindAppearance('light')
+    const theme = ui.createThemeScope(html)
+    const settings: Parameters<typeof theme.update>[0] = {
+      name: 'hig',
+      colors: { background: [0x010104, 0x030203], accent: [0x000000, 0xffcc00] },
+    }
+    theme.update(settings)
+    const el = ui.h('button', 'sl-button', 'Save')
+    document.querySelector('main')!.append(el)
+    return { appearance, theme, settings }
+  }, './index.js')
+  const meta = page.locator('meta[name=theme-color]')
+  await expect(meta).toHaveAttribute('content', 'rgb(1, 1, 4)')
+  await expect(action(page, 'Save')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  expect(
+    await scope.evaluate(({ theme, settings }) => {
+      const ob = new MutationObserver(() => {})
+      ob.observe(document.documentElement, { attributes: true })
+      theme.update(settings)
+      const count = ob.takeRecords().length
+      ob.disconnect()
+      return count
+    }),
+  ).toBe(0)
+  await scope.evaluate(({ appearance }) => appearance.setMode('dark'))
+  await expect(meta).toHaveAttribute('content', 'rgb(3, 2, 3)')
+  await expect(action(page, 'Save')).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await scope.evaluate(({ theme }) =>
+    theme.update({ name: 'hig', colors: { background: [0xdddddd, 0x141516] } }),
+  )
+  await expect(meta).toHaveAttribute('content', 'rgb(20, 21, 22)')
+  await scope.evaluate(({ theme, appearance }) => {
+    theme.dispose()
+    appearance.dispose()
+  })
+  expect(
+    await page.evaluate(() => [
+      document.documentElement.style.getPropertyValue('--sl-accent'),
+      document.documentElement.style.getPropertyPriority('--sl-accent'),
+      document.documentElement.style.getPropertyValue('--sl-soft'),
+    ]),
+  ).toEqual(['gold', 'important', ''])
+  await expect(meta).toHaveAttribute('content', '#777777')
 })

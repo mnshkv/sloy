@@ -27,7 +27,7 @@ npm run dev
 | `--template stack` или без параметра | Список и переход на второй экран с правкой и отменой |
 | `--template split` или `--split` | Адаптивные колонки, фильтр, поиск и избранное |
 | `--name "Название"` | Название экрана, вкладки и установленной PWA. По умолчанию берётся имя каталога |
-| `--theme iris`, `--theme forest` или `--theme paper` | Палитра проекта и стартовый цвет PWA. Без параметра сохраняется исходный вид шаблона |
+| `--theme hig` или `--theme material3` | Палитра проекта и стартовый цвет PWA. По умолчанию выбрана HIG |
 
 ## Установить CLI из локального архива
 
@@ -36,7 +36,7 @@ npm run dev
 ```sh
 npm install --no-save ./sloy-sdk-0.2.0-alpha.1.tgz
 ./node_modules/.bin/sloy doctor --json
-./node_modules/.bin/sloy create ./Example --template split --theme paper
+./node_modules/.bin/sloy create ./Example --template split --theme hig
 cd Example
 npm ci
 ../node_modules/.bin/sloy dev

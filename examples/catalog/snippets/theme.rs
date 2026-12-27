@@ -16,4 +16,8 @@ View::column([
     ),
 ])
 .style("sample-section")
-.theme("paper")
+.theme(
+    sloy::Theme::hig().accent(
+        0x6155f5, 0x6d7cff,
+    ),
+)

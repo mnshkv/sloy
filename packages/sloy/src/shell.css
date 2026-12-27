@@ -131,18 +131,21 @@ svg {
   color: var(--sl-button-ink, var(--sl-on-accent));
 }
 .sl-button[data-sl-button-style='tinted'] {
-  background: var(--sl-button-fill, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)));
-  color: var(--sl-button-ink, var(--sl-accent));
+  background: var(
+    --sl-button-fill,
+    var(--sl-secondary, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)))
+  );
+  color: var(--sl-button-ink, var(--sl-on-secondary, var(--sl-accent)));
 }
 .sl-button[data-sl-button-style='bordered'] {
   box-shadow: inset 0 0 0 1px currentColor;
 }
 .sl-button:is([data-sl-button-style='plain'], [data-sl-button-style='bordered']) {
   background: var(--sl-button-fill, transparent);
-  color: var(--sl-button-ink, var(--sl-accent));
+  color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
 }
 .sl-button[data-sl-button-style='destructive'] {
-  color: var(--sl-button-ink, var(--sl-danger));
+  color: var(--sl-button-ink, var(--sl-critical, var(--sl-danger)));
   background: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 6%, var(--sl-panel)));
 }
 @media (forced-colors: active) {
@@ -213,7 +216,7 @@ svg {
 }
 .sl-mark {
   font-weight: 600;
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
 }
 .sl-menu hr {
   height: 1px;
@@ -251,7 +254,7 @@ svg {
 .sl-sheet-head button {
   padding: 8px 0;
   font-size: 15px;
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
   min-height: 44px;
 }
 .sl-sheet-head .sl-cancel {
@@ -271,14 +274,14 @@ svg {
 }
 .sl-error {
   font-size: 14px;
-  color: var(--sl-danger);
+  color: var(--sl-critical, var(--sl-danger));
   overflow-wrap: anywhere;
 }
 .sl-error:empty {
   display: none;
 }
 .sl-danger {
-  color: var(--sl-danger) !important;
+  color: var(--sl-critical, var(--sl-danger)) !important;
 }
 .sl-confirm {
   width: 310px;
@@ -301,7 +304,7 @@ svg {
 }
 .sl-confirm-actions button {
   flex: 1;
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
   padding: 12px 2px;
 }
 .sl-confirm-actions button + button {

@@ -14,10 +14,11 @@
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
+| ColorPicker | `View::color_picker(label, 0x0088ff, on)` | `Input(on, "#0088ff")` при выборе цвета или полном вводе HEX |
 | Slider | `View::slider(label, n, 0..=10, on)` | `Input(on, text)`. Преобразуйте текст в `i32` |
 | Stepper | `View::stepper(label, n, 0..=10, on)` | `Input(on, text)` со следующим допустимым значением |
 | Button | `View::button(label, on)` | `Action(on)`. Вариант меняется через `.button_style(ButtonStyle::Prominent)` |
-| Theme | `view.theme("paper")` | Меняет оформление группы вместе с дочерними элементами |
+| Theme | `view.theme("hig")` | Меняет оформление группы вместе с дочерними элементами |
 | Progress | `View::progress(label, n, total)` | Значение от нуля до `total`. Нулевой предел включает неопределённый прогресс |
 | Labeled | `View::labeled(label, value)` | Подпись и значение в одной строке |
 | Disclosure | `View::disclosure(title, open, on, children)` | `Toggle(on, bool)`. Скрытые элементы остаются смонтированы и исключаются из фокуса |

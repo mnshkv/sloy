@@ -7,13 +7,13 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
 export const templates = ['minimal', 'stack', 'split']
-const colors = { iris: '#f5f5f9', forest: '#ebf4ef', paper: '#f5efe4' }
+const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
 /** Create a self-contained app. No package installation or registry is used. */
 export function createApp(
   directory,
-  { split = false, template = split ? 'split' : 'stack', name, theme } = {},
+  { split = false, template = split ? 'split' : 'stack', name, theme = 'hig' } = {},
 ) {
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))

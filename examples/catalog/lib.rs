@@ -511,7 +511,7 @@ impl UiApp for Catalog {
                     Cancel,
                     Confirm,
                 ))
-                .theme(editor.draft.theme());
+                .theme(editor.draft.controls());
         }
         let scene = scene.theme(self.appearance.get().theme());
         if let Some(value) = &self.modal {

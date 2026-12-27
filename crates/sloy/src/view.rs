@@ -110,6 +110,11 @@ pub enum View<M> {
         value: String,
         on: M,
     },
+    ColorPicker {
+        label: String,
+        value: u32,
+        on: M,
+    },
     Picker {
         label: String,
         value: String,
@@ -284,6 +289,15 @@ impl<M> View<M> {
         Self::TextEditor {
             label: label.into(),
             value: value.into(),
+            on,
+        }
+    }
+    /// The swatch and exact HEX field share one value. UiEvent::Input
+    /// delivers a complete lowercase #rrggbb string for either control.
+    pub fn color_picker(label: impl Into<String>, value: u32, on: M) -> Self {
+        Self::ColorPicker {
+            label: label.into(),
+            value: value & 0xffffff,
             on,
         }
     }

@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const usage = `Sloy ${version}
 
-  sloy create <каталог> [--template minimal|stack|split] [--name "Название"] [--theme iris|forest|paper]
+  sloy create <каталог> [--template minimal|stack|split] [--name "Название"] [--theme hig|material3]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy --version

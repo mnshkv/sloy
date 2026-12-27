@@ -170,7 +170,7 @@
   font-size: 1.15rem;
   font-weight: 600;
   background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
 }
 .sl-symbol:empty,
 .sl-destination-text span:empty {
@@ -296,7 +296,7 @@
   display: none;
 }
 .sl-split:not([data-layout='stack']) .sl-destination[aria-current='page'] {
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
 }
 .sl-split:not([data-layout='stack']) .sl-destination[aria-current='page'] .sl-symbol {
   background: var(--sl-accent);
@@ -304,7 +304,7 @@
 }
 @media (hover: hover) {
   .sl-destination:hover .sl-destination-text > span:first-child {
-    color: var(--sl-accent);
+    color: var(--sl-action, var(--sl-accent));
   }
 }
 
@@ -313,10 +313,51 @@
   margin: 6px 0 -6px auto;
   min-height: 44px;
   min-width: 44px;
-  color: var(--sl-accent);
+  color: var(--sl-action, var(--sl-accent));
   border-radius: var(--sl-control-radius, var(--sl-radius, 10px));
   font: 550 0.88rem/1.2 var(--sl-font, system-ui, sans-serif);
 }
 .sl-copy:focus-visible {
   outline-offset: 1px;
+}
+
+.sl-color-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 6.6rem);
+  align-items: center;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.sl-color-picker input {
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sl-control-radius, 12px);
+  background: transparent;
+}
+.sl-color-picker input[type='color'] {
+  padding: 5px;
+  cursor: pointer;
+}
+.sl-color-picker input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.sl-color-picker input::-webkit-color-swatch {
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--sl-text) 20%, transparent);
+}
+.sl-color-picker input[type='text'] {
+  font:
+    16px ui-monospace,
+    monospace;
+  text-align: center;
+  border: 1px solid var(--sl-line);
+  caret-color: var(--sl-accent);
+}
+.sl-color-picker input[aria-invalid] {
+  border-color: var(--sl-danger);
 }

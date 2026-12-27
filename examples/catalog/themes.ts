@@ -1,6 +1,19 @@
 // A self-contained reference using the public Sloy renderer. Open themes.html
 // directly, without a compiler, a local server or a connection to the network.
-import { createThemeScope, createView, h, type ButtonStyle, type View } from '@sloy/ui'
+import palettes from './palettes.json'
+import {
+  colorVariables,
+  colorLuminance,
+  colorHex,
+  contrastingInk,
+  type ColorRole,
+  type ColorPair,
+  createThemeScope,
+  createView,
+  h,
+  type ButtonStyle,
+  type View,
+} from '@sloy/ui'
 import base from '@sloy/ui/base.css?inline'
 import presets from '@sloy/ui/themes.css?inline'
 import layout from './themes.css?inline'
@@ -14,12 +27,34 @@ const doc = host.attachShadow({ mode: 'open' })
 // including the code block and its copy action, come from the package.
 const scoped = (css: string) => css.replaceAll(':root', '.sample')
 const style = h('style', {}, scoped(base + '\n' + presets) + '\n' + layout)
-const custom = h('style')
 const colors = [
-  ['iris', 'Ирис'],
-  ['forest', 'Хвоя'],
-  ['paper', 'Бумага'],
+  ['hig', 'HIG'],
+  ['material3', 'Material 3'],
 ] as const
+type Palette = keyof typeof palettes
+const roles: Record<ColorRole, string> = {
+  accent: 'Акцент',
+  onAccent: 'Текст на акценте',
+  background: 'Фон',
+  panel: 'Поверхность',
+  text: 'Текст',
+  muted: 'Подписи',
+  divider: 'Разделитель',
+  danger: 'Ошибка',
+}
+const keys = Object.keys(colorVariables) as ColorRole[]
+let custom: Partial<Record<ColorRole, ColorPair>> = {}
+const role = h(
+  'select',
+  { 'aria-label': 'Роль' },
+  ...keys.map(key => h('option', { value: key }, roles[key])),
+)
+const swatch = h('select', { 'aria-label': 'Палитра' })
+const clear = h(
+  'button',
+  { type: 'button', class: 'reset clear', 'aria-label': 'Сбросить цвет', title: 'Сбросить цвет' },
+  '↺',
+)
 const variants: Record<ButtonStyle, string> = {
   prominent: 'Акцентная',
   tinted: 'С оттенком',
@@ -27,7 +62,7 @@ const variants: Record<ButtonStyle, string> = {
   plain: 'Текстовая',
   destructive: 'Удаление',
 }
-const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Палитра' })
+const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Тема' })
 const dark = h('input', { type: 'checkbox' })
 dark.checked = matchMedia('(prefers-color-scheme: dark)').matches
 const mode = h('label', 'mode', h('span', 'mode-label', 'Тёмная'), dark)
@@ -47,7 +82,7 @@ function metric(label: string, min: number, max: number) {
 const radius = metric('Скругление', 0, 30)
 const spacing = metric('Интервал', 8, 30)
 const height = metric('Высота кнопки', 44, 64)
-const picker = h('input', { type: 'color', 'aria-label': 'Выбрать цвет акцента' })
+const picker = h('input', { type: 'color', 'aria-label': 'Выбрать цвет' })
 const hex = h('input', {
   type: 'text',
   'aria-label': 'Цвет в HEX',
@@ -56,7 +91,8 @@ const hex = h('input', {
   maxlength: 7,
 })
 const reset = h('button', { type: 'button', class: 'reset' }, 'Сбросить')
-const accent = h('div', 'accent', h('label', 'pick', 'Акцент', picker), hex)
+const channel = h('span')
+const accent = h('div', 'accent', h('label', 'pick', channel, picker), hex, clear)
 const note = h('p', { role: 'status', class: 'note' })
 const code = h('div', 'code')
 const rust = h('button', { type: 'button' }, 'Rust')
@@ -67,6 +103,8 @@ const controls = h(
   'section',
   { class: 'settings', 'aria-label': 'Настройки компонентов' },
   h('label', 'choice', 'Стиль кнопки', variant),
+  h('label', 'choice', 'Роль', role),
+  h('label', 'choice', 'Палитра', swatch),
   accent,
   radius.row,
   spacing.row,
@@ -74,10 +112,10 @@ const controls = h(
   h('div', 'footer', note, reset),
 )
 const result = h('section', { class: 'result', 'aria-label': 'Код для проекта' }, target, code, tip)
-doc.append(style, custom, top, h('div', 'workbench', controls, sample), result)
+doc.append(style, top, h('div', 'workbench', controls, sample), result)
 const theme = createThemeScope(sample)
 const recipe = createView<never>(code, () => {})
-let palette: string = 'iris',
+let palette: Palette = 'hig',
   active = true,
   count = 2,
   period = 'week',
@@ -94,67 +132,53 @@ const preview = createView<string>(sample, event => {
   paint()
 })
 
-// Read both modes from the actual CSS. The exported colors therefore follow
-// changes to the shipped palettes and do not depend on the viewer's OS mode.
-function toHex(rgb: string) {
-  return (
-    '#' +
-    rgb
-      .match(/\d+/g)!
-      .slice(0, 3)
-      .map(n => Number(n).toString(16).padStart(2, '0'))
-      .join('')
-  )
-}
-function readSwatch(scheme: 'light' | 'dark') {
-  sample.dataset.theme = scheme
-  const probe = h('span')
-  probe.style.cssText =
-    'position:absolute;visibility:hidden;color:var(--sl-accent);background:var(--sl-soft);border-color:var(--sl-on-accent)'
-  sample.append(probe)
-  const swatch = getComputedStyle(probe)
-  const value = {
-    color: toHex(swatch.color),
-    ink: toHex(swatch.borderTopColor),
-    surface: toHex(swatch.backgroundColor),
-  }
-  probe.remove()
-  return value
-}
-type Swatch = ReturnType<typeof readSwatch>
-let light: Swatch, night: Swatch
-const current = () => (dark.checked ? night : light)
-function luminance(value: string) {
-  const [r, g, b] = value
-    .slice(1)
-    .match(/../g)!
-    .map(hex => {
-      const x = parseInt(hex, 16) / 255
-      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
-    })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+const currentRole = () => role.value as ColorRole
+const channelIndex = () => (dark.checked ? 1 : 0)
+function pair(key: ColorRole): ColorPair {
+  const set = custom[key]
+  if (set) return set
+  if (key === 'onAccent' && custom.accent)
+    return [contrastingInk(custom.accent[0]), contrastingInk(custom.accent[1])]
+  const [light, night] = palettes[palette].colors[key]
+  return [parseInt(light, 16), parseInt(night, 16)]
 }
 function changeColor(value: string) {
-  const swatch = current()
-  swatch.color = value
-  const brightness = luminance(value) + 0.05
-  swatch.ink = brightness / 0.05 >= 1.05 / brightness ? '#000000' : '#ffffff'
-  showCSS = true
+  const next: [number, number] = [...pair(currentRole())]
+  next[channelIndex()] = parseInt(value.slice(-6), 16)
+  custom[currentRole()] = next
   saved = false
   paint()
 }
-function load(id: string) {
+function load(id: Palette) {
   palette = id
-  custom.textContent = ''
-  theme.update({ name: id })
-  const defaults = getComputedStyle(sample)
-  radius.input.value = String(parseFloat(defaults.getPropertyValue('--sl-radius')))
-  spacing.input.value = String(parseFloat(defaults.getPropertyValue('--sl-spacing')))
-  height.input.value = String(parseFloat(defaults.getPropertyValue('--sl-control-height')))
-  light = readSwatch('light')
-  night = readSwatch('dark')
+  const preset = palettes[id]
+  radius.input.value = String(preset.radius)
+  spacing.input.value = String(preset.spacing)
+  height.input.value = String(preset.height)
+  swatch.replaceChildren(
+    h('option', { value: '', disabled: true }, 'По умолчанию'),
+    ...preset.swatches.map(([label], i) => h('option', { value: String(i) }, label)),
+  )
   saved = false
   paint()
+}
+role.onchange = () => paint()
+swatch.onchange = () => {
+  if (!swatch.value) return
+  const [, a, b] = palettes[palette].swatches[Number(swatch.value)]
+  custom[currentRole()] = [parseInt(a, 16), parseInt(b, 16)]
+  saved = false
+  paint()
+}
+clear.onclick = () => {
+  delete custom[currentRole()]
+  saved = false
+  paint()
+}
+function low(a: ColorRole, b: ColorRole) {
+  const x = colorLuminance(pair(a)[channelIndex()]) + 0.05
+  const y = colorLuminance(pair(b)[channelIndex()]) + 0.05
+  return Math.max(x, y) / Math.min(x, y) < 4.5
 }
 for (const [id, label] of colors) {
   const item = h(
@@ -173,30 +197,50 @@ function paint() {
     btn.setAttribute('aria-pressed', String(btn.value === palette))
   sample.dataset.theme = dark.checked ? 'dark' : 'light'
   for (const metric of [radius, spacing, height]) metric.output.value = metric.input.value + ' px'
-  const swatch = current()
-  // Keep editor controls readable even when the chosen accent matches the surface.
+  theme.update({
+    name: palette,
+    radius: +radius.input.value,
+    spacing: +spacing.input.value,
+    controlHeight: +height.input.value,
+    colors: custom,
+  })
   host.dataset.palette = palette
-  picker.value = swatch.color
-  if (hex.value.toLowerCase() !== swatch.color) hex.value = swatch.color
+  const key = currentRole()
+  const selected = pair(key)
+  const color = colorHex(selected[channelIndex()])
+  swatch.options[0].textContent = custom[key] ? 'Свой цвет' : 'По умолчанию'
+  swatch.selectedIndex =
+    1 +
+    palettes[palette].swatches.findIndex(
+      ([, a, b]) => parseInt(a, 16) === selected[0] && parseInt(b, 16) === selected[1],
+    )
+  clear.disabled = !custom[key]
+  channel.textContent = dark.checked ? 'Тёмный' : 'Светлый'
+  picker.value = color
+  if (hex.value.toLowerCase() !== color) hex.value = color
   hex.removeAttribute('aria-invalid')
-  const ink = luminance(swatch.color) + 0.05,
-    background = luminance(swatch.surface) + 0.05
-  const contrast = Math.max(ink, background) / Math.min(ink, background)
-  note.textContent = contrast < 4.5 ? 'Низкий контраст текста на фоне. Попробуйте другой акцент.' : ''
+  note.textContent =
+    low('text', 'panel') ||
+    low('text', 'background') ||
+    low('onAccent', 'accent') ||
+    (palette === 'material3' && low('accent', 'background'))
+      ? 'Низкий контраст текста. Проверьте цвета в примере.'
+      : ''
   const buttonStyle = variant.value as ButtonStyle
   const cssText = [
     ':root[data-sl-theme="' + palette + '"],',
     '[data-sl-theme="' + palette + '"] {',
-    '  --sl-accent: light-dark(',
-    '    ' + light.color + ', ' + night.color + ');',
-    '  --sl-on-accent: light-dark(',
-    '    ' + light.ink + ', ' + night.ink + ');',
+    ...keys
+      .filter(key => custom[key] || key === 'accent' || key === 'onAccent')
+      .flatMap(key => [
+        '  ' + colorVariables[key] + ': light-dark(',
+        '    ' + pair(key).map(colorHex).join(', ') + ');',
+      ]),
     '  --sl-radius: ' + radius.input.value + 'px;',
     '  --sl-spacing: ' + spacing.input.value + 'px;',
     '  --sl-control-height: ' + height.input.value + 'px;',
     '}',
   ].join('\n')
-  if (custom.textContent !== scoped(cssText)) custom.textContent = scoped(cssText)
   const button: View<string> = {
     kind: 'styled',
     style: { buttonStyle },
@@ -229,15 +273,28 @@ function paint() {
   })
   const rustStyle = buttonStyle[0].toUpperCase() + buttonStyle.slice(1)
   const rustText = [
+    ...(keys.some(key => key !== 'accent' && custom[key]) ? ['use sloy::ColorRole;'] : []),
     'use sloy::{',
     '    ButtonStyle, Theme, View,',
     '};',
     '',
     'pub fn theme() -> Theme {',
-    '    Theme::new("' + palette + '")',
+    '    Theme::' + palette + '()',
     '        .radius(' + radius.input.value + ')',
     '        .spacing(' + spacing.input.value + ')',
     '        .control_height(' + height.input.value + ')',
+    ...keys.flatMap(key => {
+      const set = custom[key]
+      if (!set) return []
+      const variant = key[0].toUpperCase() + key.slice(1)
+      return [
+        ...(key === 'accent'
+          ? ['        .accent(']
+          : ['        .color(', '            ColorRole::' + variant + ',']),
+        '            ' + set.map(n => '0x' + colorHex(n).slice(1)).join(', ') + ',',
+        '        )',
+      ]
+    }),
     '}',
     '',
     'pub fn action<M>(',
@@ -265,7 +322,7 @@ function paint() {
       '» (' +
       palette +
       ').'
-    : 'Сохраните код в src/design.rs. В src/lib.rs добавьте mod design; и примените .theme(design::theme()) к сцене. Свои цвета скопируйте из вкладки theme.css.'
+    : 'Сохраните код в src/design.rs. В src/lib.rs добавьте mod design; и примените .theme(design::theme()) к сцене.'
 }
 picker.oninput = () => changeColor(picker.value)
 hex.oninput = () => {
@@ -273,13 +330,15 @@ hex.oninput = () => {
   else hex.setAttribute('aria-invalid', 'true')
 }
 hex.onblur = () => {
-  hex.value = current().color
+  hex.value = colorHex(pair(currentRole())[channelIndex()])
   hex.removeAttribute('aria-invalid')
 }
 hex.onkeydown = event => {
   if (event.key === 'Enter' || event.key === 'Escape') hex.blur()
 }
 reset.onclick = () => {
+  custom = {}
+  role.value = 'accent'
   variant.value = 'prominent'
   load(palette)
 }

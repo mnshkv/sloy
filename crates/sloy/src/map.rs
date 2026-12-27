@@ -86,6 +86,11 @@ impl<M> View<M> {
                 value,
                 on: f(on),
             },
+            ColorPicker { label, value, on } => ColorPicker {
+                label,
+                value,
+                on: f(on),
+            },
             Picker {
                 label,
                 value,
