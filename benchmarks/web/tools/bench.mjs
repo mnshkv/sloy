@@ -1,10 +1,9 @@
 import { launch, verifyGraphics, checkHardware } from './launch.mjs'
-import { source, version, read } from './provenance.mjs'
+import { source, hostInfo, read } from './provenance.mjs'
 import { writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { cpus, arch, platform, release } from 'node:os'
 import { parseArgs } from 'node:util'
-import { apps, dist, engines, measurable, repo, web } from './config.mjs'
+import { apps, dist, engines, measurable, repo, roundOrder, web } from './config.mjs'
 import { prepare, serve } from './serve.mjs'
 import { workloads } from './workloads.mjs'
 
@@ -49,14 +48,7 @@ const data = {
   schema: 1,
   startedAt: new Date().toISOString(),
   plan,
-  host: {
-    cpu: cpus()[0]?.model,
-    arch: arch(),
-    os:
-      platform() === 'darwin'
-        ? 'macOS ' + version('sw_vers', '-productVersion')
-        : platform() + ' ' + release(),
-  },
+  host: hostInfo(),
   versions: {
     ...compilerInfo,
     runner: process.version,
@@ -78,8 +70,7 @@ for (let round = 0; round < plan.rounds; round++) {
   for (const engine of ordered) {
     // One fresh browser process per application and round. Rotate the starting
     // app; never contend with another measured browser for the same GPU/CPU.
-    for (let slot = 0; slot < plan.apps.length; slot++) {
-      const id = plan.apps[(slot + round) % plan.apps.length]
+    for (const id of roundOrder(plan, round)) {
       const server = await serve(prepared.get(id), plan.isolated)
       console.log('Measuring', round + 1, engine, id)
       let browser

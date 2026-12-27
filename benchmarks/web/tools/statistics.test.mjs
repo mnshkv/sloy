@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { describe, summarize, compare } from './statistics.mjs'
+import { roundOrder } from './config.mjs'
 import { runtime } from './browser.mjs'
 import { verifyGraphics } from './launch.mjs'
 
@@ -118,4 +119,18 @@ test('the accelerated series cannot silently use a software rasterizer', () => {
   assert.doesNotThrow(() =>
     verifyGraphics('ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)'),
   )
+})
+
+test('even series balance positions and predecessors for both browser orders', () => {
+  const apps = ['a', 'b', 'c', 'd', 'e', 'f']
+  const rounds = 2 * apps.length
+  const order = Array.from({ length: rounds }, (_, round) => roundOrder({ apps, rounds }, round))
+  for (const phase of [0, 1]) {
+    const group = order.filter((_, round) => round % 2 === phase)
+    for (const row of group) assert.deepEqual([...row].sort(), apps)
+    for (const i of apps.keys()) assert.deepEqual(group.map(row => row[i]).sort(), apps)
+    const pairs = group.flatMap(row => row.slice(1).map((app, i) => row[i] + app))
+    assert.equal(new Set(pairs).size, apps.length * (apps.length - 1))
+  }
+  assert.deepEqual(roundOrder({ apps, rounds: 2 }, 1), ['b', 'c', 'd', 'e', 'f', 'a'])
 })

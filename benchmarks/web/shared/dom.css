@@ -15,18 +15,7 @@ body,
 }
 .atlas,
 #atlas {
-  --start: 16px;
-  --end: 88px;
-  --rail: auto;
-  --opposite: 16px;
   --sl-spacing: 0;
-}
-.atlas.left,
-#atlas .sl-page-scroll:has(> .sl-page-body > [data-sl-style='atlas-left']) {
-  --start: 88px;
-  --end: 16px;
-  --rail: 16px;
-  --opposite: auto;
 }
 .atlas *,
 #atlas * {
@@ -65,7 +54,7 @@ body,
 .atlas .head,
 #atlas [data-sl-style='head'] {
   position: fixed;
-  inset: 0 var(--end) auto var(--start);
+  inset: 0 88px auto 16px;
   height: 154px;
 }
 .atlas h1,
@@ -105,11 +94,11 @@ body,
 .atlas .rail,
 #atlas [data-sl-style='rail'] {
   position: fixed;
-  inset: 20px var(--opposite) auto var(--rail);
+  inset: 20px 16px auto auto;
   width: 56px;
 }
 .atlas .rail button,
-#atlas [data-sl-style='rail'] button {
+#atlas button:not([aria-pressed]) {
   display: block;
   width: 56px;
   height: 48px;
@@ -121,7 +110,7 @@ body,
   margin-bottom: 12px;
 }
 .atlas .rail button + button,
-#atlas [data-sl-style='rail'] button + button {
+#atlas button:not([aria-pressed]) + button {
   background: #dceae6;
   color: #11574c;
 }
@@ -130,7 +119,7 @@ body,
 .atlas .preview,
 #atlas [data-sl-style='preview'] {
   position: fixed;
-  inset: 154px var(--end) 0 var(--start);
+  inset: 154px 88px 0 16px;
   overflow: auto;
   scrollbar-width: none;
   overflow-anchor: none;
@@ -141,7 +130,8 @@ body,
   display: none;
 }
 .atlas .entry,
-#atlas :is([data-sl-style='entry'], [data-sl-style='selected']) {
+#atlas button[aria-pressed],
+#atlas .sl-window-row > p {
   display: flex;
   width: 100%;
   height: 50px;
@@ -152,8 +142,8 @@ body,
   margin-bottom: 6px;
   background: white;
 }
-.atlas .entry.selected,
-#atlas [data-sl-style='selected'] {
+.atlas .entry[aria-pressed='true'],
+#atlas button[aria-pressed='true'] {
   background: #cdece1;
   color: #11574c;
 }
@@ -168,4 +158,16 @@ body,
   padding: 16px;
   border-radius: 14px;
   background: white;
+}
+/* Swap the fixed surfaces without changing inherited properties on every row. */
+.atlas.left > :is(.head, .list, .preview),
+#atlas .sl-page-scroll:has(> .sl-page-body > [data-sl-style='atlas-left']),
+#atlas [data-sl-style='atlas-left'] > :is([data-sl-style='head'], [data-sl-style='preview']) {
+  left: 88px;
+  right: 16px;
+}
+.atlas.left > .rail,
+#atlas [data-sl-style='atlas-left'] > [data-sl-style='rail'] {
+  left: 16px;
+  right: auto;
 }

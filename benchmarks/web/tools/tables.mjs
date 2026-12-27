@@ -12,6 +12,7 @@ export const comparesSloy = s => s.plan.apps.some(id => id.startsWith('sloy-'))
 export function appVersion(s, id) {
   // The merged versions describe the current SDK, not a separately built baseline.
   if (id.startsWith('sloy')) return s.builds?.[id]?.sloy ?? s.versions[id]
+  if (id === 'react-base') return s.builds[id].react
   return s.versions[id.startsWith('flutter') ? 'flutter' : id]
 }
 const fmt = (v, places = 1) =>
@@ -32,7 +33,7 @@ function table(rows, metrics) {
 export function markdown(s) {
   const { plan: p, versions: v, host: h } = s
   const sloy = p.apps.filter(id => id.startsWith('sloy'))
-  const react = p.apps.includes('react')
+  const react = p.apps.some(id => id.startsWith('react'))
   const expo = p.apps.includes('expo')
   const flutter = p.apps.some(id => id.startsWith('flutter'))
   const names = [sloy.length && 'Sloy', react && 'React', expo && 'Expo', flutter && 'Flutter'].filter(
@@ -42,6 +43,7 @@ export function markdown(s) {
   const versions = [
     ...sloy.map(id => version(labels[id], appVersion(s, id))),
     react && version('React', v.react, v.typescript && 'с TypeScript ' + v.typescript),
+    p.apps.includes('react-base') && version(labels['react-base'], appVersion(s, 'react-base')),
     expo && version('Expo', v.expo, v['react-native-web'] && 'с React Native Web ' + v['react-native-web']),
     flutter && version('Flutter', v.flutter, v.dart && 'и Dart ' + v.dart),
   ].filter(Boolean)
@@ -63,6 +65,10 @@ export function markdown(s) {
     `Половина результатов укладывается в p50, 95% — в p95. В таблицах используются ближайшие ранги без отсечения выбросов. Для каждой пары сборки и движка за ${count(p.rounds, 'раунд', 'раунда', 'раундов')} измерили ${count(p.cold * p.rounds, 'открытие', 'открытия', 'открытий')} каждого списка, ${count(p.samples * p.rounds, 'событие', 'события', 'событий')} каждого вида и ${count(p.steps * p.rounds, 'интервал', 'интервала', 'интервалов')} на профиль прокрутки.`,
     '[Методика и запуск](../../README.md) · [Исходные наблюдения в JSON, gzip](raw.json.gz) · [Интерактивный отчёт для скачивания](report.html) · [Сводная таблица CSV](summary.csv)',
   ]
+  if (p.apps.includes('sloy-stack'))
+    out.push(
+      'Вариант Stack подключает навигацию и панель команд, но здесь, как и в других сборках, открыт один экран. Карточка проверяет появление дополнительного блока. Переход между двумя маршрутами этот сценарий не измеряет.',
+    )
   if (s.inputSeries) {
     const input = s.inputSeries.plan
     out.push(
@@ -137,26 +143,41 @@ export function markdown(s) {
         ['Карточка', 'preview'],
         ['Панель Duo', 'rail'],
       ]
-      const times = (label, mode, action) => [
+      const times = (label, mode, action, segment) => [
         label,
         r => {
-          const { p50, p95 } = r.dom[mode][action]
+          const stats = r.dom[mode][action]
+          const { p50, p95 } = segment ? stats[segment] : stats
           return fmt(p50, 3) + ' / ' + fmt(p95, 3)
         },
       ]
-      out.push(
-        '### От события до изменения DOM, p50 / p95 в мс',
-        'В списках отсчёт начинается с `click`, в полях с `input`. Одинаковый MutationObserver фиксирует изменение строки состояния. Ожидание события и показ кадра сюда не входят. Небольшие различия порядка разрешения таймера могут меняться между повторами.',
+      const domTimes = segment =>
         table(rows, [
           ...['lazy', 'eager'].flatMap(mode =>
             metrics.map(([label, action]) =>
-              times(label + (mode === 'lazy' ? ', окно' : ', все строки'), mode, action),
+              times(label + (mode === 'lazy' ? ', окно' : ', все строки'), mode, action, segment),
             ),
           ),
-          times('Ввод, 1 000 блоков', 'editor', 'editor'),
-          times('Поиск, 10 000 записей', 'search', 'search'),
-        ]),
+          times('Ввод, 1 000 блоков', 'editor', 'editor', segment),
+          times('Поиск, 10 000 записей', 'search', 'search', segment),
+        ])
+      out.push(
+        '### От события до изменения DOM, p50 / p95 в мс',
+        'В списках отсчёт начинается с `click`, в полях с `input`. Одинаковый MutationObserver фиксирует изменение строки состояния. Ожидание события и показ кадра сюда не входят. Небольшие различия порядка разрешения таймера могут меняться между повторами.',
+        domTimes(),
       )
+      if (s.inputSeries.plan.fromDown)
+        out.push(
+          '### От нажатия до изменения DOM, p50 / p95 в мс',
+          'Для тех же событий отсчёт начинается раньше, с `pointerdown` или `keydown`. Время включает доставку `click` или `input` и заканчивается на том же сигнале MutationObserver. Показ кадра не измеряется.',
+          domTimes('down'),
+        )
+      if (s.inputSeries.plan.layout)
+        out.push(
+          '### От события до проверки расположения списка, p50 / p95 в мс',
+          'От `click` или `input` до возврата `getBoundingClientRect()` у контейнера списка. Сразу после отметки DOM синхронное чтение заставляет браузер обновить стили и геометрию при необходимости. Координаты и размеры проверяются для каждого действия. Это те же события. Основная серия до кадра проходит без этой проверки.',
+          domTimes('layout'),
+        )
     }
     if (sloy.length > 1) {
       out.push(
@@ -238,6 +259,8 @@ export function csv(s) {
       for (const [name, timing] of Object.entries(actions)) {
         line(mode, name, 'ms', null, timing)
         if (r.dom) line(mode, name + '_dom', 'ms', null, r.dom[mode][name])
+        for (const key of ['down', 'layout'])
+          if (r.dom?.[mode][name][key]) line(mode, name + '_' + key, 'ms', null, r.dom[mode][name][key])
         if (includeVersions && r.id.startsWith('sloy')) {
           line(mode, name + '_signal', 'ms', null, timing.signal)
           line(mode, name + '_first_check', '%', timing.firstCheckPct)

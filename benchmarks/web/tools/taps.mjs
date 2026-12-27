@@ -3,15 +3,14 @@
 import { strict as assert } from 'node:assert'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { arch, cpus, platform, release } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { parseArgs } from 'node:util'
 import { visit } from './browser.mjs'
-import { dist, web } from './config.mjs'
-import { inputApps, inputSchema, measureInputs, reportInputs } from './input-timing.mjs'
+import { dist, web, roundOrder } from './config.mjs'
+import { inputApps, inputSchema, measureInputs, reportInputs, stackApps } from './input-timing.mjs'
 import { launch, checkHardware } from './launch.mjs'
-import { read, source } from './provenance.mjs'
+import { read, source, hostInfo } from './provenance.mjs'
 import { prepare, serve } from './serve.mjs'
 import { inputs } from './workloads.mjs'
 import { describe } from './statistics.mjs'
@@ -120,6 +119,7 @@ const { values } = parseArgs({
     smoke: { type: 'boolean' },
     software: { type: 'boolean' },
     extended: { type: 'boolean' },
+    stack: { type: 'boolean' },
     read: { type: 'string' },
   },
 })
@@ -128,21 +128,29 @@ if (values.read) {
   if (data.schema === inputSchema) reportInputs(data)
   else report(data)
 } else {
+  if (values.stack && !values.extended) throw Error('Use --stack with --extended')
+  const apps = values.stack
+    ? stackApps
+    : values.extended
+      ? inputApps
+      : ['sloy-base', 'sloy', 'sloy-page', 'react']
   const plan = {
-    apps: values.extended ? inputApps : ['sloy-base', 'sloy', 'sloy-page', 'react'],
+    apps,
     engines: ['webkit', values.software ? 'chromium' : 'chromium-gpu'],
     warmup: values.smoke ? 2 : 12,
     samples: values.smoke ? 4 : 24,
-    rounds: values.smoke ? 1 : values.extended ? inputApps.length : 4,
+    rounds: values.smoke ? 1 : values.stack ? 2 * apps.length : apps.length,
   }
   const builds = Object.fromEntries(plan.apps.map(id => [id, read(join(dist, id + '.json'))]))
   const assets = new Map(plan.apps.map(id => [id, prepare(id)]))
   const data = { plan, builds, source: source(), startedAt: new Date().toISOString(), runs: [] }
   if (values.extended) {
     plan.isolated = true
+    plan.fromDown = true
+    if (values.stack) plan.layout = true
     plan.smoke = !!values.smoke
     data.schema = inputSchema
-    data.host = { cpu: cpus()[0]?.model, arch: arch(), os: platform() + ' ' + release() }
+    data.host = hostInfo()
     data.versions = {
       runner: process.version,
       playwright: createRequire(import.meta.url)('@playwright/test/package.json').version,
@@ -151,8 +159,7 @@ if (values.read) {
   for (let round = 0; round < plan.rounds; round++) {
     const engines = round % 2 ? [...plan.engines].reverse() : plan.engines
     for (const engine of engines) {
-      for (let slot = 0; slot < plan.apps.length; slot++) {
-        const id = plan.apps[(slot + round) % plan.apps.length]
+      for (const id of roundOrder(plan, round)) {
         const server = await serve(assets.get(id), true)
         let browser
         try {
@@ -173,7 +180,11 @@ if (values.read) {
   data.completedAt = new Date().toISOString()
   if (values.extended) reportInputs(data)
   const name = values.extended ? (values.software ? 'inputs-software' : 'inputs') : 'taps'
-  const path = join(web, 'results', name + (values.smoke ? '-smoke' : '') + '.json.gz')
+  const path = join(
+    web,
+    'results',
+    name + (values.stack ? '-stack' : '') + (values.smoke ? '-smoke' : '') + '.json.gz',
+  )
   mkdirSync(join(web, 'results'), { recursive: true })
   writeFileSync(path, gzipSync(JSON.stringify(data) + '\n', { level: 9 }))
   console.log('Wrote', path)

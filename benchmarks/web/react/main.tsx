@@ -14,11 +14,7 @@ import {
 const Row = memo(function Row({ entry, active, select }: RowProps) {
   if (editor) return <div className="entry">{entry.label}</div>
   return (
-    <button
-      className={active ? 'entry selected' : 'entry'}
-      aria-pressed={active}
-      onClick={() => select(entry.id)}
-    >
+    <button className="entry" aria-pressed={active} onClick={() => select(entry.id)}>
       {entry.label}
     </button>
   )

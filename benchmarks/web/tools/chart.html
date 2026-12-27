@@ -284,7 +284,9 @@
         'sloy-base': 'Sloy · база',
         'sloy-page-base': 'Page · база',
         'sloy-page': 'Sloy · Page',
+        'sloy-stack': 'Sloy · Stack',
         react: 'React + TS',
+        'react-base': 'React · база',
         expo: 'Expo · RN Web',
         flutter: 'Flutter JS',
         'flutter-wasm': 'Flutter Wasm',
@@ -302,7 +304,9 @@
       const release = id =>
         id.startsWith('sloy')
           ? (s.builds?.[id]?.sloy ?? s.versions[id])
-          : s.versions[id.startsWith('flutter') ? 'flutter' : id]
+          : id === 'react-base'
+            ? s.builds[id].react
+            : s.versions[id.startsWith('flutter') ? 'flutter' : id]
       const versionedTitle = row => [title(row), release(row.id)].filter(Boolean).join(' ')
       const state = {
         area: 'start',
@@ -317,7 +321,10 @@
         cold: 'p50',
       }
       const areas = { start: 'Старт', input: 'Отклик' }
+      if (s.inputSeries?.plan.fromDown) areas.down = 'От нажатия'
       if (s.inputSeries) areas.dom = 'До DOM'
+      if (s.inputSeries?.plan.layout) areas.layout = 'Положение списка'
+      const diagnostic = area => ['dom', 'down', 'layout'].includes(area)
       areas.list = 'Прокрутка'
       if (s.plan.effects) areas.effect = 'WebGL'
       const listModes = { lazy: 'Окно строк', eager: 'Все 1 000' }
@@ -397,7 +404,7 @@
             note: 'Фактически запрошенные тела ответов, gzip уровня 6. Включены движки. 1 КБ = 1 000 байт. Нажмите на строку для разбивки.',
           }
         }
-        if (area === 'input' || area === 'dom') {
+        if (area === 'input' || diagnostic(area)) {
           filter('action', 'Действие', inputNames)
           const separate = action === 'editor' || action === 'search'
           if (!separate) filter('mode', 'Вариант списка', listModes)
@@ -409,17 +416,23 @@
             editor: 'Ввод в первый блок из 1 000',
             search: 'Поиск по 10 000 записям',
           }[action]
-          if (area === 'dom')
+          if (diagnostic(area))
             return {
               heading,
               unit: 'мс',
               digits: 3,
               field: pct,
-              stats: r => r.dom[separate ? action : mode][action],
+              stats: r => {
+                const timing = r.dom[separate ? action : mode][action]
+                return area === 'dom' ? timing : timing[area]
+              },
               note:
                 'Отдельный замер от ' +
-                (separate ? 'input' : 'click') +
-                ' до изменения строки состояния. Во всех сборках используется одинаковый MutationObserver. Время до появления кадра сюда не входит.',
+                (area === 'down' ? (separate ? 'keydown' : 'pointerdown') : separate ? 'input' : 'click') +
+                (area === 'layout'
+                  ? ' до синхронного чтения координат списка после изменения DOM. Включает принудительный расчёт расположения элементов.'
+                  : ' до изменения строки состояния. Во всех сборках используется одинаковый MutationObserver.') +
+                ' Время до появления кадра сюда не входит.',
             }
           return {
             heading,
@@ -475,7 +488,7 @@
           parts.push(
             (state.area === 'start'
               ? 'открытий '
-              : state.area === 'input' || state.area === 'dom'
+              : state.area === 'input' || diagnostic(state.area)
                 ? 'событий '
                 : 'интервалов ') + n.toLocaleString('ru-RU'),
           )
@@ -511,7 +524,7 @@
           ? selected.backend
           : selected.id.startsWith('sloy')
             ? 'Rust → Wasm + DOM'
-            : selected.id === 'react'
+            : selected.id.startsWith('react')
               ? 'React DOM + TypeScript'
               : 'React Native Web + Metro'
         detail.append(el('strong', '', versionedTitle(selected) + ' · ' + backend))
@@ -537,7 +550,7 @@
           detail.append(el('p', 'small', fmt(b.gzip, 0) + ' байт после gzip из ' + fmt(b.raw, 0) + ' байт'))
         } else {
           const percent = c.field === 'p50' ? 0 : 1
-          const digits = state.area === 'start' ? 1 : state.area === 'dom' ? 3 : 2
+          const digits = c.digits ?? 2
           const series = stat.byRound.map(t => fmt(t[percent], digits))
           let line =
             'p50 ' +
@@ -550,7 +563,7 @@
           if (state.area === 'effect' || state.area === 'list')
             line += ' · свыше 25 мс ' + stat.over25 + ' из ' + stat.n
           detail.append(el('p', 'dist', line))
-          if (state.area === 'dom')
+          if (diagnostic(state.area))
             detail.append(
               el(
                 'p',
@@ -607,7 +620,7 @@
         const sw = rows.some(r => r.graphics.some(x => x.includes('SwiftShader')))
         $('caveat').textContent =
           c.note + note + (sw ? ' Chromium использовал программный SwiftShader.' : '')
-        const measurement = state.area === 'dom' ? s.inputSeries : s
+        const measurement = diagnostic(state.area) ? s.inputSeries : s
         const run = 'раундов ' + measurement.plan.rounds + ' · сборок ' + s.plan.apps.length
         const size = state.area === 'effect' ? '390 × 844, DPR 3' : '469 × 669, DPR 1'
         $('environment').textContent = [

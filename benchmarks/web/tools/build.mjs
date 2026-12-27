@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { build } from 'vite'
 import { buildInfo, read } from './provenance.mjs'
+import { webTargets } from '../../../templates/app/web-targets.mjs'
 import { wasmPaths } from '../../../templates/app/wasm-paths.mjs'
 import { apps, buildable, dist, repo, web } from './config.mjs'
 
@@ -18,11 +19,13 @@ if (values.baseline) {
   // Import an independent clean build without rebuilding it against this SDK.
   const from = resolve(values.baseline)
   const full = read(join(from, 'sloy.json'))
-  for (const id of ['sloy', 'sloy-page']) {
+  for (const id of ['sloy', 'sloy-page', 'react']) {
     const target = join(dist, id + '-base')
-    if (id === 'sloy-page' && !existsSync(join(from, id))) {
-      // An older baseline may predate the compact entry. Never mix in a
-      // leftover Page build from a previous comparison.
+    if (
+      (id === 'react' && !selected.includes('sloy-stack')) ||
+      (id !== 'sloy' && !existsSync(join(from, id)))
+    ) {
+      // Never mix in a leftover build from a previous comparison.
       rmSync(target, { recursive: true, force: true })
       rmSync(target + '.json', { force: true })
       continue
@@ -31,9 +34,9 @@ if (values.baseline) {
     if (
       !info.clean ||
       !info.revision ||
-      !info.sloy ||
       info.revision !== full.revision ||
-      !existsSync(join(from, id, 'atlas.wasm'))
+      !(id === 'react' ? info.react : info.sloy) ||
+      !existsSync(join(from, id, id === 'react' ? 'index.html' : 'atlas.wasm'))
     )
       throw Error('Expected a clean ' + id + ' build from the baseline revision')
     rmSync(target, { recursive: true, force: true })
@@ -114,19 +117,19 @@ for (const id of selected) {
     ])
   } else {
     // Same Rust module, screen and interactions. Only the two imports change.
-    const page = id === 'sloy-page'
+    const entry = id === 'sloy-page' ? '@sloy/ui/page' : id === 'sloy-stack' ? '@sloy/ui/stack' : null
     await build({
       ...vite,
-      root: join(web, page ? 'sloy' : id),
-      resolve: page
+      root: join(web, entry ? 'sloy' : id),
+      resolve: entry
         ? {
             alias: [
-              { find: /^@sloy\/ui$/, replacement: '@sloy/ui/page' },
-              { find: /^@sloy\/ui\/base\.css$/, replacement: '@sloy/ui/page.css' },
+              { find: /^@sloy\/ui$/, replacement: entry },
+              { find: /^@sloy\/ui\/base\.css$/, replacement: entry + '.css' },
             ],
           }
         : undefined,
-      build: { target: 'es2022', outDir: output, emptyOutDir: true },
+      build: { ...webTargets, outDir: output, emptyOutDir: true },
     })
   }
   // Roboto is also bundled as a Flutter font. Never rely on a host-installed face or CDN.

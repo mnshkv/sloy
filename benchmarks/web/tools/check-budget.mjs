@@ -4,9 +4,13 @@ import { strict as assert } from 'node:assert'
 import { parseArgs } from 'node:util'
 import { prepare } from './serve.mjs'
 
-const { values } = parseArgs({ options: { baseline: { type: 'boolean' }, json: { type: 'boolean' } } })
+const { values } = parseArgs({
+  options: { baseline: { type: 'boolean' }, stack: { type: 'boolean' }, json: { type: 'boolean' } },
+})
 const ids = ['sloy', 'sloy-page', 'react']
+if (values.stack) ids.push('sloy-stack')
 if (values.baseline) ids.unshift('sloy-base', 'sloy-page-base')
+if (values.stack && values.baseline) ids.unshift('react-base')
 function sizes(id) {
   const files = [...prepare(id)]
     .map(([path, { body, raw, sha256 }]) => ({ path, raw, bytes: body.length, sha256 }))
@@ -32,8 +36,14 @@ for (const suffix of values.baseline ? ['', '-base'] : ['']) {
 }
 if (values.json) console.log(JSON.stringify(apps, null, 2))
 else console.table(ids.map(id => ({ id, raw: apps[id].raw, gzip: apps[id].gzip })))
+if (values.stack)
+  assert.equal(digest('sloy-stack', '/atlas.wasm'), digest('sloy', '/atlas.wasm'), 'Different Stack module')
 for (const unit of ['raw', 'gzip']) {
   assert(apps['sloy-page'][unit] < apps.react[unit], 'Page exceeded the React ' + unit + ' budget')
+  if (values.stack) {
+    assert(apps['sloy-stack'][unit] < apps.react[unit], 'Stack exceeded the React ' + unit + ' budget')
+    assert(apps['sloy-stack'][unit] < apps.sloy[unit], 'Stack exceeded the full ' + unit + ' budget')
+  }
   if (values.baseline)
     for (const id of ['sloy', 'sloy-page'])
       assert(apps[id][unit] < apps[id + '-base'][unit], id + ' grew against the ' + unit + ' baseline')

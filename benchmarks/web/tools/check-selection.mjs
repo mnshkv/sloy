@@ -23,10 +23,15 @@ function send(event) {
   const frame = full.send(event)
   if (before) {
     const expected = before.send(event)
-    // The earlier SDK represented selection only through its named style.
-    // Require the new accessible state to agree with that exact selection.
-    for (const { body } of expected.body.body.children[2].children) {
-      if (body.body.kind === 'button') body.body.pressed ??= body.style.name === 'selected'
+    // Older builds had an extra style wrapper for each row. Verify its
+    // exact meaning, including agreement with aria-pressed when present.
+    for (const row of expected.body.body.children[2].children) {
+      if (row.body.kind !== 'styled') continue
+      const { body, style } = row.body
+      assert(body.kind === 'button' || body.kind === 'text')
+      if (body.kind === 'button') body.pressed ??= style.name === 'selected'
+      assert.deepEqual(style, { name: body.pressed ? 'selected' : 'entry' })
+      row.body = body
     }
     assert.deepEqual(expected, frame)
   }

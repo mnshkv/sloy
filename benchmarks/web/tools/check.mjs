@@ -11,7 +11,7 @@ const engines = process.argv.includes('--gpu') ? ['chromium-gpu'] : ['webkit', '
 if (selected.some(id => !measurable.includes(id))) throw Error('Unknown application')
 const failed = []
 const references = new Map()
-const compare = selected.filter(id => id.startsWith('sloy')).length > 1
+const compare = ['sloy', 'react'].filter(name => selected.filter(id => id.startsWith(name)).length > 1)
 for (const id of selected.length ? selected : apps) {
   const server = await serve(prepare(id), true)
   try {
@@ -20,17 +20,18 @@ for (const id of selected.length ? selected : apps) {
       const name = engine + '/' + id
       try {
         const hashes = new Map()
-        const capture =
-          compare && id.startsWith('sloy')
-            ? (key, pixels) => hashes.set(key, createHash('sha256').update(pixels).digest('hex'))
-            : undefined
+        const family = compare.find(prefix => id.startsWith(prefix))
+        const capture = family
+          ? (key, pixels) => hashes.set(key, createHash('sha256').update(pixels).digest('hex'))
+          : undefined
         const runs = await verify(browser, server, id, join(web, 'results/screens', name), capture)
         if (capture) {
-          const reference = references.get(engine)
+          const key = engine + '/' + family
+          const reference = references.get(key)
           if (reference) {
             assert.deepEqual(hashes, reference)
-            console.log('Identical pixels across Sloy builds:', name, hashes.size, 'states')
-          } else references.set(engine, hashes)
+            console.log('Identical pixels across ' + family + ' builds:', name, hashes.size, 'states')
+          } else references.set(key, hashes)
         }
         if (engine === 'chromium-gpu') await checkHardware(browser)
         console.log('OK', name, runs.map(r => r.mode).join(', '), runs[0].renderer)

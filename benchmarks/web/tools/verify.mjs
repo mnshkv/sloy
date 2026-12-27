@@ -82,7 +82,7 @@ export async function verify(browser, server, id, directory, capture) {
         return
       }
       await tap(page, 70, 181, status(1000, 1))
-      if (['sloy', 'sloy-page', 'react'].includes(id)) {
+      if (['sloy', 'sloy-page', 'sloy-stack', 'react', 'react-base'].includes(id)) {
         const entry = (n, pressed) =>
           page.getByRole('button', { name: 'Entry 0000' + n, exact: true, pressed })
         await entry(1, true).waitFor()

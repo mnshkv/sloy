@@ -6,14 +6,18 @@ import { editStatus, status } from './verify.mjs'
 import { inputs } from './workloads.mjs'
 
 export const inputApps = ['sloy-base', 'sloy-page-base', 'sloy', 'sloy-page', 'react']
+// Both DOM apps changed their layout rules. Keep both preceding builds.
+export const stackApps = ['sloy-page-base', 'react-base', 'sloy', 'sloy-page', 'sloy-stack', 'react']
 export const inputSchema = 'atlas-input-dom-v1'
 
 // The editor and search workloads tap the field to focus it. Only a trusted
 // keydown starts a keyboard sample, and the timed segment starts at input.
-function observe({ typing, initial }) {
+function observe({ typing, initial, layout }) {
   const labels = document.querySelectorAll('[data-sl-style="status"], .atlas .head p')
   const label = labels[0]
   if (labels.length !== 1 || label.textContent !== initial) throw Error('Unexpected Atlas status')
+  const list = layout && document.querySelector('#atlas .sl-page-scroll, .atlas .list')
+  if (layout && !list) throw Error('Missing Atlas scroll container')
   const types = typing ? ['keydown', 'input'] : ['pointerdown', 'pointerup', 'click']
   const events = []
   let current
@@ -40,6 +44,13 @@ function observe({ typing, initial }) {
     const now = performance.now()
     if (current && current.dom === undefined) {
       current.dom = now
+      if (list) {
+        // Deliberately flush the same scrollport *after* timing the mutation.
+        // Never do this in the primary, uninstrumented frame series.
+        const rect = list.getBoundingClientRect()
+        current.layout = performance.now()
+        current.box = [rect.x, rect.y, rect.width, rect.height]
+      }
       current.status = label.textContent
     }
   }).observe(label, { characterData: true, childList: true, subtree: true })
@@ -56,7 +67,11 @@ export async function measureInputs(browser, server, plan, round) {
       const files = requests.slice().sort((a, b) => a.path.localeCompare(b.path))
       assets ??= files
       assert.deepEqual(files, assets, 'Different assets across input modes')
-      await page.evaluate(observe, { typing: mode === 'editor' || mode === 'search', initial: info.status })
+      await page.evaluate(observe, {
+        typing: mode === 'editor' || mode === 'search',
+        initial: info.status,
+        layout: plan.layout,
+      })
       await inputs(page, mode, plan)
       events[mode] = await page.evaluate(() => window.readInputs())
       segments(mode, events[mode], plan)
@@ -86,7 +101,7 @@ const cycles = {
   search: [3439, 299, 20, 299, 3439, 10000].map((n, i) => ['search', '257'[i] ?? 'Backspace', status(n)]),
 }
 
-export function segments(mode, events, { warmup, samples }) {
+export function segments(mode, events, { warmup, samples, layout }, segment = 'dom') {
   const typing = mode === 'editor' || mode === 'search'
   const names = actions[mode]
   const result = Object.fromEntries(names.map(name => [name, []]))
@@ -95,20 +110,29 @@ export function segments(mode, events, { warmup, samples }) {
   for (const [i, e] of events.entries()) {
     const [action, target, expected] = cycles[mode][i % cycles[mode].length]
     const times = typing ? [e.keydown, e.input, e.dom] : [e.pointerdown, e.pointerup, e.click, e.dom]
+    if (layout) {
+      times.push(e.layout)
+      const x = expected.endsWith(' / L') ? 88 : 16
+      assert.deepEqual(e.box, [x, 154, 365, 515], 'Wrong scrollport in ' + mode + ' at ' + i)
+    }
     for (const time of times) {
       assert(Number.isFinite(time) && time >= previous, 'Missing or reordered ' + mode + ' event at ' + i)
       previous = time
     }
     assert.equal(typing ? e.key : e.y, target, 'Unexpected input in ' + mode + ' at ' + i)
     assert.equal(e.status, expected, 'Unexpected status in ' + mode + ' at ' + i)
-    if (i >= names.length * warmup) result[action].push(e.dom - (typing ? e.input : e.click))
+    if (i >= names.length * warmup) {
+      const start = segment === 'down' ? times[0] : typing ? e.input : e.click
+      const end = segment === 'layout' ? e.layout : e.dom
+      result[action].push(end - start)
+    }
   }
   return result
 }
 
 export function summarizeInputs({ schema, plan, completedAt, runs }) {
   assert(schema === inputSchema && completedAt && plan.isolated, 'Incomplete input diagnostic')
-  assert.deepEqual(plan.apps, inputApps)
+  assert.deepEqual(plan.apps, plan.apps.includes('sloy-stack') ? stackApps : inputApps)
   assert.equal(plan.engines.length, 2)
   assert.equal(plan.engines[0], 'webkit')
   assert(['chromium', 'chromium-gpu'].includes(plan.engines[1]))
@@ -134,12 +158,20 @@ export function summarizeInputs({ schema, plan, completedAt, runs }) {
         assert.deepEqual(batch.assets, assets.get(id), 'Payload changed between runs for ' + id)
       }
       for (const [mode, names] of Object.entries(actions)) {
-        const groups = batches.map(batch => segments(mode, batch.events[mode], plan))
+        const collect = segment => batches.map(batch => segments(mode, batch.events[mode], plan, segment))
+        const groups = collect('dom')
+        const early = plan.fromDown ? collect('down') : null
+        const geometry = plan.layout ? collect('layout') : null
         for (const name of names) {
-          const series = groups.map(group => group[name])
-          const timing = describe(series, plan.samples)
-          const zeros = series.flat().filter(t => t === 0).length
-          rows.push({ engine, id, mode, name, zeros, ...timing })
+          const stats = records => {
+            const series = records.map(group => group[name])
+            const zeros = series.flat().filter(t => t === 0).length
+            return { zeros, ...describe(series, plan.samples) }
+          }
+          const timing = stats(groups)
+          if (early) timing.down = stats(early)
+          if (geometry) timing.layout = stats(geometry)
+          rows.push({ engine, id, mode, name, ...timing })
         }
       }
     }
@@ -188,6 +220,16 @@ export function includeInputs(summary, raw, diagnostic) {
   assert.deepEqual(diagnostic.builds, raw.builds, 'Different builds')
   assert.deepEqual(diagnostic.source, raw.source, 'Different measurement sources')
   for (const key of ['cpu', 'arch']) assert.equal(diagnostic.host[key], raw.host[key], 'Different host')
+  // Legacy input records used a kernel identifier on macOS.
+  if (plan.fromDown) {
+    assert.equal(diagnostic.host.os, raw.host.os, 'Different operating systems')
+    if (plan.engines.includes('chromium-gpu') && !raw.plan.effects) {
+      const gpu = raw.runs.find(r => r.engine === 'chromium-gpu').renderer
+      verifyGraphics(gpu)
+      for (const row of [...raw.runs, ...runs])
+        if (row.engine === 'chromium-gpu') assert.equal(row.renderer, gpu, 'Different graphics devices')
+    }
+  }
   for (const key of ['runner', 'playwright'])
     assert.equal(diagnostic.versions[key], raw.versions[key], 'Different driver')
   for (const { id, engine, version } of summary.rows) {

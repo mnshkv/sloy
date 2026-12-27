@@ -85,11 +85,11 @@ impl Atlas {
         let id = index + 1;
         let label = &self.records[index];
         if self.mode == Mode::Editor {
-            V::text(label).style("entry").key(id)
+            V::text(label).key(id)
         } else {
-            V::toggle_button(label, selected, Action::Select(id))
-                .style(if selected { "selected" } else { "entry" })
-                .key(id)
+            // The stylesheet and assistive technology use the same pressed
+            // state. A second style wrapper for every entry is redundant.
+            V::toggle_button(label, selected, Action::Select(id)).key(id)
         }
     }
 }

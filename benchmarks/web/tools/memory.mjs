@@ -8,14 +8,14 @@ import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import { frames, visit } from './browser.mjs'
 import { dist, web } from './config.mjs'
+import { inputApps, stackApps } from './input-timing.mjs'
 import { checkHardware, launch, verifyGraphics } from './launch.mjs'
 import { read } from './provenance.mjs'
 import { prepare, serve } from './serve.mjs'
 import { inputs } from './workloads.mjs'
 
-const apps = ['sloy-base', 'sloy-page-base', 'sloy', 'sloy-page', 'react']
 const modes = ['lazy', 'eager', 'editor', 'search']
-const order = i => apps.slice(i).concat(apps.slice(0, i))
+const order = (apps, i) => apps.slice(i).concat(apps.slice(0, i))
 const schema = 'atlas-memory-1'
 const size = 16 * 1024 ** 2
 
@@ -79,14 +79,14 @@ async function calibrate(browser) {
   }
 }
 
-async function run() {
+async function run(apps) {
   const browser = await launch('chromium-gpu')
   try {
     const calibration = await calibrate(browser)
     const builds = {},
       runs = []
     for (let round = 0; round < apps.length; round++) {
-      for (const id of order(round)) {
+      for (const id of order(apps, round)) {
         const server = await serve(prepare(id), true)
         try {
           for (const mode of modes) {
@@ -126,6 +126,8 @@ async function run() {
 // the calibration again instead of silently reusing this interpretation.
 function summarize(data) {
   assert.equal(data.schema, schema)
+  const apps = data.builds['sloy-stack'] ? stackApps : inputApps
+  assert.deepEqual(Object.keys(data.builds).sort(), [...apps].sort())
   assert.equal(data.runs.length, apps.length ** 2 * modes.length, 'Incomplete memory sample')
   verifyGraphics(data.renderer)
   const { empty, wasm, buffer } = data.calibration
@@ -143,7 +145,7 @@ function summarize(data) {
   const rows = []
   let offset = 0
   for (let round = 0; round < apps.length; round++) {
-    for (const id of order(round)) {
+    for (const id of order(apps, round)) {
       const build = data.builds[id]
       assert(Object.keys(build.files).length > 0)
       for (const hash of Object.values(build.files)) assert.match(hash, /^[0-9a-f]{64}$/)
@@ -154,7 +156,7 @@ function summarize(data) {
           for (const k of ['usedSize', 'embedderHeapUsedSize', 'backingStorageSize', 'elements']) {
             assert(Number.isSafeInteger(sample[k]) && sample[k] >= 0, k)
           }
-          assert.equal(sample.linearMemory.length, id === 'react' ? 0 : 1)
+          assert.equal(sample.linearMemory.length, id.startsWith('react') ? 0 : 1)
           for (const n of sample.linearMemory) assert(Number.isSafeInteger(n) && n > 0 && n % 65536 === 0)
         }
       }
@@ -165,8 +167,11 @@ function summarize(data) {
     for (const id of apps)
       for (const stage of ['start', 'after']) {
         const observations = data.runs.filter(r => r.id === id && r.mode === mode).map(r => r[stage])
-        const median = key =>
-          observations.map(s => s[key]).sort((a, b) => a - b)[Math.floor(observations.length / 2)]
+        const median = key => {
+          const values = observations.map(s => s[key]).sort((a, b) => a - b)
+          const mid = values.length / 2
+          return (values[Math.floor(mid)] + values[Math.ceil(mid) - 1]) / 2
+        }
         const capacity = observations.map(s => s.linearMemory[0] ?? 0)
         rows.push({
           mode,
@@ -183,8 +188,8 @@ function summarize(data) {
   return rows
 }
 
-const { values } = parseArgs({ options: { read: { type: 'string' } } })
-const data = values.read ? read(values.read) : await run()
+const { values } = parseArgs({ options: { read: { type: 'string' }, stack: { type: 'boolean' } } })
+const data = values.read ? read(values.read) : await run(values.stack ? stackApps : inputApps)
 const rows = summarize(data)
 if (!values.read) {
   mkdirSync(join(web, 'results'), { recursive: true })

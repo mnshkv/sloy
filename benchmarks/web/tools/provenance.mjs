@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { arch, cpus, platform, release } from 'node:os'
 import { join } from 'node:path'
 import { repo, web } from './config.mjs'
 
@@ -13,6 +14,17 @@ export function version(program, ...args) {
     }).trim()
   } catch {
     return null
+  }
+}
+
+export function hostInfo() {
+  return {
+    cpu: cpus()[0]?.model,
+    arch: arch(),
+    os:
+      platform() === 'darwin'
+        ? 'macOS ' + version('sw_vers', '-productVersion')
+        : platform() + ' ' + release(),
   }
 }
 
@@ -30,6 +42,7 @@ export function source() {
     'package-lock.json',
     'rust-toolchain.toml',
     'templates/app/wasm-paths.mjs',
+    'templates/app/web-targets.mjs',
   )
   return { revision, clean: status === null ? null : status === '' }
 }
