@@ -319,9 +319,10 @@ impl<A: Application> Context<A> {
         action: impl FnOnce(Result<T, HttpError>) -> A::Action + 'static,
     ) {
         self.request_text(key, request, move |response| {
-            action(response.and_then(|text| {
-                serde_json::from_slice(text.as_bytes()).map_err(|_| HttpError::InvalidJson)
-            }))
+            action(
+                response
+                    .and_then(|text| crate::from_json(&text).map_err(|_| HttpError::InvalidJson)),
+            )
         })
     }
     /// A successful response may be empty (e.g. 204 No Content).

@@ -70,6 +70,7 @@ npm run notes:install
 npx playwright install webkit chromium
 npm run format:check
 npm run lint
+node scripts/rust.mjs test --locked -p sloy --features serde-json-input
 npm test
 npm run test:sdk
 npm run notes:test

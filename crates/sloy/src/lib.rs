@@ -105,6 +105,28 @@ mod state;
 mod store;
 mod style;
 mod view;
+#[cfg(not(feature = "serde-json-input"))]
+mod wire;
+#[cfg(feature = "serde-json-input")]
+mod wire {
+    use serde::de::DeserializeOwned;
+
+    pub(super) fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+        serde_json::from_slice(bytes).map_err(|err| err.to_string())
+    }
+
+    pub(super) fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, String> {
+        from_slice(text.as_bytes())
+    }
+}
+
+/// Decode a typed JSON value using the same reader as events and HTTP responses.
+/// This avoids linking two decoders into a Wasm app. Enable the `serde-json-input`
+/// Cargo feature for serde_json-specific extensions such as `RawValue`.
+pub fn from_json<T: DeserializeOwned>(text: &str) -> Result<T, String> {
+    wire::from_str(text)
+}
+
 pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,
@@ -162,7 +184,7 @@ impl<A: App> Bridge<A> {
         self.input.as_mut_ptr()
     }
     pub fn send(&mut self) -> *const u8 {
-        let message = serde_json::from_slice(&self.input).map_err(|e| e.to_string());
+        let message = wire::from_slice(&self.input);
         write_reply(&mut self.output, message.and_then(|m| self.app.update(m)))
     }
     pub fn output_len(&self) -> usize {
@@ -185,18 +207,15 @@ fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> 
 #[allow(private_bounds)]
 impl<A: retained::RetainedApp> Bridge<A> {
     pub fn send_reactive(&mut self, cache: &mut Observation) -> *const u8 {
-        let reply = serde_json::from_slice::<retained::Request<A::Message>>(&self.input)
-            .map_err(|e| e.to_string())
-            .and_then(|r| {
-                cache
-                    .project(&r.retained, || self.app.render(r.event, &r.retained))
-                    .map(|frame| write_reply(&mut self.output, Ok(frame)))
-            });
+        let reply = wire::from_slice::<retained::Request<A::Message>>(&self.input).and_then(|r| {
+            cache
+                .project(&r.retained, || self.app.render(r.event, &r.retained))
+                .map(|frame| write_reply(&mut self.output, Ok(frame)))
+        });
         reply.unwrap_or_else(|reason| write_reply(&mut self.output, Err::<(), _>(reason)))
     }
     pub fn send_retained(&mut self) -> *const u8 {
-        let request = serde_json::from_slice::<retained::Request<A::Message>>(&self.input)
-            .map_err(|e| e.to_string());
+        let request = wire::from_slice::<retained::Request<A::Message>>(&self.input);
         match request {
             Ok(r) => write_reply(&mut self.output, self.app.render(r.event, &r.retained)),
             Err(reason) => write_reply(&mut self.output, Err::<(), _>(reason)),

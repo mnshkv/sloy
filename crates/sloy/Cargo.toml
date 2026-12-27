@@ -5,6 +5,9 @@ version = "0.2.0-alpha.2"
 description = "Declarative app state, scenes, and a WASM bridge for Sloy"
 publish = false
 
+[features]
+serde-json-input = []
+
 [dependencies]
 memchr = "2"
 serde = {version = "1", features = ["derive", "rc"]}

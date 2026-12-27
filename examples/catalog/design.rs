@@ -12,9 +12,8 @@ struct Preset {
     swatches: Vec<[String; 3]>,
 }
 
-static PRESETS: LazyLock<BTreeMap<String, Preset>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("palettes.json")).expect("built-in palettes")
-});
+static PRESETS: LazyLock<BTreeMap<String, Preset>> =
+    LazyLock::new(|| sloy::from_json(include_str!("palettes.json")).expect("built-in palettes"));
 
 const ROLES: [(ColorRole, &str, &str); 12] = [
     (ColorRole::Accent, "accent", "Акцент"),
