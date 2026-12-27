@@ -86,4 +86,8 @@ async function measure(blocks, count) {
 const small = await measure(100, 100)
 const large = await measure(10000, 10000)
 assert(large.editBytes - small.editBytes < 10, 'The cost of an edit must scale with the changed text')
+// Wasm allocates 64 KiB pages. These ceilings cover this released module
+// and fixture, including both JSON buffers, not DOM or browser process memory.
+assert(large.indexMemory <= 10 * 1024 ** 2, 'Index restore buffered an extra copy')
+assert(large.documentMemory <= 23 * 1024 ** 2, 'Excess memory while opening long documents')
 console.log(JSON.stringify({ small, large }))

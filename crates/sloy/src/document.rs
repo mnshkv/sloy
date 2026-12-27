@@ -4,6 +4,7 @@
 use crate::{Changes, Records, View};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,7 +178,9 @@ pub struct DocumentChange {
 
 #[derive(Debug, Clone)]
 pub struct Document {
-    blocks: Vec<Block>,
+    // Rendering takes an immutable snapshot without copying every string.
+    // Once the frame is serialized the document is the sole owner again.
+    blocks: Arc<Vec<Block>>,
     ids: HashSet<String>,
 }
 impl Default for Document {
@@ -198,7 +201,10 @@ impl Document {
                 return Err("Duplicate block ID".into());
             }
         }
-        Ok(Self { blocks, ids })
+        Ok(Self {
+            blocks: Arc::new(blocks),
+            ids,
+        })
     }
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
@@ -232,31 +238,44 @@ impl Document {
             .filter_map(|b| b.file.as_ref().map(|file| file.id.clone()))
             .collect()
     }
-    pub fn restore(rows: Records<DocumentRecord>) -> Result<Self, String> {
-        let mut order = None;
-        let mut blocks = HashMap::new();
-        for (key, row) in rows {
-            match row {
-                DocumentRecord::Order(list) if key == "order" && order.is_none() => {
-                    order = Some(list)
-                }
-                DocumentRecord::Block(block) if key == format!("b/{}", block.id) => {
-                    if blocks.insert(block.id.clone(), block).is_some() {
-                        return Err("Duplicate block".into());
-                    }
-                }
-                _ => return Err("Unexpected document row".into()),
-            }
-        }
-        let list = order.ok_or("Missing block order")?;
-        let sorted = list
+    pub fn restore(mut rows: Records<DocumentRecord>) -> Result<Self, String> {
+        let index = rows
             .iter()
-            .map(|id| blocks.remove(id).ok_or("Missing block"))
-            .collect::<Result<Vec<_>, _>>()?;
-        if !blocks.is_empty() {
-            return Err("Unreferenced blocks".into());
+            .position(|(key, _)| key == "order")
+            .ok_or("Missing block order")?;
+        let (_, DocumentRecord::Order(order)) = rows.swap_remove(index) else {
+            return Err("Invalid block order".into());
+        };
+        if order.is_empty() || order.len() != rows.len() {
+            return Err("Inconsistent block count".into());
         }
-        Self::new(sorted)
+        // Borrow the IDs while placing each block in its final position.
+        // A second hash table full of owned blocks would double peak memory.
+        let mut positions: HashMap<_, _> = order
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        let mut blocks = Vec::with_capacity(order.len());
+        blocks.resize_with(order.len(), Block::default);
+        for (key, record) in rows {
+            let DocumentRecord::Block(block) = record else {
+                return Err("Unexpected document row".into());
+            };
+            if key.strip_prefix("b/") != Some(block.id.as_str()) {
+                return Err("Invalid block key".into());
+            }
+            block.validate()?;
+            let index = positions
+                .remove(block.id.as_str())
+                .ok_or("Duplicate or unexpected block")?;
+            blocks[index] = block;
+        }
+        // Removing one unique ID per row also rules out duplicate IDs in order.
+        Ok(Self {
+            blocks: Arc::new(blocks),
+            ids: order.into_iter().collect(),
+        })
     }
     fn order(&self) -> DocumentRecord {
         DocumentRecord::Order(self.blocks.iter().map(|b| b.id.clone()).collect())
@@ -269,7 +288,7 @@ impl Document {
         wrap: impl Fn(DocumentRecord) -> R,
     ) {
         writes.put_in(scope, "order", wrap(self.order()));
-        for block in &self.blocks {
+        for block in self.blocks.iter() {
             writes.put_in(
                 scope,
                 format!("b/{}", block.id),
@@ -324,11 +343,14 @@ impl Document {
             time,
         };
         if !structural {
-            for (place, block) in self.blocks[at..end].iter_mut().zip(insert) {
+            for (place, block) in Arc::make_mut(&mut self.blocks)[at..end]
+                .iter_mut()
+                .zip(insert)
+            {
                 *place = block;
             }
         } else {
-            self.blocks.splice(at..end, insert);
+            Arc::make_mut(&mut self.blocks).splice(at..end, insert);
         }
         Ok((receipt, remove))
     }
@@ -447,6 +469,45 @@ mod tests {
         let value = to_value(view).unwrap();
         assert_eq!(value["autofocus"], true);
         assert_eq!(value["on"], 1);
+    }
+
+    #[test]
+    fn rendering_shares_the_blocks_and_preserves_existing_frames_across_edits() {
+        let mut doc = Document::new([Block::text(1, "original")]).unwrap();
+        let view = View::document_editor("d", "Body", &doc, 0);
+        let View::DocumentEditor { blocks, .. } = view else {
+            panic!()
+        };
+        assert!(Arc::ptr_eq(&blocks, &doc.blocks));
+        doc.apply(r#"{"at":0,"remove":["1"],"insert":[{"id":"1","text":"update"}],"time":20}"#)
+            .unwrap();
+        assert_eq!(doc.blocks()[0].text, "update");
+        assert_eq!(blocks[0].text, "original");
+    }
+
+    #[test]
+    fn restore_requires_a_bijection_of_valid_keys_and_ordered_blocks() {
+        let row = |key: &str, id: &str| (key.into(), DocumentRecord::Block(Block::text(id, "ok")));
+        let order = |second: &str| {
+            (
+                "order".into(),
+                DocumentRecord::Order(vec!["1".into(), second.into()]),
+            )
+        };
+        for rows in [
+            vec![order("2"), row("b/1", "1"), row("b/1", "1")],
+            vec![order("1"), row("b/1", "1"), row("b/2", "2")],
+            vec![order("2"), row("b/1", "1"), row("b/1", "2")],
+            vec![order("2"), row("b/1", "1"), order("2")],
+            vec![
+                order("2"),
+                row("b/1", "1"),
+                row("b/2", "2"),
+                row("b/3", "3"),
+            ],
+        ] {
+            assert!(Document::restore(rows).is_err());
+        }
     }
 
     #[test]

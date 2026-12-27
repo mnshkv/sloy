@@ -125,7 +125,7 @@ pub enum View<M> {
     DocumentEditor {
         collection: String,
         label: String,
-        blocks: Vec<crate::Block>,
+        blocks: std::sync::Arc<Vec<crate::Block>>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         autofocus: bool,
         #[serde(rename = "readOnly", skip_serializing_if = "std::ops::Not::not")]

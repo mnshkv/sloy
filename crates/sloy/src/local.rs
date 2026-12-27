@@ -18,11 +18,32 @@ pub trait LocalState: UiApp {
 #[derive(Default)]
 pub struct Local<T>(pub(crate) T);
 
+// A tagged decoder reads the snapshot once, directly into the app's type.
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(rename_all = "camelCase")]
+enum LocalWire<M, S> {
+    Restore(S),
+    Action(M),
+    Input(M, String),
+    Toggle(M, bool),
+}
+
+#[derive(Deserialize)]
+#[serde(from = "LocalWire<M, S>")]
 pub enum LocalMessage<M, S> {
     Restore { restore: S },
     Event(UiEvent<M>),
+}
+
+impl<M, S> From<LocalWire<M, S>> for LocalMessage<M, S> {
+    fn from(value: LocalWire<M, S>) -> Self {
+        match value {
+            LocalWire::Restore(restore) => Self::Restore { restore },
+            LocalWire::Action(action) => Self::Event(UiEvent::Action(action)),
+            LocalWire::Input(action, value) => Self::Event(UiEvent::Input(action, value)),
+            LocalWire::Toggle(action, value) => Self::Event(UiEvent::Toggle(action, value)),
+        }
+    }
 }
 
 #[derive(Serialize)]

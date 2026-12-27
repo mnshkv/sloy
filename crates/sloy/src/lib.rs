@@ -123,6 +123,15 @@ impl<A: App> Default for Bridge<A> {
 }
 impl<A: App> Bridge<A> {
     pub fn reserve(&mut self, n: usize) -> *mut u8 {
+        // Every event replaces its predecessor. For large messages avoid
+        // doubling and copying an obsolete multi-megabyte input buffer when
+        // the next document is only a little bigger. Round to a Wasm page.
+        const PAGE: usize = 64 * 1024;
+        if n > self.input.capacity() && n >= PAGE {
+            self.input = Vec::new();
+            self.input
+                .reserve_exact(n.checked_next_multiple_of(PAGE).unwrap_or(n));
+        }
         self.input.resize(n, 0);
         self.input.as_mut_ptr()
     }

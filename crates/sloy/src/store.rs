@@ -117,13 +117,43 @@ pub trait RecordState: UiApp {
 #[derive(Default)]
 pub struct Stored<T>(pub T);
 
+// Decode the outer key before deserializing its payload. An untagged enum
+// buffers the whole index as a second, generic representation in Wasm.
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(rename_all = "camelCase")]
+enum RecordWire<M, R> {
+    Restore(Records<R>),
+    Loaded(String, Records<R>),
+    Matches(String, Vec<String>),
+    Action(M),
+    Input(M, String),
+    Toggle(M, bool),
+}
+
+#[derive(Deserialize)]
+#[serde(from = "RecordWire<M, R>")]
 pub enum RecordMessage<M, R> {
     Restore { restore: Records<R> },
     Loaded { loaded: (String, Records<R>) },
     Matches { matches: (String, Vec<String>) },
     Event(UiEvent<M>),
+}
+
+impl<M, R> From<RecordWire<M, R>> for RecordMessage<M, R> {
+    fn from(value: RecordWire<M, R>) -> Self {
+        match value {
+            RecordWire::Restore(restore) => Self::Restore { restore },
+            RecordWire::Loaded(name, rows) => Self::Loaded {
+                loaded: (name, rows),
+            },
+            RecordWire::Matches(query, names) => Self::Matches {
+                matches: (query, names),
+            },
+            RecordWire::Action(action) => Self::Event(UiEvent::Action(action)),
+            RecordWire::Input(action, value) => Self::Event(UiEvent::Input(action, value)),
+            RecordWire::Toggle(action, value) => Self::Event(UiEvent::Toggle(action, value)),
+        }
+    }
 }
 
 #[derive(Serialize)]
