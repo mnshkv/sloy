@@ -148,6 +148,10 @@ impl Notebook {
         Ok(())
     }
     fn refresh(&mut self, reset: bool) {
+        self.folders_version += 1;
+        self.refresh_list(reset);
+    }
+    fn refresh_list(&mut self, reset: bool) {
         if reset {
             self.list_epoch += 1;
             self.pinned = ListRange::default();
@@ -155,7 +159,6 @@ impl Notebook {
         }
         self.lib.filter();
         self.list_version += 1;
-        self.folders_version += 1;
     }
     fn selected(&self) -> Option<Id> {
         self.requested
@@ -400,7 +403,8 @@ impl UiApp for Notebook {
             UiEvent::Input(Query, text) => {
                 self.open_first = false;
                 self.lib.search(text);
-                self.refresh(true);
+                // Neither the sidebar nor the active document depends on the query.
+                self.refresh_list(true);
             }
             UiEvent::Input(Range(pin), s) => {
                 let range = ListRange::parse(&s)?;

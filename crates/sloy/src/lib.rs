@@ -76,6 +76,8 @@ pub use lazy::ListRange;
 mod local;
 mod map;
 mod retained;
+mod search;
+pub use search::{SearchKey, TextQuery};
 mod state;
 mod store;
 mod style;

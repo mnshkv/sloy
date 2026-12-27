@@ -79,6 +79,7 @@ dependencies = [
 name = "sloy"
 version = "0.2.0-alpha.1"
 dependencies = [
+ "memchr",
  "serde",
  "serde_json",
 ]

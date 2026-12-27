@@ -206,6 +206,31 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
           const rows = await saved.load('body/1')
           const stored = rows.find(([key]) => key === 'b/' + blocks)?.[1].Part.block.text
           if (stored !== line.textContent) throw Error('Last typed paragraph did not persist')
+          // Isolate cold full-text lookup from the input latency above.
+          // One stored body for each index row, no extra timers or blobs.
+          const lookup = 'необычный запрос'
+          for (let i = 2; i <= count; i += 500) {
+            const writes = []
+            for (let id = i; id <= count && id < i + 500; id++)
+              writes.push({
+                put: [
+                  'body/' + id,
+                  'b/1',
+                  { Part: { block: { id: '1', text: id === count ? lookup : 'Обычный абзац ' + id } } },
+                ],
+              })
+            saved.enqueue(writes)
+            await saved.flush()
+          }
+          const searchStart = performance.now()
+          const matches = await saved.search({
+            text: lookup,
+            fields: ['text', 'name', 'cells'],
+            prefix: 'body/',
+          })
+          const bodySearchMs = Math.round(performance.now() - searchStart)
+          if (matches.length !== 1 || matches[0] !== 'body/' + count)
+            throw Error('Incorrect full-text search')
           await saved.close()
           return {
             indexMs: Math.round(indexMs),
@@ -217,6 +242,7 @@ await withBuild(join(root, 'examples/notebook/dist'), async base => {
             navigation,
             scrollJump,
             search,
+            bodySearchMs,
             visibleRows,
             mountedBlocks,
           }

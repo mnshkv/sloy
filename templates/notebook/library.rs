@@ -1,6 +1,6 @@
 //! Application data. This module has no browser or UI dependencies.
 use serde::{Deserialize, Serialize};
-use sloy::{BlockStyle, Changes, Document, DocumentRecord, Records};
+use sloy::{BlockStyle, Changes, Document, DocumentRecord, Records, SearchKey, TextQuery};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Id = u32;
@@ -18,6 +18,11 @@ pub struct Note {
     pub modified: u64,
     pub checks: bool,
     pub files: bool,
+    // Derived only. Normalize once per changed excerpt, never once per search keystroke.
+    #[serde(skip)]
+    title_key: SearchKey,
+    #[serde(skip)]
+    preview_key: SearchKey,
 }
 impl Note {
     pub fn name(&self) -> &str {
@@ -26,6 +31,10 @@ impl Note {
         } else {
             &self.title
         }
+    }
+    fn index(&mut self) {
+        self.title_key = SearchKey::new(self.name());
+        self.preview_key = SearchKey::new(&self.preview);
     }
     pub fn detail(&self) -> String {
         if self.preview.is_empty() {
@@ -66,6 +75,7 @@ impl Note {
                 (!text.is_empty()).then(|| text.chars().take(120).collect())
             })
             .unwrap_or_default();
+        self.index();
     }
     pub fn media(&mut self, body: &Document) {
         self.checks = body
@@ -145,7 +155,8 @@ impl Library {
                     }
                 }
                 Record::Order(sort) if key == "order" => lib.sort = sort,
-                Record::Note(note) if note.id != 0 && key == format!("note/{}", note.id) => {
+                Record::Note(mut note) if note.id != 0 && key == format!("note/{}", note.id) => {
+                    note.index();
                     lib.next = lib.next.max(note.id);
                     lib.rank = lib.rank.max(note.rank);
                     if lib.notes.insert(note.id, note).is_some() {
@@ -287,6 +298,7 @@ impl Library {
     }
     pub fn filter(&mut self) {
         let query = self.query.trim().trim_start_matches('#').to_lowercase();
+        let matcher = TextQuery::new(&query);
         let tags_only = self.query.trim_start().starts_with('#');
         let folders: BTreeSet<_> = if query.is_empty() || tags_only {
             BTreeSet::new()
@@ -320,8 +332,8 @@ impl Library {
                 && (tags_only
                     || (!self.hits.contains(&id)
                         && !folders.contains(&n.folder)
-                        && !n.name().to_lowercase().contains(&query)
-                        && !n.preview.to_lowercase().contains(&query)))
+                        && !matcher.matches(&n.title_key)
+                        && !matcher.matches(&n.preview_key)))
             {
                 continue;
             }
@@ -337,7 +349,7 @@ impl Library {
             match self.sort {
                 Sort::Edited => ids.sort_by_key(|n| std::cmp::Reverse(n.rank)),
                 Sort::Created => ids.reverse(),
-                Sort::Alphabetical => ids.sort_by_cached_key(|n| n.name().to_lowercase()),
+                Sort::Alphabetical => ids.sort_by(|a, b| a.title_key.cmp(&b.title_key)),
             }
         }
         self.pinned = pinned.into_iter().map(|n| n.id).collect();
