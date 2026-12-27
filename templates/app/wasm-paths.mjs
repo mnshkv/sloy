@@ -1,6 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { resolve } from 'node:path'
 
 // rust-lld rejects compressed relocations with debug info. Only opt in for
 // explicit strip settings we recognize. Unfamiliar Cargo profiles stay usable.
@@ -15,16 +13,13 @@ function stripped(manifest) {
   )
 }
 
-// Even stripped Wasm can include Rust panic locations inside Cargo's registry.
-// Pass paths as an array so spaces in a developer's home directory stay intact.
+// The pinned Cargo toolchain knows the location of every workspace and
+// path dependency. Absolute remaps in rustflags would themselves change
+// crate fingerprints when building the same app in another directory.
 export function wasmPaths({ release = true, manifest = 'Cargo.toml' } = {}) {
-  const home = homedir()
-  const cargo = resolve(process.env.CARGO_HOME || resolve(home, '.cargo'))
-  const flags = [
-    `--remap-path-prefix=${home}=/build`,
-    `--remap-path-prefix=${cargo}=/cargo`,
-    `--remap-path-prefix=${process.cwd()}=/workspace`,
-  ]
-  if (release && stripped(manifest)) flags.push('-Clink-arg=--compress-relocations')
-  return ['--config', 'build.rustflags=' + JSON.stringify(flags)]
+  const profile = release ? 'release' : 'dev'
+  const args = ['--config', `profile.${profile}.trim-paths="all"`]
+  if (release && stripped(manifest))
+    args.push('--config', 'build.rustflags=["-Clink-arg=--compress-relocations"]')
+  return args
 }

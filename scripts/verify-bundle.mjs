@@ -406,6 +406,12 @@ try {
     console.log(name, 'built from archive and edited in WebKit')
   }
   const slim = await testStarter(compact, 'minimal')
+  assert(
+    readFileSync(join(compact, 'dist/app.wasm')).equals(
+      readFileSync(join(workspace, 'sloy-minimal/dist/app.wasm')),
+    ),
+    'The same Rust source must produce identical Wasm in the CLI and archive directories',
+  )
   const webBytes = sizes => sizes.js.gzip + sizes.css.gzip
   assert(webBytes(slim) < webBytes(minimal), 'The compact import must reduce JS + CSS')
   console.log('Minimal JS + CSS gzip, full and compact:', webBytes(minimal), webBytes(slim))
