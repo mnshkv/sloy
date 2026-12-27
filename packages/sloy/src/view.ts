@@ -4,7 +4,7 @@ import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 export type { MenuAction } from './action-menu.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
-import { colorHex, styleBinding, type ViewStyle } from './style.js'
+import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { WindowRows, type WindowSlice } from './window.js'
@@ -107,7 +107,7 @@ type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
   el: HTMLElement
   key?: string
-  style?: ReturnType<typeof styleBinding>
+  style?: StyleState
   children?: Mounted<M>[]
   text?: string
   selected?: boolean
@@ -119,7 +119,7 @@ type Mounted<M> = {
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
 const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
-const applied = new WeakMap<HTMLElement, object>()
+const applied = new WeakMap<HTMLElement, NodeView<unknown>>()
 // A native input can change before the model accepts or rejects the edit.
 // Revisit only component boundaries on the control's ancestor path.
 function nativeEdit(el: HTMLElement) {
@@ -383,6 +383,7 @@ function patchChildren<M>(
   children: View<M>[],
   sink: Sink<M>,
   host: ViewHost<M>,
+  lastRows?: readonly unknown[],
 ) {
   const old = node.children
   // An ordinary update from Wasm contains new objects but the same sequence
@@ -391,6 +392,7 @@ function patchChildren<M>(
   if (aligned) {
     for (let i = 0; i < children.length; i++) {
       const child = children[i]
+      if (lastRows && lastRows[i] === child) continue
       if (old![i].key !== (child.kind === 'keyed' ? child.key : undefined)) {
         aligned = false
         break
@@ -398,19 +400,22 @@ function patchChildren<M>(
     }
   }
   if (old && aligned) {
-    let replaced = false
+    let replaced: Mounted<M>[] | undefined
     for (let i = 0; i < children.length; i++) {
+      // Only immutable rows from a successfully applied Wasm frame can
+      // share their identity. Native edits clear that frame up the tree.
+      if (lastRows && lastRows[i] === children[i]) continue
       const child = patch(children[i], sink, old[i], host)
-      if (child !== old[i]) {
-        old[i] = child
-        replaced = true
-      }
+      if (child !== old[i]) (replaced ??= old.slice())[i] = child
     }
-    if (replaced)
+    if (replaced) {
+      // Keep the mounted index in sync with the DOM if a later child throws.
       reconcileChildren(
         parent,
-        old.map(child => child.el),
+        replaced.map(child => child.el),
       )
+      node.children = replaced
+    }
     return
   }
   const seen = new Set<string>()
@@ -450,13 +455,12 @@ function patch<M>(
   const el = node.el
   // A style outside a retained builder may change even while the inner
   // controls are unchanged. Apply it directly to the existing DOM element.
-  if (element.kind === 'styled') (node.style ??= styleBinding(el))(element.style)
-  else if (node.style) {
-    node.style()
-    node.style = undefined
-  }
+  if (element.kind === 'styled') node.style = patchStyle(el, node.style, element.style)
+  else if (node.style) node.style = patchStyle(el, node.style)
   const retained = wireParts.has(view)
-  if (retained && applied.get(el) === view) return node
+  const last = previous && applied.get(el)
+  if (retained && last === view) return node
+  if (last) applied.delete(el)
   if ('on' in view) node.on = view.on
   switch (view.kind) {
     case 'labeled':
@@ -496,7 +500,15 @@ function patch<M>(
       const parent = section ? (el.lastElementChild as HTMLElement) : el
       if (section && host.windowed && view.rowHeight !== undefined)
         host.windowed(parent, view.children, view.rowHeight, view.measureRows)
-      else patchChildren(parent, node, view.children, sink, host)
+      else
+        patchChildren(
+          parent,
+          node,
+          view.children,
+          sink,
+          host,
+          retained && last?.kind === 'column' ? last.children : undefined,
+        )
       break
     }
     case 'navigationLink':
@@ -730,7 +742,7 @@ export function createViewHost<M>(
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
     cell: (item: View<M>, previous?: HTMLElement) => {
       const row = patch(item, sink, previous && controls.get(previous), rowHost)
-      controls.set(row.el, row)
+      if (previous !== row.el) controls.set(row.el, row)
       return row.el
     },
   }
@@ -767,8 +779,16 @@ export function createViewHost<M>(
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
         for (const [cells, list] of lists) {
-          if (target.contains(cells)) list.paint()
-          else {
+          if (target.contains(cells)) {
+            try {
+              list.paint()
+            } catch (error) {
+              // The tree was patched above, but its virtual children were
+              // not committed. Retry even if the same wire frame returns.
+              nativeEdit(cells)
+              throw error
+            }
+          } else {
             list.dispose()
             lists.delete(cells)
           }

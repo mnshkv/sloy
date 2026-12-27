@@ -355,6 +355,10 @@ pub enum View<M> {
         body: Box<Self>,
     },
     #[doc(hidden)]
+    RowChanges {
+        changes: Vec<(usize, Self)>,
+    },
+    #[doc(hidden)]
     Retained {
         name: String,
         version: String,

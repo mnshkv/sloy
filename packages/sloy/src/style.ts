@@ -59,10 +59,12 @@ const dimensions = [
   ['controlHeight', '--sl-control-height', 44, 88],
 ] as const
 
-function attribute(el: HTMLElement, key: string, value?: string | null) {
-  if (value) {
-    if (el.getAttribute(key) !== value) el.setAttribute(key, value)
-  } else if (el.hasAttribute(key)) el.removeAttribute(key)
+function modifier<T extends string | undefined>(el: HTMLElement, key: string, previous: T, value: T): T {
+  if (previous !== value) {
+    if (value) el.setAttribute(key, value)
+    else el.removeAttribute(key)
+  }
+  return value
 }
 
 /** Own only the named theme and the explicit overrides while they are in use.
@@ -86,7 +88,7 @@ export function createThemeScope(el: HTMLElement) {
   function update(theme?: Theme) {
     if (theme?.name) {
       if (original === undefined) original = el.getAttribute('data-sl-theme')
-      attribute(el, 'data-sl-theme', theme.name)
+      if (el.getAttribute('data-sl-theme') !== theme.name) el.setAttribute('data-sl-theme', theme.name)
     } else if (original !== undefined) {
       if (original === null) el.removeAttribute('data-sl-theme')
       else el.setAttribute('data-sl-theme', original)
@@ -121,23 +123,29 @@ export function createThemeScope(el: HTMLElement) {
   return { update, dispose: () => update() }
 }
 
-export function styleBinding(el: HTMLElement) {
-  let scope: ReturnType<typeof createThemeScope> | undefined
-  let layout: ReturnType<typeof layoutBinding> | undefined
-  return (style?: ViewStyle) => {
-    attribute(el, 'data-sl-style', style?.name)
-    if (style?.layout) (layout ??= layoutBinding(el))(style.layout)
-    else if (layout) {
-      layout()
-      layout = undefined
-    }
-    attribute(el, 'data-sl-button-style', style?.buttonStyle)
-    if (style?.theme) (scope ??= createThemeScope(el)).update(style.theme)
-    else if (scope) {
-      scope.dispose()
-      scope = undefined
-    }
+// Snapshot primitive modifiers independently. A JavaScript client can edit
+// the same style object between frames. Layout and theme own their own CSS.
+export type StyleState = {
+  name?: string
+  buttonStyle?: ButtonStyle
+  scope?: ReturnType<typeof createThemeScope>
+  layout?: ReturnType<typeof layoutBinding>
+}
+export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewStyle) {
+  const state = previous ?? {}
+  state.name = modifier(el, 'data-sl-style', state.name, style?.name)
+  if (style?.layout) (state.layout ??= layoutBinding(el))(style.layout)
+  else if (state.layout) {
+    state.layout()
+    state.layout = undefined
   }
+  state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
+  if (style?.theme) (state.scope ??= createThemeScope(el)).update(style.theme)
+  else if (state.scope) {
+    state.scope.dispose()
+    state.scope = undefined
+  }
+  return style ? state : undefined
 }
 
 export type Appearance = 'system' | 'light' | 'dark'

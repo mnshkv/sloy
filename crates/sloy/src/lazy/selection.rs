@@ -1,0 +1,257 @@
+//! A selection is a separate input to each row. The host acknowledges a
+//! revision and selected index together, so even skipped or rejected frames
+//! only depend on the last successfully applied version.
+use super::{ListRange, RowHeight};
+use crate::{Retained, View};
+
+/// A single selection in a retained collection. Construct with [Retained::selection].
+pub struct Selection<'a> {
+    retained: &'a Retained,
+    name: &'a str,
+    revision: String,
+    selected: Option<usize>,
+}
+
+impl Retained {
+    /// Track selection separately from data. `selected` is a zero-based position
+    /// in the current collection, not a row key. Rows must depend only on their
+    /// index, their selection flag and the data identified by `revision`.
+    /// Change `revision` when reordering, filtering, changing titles or actions.
+    /// The row count, visible range and offscreen focus are tracked automatically.
+    ///
+    /// ```
+    /// use sloy::{Retained, View};
+    /// let names = ["Inbox", "Archive"];
+    /// let retained = Retained::default();
+    /// let list = retained.selection("folders", 1, Some(1)).column(names.len(), |i, selected| {
+    ///     View::button(names[i], i).key(i).style(if selected { "selected" } else { "folder" })
+    /// });
+    /// ```
+    pub fn selection<'a>(
+        &'a self,
+        name: &'a str,
+        revision: impl ToString,
+        selected: Option<usize>,
+    ) -> Selection<'a> {
+        Selection {
+            retained: self,
+            name,
+            revision: revision.to_string(),
+            selected,
+        }
+    }
+}
+
+impl Selection<'_> {
+    /// Render every row. Changing selection only rebuilds the affected rows.
+    pub fn column<M>(self, count: usize, row: impl FnMut(usize, bool) -> View<M>) -> View<M> {
+        let range = ListRange {
+            start: 0,
+            end: count,
+            focus: None,
+        };
+        self.render("column", count, range, row, |children| View::Column {
+            children,
+        })
+    }
+
+    /// Render a window using the same range and focus rules as [View::lazy_list].
+    pub fn lazy_list<M>(
+        self,
+        title: impl Into<String>,
+        row_height: impl Into<RowHeight>,
+        count: usize,
+        range: ListRange,
+        on: M,
+        row: impl FnMut(usize, bool) -> View<M>,
+    ) -> View<M> {
+        let range = range.clamped(count);
+        let row_height = row_height.into();
+        let measured = u8::from(row_height.measure_rows);
+        let kind = format_args!("lazy/{}/{}", row_height.row_height, measured);
+        self.render(kind, count, range, row, |children| {
+            View::window(title, row_height, count, range, on, children)
+        })
+    }
+
+    fn render<M>(
+        self,
+        kind: impl std::fmt::Display,
+        count: usize,
+        range: ListRange,
+        mut row: impl FnMut(usize, bool) -> View<M>,
+        wrap: impl FnOnce(Vec<View<M>>) -> View<M>,
+    ) -> View<M> {
+        let ListRange { start, end, focus } = range;
+        // Count is one past the last valid position, so it also represents
+        // no selection. Keep the unescaped user revision before the final '/'.
+        let selected = self.selected.filter(|&i| i < count).unwrap_or(count);
+        let make = |i| row(i, i == selected);
+        let Some(views) = self.retained.views.as_ref() else {
+            return wrap((start..end).chain(focus).map(make).collect());
+        };
+        let prefix = format!(
+            "{kind}/{count}/{start}/{end}/{}/{}",
+            focus.unwrap_or(count),
+            self.revision
+        );
+        self.retained
+            .view(self.name, format_args!("{prefix}/{selected}"), || {
+                let previous = views
+                    .get(self.name)
+                    .and_then(|version| version.rsplit_once('/'))
+                    .filter(|(shape, _)| *shape == prefix)
+                    .and_then(|(_, index)| index.parse::<usize>().ok())
+                    .filter(|&i| i <= count && i != selected);
+                if self.retained.row_changes
+                    && let Some(old) = previous
+                {
+                    let mut make = make;
+                    let changes = [old, selected]
+                        .into_iter()
+                        .filter_map(|i| {
+                            let slot = if (start..end).contains(&i) {
+                                i - start
+                            } else if Some(i) == focus {
+                                end - start
+                            } else {
+                                return None;
+                            };
+                            Some((slot, make(i)))
+                        })
+                        .collect();
+                    return View::RowChanges { changes };
+                }
+                wrap((start..end).chain(focus).map(make).collect())
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json, to_value};
+
+    fn retained(previous: &Value, enabled: bool) -> Retained {
+        let versions = if previous.is_null() {
+            json!({})
+        } else {
+            json!({"rows":previous["version"]})
+        };
+        crate::from_json(&json!({"views":versions,"rowChanges":enabled}).to_string()).unwrap()
+    }
+
+    fn column(
+        ack: &Retained,
+        selection: Option<usize>,
+        revision: &str,
+        count: usize,
+    ) -> (Value, Vec<usize>) {
+        let mut built = vec![];
+        let view = ack
+            .selection("rows", revision, selection)
+            .column(count, |index, selected| {
+                built.push(index);
+                View::button(if selected { "on" } else { "off" }, index).key(index)
+            });
+        (to_value(view.map(|i| i + 1)).unwrap(), built)
+    }
+
+    #[test]
+    fn only_changed_rows_are_built_for_a_capable_host() {
+        let revision = "folders/🐿/v2";
+        let (unwrapped, _) = column(&Retained::default(), Some(99), revision, 1000);
+        let (first, built) = column(&retained(&Value::Null, true), Some(99), revision, 1000);
+        assert_eq!(built.len(), 1000);
+        assert_eq!(first["body"], unwrapped);
+        let ack = retained(&first, true);
+        let (same, built) = column(&ack, Some(99), revision, 1000);
+        assert!(built.is_empty());
+        assert!(same.get("body").is_none());
+
+        let (next, built) = column(&ack, Some(17), revision, 1000);
+        assert_eq!(built, [99, 17]);
+        let changes = &next["body"]["changes"];
+        assert_eq!(changes[0][0], 99);
+        assert_eq!(changes[0][1]["body"]["text"], "off");
+        assert_eq!(changes[1][0], 17);
+        assert_eq!(changes[1][1]["body"]["text"], "on");
+        assert_eq!(changes[1][1]["body"]["on"], 18);
+        let (cleared, built) = column(&retained(&next, true), None, revision, 1000);
+        assert_eq!(built, [17]);
+        assert!(
+            column(&retained(&cleared, true), Some(1000), revision, 1000)
+                .1
+                .is_empty()
+        );
+        assert_eq!(column(&ack, None, "changed", 1000).1.len(), 1000);
+        assert_eq!(column(&ack, None, revision, 999).1.len(), 999);
+        assert_eq!(
+            column(&ack, None, revision, 0).0["body"]["children"],
+            json!([])
+        );
+
+        // Older hosts and ordinary send() never see a patch.
+        let (legacy, built) = column(&retained(&first, false), Some(17), revision, 1000);
+        assert_eq!(built.len(), 1000);
+        assert_eq!(
+            legacy["body"],
+            column(&Retained::default(), Some(17), revision, 1000).0
+        );
+    }
+
+    #[test]
+    fn patches_address_window_slots_including_the_focused_row() {
+        let range = ListRange {
+            start: 20,
+            end: 30,
+            focus: Some(4),
+        };
+        let show = |previous: &Value, index: usize, range| {
+            let view = retained(previous, true)
+                .selection("rows", 5, Some(index))
+                .lazy_list("Catalog", 44, 50, range, 0, |i, selected| {
+                    View::button(if selected { "on" } else { "off" }, i)
+                });
+            to_value(view).unwrap()
+        };
+        let first = show(&Value::Null, 4, range);
+        assert_eq!(first["body"]["children"].as_array().unwrap().len(), 11);
+        let measured = retained(&first, true)
+            .selection("rows", 5, Some(4))
+            .lazy_list("Catalog", RowHeight::estimated(44), 50, range, 0, |i, _| {
+                View::button("row", i)
+            });
+        assert_eq!(to_value(measured).unwrap()["body"]["measureRows"], true);
+        let active = show(&first, 28, range);
+        let changes = &active["body"]["changes"];
+        assert_eq!(changes[0][0], 10);
+        assert_eq!(changes[0][1]["on"], 4);
+        assert_eq!(changes[1][0], 8);
+        assert_eq!(changes[1][1]["on"], 28);
+        let offscreen = show(&active, 33, range);
+        assert_eq!(offscreen["body"]["changes"].as_array().unwrap().len(), 1);
+        let second = show(&offscreen, 34, range);
+        assert_eq!(second["body"]["changes"], json!([]));
+        for other in [
+            ListRange {
+                focus: None,
+                ..range
+            },
+            ListRange {
+                start: 30,
+                end: 40,
+                ..range
+            },
+            ListRange {
+                start: 40,
+                end: 90,
+                focus: Some(1),
+            },
+        ] {
+            let next = show(&second, 34, other);
+            assert_eq!(next["body"]["kind"], "lazyList");
+            assert_eq!(next["body"], show(&Value::Null, 34, other)["body"]);
+        }
+    }
+}

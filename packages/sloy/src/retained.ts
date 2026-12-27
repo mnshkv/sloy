@@ -14,7 +14,9 @@ function emptyParts<M>(): Parts<M> {
 // Only bodies reconstructed by this bridge are immutable. Plain JS users
 // can mutate a View and pass the same object to createView again.
 export const wireParts = new WeakSet<object>()
-type WireView<M> = View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> }
+type RowChanges<M> = { kind: 'rowChanges'; changes: [number, View<M>][] }
+type WireView<M> =
+  View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> | RowChanges<M> }
 
 // Walk only actual view nodes. A user's action or snapshot can itself be
 // an arbitrary JSON object with the same field names as a protocol marker.
@@ -24,7 +26,24 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
     if (view.kind === 'retained') {
       const { name, version } = view
       if (next.bodies.has(name)) throw new Error('Duplicate retained view: ' + name)
-      const body = view.body ? expand(view.body) : previous.bodies.get(name)
+      let body = previous.bodies.get(name)
+      if (view.body?.kind === 'rowChanges') {
+        if (body?.kind !== 'column' && body?.kind !== 'lazyList')
+          throw new Error('Missing retained rows: ' + name)
+        // Never edit a previously applied array. On failure the next event
+        // must still acknowledge the last successful selection and its rows.
+        const changes = view.body.changes
+        if (changes.length) {
+          const children = body.children.slice()
+          for (const [index, row] of changes) {
+            if (!Number.isSafeInteger(index) || index < 0 || index >= children.length)
+              throw new Error('Invalid retained row: ' + name)
+            children[index] = expand(row)
+          }
+          if (body.kind === 'lazyList') wireRows.add(children)
+          body = { ...body, children }
+        }
+      } else if (view.body) body = expand(view.body)
       if (!body || (!view.body && previous.versions[name] !== version))
         throw new Error('Missing retained view: ' + name)
       if (view.body) {
@@ -56,7 +75,8 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
     } else if (view.kind === 'transition' || view.kind === 'padding') {
       view.body = expand(view.body)
     } else if ('children' in view) {
-      if (view.kind === 'section' && view.rowHeight !== undefined) wireRows.add(view.children)
+      if (view.kind === 'lazyList' || (view.kind === 'section' && view.rowHeight !== undefined))
+        wireRows.add(view.children)
       for (let i = 0; i < view.children.length; i++) view.children[i] = expand(view.children[i])
     }
     return view
@@ -102,6 +122,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
         bridge.retained
           ? {
               views: parts.versions,
+              rowChanges: true,
               snapshot,
               scene: (acceptDeltas && acknowledged) || undefined,
             }
@@ -112,9 +133,11 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
           throw new Error('Missing acknowledged scene')
         return frame
       }
+      // A malformed delta and a failed DOM apply both require a new frame.
+      // Keep the last successful bodies to resolve its valid references.
+      acknowledged = false
       const scene = sceneOf<M>(frame)
       const next = bridge.retained ? resolve(scene, parts) : undefined
-      acknowledged = false
       apply(scene)
       if (next) parts = next
       acknowledged = true

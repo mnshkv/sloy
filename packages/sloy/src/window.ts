@@ -58,6 +58,8 @@ export class WindowRows<T, K> {
   private started = false
   private dirty = false
   private pinned = false
+  private stableSlots = false
+  private covered = false
   private observer = new ResizeObserver(() => this.scroll())
   private heights?: RowHeights
   private sizes?: ResizeObserver
@@ -78,6 +80,7 @@ export class WindowRows<T, K> {
     if (measureRows) rowHeight = Math.max(44, rowHeight)
     // Reusing the position index still needs to roll back rejected native edits.
     this.dirty = true
+    this.covered = false
     if (
       !slice &&
       !this.slice &&
@@ -106,6 +109,21 @@ export class WindowRows<T, K> {
     )
       throw new RangeError('Invalid lazy list slice')
     const absolute = (i: number) => (i + start === end ? slice!.focus! : i + start)
+    // A filter can change every key without moving the viewport. Reuse a
+    // complete, non-truncated range only when the incoming slice covers it.
+    this.covered = !!(
+      slice &&
+      this.slice &&
+      this.stableSlots &&
+      !measureRows &&
+      rowHeight === this.height &&
+      overscan === this.extra &&
+      this.from >= start &&
+      this.to > this.from &&
+      this.to <= end &&
+      (this.to < this.slice.count || count === this.slice.count) &&
+      wireRows.has(items)
+    )
     // Wasm can send a fresh tree on every input. Keep the existing index
     // when the same keys arrive in the same order.
     let aligned = this.positions.size === items.length
@@ -113,6 +131,13 @@ export class WindowRows<T, K> {
       const index = absolute(i)
       aligned = this.positions.get(render.key(items[i], index)) === index
     }
+    if (
+      !aligned ||
+      rowHeight !== this.height ||
+      count !== (this.slice?.count ?? this.items.length) ||
+      slice?.start !== this.slice?.start
+    )
+      this.stableSlots = false
     if (!aligned) {
       const positions = new Map<K, number>()
       for (let i = 0; i < items.length; i++) {
@@ -240,6 +265,23 @@ export class WindowRows<T, K> {
       }
     })
   }
+  // Visit every mounted control, including rejected native input, without
+  // remounting fixed-height wrappers or allocating a new position map.
+  private patchSlots() {
+    const start = this.slice?.start ?? 0
+    let replacements: [Slot, HTMLElement][] | undefined
+    for (const slot of this.slots.values()) {
+      const node = this.render.cell(this.items[slot.index - start], slot.node)
+      if (node !== slot.node) (replacements ??= []).push([slot, node])
+    }
+    // A later renderer can still reject the update. In particular, keep
+    // focused controls attached until every replacement has been built.
+    if (replacements)
+      for (const [slot, node] of replacements) {
+        slot.el.replaceChildren(node)
+        slot.node = node
+      }
+  }
   paint(update = true) {
     // A retained parent skipped set(). Siblings may move the window, but its
     // rows are unchanged. Share one geometry check before the next paint.
@@ -259,17 +301,40 @@ export class WindowRows<T, K> {
       this.observer.observe(this.root)
       if (!this.heights) this.observer.observe(this.cells)
     }
-    const top = this.top(),
-      count = this.slice?.count ?? this.items.length
-    const bottom = top + this.root.clientHeight
-    const first = this.heights ? this.heights.first(top) : Math.floor(top / this.height)
-    const end = this.heights && bottom > 0 ? this.heights.at(bottom) + 1 : Math.ceil(bottom / this.height)
-    const from = Math.min(count, Math.max(0, first - this.extra))
-    const to = Math.max(0, Math.min(count, end + this.extra))
-    if (!update && this.from === from && this.to === to) return
+    let canReuse =
+      !this.heights && !this.render.version && !this.render.release && this.slice?.focus === undefined
+    const count = this.slice?.count ?? this.items.length
+    let { from, to } = this
+    if (update && canReuse && this.covered) {
+      // Apply every visible change now, then share one geometry check
+      // with siblings before the next paint, including sibling resizes.
+      reflow(this.root)
+    } else {
+      const top = this.top()
+      const bottom = top + this.root.clientHeight
+      const first = this.heights ? this.heights.first(top) : Math.floor(top / this.height)
+      const end = this.heights && bottom > 0 ? this.heights.at(bottom) + 1 : Math.ceil(bottom / this.height)
+      from = Math.min(count, Math.max(0, first - this.extra))
+      to = Math.max(0, Math.min(count, end + this.extra))
+    }
+    const sameRange = this.from === from && this.to === to
+    if (!update && sameRange) return
     if (this.slice) this.request(from, to)
-    this.from = from
-    this.to = to
+    if (sameRange && canReuse && this.stableSlots) return this.patchSlots()
+    // A renderer can throw while creating a new range. Its coordinates
+    // belong to the new slot map and must be published with that map.
+    this.stableSlots = false
+    const active = document.activeElement
+    const inList = !!active && this.cells.contains(active)
+    // Reuse fixed row boxes that left the result set. Keep keyed controls,
+    // release callbacks and native focus attached to their own records.
+    const spare = sameRange && canReuse && !this.pinned && !inList ? this.slots.entries() : undefined
+    const takeSpare = () => {
+      if (spare) {
+        for (const [key, slot] of spare) if (!slot.release && !this.positions.has(key)) return slot
+      }
+    }
+    let replacements: Slot[] | undefined
     const next = new Map<K, Slot>()
     const nodes: HTMLElement[] = []
     const add = (index: number) => {
@@ -287,14 +352,18 @@ export class WindowRows<T, K> {
       const stamp = !slot || update ? this.render.version?.(item) : slot.stamp
       if (!slot || (update && !matches(slot.stamp, stamp))) {
         const node = this.render.cell(item, slot?.node)
-        const el = slot?.el ?? h('div', { class: 'sl-window-row', role: 'listitem' })
-        if (node !== slot?.node) el.replaceChildren(node)
-        slot = {
-          el,
-          node,
-          stamp,
-          index: slot?.index ?? -1,
-          release: node === slot?.node ? slot.release : this.render.release,
+        if (node === slot?.node) slot.stamp = stamp
+        else {
+          const wrapper = slot ?? takeSpare()
+          const el = wrapper?.el ?? h('div', { class: 'sl-window-row', role: 'listitem' })
+          slot = { el, node, stamp, index: wrapper?.index ?? -1, release: this.render.release }
+          if (wrapper) {
+            // The box moves now, even if a later row throws. The old map
+            // must remember its actual position when restoring the range.
+            wrapper.index = index
+            replacements ??= []
+            replacements.push(slot)
+          } else el.appendChild(node)
         }
       }
       const el = slot.el
@@ -315,14 +384,14 @@ export class WindowRows<T, K> {
         }
       }
       if (el.getAttribute('aria-setsize') !== String(count)) el.setAttribute('aria-setsize', String(count))
+      if (slot.release) canReuse = false
       next.set(key, slot)
       nodes.push(el)
     }
     // Keep the focused control mounted even after scrolling several screens
     // away. Never fill the entire gap between it and the visible rows.
     let focused: number | undefined
-    const active = document.activeElement
-    if (active && this.cells.contains(active)) {
+    if (inList) {
       for (const [key, slot] of this.slots)
         if (slot.el.contains(active)) {
           focused = this.positions.get(key)
@@ -347,9 +416,15 @@ export class WindowRows<T, K> {
     if (focused !== undefined && focused < from) add(focused)
     for (let i = from; i < to; i++) add(i)
     if (focused !== undefined && focused >= to) add(focused)
+    // A later row may reject the frame. Until all renderers succeed the
+    // previous map must still point at the controls inside its wrappers.
+    if (replacements) for (const slot of replacements) slot.el.replaceChildren(slot.node)
     reconcileChildren(this.cells, nodes)
     const previous = this.slots
     this.slots = next
+    this.from = from
+    this.to = to
+    this.stableSlots = canReuse && !this.pinned
     for (const [key, slot] of previous) {
       if (this.sizes && !next.has(key)) this.sizes.unobserve(slot.el)
       if (slot.release && next.get(key)?.node !== slot.node) slot.release(slot.node)
@@ -368,6 +443,7 @@ export class WindowRows<T, K> {
   }
   dispose() {
     this.started = false
+    this.stableSlots = false
     this.pending = undefined
     this.slice = undefined
     this.requested = ''

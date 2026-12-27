@@ -142,14 +142,14 @@ function render(children, apply = () => {}) {
 const names = ['__proto__', 'constructor', 'toJSON', 'hasOwnProperty', '0', '', 'книга 📖']
 const versions = Object.fromEntries(names.map(name => [name, '1']))
 const first = render(names.map(name => row(name, '1', name)))
-assert.deepEqual(request, { views: {} })
+assert.deepEqual(request, { rowChanges: true, views: {} })
 const second = render(names.map(name => row(name, '1')))
-assert.deepEqual(request, { views: versions, scene: true })
+assert.deepEqual(request, { rowChanges: true, views: versions, scene: true })
 first.forEach((view, i) => assert.equal(second[i], view))
 fixture.saved('saved')
 response = { unchanged: true }
 fixture.update(null, assert.fail)
-assert.deepEqual(request, { views: versions, scene: true, snapshot: 'saved' })
+assert.deepEqual(request, { rowChanges: true, views: versions, scene: true, snapshot: 'saved' })
 assert.throws(
   () =>
     render([row('__proto__', '2', 'discard')], () => {
@@ -160,7 +160,7 @@ assert.throws(
 response = { unchanged: true }
 assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged scene/)
 assert.equal(render([row('constructor', '1')])[0], first[1])
-assert.deepEqual(request, { views: versions, snapshot: 'saved' })
+assert.deepEqual(request, { rowChanges: true, views: versions, snapshot: 'saved' })
 const changed = render([row('constructor', '2', 'new')])
 assert.deepEqual(request.views, { constructor: '1' })
 assert.throws(() => render([row('__proto__', '1')]), /Missing retained view/)
@@ -175,4 +175,33 @@ assert.deepEqual(request.views, { constructor: '2' })
 fixture.clear()
 assert.throws(() => render([row('constructor', '2')]), /Missing retained view/)
 render([])
-assert.deepEqual(request, { views: {} })
+assert.deepEqual(request, { rowChanges: true, views: {} })
+
+// A failed application, stale index or missing base must not leak partially
+// replaced rows back into the last acknowledged frame.
+const rows = (version, body) => ({ kind: 'retained', name: 'rows', version, body })
+const textRow = text => ({ kind: 'text', text })
+const delta = (version, changes) => rows(version, { kind: 'rowChanges', changes })
+const original = render([rows('0', { kind: 'column', children: [textRow('a'), textRow('b')] })])[0]
+assert.throws(
+  () =>
+    render([delta('1', [[0, textRow('x')]])], () => {
+      throw Error('reject')
+    }),
+  /reject/,
+)
+for (const index of [-1, 1.5, 2]) {
+  assert.throws(() => render([delta('1', [[index, textRow('x')]])]), /Invalid retained row/)
+}
+const updated = render([delta('1', [[1, textRow('c')]])])[0]
+assert.deepEqual(request.views, { rows: '0' })
+assert.equal(updated.children[0], original.children[0])
+assert.equal(updated.children[1].text, 'c')
+assert.equal(original.children[1].text, 'b')
+assert.equal(render([rows('1')])[0], updated)
+assert.throws(() => render([delta('2', [[5, textRow('missing')]])]), /Invalid retained row/)
+response = { unchanged: true }
+assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged scene/)
+assert.equal(render([rows('1')])[0], updated)
+fixture.clear()
+assert.throws(() => render([delta('1', [])]), /Missing retained rows/)

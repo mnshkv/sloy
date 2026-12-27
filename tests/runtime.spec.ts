@@ -977,6 +977,154 @@ test('a section can change its row layout in place and untrusted mutable arrays 
   expect(result).toMatchObject({ first: '139', all: 140, height: '7840px', duplicate: true, clean: true })
 })
 
+test('fixed rows patch mutable styles and handlers without replacing a composing field', async ({
+  page,
+}) => {
+  const report = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'width:300px;height:224px;overflow:auto;overflow-anchor:none'
+    const style: import('@sloy/ui').ViewStyle = { name: 'normal', buttonStyle: 'plain' }
+    const field = { kind: 'field' as const, label: 'Имя', value: 'Ира', on: 'old' }
+    const button = { kind: 'button' as const, text: 'Готово', on: 'old' }
+    const children: import('@sloy/ui').View<string>[] = [
+      { kind: 'keyed', key: 'name', body: field },
+      { kind: 'keyed', key: 'submit', body: { kind: 'styled', style, body: button } },
+      ...Array.from({ length: 30 }, (_, i) => ({
+        kind: 'keyed' as const,
+        key: String(i),
+        body: { kind: 'text' as const, text: String(i) },
+      })),
+    ]
+    const list = {
+      kind: 'lazyList' as const,
+      title: '',
+      rowHeight: 56,
+      start: 0,
+      count: 1000,
+      on: 'range',
+      children,
+    }
+    const calls: string[] = []
+    const host = ui.createView<string>(root, event => {
+      if ('action' in event) calls.push(event.action)
+      else if ('input' in event) calls.push(event.input.join('='))
+      host.update(list)
+    })
+    host.update(list)
+    const input = root.querySelector('input')!
+    const submit = root.querySelector('button')!
+    const row = submit.parentElement!
+    input.focus({ preventScroll: true })
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = 'Маша'
+    input.setSelectionRange(1, 3)
+    input.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    style.name = 'active'
+    style.buttonStyle = 'prominent'
+    button.on = 'save'
+    field.on = 'edit'
+    host.update(list)
+    submit.click()
+    const composing =
+      document.activeElement === input &&
+      input.value === 'Маша' &&
+      input.selectionStart === 1 &&
+      input.selectionEnd === 3
+    const selected = [submit.dataset.slStyle, submit.dataset.slButtonStyle]
+    input.dispatchEvent(new CompositionEvent('compositionend'))
+    await Promise.resolve()
+    const rollback = input.value === 'Ира' && document.activeElement === input
+    delete style.name
+    delete style.buttonStyle
+    host.update(list)
+    const cleared = !submit.hasAttribute('data-sl-style') && !submit.hasAttribute('data-sl-button-style')
+    children[1] = { kind: 'keyed', key: 'submit', body: { kind: 'text', text: 'Сохранено' } }
+    host.update(list)
+    const replaced = row.isConnected && row.textContent === 'Сохранено' && !submit.isConnected
+    list.count = 200
+    list.rowHeight = 60
+    ;[children[1], children[2]] = [children[2], children[1]]
+    host.update(list)
+    const moved = [
+      row.getAttribute('aria-setsize'),
+      row.getAttribute('aria-posinset'),
+      row.style.top,
+      row.style.height,
+    ]
+    root.style.height = '640px'
+    const before = root.querySelectorAll('[role=listitem]').length
+    host.update(list)
+    const resized = root.querySelectorAll('[role=listitem]').length > before
+    host.dispose()
+    return { calls, composing, selected, rollback, cleared, replaced, moved, resized }
+  }, './index.js')
+  expect(report).toEqual({
+    calls: ['save', 'edit=Маша'],
+    composing: true,
+    selected: ['active', 'prominent'],
+    rollback: true,
+    cleared: true,
+    replaced: true,
+    moved: ['200', '3', '120px', '60px'],
+    resized: true,
+  })
+})
+
+test('replacing lazy search results reuses only row boxes and keeps overlapping keys alive', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'width:320px;height:224px;overflow:auto;overflow-anchor:none'
+    const calls: string[] = []
+    const host = createView<string>(root, event => {
+      if ('action' in event) calls.push(event.action)
+    })
+    const update = (first: number, count: number) =>
+      host.update({
+        kind: 'lazyList',
+        title: '',
+        start: 0,
+        count,
+        rowHeight: 56,
+        on: 'range',
+        children: Array.from({ length: 32 }, (_, i) => ({
+          kind: 'keyed',
+          key: String(first + i),
+          body: { kind: 'button', text: String(first + i), on: 'pick' + (first + i) },
+        })),
+      })
+    update(0, 100)
+    const original = root.querySelector('button')!
+    const row = original.parentElement!
+    update(100, 80)
+    const boxRetained = row === root.querySelector('[role=listitem]') && !original.isConnected
+    const current = root.querySelector('button')!
+    current.click()
+    const size = row.getAttribute('aria-setsize')
+    const focused = root.querySelector<HTMLButtonElement>('[data-key="103"]')!
+    focused.focus({ preventScroll: true })
+    update(102, 60)
+    const keepsFocus =
+      focused === document.activeElement && focused.parentElement!.getAttribute('aria-posinset') === '2'
+    focused.click()
+    update(200, 50)
+    const released = !focused.isConnected
+    root.querySelector('button')!.click()
+    host.dispose()
+    return { boxRetained, size, keepsFocus, released, calls }
+  }, './index.js')
+  expect(result).toEqual({
+    boxRetained: true,
+    size: '80',
+    keepsFocus: true,
+    released: true,
+    calls: ['pick100', 'pick103', 'pick200'],
+  })
+})
+
 test('a retained component skips the untouched controls and rolls back rejected native edits', async ({
   page,
 }) => {
@@ -1028,6 +1176,242 @@ test('a retained component skips the untouched controls and rolls back rejected 
   expect(report.after.reads).toBeGreaterThan(0)
   expect(report.after.events).toEqual([{ toggle: ['active', true] }, { input: ['name', 'Ирина'] }])
   expect(report.changed).toBe('Два')
+})
+
+test('a failed virtual list update cannot leave a button wired to a discarded result', async ({ page }) => {
+  await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: string[] = []
+    const host = createView<string>(root, event => {
+      if ('action' in event) events.push(event.action)
+    })
+    const row = (key: string) => ({
+      kind: 'keyed' as const,
+      key,
+      body: { kind: 'button' as const, text: key, on: key },
+    })
+    const list = (children: import('@sloy/ui').View<string>[]) => ({
+      kind: 'lazyList' as const,
+      title: '',
+      start: 0,
+      count: children.length,
+      rowHeight: 56,
+      on: 'range',
+      children,
+    })
+    const invalid = { kind: 'keyed' as const, key: 'D', body: list([]) }
+    for (const change of [
+      row('C'),
+      { kind: 'keyed' as const, key: 'A', body: { kind: 'text' as const, text: 'C' } },
+    ]) {
+      host.update(list([row('A'), row('B')]))
+      let rejected = false
+      try {
+        host.update(list([change, invalid]))
+      } catch (error) {
+        rejected = String(error).includes('Lazy lists require')
+      }
+      if (!rejected) throw new Error('Nested virtual list must reject the update')
+      host.update(list([row('A'), row('B')]))
+      const [first, second] = root.querySelectorAll('button')
+      if (first?.textContent !== 'A' || second?.textContent !== 'B') throw new Error('Stale cells')
+      first.click()
+      if (events.pop() !== 'A') throw new Error('Stale action')
+    }
+    root.style.cssText = 'display:block;height:320px;overflow:auto'
+    const children = Array.from({ length: 100 }, (_, i) => row(String(i)))
+    const rows = { kind: 'section' as const, title: '', rowHeight: 56, children }
+    host.update(rows)
+    root.scrollTop = 45 * 56
+    const failedRows: import('@sloy/ui').View<string>[] = children.slice()
+    failedRows[45] = { ...invalid, key: '45' }
+    let rejected = false
+    try {
+      host.update({ ...rows, children: failedRows })
+    } catch (error) {
+      rejected = String(error).includes('Lazy lists require')
+    }
+    if (!rejected) throw new Error('Expected an invalid row in the new window')
+    host.update(rows)
+    if (!root.querySelector('[data-key="45"]')) throw new Error('Restored the wrong range')
+    host.dispose()
+  }, './index.js')
+})
+
+test('aborted virtual row swaps restore positions, focus and selection', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    type View = import('@sloy/ui').View<string>
+    const root = document.querySelector('main')!
+    const host = createView<string>(root, () => {})
+    const row = (
+      key: string,
+      body: Exclude<View, { kind: 'keyed' }> = { kind: 'button', text: key, on: key },
+    ) => ({
+      kind: 'keyed' as const,
+      key,
+      body,
+    })
+    const list = (...children: View[]) => ({
+      kind: 'lazyList' as const,
+      title: '',
+      rowHeight: 56,
+      start: 0,
+      count: children.length,
+      on: 'range',
+      children,
+    })
+    function reject(update: View) {
+      try {
+        host.update(update)
+      } catch (error) {
+        if (String(error).includes('Lazy lists require')) return
+        throw error
+      }
+      throw new Error('Invalid virtual row was accepted')
+    }
+    const original = list(row('A'), row('B'), row('C'))
+    host.update(original)
+    reject(list(row('B'), row('D'), row('C', list())))
+    host.update(original)
+    const rows = [...root.querySelectorAll<HTMLElement>('[role=listitem]')].map(el => [
+      el.textContent,
+      el.style.top,
+      el.getAttribute('aria-posinset'),
+    ])
+    const fields = list(row('A', { kind: 'field', value: 'text', label: 'name', on: 'change' }), row('B'))
+    host.update(fields)
+    const input = root.querySelector('input')!
+    input.focus()
+    input.setSelectionRange(1, 3)
+    reject(list(row('A'), row('B', list())))
+    host.update(fields)
+    const focused = input === document.activeElement
+    const selection = [input.selectionStart, input.selectionEnd]
+    host.dispose()
+    return { rows, focused, selection }
+  }, './index.js')
+  expect(result.rows).toEqual([
+    ['A', '0px', '1'],
+    ['B', '56px', '2'],
+    ['C', '112px', '3'],
+  ])
+  expect(result.focused).toBe(true)
+  expect(result.selection).toEqual([1, 3])
+})
+
+test('failed child replacement does not detach the next keyed column from its controls', async ({
+  page,
+}) => {
+  const output = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    type View = import('@sloy/ui').View<string>
+    type Item = Exclude<View, { kind: 'keyed' }>
+    const actions: string[] = []
+    const host = createView<string>(root, e => {
+      if ('action' in e) actions.push(e.action)
+    })
+    const keyed = (key: string, body: Item): View => ({ kind: 'keyed', key, body })
+    const show = (left: Item, right: Item) =>
+      host.update({ kind: 'column', children: [keyed('a', left), keyed('b', right)] })
+    const button = (text: string): Item => ({ kind: 'button', text, on: text })
+    show(button('A'), button('B'))
+    let rejected = false
+    try {
+      show(
+        { kind: 'text', text: 'C' },
+        { kind: 'column', children: [keyed('dup', button('1')), keyed('dup', button('2'))] },
+      )
+    } catch (error) {
+      rejected = String(error).includes('Duplicate sibling key')
+    }
+    show({ kind: 'text', text: 'C2' }, button('D'))
+    const text = root.textContent
+    root.querySelector('button')!.click()
+    host.dispose()
+    return { rejected, text, actions }
+  }, './index.js')
+  expect(output).toEqual({ rejected: true, text: 'C2D', actions: ['D'] })
+})
+
+test('an immutable row survives sibling changes but a rejected native edit is restored', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { wireParts } = await import('./' + 'retained.js')
+    const root = document.querySelector('main')!
+    const field = {
+      kind: 'keyed' as const,
+      key: 'field',
+      body: {
+        kind: 'field' as const,
+        label: 'Имя',
+        value: 'Ира',
+        on: 'name',
+      },
+    }
+    // Only the column is a retained boundary. Its unchanged child is shared
+    // by reference across sparse updates, as in sceneBridge.
+    const frame = (label: string) => {
+      const body = {
+        kind: 'column' as const,
+        children: [
+          field,
+          {
+            kind: 'keyed' as const,
+            key: 'button',
+            body: {
+              kind: 'button' as const,
+              text: label,
+              on: label,
+            },
+          },
+        ],
+      }
+      wireParts.add(body)
+      return body
+    }
+    const actions: string[] = []
+    const host = createView<string>(root, e => {
+      if ('action' in e) actions.push(e.action)
+      if ('input' in e) host.update(frame('После ввода'))
+    })
+    host.update(frame('Первая'))
+    const input = root.querySelector('input')!
+    const button = root.querySelector('button')!
+    input.focus()
+    input.setSelectionRange(1, 2)
+    let reads = 0
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() {
+        reads++
+        return value.get!.call(input)
+      },
+      set(v) {
+        value.set!.call(input, v)
+      },
+    })
+    host.update(frame('Вторая'))
+    const before = {
+      reads,
+      focus: document.activeElement === input,
+      selection: [input.selectionStart, input.selectionEnd],
+    }
+    button.click()
+    input.value = 'Правка'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    button.click()
+    const after = { value: input.value, same: root.querySelector('input') === input, actions }
+    host.dispose()
+    return { before, after }
+  }, './index.js')
+  expect(result.before).toEqual({ reads: 0, focus: true, selection: [1, 2] })
+  expect(result.after).toEqual({ value: 'Ира', same: true, actions: ['Вторая', 'После ввода'] })
 })
 
 test('retained lists coalesce geometry checks but immediately undo rejected edits', async ({ page }) => {
@@ -1126,6 +1510,84 @@ test('retained lists coalesce geometry checks but immediately undo rejected edit
       restored: true,
       disposed: true,
     })
+})
+
+test('a covered lazy filter changes visible rows synchronously and rechecks moved bounds', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const { wireRows } = await import('./' + 'window.js')
+    const root = document.querySelector('main')!
+    root.style.cssText = 'display:block;width:320px;height:224px;overflow:auto;overflow-anchor:none'
+    const wait = () => new Promise(r => requestAnimationFrame(r))
+    const events: string[] = []
+    const host = createView<string>(root, e => {
+      if ('action' in e) events.push(e.action)
+    })
+    const show = (count: number, name: string) => {
+      const children = Array.from({ length: Math.min(count, 32) }, (_, i) => ({
+        kind: 'keyed' as const,
+        key: name + i,
+        body: { kind: 'button' as const, text: name + i, on: name + i },
+      }))
+      wireRows.add(children)
+      host.update({
+        kind: 'column',
+        children: [
+          { kind: 'text', text: name },
+          { kind: 'lazyList', title: '', rowHeight: 56, count, start: 0, on: 'range', children },
+        ],
+      })
+    }
+    show(1000, 'A')
+    await wait()
+    await wait()
+    const cells = root.querySelector<HTMLElement>('.sl-window')!
+    const rect = cells.getBoundingClientRect.bind(cells)
+    let reads = 0
+    cells.getBoundingClientRect = () => {
+      reads++
+      return rect()
+    }
+    show(1000, 'B')
+    show(1000, 'C')
+    const now = reads
+    cells.querySelector('button')!.click()
+    await wait()
+    const batched = reads
+    // Changing the height can also trigger a real ResizeObserver delivery.
+    // The new count and buttons must already be usable before either callback.
+    show(300, 'F')
+    show(20, 'S')
+    const filtered = reads
+    const size = cells.firstElementChild!.getAttribute('aria-setsize')
+    cells.querySelector('button')!.click()
+    show(1, 'D')
+    const one = cells.childElementCount
+    show(1000, 'E')
+    const expanded = cells.childElementCount
+    root.querySelector<HTMLElement>('.sl-text')!.style.height = '1000px'
+    show(20, 'F')
+    await wait()
+    const empty = !cells.childElementCount
+    root.querySelector<HTMLElement>('.sl-text')!.style.height = ''
+    show(100, 'G')
+    cells.querySelector('button')!.click()
+    host.dispose()
+    return { now, batched, filtered, size, one, expanded, empty, events }
+  }, './index.js')
+  expect(result).toEqual({
+    now: 0,
+    batched: 1,
+    filtered: 1,
+    size: '20',
+    one: 1,
+    expanded: expect.any(Number),
+    empty: true,
+    events: ['C0', 'S0', 'G0'],
+  })
+  expect(result.expanded).toBeGreaterThan(1)
 })
 
 test('segmented keyboard selection, range limits and disclosures keep focus and follow the model', async ({

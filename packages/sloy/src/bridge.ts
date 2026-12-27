@@ -40,7 +40,7 @@ export async function openBridge<Event, Frame>(source: ModuleSource) {
     decoder = new TextDecoder()
   const send = (
     event: Event,
-    retained?: { views: Record<string, string>; snapshot?: string; scene?: boolean },
+    retained?: { views: Record<string, string>; snapshot?: string; scene?: boolean; rowChanges?: boolean },
   ): Frame => {
     const dispatch = retained && wasm.send_retained
     const json = JSON.stringify(dispatch ? { event, retained } : event)

@@ -358,6 +358,12 @@ impl<M> View<M> {
                 key,
                 body: Box::new(body.map_with(f)),
             },
+            RowChanges { changes } => RowChanges {
+                changes: changes
+                    .into_iter()
+                    .map(|(index, row)| (index, row.map_with(f)))
+                    .collect(),
+            },
             Retained {
                 name,
                 version,

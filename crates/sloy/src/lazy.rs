@@ -1,6 +1,8 @@
 //! A virtual list whose offscreen rows stay in Rust. The host supplies
 //! viewport requests, so no platform geometry enters the application model.
 use crate::View;
+mod selection;
+pub use selection::Selection;
 use serde::{Deserialize, Serialize};
 
 /// Numeric heights remain fixed. Use `RowHeight::estimated(72)` for
@@ -87,16 +89,30 @@ impl<M> View<M> {
         on: M,
         row: impl FnMut(usize) -> Self,
     ) -> Self {
+        let range = range.clamped(count);
+        let children = (range.start..range.end)
+            .chain(range.focus)
+            .map(row)
+            .collect();
+        Self::window(title, row_height, count, range, on, children)
+    }
+
+    fn window(
+        title: impl Into<String>,
+        row_height: impl Into<RowHeight>,
+        count: usize,
+        range: ListRange,
+        on: M,
+        children: Vec<Self>,
+    ) -> Self {
         let mut row_height = row_height.into();
         row_height.row_height = row_height.row_height.max(44);
-        let ListRange { start, end, focus } = range.clamped(count);
-        let children = (start..end).chain(focus).map(row).collect();
         Self::LazyList {
             title: title.into(),
             row_height,
             count,
-            start,
-            focus,
+            start: range.start,
+            focus: range.focus,
             on,
             children,
         }

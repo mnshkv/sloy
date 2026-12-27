@@ -12,6 +12,9 @@ pub struct Retained {
     snapshot: Option<String>,
     #[serde(default)]
     pub(crate) scene: bool,
+    /// Only a host that retains the last applied rows can accept sparse edits.
+    #[serde(default, rename = "rowChanges")]
+    pub(crate) row_changes: bool,
 }
 
 impl Retained {
