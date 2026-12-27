@@ -2047,3 +2047,70 @@ test('onAppear observes actual page visibility, never dispatching into a dispose
   }, './index.js')
   expect(result).toEqual(['home', 'document', 'home'])
 })
+
+test('record scenes retry a failed document read or query and discard superseded work', async ({
+  page,
+}) => {
+  await page.route('**/runtime/notebook.wasm', route =>
+    route.fulfill({
+      path: join('examples/notebook/dist/app.wasm'),
+      contentType: 'application/wasm',
+    }),
+  )
+  const host = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const failures: string[] = []
+    const app = await ui.mountRecords<unknown>(
+      document.querySelector('main')!,
+      './notebook.wasm',
+      'Start',
+      {
+        key: 'read-errors',
+        onStorageError: (_, operation) => failures.push(operation),
+      },
+    )
+    await app.flush()
+    const get = IDBObjectStore.prototype.getAll
+    let fail = false
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
+      if (fail && this.name === 'rows') {
+        fail = false
+        throw new DOMException('Simulated read error', 'UnknownError')
+      }
+      return get.apply(this, args)
+    }
+    return {
+      failures,
+      async open(id: number, broken: boolean) {
+        fail = broken
+        app.dispatch({ action: { Open: id } })
+        await app.flush()
+      },
+      query() {
+        app.dispatch({ action: 'Back' })
+        fail = true
+        app.dispatch({ input: ['Query', 'Работа без сети'] })
+      },
+      retry: app.retry,
+      async close() {
+        IDBObjectStore.prototype.getAll = get
+        await app.dispose()
+      },
+    }
+  }, './index.js')
+  await host.evaluate(h => h.open(4, true))
+  expect(await host.evaluate(h => h.failures)).toEqual(['load'])
+  await host.evaluate(h => h.retry())
+  const doc = page.locator('.sl-document')
+  await expect(doc).toContainText('Идеи для встречи')
+  await host.evaluate(h => h.open(3, true))
+  await host.evaluate(h => h.open(5, false))
+  await host.evaluate(h => h.retry())
+  await expect(doc).toContainText('Выходные у моря')
+  await host.evaluate(h => h.query())
+  await expect.poll(() => host.evaluate(h => h.failures)).toEqual(['load', 'load', 'search'])
+  await host.evaluate(h => h.retry())
+  await expect(action(page, 'Идеи для встречи')).toBeVisible()
+  await host.evaluate(h => h.close())
+  await host.dispose()
+})

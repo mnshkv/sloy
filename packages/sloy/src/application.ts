@@ -1,3 +1,4 @@
+import type { StorageOperation } from './store.js'
 import { h } from './dom.js'
 import { bindAppearance } from './style.js'
 import { toast } from './surfaces.js'
@@ -12,7 +13,7 @@ type Mount = (
   root: HTMLElement,
   source: string,
   initial: string,
-  options: { key: string; onStorageError(error: unknown): void },
+  options: { key: string; onStorageError(error: unknown, operation?: StorageOperation): void },
 ) => Promise<Host>
 
 /** Shared entry point for generated projects. Passing the mount function
@@ -33,16 +34,23 @@ export async function launchApp(
   const start = async () => {
     app = await mount(root, source, initial, {
       key,
-      onStorageError(error) {
+      onStorageError(error, operation = 'write') {
         console.error(error)
         const retry = app?.retry
+        const message = {
+          write: 'Не удалось сохранить данные на устройстве.',
+          load: 'Не удалось открыть данные на устройстве.',
+          search: 'Не удалось завершить поиск.',
+        }
         toast(
-          'Не удалось сохранить данные на устройстве.',
+          message[operation],
           retry && {
             label: 'Повторить',
             run: () =>
               retry().then(
-                () => toast('Сохранено'),
+                () => {
+                  if (operation === 'write') toast('Сохранено')
+                },
                 () => {
                   /* already reported by the store */
                 },

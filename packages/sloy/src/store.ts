@@ -11,9 +11,10 @@ import {
 } from './record-db.js'
 import type { UiEvent } from './view.js'
 
+export type StorageOperation = 'write' | 'load' | 'search'
 export type RecordSceneOptions = SceneOptions & {
   key: string
-  onStorageError?: (reason: unknown) => void
+  onStorageError?: (reason: unknown, operation: StorageOperation) => void
 }
 type StoredFrame<M, R> = ({ scene: Scene<M> } | { unchanged: true }) & {
   changes?: { writes?: RecordWrite<R>[]; load?: string; search?: RecordQuery }
@@ -32,7 +33,7 @@ export async function mountRecords<M, R = unknown>(
   const report = options.onStorageError ?? ((e: unknown) => console.error(e))
   const [moduleResult, storageResult] = await Promise.allSettled([
     sceneBridge<M, StoredEvent<M, R>, StoredFrame<M, R>>(source, true),
-    openRecordStore<R>(options.key, report, { recoverOnReload: true }),
+    openRecordStore<R>(options.key, reason => report(reason, 'write'), { recoverOnReload: true }),
   ])
   if (storageResult.status === 'rejected') throw storageResult.reason
   const db = storageResult.value
@@ -45,13 +46,44 @@ export async function mountRecords<M, R = unknown>(
   let request = 0
   let timer: number | undefined
   let searching: AbortController | undefined
+  let failedSearch: RecordQuery | undefined
+  let failedLoad: string | undefined
   const cancelSearch = () => {
+    failedSearch = undefined
     clearTimeout(timer)
     searching?.abort()
     searching = undefined
   }
   let loading: Promise<void> | undefined
-  const dispatch = (event: StoredEvent<M, R>, files: FileWrite[] = []) => {
+  const searchFor = async (query: RecordQuery, signal: AbortSignal): Promise<void> => {
+    failedSearch = undefined
+    try {
+      const names = await db.search(query, signal)
+      if (!signal.aborted) dispatch({ matches: [query.text, names] })
+    } catch (reason) {
+      if (!signal.aborted) {
+        failedSearch = query
+        report(reason, 'search')
+      }
+    }
+  }
+  const loadRows = (collection: string) => {
+    failedLoad = undefined
+    const token = ++request
+    loading = db
+      .load(collection)
+      .then(rows => {
+        if (!disposed && request === token) dispatch({ loaded: [collection, rows] })
+      })
+      .catch(reason => {
+        if (!disposed && request === token) {
+          failedLoad = collection
+          report(reason, 'load')
+        }
+      })
+    return loading
+  }
+  const dispatch = (event: StoredEvent<M, R>, files: FileWrite[] = []): void => {
     if (disposed) return
     const frame = bridge.update(event, scene.update)
     const { writes, load, search } = frame.changes ?? {}
@@ -61,27 +93,10 @@ export async function mountRecords<M, R = unknown>(
       if (search.text.trim()) {
         searching = new AbortController()
         const { signal } = searching
-        timer = window.setTimeout(async () => {
-          try {
-            const names = await db.search(search, signal)
-            if (!signal.aborted) dispatch({ matches: [search.text, names] })
-          } catch (reason) {
-            if (!signal.aborted) report(reason)
-          }
-        }, 100)
+        timer = window.setTimeout(() => searchFor(search, signal), 100)
       }
     }
-    if (load !== undefined) {
-      const token = ++request
-      loading = db
-        .load(load)
-        .then(rows => {
-          if (!disposed && request === token) dispatch({ loaded: [load, rows] })
-        })
-        .catch(reason => {
-          if (!disposed && request === token) report(reason)
-        })
-    }
+    if (load !== undefined) void loadRows(load)
   }
   let staged: FileWrite[] | undefined
   const editor =
@@ -120,7 +135,14 @@ export async function mountRecords<M, R = unknown>(
       } while (read !== loading)
       await db.flush()
     },
-    retry: db.retry,
+    async retry() {
+      await db.retry()
+      if (disposed) return
+      if (failedLoad !== undefined) await loadRows(failedLoad)
+      if (failedSearch && searching) await searchFor(failedSearch, searching.signal)
+      if (failedLoad !== undefined || failedSearch) throw new Error('Storage retry failed')
+      await db.flush()
+    },
     async dispose() {
       if (disposed) return
       disposed = true
