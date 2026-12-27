@@ -9,8 +9,15 @@ use std::{borrow::Cow, fmt};
 
 type Result<T> = std::result::Result<T, Error>;
 
+// Keep the error half of every Serde Result one word wide. The extra
+// allocation only happens for rejected input.
 #[derive(Debug)]
-struct Error(String);
+struct Error(Box<Cow<'static, str>>);
+
+#[cold]
+fn error(text: impl Into<Cow<'static, str>>) -> Error {
+    Error(Box::new(text.into()))
+}
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -22,25 +29,25 @@ impl std::error::Error for Error {}
 impl de::Error for Error {
     #[cold]
     fn custom<T: fmt::Display>(message: T) -> Self {
-        Error(message.to_string())
+        error(message.to_string())
     }
 
     // Formatting Unexpected would link a full floating-point printer even
     // into apps with no floating-point values. Keep the expected type.
     #[cold]
     fn invalid_type(_: de::Unexpected, expected: &dyn de::Expected) -> Self {
-        Error(format!("Invalid type, expected {expected}"))
+        error(format!("Invalid type, expected {expected}"))
     }
 
     #[cold]
     fn invalid_value(_: de::Unexpected, expected: &dyn de::Expected) -> Self {
-        Error(format!("Invalid value, expected {expected}"))
+        error(format!("Invalid value, expected {expected}"))
     }
 }
 
 #[cold]
 fn invalid() -> Error {
-    Error("Invalid JSON input".to_owned())
+    error("Invalid JSON input")
 }
 
 pub(super) fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> std::result::Result<T, String> {
@@ -65,7 +72,7 @@ pub(super) fn from_str<T: DeserializeOwned>(input: &str) -> std::result::Result<
 
 #[cold]
 fn at(err: Error, offset: usize) -> String {
-    format!("{} at byte {offset}", err.0)
+    format!("{err} at byte {offset}")
 }
 
 struct Reader<'a> {
@@ -76,7 +83,23 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn ws(&mut self) {
-        self.rest = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        // JSON allows four ASCII whitespace bytes. Each byte skipped here
+        // ends on a UTF-8 boundary, even before a multibyte token.
+        let n = self
+            .rest
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+            .count();
+        self.rest = self.rest.get(n..).unwrap_or(self.rest);
+    }
+
+    // Shared by every map value and enum payload type.
+    #[inline(never)]
+    fn colon(&mut self) -> Result<()> {
+        self.ws();
+        self.expect(":")?;
+        self.ws();
+        Ok(())
     }
 
     fn head(&self) -> u8 {
@@ -102,7 +125,7 @@ impl<'a> Reader<'a> {
     fn enter(&mut self, token: &str) -> Result<()> {
         self.expect(token)?;
         if self.depth == 127 {
-            return Err(Error("JSON nesting limit exceeded".into()));
+            return Err(error("JSON nesting limit exceeded"));
         }
         self.depth += 1;
         self.ws();
@@ -313,9 +336,7 @@ impl<'de> de::MapAccess<'de> for Items<'_, 'de> {
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value> {
-        self.reader.ws();
-        self.reader.expect(":")?;
-        self.reader.ws();
+        self.reader.colon()?;
         seed.deserialize(&mut *self.reader)
     }
 }
@@ -349,9 +370,7 @@ impl<'de> de::EnumAccess<'de> for Variant<'_, 'de> {
         let value = seed.deserialize(&mut *reader)?;
         reader.key = false;
         if !self.unit {
-            reader.ws();
-            reader.expect(":")?;
-            reader.ws();
+            reader.colon()?;
         }
         Ok((value, self))
     }

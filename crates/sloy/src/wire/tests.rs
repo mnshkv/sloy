@@ -284,6 +284,31 @@ fn no_trailing_data_and_bounded_nesting() {
 }
 
 #[test]
+fn json_spaces_and_byte_offsets_are_preserved() {
+    assert_eq!(std::mem::size_of::<Error>(), std::mem::size_of::<usize>());
+    for ws in ["", " ", "\t", "\r", "\n", " \r\n\t"] {
+        let raw = format!(
+            r#"{ws}{{"action"{ws}:{ws}{{"Edit"{ws}:{ws}"💬"}},"extra":{{"x"{ws}:{ws}null}}}}{ws}"#
+        );
+        assert_eq!(
+            from_str::<Event>(&raw).unwrap().action,
+            Action::Edit("💬".into())
+        );
+    }
+    for invalid in ['\u{0b}', '\u{0c}', '\u{a0}', '\u{2002}', '\u{feff}'] {
+        for prefix in ["\r \n", r#"{"🌍" "#, r#"{"🌍": "#, r#"{"🌍":0} "#] {
+            let text = format!("{prefix}{invalid}");
+            assert_eq!(
+                from_str::<Value>(&text).unwrap_err(),
+                format!("Invalid JSON input at byte {}", prefix.len())
+            );
+        }
+    }
+    let typed = from_str::<Event>(r#"{"action":"Reload","sequence":-1}"#).unwrap_err();
+    assert!(typed.contains("expected u64"), "{typed}");
+}
+
+#[test]
 fn every_truncated_prefix_rejected() {
     let envelope = r#"{"x":[null,{"id":3,"ok":true,"name":"🍓\u0031\n\t"}], "y":"Δ"}"#;
     for n in 0..envelope.len() {
