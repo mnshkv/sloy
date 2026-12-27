@@ -5,7 +5,11 @@ import base from '@sloy/ui/base.css?inline'
 import presets from '@sloy/ui/themes.css?inline'
 import layout from './themes.css?inline'
 
-const doc = document.querySelector('main')!.attachShadow({ mode: 'open' })
+const host = document.querySelector('main')!
+// A standalone document owns its safe area. An embedded preview gets the
+// width and insets of its host, even in a narrow pane on a large display.
+if (window.top !== window.self) host.classList.remove('standalone')
+const doc = host.attachShadow({ mode: 'open' })
 // Confine the framework's document defaults to the preview. All controls,
 // including the code block and its copy action, come from the package.
 const scoped = (css: string) => css.replaceAll(':root', '.sample')
@@ -26,7 +30,7 @@ const variants: Record<ButtonStyle, string> = {
 const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Палитра' })
 const dark = h('input', { type: 'checkbox' })
 dark.checked = matchMedia('(prefers-color-scheme: dark)').matches
-const mode = h('label', 'mode', dark, 'Тёмная')
+const mode = h('label', 'mode', h('span', 'mode-label', 'Тёмная'), dark)
 const top = h('div', 'toolbar', swatches, mode)
 const sample = h('section', { class: 'sample sl-sheet-content', 'aria-label': 'Пример компонентов' })
 const variant = h(
@@ -52,7 +56,7 @@ const hex = h('input', {
   maxlength: 7,
 })
 const reset = h('button', { type: 'button', class: 'reset' }, 'Сбросить')
-const accent = h('div', 'accent', h('label', 'pick', picker, 'Акцент'), hex, reset)
+const accent = h('div', 'accent', h('label', 'pick', 'Акцент', picker), hex)
 const note = h('p', { role: 'status', class: 'note' })
 const code = h('div', 'code')
 const rust = h('button', { type: 'button' }, 'Rust')
@@ -62,22 +66,15 @@ const tip = h('p', 'tip')
 const controls = h(
   'section',
   { class: 'settings', 'aria-label': 'Настройки компонентов' },
-  sample,
+  h('label', 'choice', 'Стиль кнопки', variant),
   accent,
-  note,
   radius.row,
   spacing.row,
   height.row,
+  h('div', 'footer', note, reset),
 )
-const result = h(
-  'section',
-  { class: 'result', 'aria-label': 'Код для проекта' },
-  h('label', 'choice', 'Стиль кнопки', variant),
-  target,
-  code,
-  tip,
-)
-doc.append(style, custom, top, h('div', 'workbench', controls, result))
+const result = h('section', { class: 'result', 'aria-label': 'Код для проекта' }, target, code, tip)
+doc.append(style, custom, top, h('div', 'workbench', controls, sample), result)
 const theme = createThemeScope(sample)
 const recipe = createView<never>(code, () => {})
 let palette: string = 'iris',
@@ -177,6 +174,8 @@ function paint() {
   sample.dataset.theme = dark.checked ? 'dark' : 'light'
   for (const metric of [radius, spacing, height]) metric.output.value = metric.input.value + ' px'
   const swatch = current()
+  // Keep editor controls readable even when the chosen accent matches the surface.
+  host.dataset.palette = palette
   picker.value = swatch.color
   if (hex.value.toLowerCase() !== swatch.color) hex.value = swatch.color
   hex.removeAttribute('aria-invalid')
@@ -230,7 +229,9 @@ function paint() {
   })
   const rustStyle = buttonStyle[0].toUpperCase() + buttonStyle.slice(1)
   const rustText = [
-    'use sloy::{ButtonStyle, Theme, View};',
+    'use sloy::{',
+    '    ButtonStyle, Theme, View,',
+    '};',
     '',
     'pub fn theme() -> Theme {',
     '    Theme::new("' + palette + '")',
@@ -239,11 +240,16 @@ function paint() {
     '        .control_height(' + height.input.value + ')',
     '}',
     '',
-    'pub fn action<M>(event: M) -> View<M> {',
-    '    let kind = ButtonStyle::' + rustStyle + ';',
-    '    View::button("Применить", event)',
-    '        .button_style(kind)',
-    '        .theme(theme())',
+    'pub fn action<M>(',
+    '    event: M,',
+    ') -> View<M> {',
+    '    let kind =',
+    '        ButtonStyle::' + rustStyle + ';',
+    '    View::button(',
+    '        "Применить", event,',
+    '    )',
+    '    .button_style(kind)',
+    '    .theme(theme())',
     '}',
   ].join('\n')
   rust.setAttribute('aria-pressed', String(!showCSS))
@@ -259,7 +265,7 @@ function paint() {
       '» (' +
       palette +
       ').'
-    : 'Добавьте mod design; в src/lib.rs, сохраните код в src/design.rs. Для всей сцены вызовите .theme(design::theme()). Свои цвета перенесите из вкладки theme.css.'
+    : 'Сохраните код в src/design.rs. В src/lib.rs добавьте mod design; и примените .theme(design::theme()) к сцене. Свои цвета скопируйте из вкладки theme.css.'
 }
 picker.oninput = () => changeColor(picker.value)
 hex.oninput = () => {

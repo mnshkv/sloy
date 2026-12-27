@@ -14,6 +14,7 @@
 }
 .sl-labeled,
 .sl-stepper,
+.sl-slider,
 .sl-destination,
 .sl-disclosure > button {
   width: 100%;
@@ -135,7 +136,7 @@
   width: calc((100% - 6px) / var(--sl-segments));
   transform: translateX(calc(100% * var(--sl-choice, 0) * var(--sl-direction)));
   transition: transform 0.26s var(--sl-ease);
-  background: var(--sl-panel);
+  background: light-dark(var(--sl-panel), color-mix(in srgb, var(--sl-text) 21%, var(--sl-panel)));
   box-shadow:
     0 1px 4px #0002,
     inset 0 0 0 0.5px #86868c24;
@@ -221,6 +222,7 @@
 }
 .sl-disclosure-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.25s var(--sl-ease);
 }
@@ -228,11 +230,12 @@
   grid-template-rows: 0fr;
 }
 .sl-disclosure-clip {
+  min-width: 0;
   min-height: 0;
   overflow: clip;
 }
 .sl-disclosure-clip > .sl-column {
-  padding: 8px 2px 10px;
+  padding: 8px 3px 10px;
 }
 .sl-transition {
   min-width: 0;
@@ -252,6 +255,8 @@
 }
 
 .sl-code {
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 15px;
   border-radius: var(--sl-control-radius, var(--sl-radius, 13px));
@@ -271,6 +276,21 @@
 }
 .sl-code code {
   font: inherit;
+}
+/* Keep source and its indentation together. The copy button stays in
+   place while a long line scrolls, and plain log messages still wrap. */
+.sl-code code[tabindex] {
+  display: block;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+.sl-code code:focus-visible {
+  outline: 2px solid var(--sl-accent, Highlight);
+  outline-offset: 2px;
 }
 .sl-split:not([data-layout='stack']) .sl-destination::after {
   display: none;

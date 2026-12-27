@@ -1,0 +1,10 @@
+View::disclosure(
+    "Параметры",
+    *values.expanded.get(),
+    Input::Expand,
+    [View::switch(
+        "Уведомления",
+        *values.checked.get(),
+        Input::Check,
+    )],
+)

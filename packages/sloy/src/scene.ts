@@ -140,6 +140,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   type Control = ToolbarItem & { label: string; on: M; symbol: string }
   let controls: Control[] = []
   let title: string | undefined
+  let bodyKey: string | undefined
   let collapsed = true
   let items: Tool<M>[] = []
   bar.el.hidden = true
@@ -221,6 +222,14 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
         scroll.insertBefore(search.el, content)
       }
       search?.update(page.search)
+      // A keyed page body identifies a destination. A title edit, a
+      // transition update or a resize alone must keep the reading position.
+      const body = page.body.kind === 'transition' ? page.body.body : page.body
+      const key = body.kind === 'keyed' ? body.key : undefined
+      if (key !== bodyKey) {
+        bodyKey = key
+        scroll.scrollTop = 0
+      }
       tree.update(page.body)
     },
     dispose() {

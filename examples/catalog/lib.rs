@@ -199,6 +199,7 @@ impl Catalog {
                         *self.example.get() == entry.id,
                         OpenExample(entry.id),
                     )
+                    .style(entry.title)
                     .key(entry.title)
                 })
                 .collect();
@@ -211,6 +212,25 @@ impl Catalog {
         use Example::*;
         let values = &self.values;
         macro_rules! preview {
+            (View::$method:ident($label:expr, $value:expr, [$(($id:literal, $text:literal)),+ $(,)?], $on:expr $(,)?)) => {
+                (
+                    View::$method($label, $value, [$(($id, $text)),+], $on),
+                    concat!(
+                        "View::", stringify!($method), "(\n    ", stringify!($label),
+                        ",\n    ", stringify!($value), ",\n    [\n",
+                        $("        ", stringify!(($id, $text)), ",\n",)+
+                        "    ],\n    ", stringify!($on), ",\n)"
+                    )
+                )
+            };
+            // For nested views, compile and display the same formatted
+            // expression. stringify! would lose its line breaks.
+            (file $name:literal) => {
+                (
+                    include!(concat!("snippets/", $name, ".rs")),
+                    include_str!(concat!("snippets/", $name, ".rs")).trim_end(),
+                )
+            };
             (View::$method:ident($first:expr, $($arg:expr),+ $(,)?)) => {
                 (View::$method($first,$($arg),+),
                    concat!("View::",stringify!($method),"(\n    ",stringify!($first),",\n",$("    ",stringify!($arg),",\n",)+")"))
@@ -261,39 +281,12 @@ impl Catalog {
                 0..=10,
                 Input::Value
             )),
-            Progress => preview!(View::column([
-                View::progress("Выполнено", *values.value.get() as u32, 10),
-                View::slider("Значение", *values.value.get(), 0..=10, Input::Value)
-            ])),
-            Button => preview!(
-                View::button(
-                    format!("Нажатий · {}", values.counter.get()),
-                    Input::Increment
-                )
-                .button_style(self.appearance.get().button)
-            ),
-            Theme => preview!(
-                View::column([
-                    View::heading("Локальная тема"),
-                    View::switch("Уведомления", *values.checked.get(), Input::Check),
-                    View::button("Проверить", Input::Increment)
-                        .button_style(sloy::ButtonStyle::Tinted),
-                ])
-                .style("sample-section")
-                .theme("paper")
-            ),
+            Progress => preview!(file "progress"),
+            Button => preview!(file "button"),
+            Theme => preview!(file "theme"),
             Labeled => preview!(View::labeled("Версия", env!("CARGO_PKG_VERSION"))),
-            Disclosure => preview!(View::disclosure(
-                "Параметры",
-                *values.expanded.get(),
-                Input::Expand,
-                [View::switch(
-                    "Уведомления",
-                    *values.checked.get(),
-                    Input::Check
-                )]
-            )),
-            Code => preview!(View::code("let title = View::text(\"Sloy\");")),
+            Disclosure => preview!(file "disclosure"),
+            Code => preview!(View::code("let n = 42;")),
             NavigationLink => {
                 preview!(View::navigation_link("Открыть Stepper", false, Input::Open))
             }
@@ -305,18 +298,8 @@ impl Catalog {
                 Input::Open
             )),
             Modal => preview!(View::button("Показать форму", Input::Present)),
-            Windowed => preview!(View::windowed_list(
-                "Выберите строку",
-                56,
-                (1..=1000).map(|n| {
-                    View::button(format!("Строка {n}"), Input::Choose(n)).key(n)
-                })
-            )),
-            Motion => preview!(View::column([
-                View::heading(format!("Значение · {}", values.counter.get()))
-                    .transition(Transition::Slide, values.counter.get()),
-                View::button("Изменить", Input::Increment),
-            ])),
+            Windowed => preview!(file "windowed"),
+            Motion => preview!(file "motion"),
         }
     }
 }
@@ -451,7 +434,8 @@ impl UiApp for Catalog {
                 View::button("Оформление", Customize).button_style(sloy::ButtonStyle::Tinted),
                 View::labeled("Версия", env!("CARGO_PKG_VERSION")),
             ]),
-        );
+        )
+        .toolbar([Tool::new(Placement::Navigation, "К списку", "›", Back).collapsed_only()]);
         let content = Page::new(
             self.category.get().as_deref().unwrap_or("Компоненты"),
             View::component("index", || self.collection()),
@@ -467,10 +451,15 @@ impl UiApp for Catalog {
             .unwrap();
         let preview = View::component("preview", || {
             let (sample, code) = self.show();
+            let sample = sample.map(Edit);
             View::column([
                 View::text(entry.detail),
-                View::section("Пример", [sample.map(Edit)]),
-                View::list([View::disclosure(
+                if entry.id == Example::Windowed {
+                    sample
+                } else {
+                    View::section("Пример", [sample])
+                },
+                View::disclosure(
                     "Код на Rust",
                     *self.code.get(),
                     ShowCode,
@@ -478,13 +467,14 @@ impl UiApp for Catalog {
                         code,
                         ["Копировать", "Скопировано", "Текст выделен"],
                     )],
-                )]),
+                )
+                .style("example-code"),
             ])
         });
         let detail = Page::new(
             entry.title,
             View::column([
-                preview.transition(Transition::Fade, entry.title),
+                preview,
                 View::section(
                     "Последнее событие",
                     [View::code(if self.event.is_empty() {
@@ -493,7 +483,9 @@ impl UiApp for Catalog {
                         &self.event
                     })],
                 ),
-            ]),
+            ])
+            .key(entry.title)
+            .transition(Transition::Fade, entry.title),
         )
         .toolbar([
             Tool::new(Placement::Navigation, "Компоненты", "‹", Back).collapsed_only(),
@@ -552,6 +544,12 @@ mod tests {
             catalog.select(entry.id);
             let (_, code) = catalog.show();
             assert!(code.contains("View::"));
+            for line in code.lines() {
+                assert!(
+                    line.chars().count() <= 35,
+                    "Line too wide for mobile: {line}"
+                );
+            }
             let value = serde_json::to_string(&catalog.body()).unwrap();
             assert!(!value.contains("\"kind\":\"retained\""));
             assert!(value.contains(entry.title));

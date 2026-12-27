@@ -60,9 +60,9 @@ writeFileSync(
   'examples/catalog/dist/themes.html',
   `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Sloy · Оформление</title>
-<style>body{margin:0}main{max-width:800px;margin-inline:auto}</style>
-</head><body><main></main><script>${inlineScript(output[0].code)}</script></body></html>`,
+<style>body{margin:0}main{max-width:880px;margin-inline:auto}</style>
+</head><body><main class="standalone"></main><script>${inlineScript(output[0].code)}</script></body></html>`,
 )

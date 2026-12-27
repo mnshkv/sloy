@@ -58,7 +58,9 @@ impl Appearance {
     }
     fn code(self) -> String {
         format!(
-            r#"use sloy::{{ButtonStyle, Theme, View}};
+            r#"use sloy::{{
+    ButtonStyle, Theme, View,
+}};
 
 pub fn theme() -> Theme {{
     Theme::new("{}")
@@ -67,11 +69,16 @@ pub fn theme() -> Theme {{
         .control_height({})
 }}
 
-pub fn action<M>(event: M) -> View<M> {{
-    let kind = ButtonStyle::{:?};
-    View::button("Применить", event)
-        .button_style(kind)
-        .theme(theme())
+pub fn action<M>(
+    event: M,
+) -> View<M> {{
+    let kind =
+        ButtonStyle::{:?};
+    View::button(
+        "Применить", event,
+    )
+    .button_style(kind)
+    .theme(theme())
 }}"#,
             self.palette.name(),
             self.radius,

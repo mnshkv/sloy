@@ -158,11 +158,12 @@ export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
 type Code = Extract<Control<never>, { kind: 'code' }>
 const copying = new WeakMap<HTMLElement, { text: string; labels: readonly string[] }>()
 function patchCode(el: HTMLElement, view: Code) {
-  const source = el.firstElementChild!
+  const source = el.firstElementChild as HTMLElement
   text(source, view.text)
   const before = copying.get(el)
   if (!view.copy) {
     if (before) {
+      source.removeAttribute('tabindex')
       el.lastElementChild?.remove()
       copying.delete(el)
     }
@@ -174,7 +175,10 @@ function patchCode(el: HTMLElement, view: Code) {
   const button = before
     ? (el.lastElementChild as HTMLButtonElement)
     : h('button', { type: 'button', class: 'sl-copy', 'aria-live': 'polite' })
-  if (!before) el.append(button)
+  if (!before) {
+    source.tabIndex = 0
+    el.append(button)
+  }
   const [label, success, selected] = entry.labels
   text(button, label)
   const current = () => button.isConnected && copying.get(el) === entry
