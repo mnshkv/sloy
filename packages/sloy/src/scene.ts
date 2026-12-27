@@ -1,3 +1,4 @@
+import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge, type LocalUpdate } from './retained.js'
@@ -20,6 +21,7 @@ export interface Tool<M> {
   disabled?: boolean
   collapsedOnly?: boolean
   menuOnly?: boolean
+  editorCommand?: EditorCommand
 }
 export interface Page<M> {
   title: string
@@ -60,6 +62,7 @@ type BaseScene<M> =
 type ContentScene<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
 export type SceneOptions = {
+  editor?: EditorFactory
   axis?: () => BarPreference
   splitAt?: number
   columnsAt?: number
@@ -70,9 +73,9 @@ export type SceneOptions = {
 }
 type Sink<M> = (event: UiEvent<M>) => void
 
-function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>) {
+function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
   const content = h('div', 'sl-sheet-content')
-  const tree = createView(content, sink)
+  const tree = createView(content, sink, { editor: options.editor })
   let model = initial,
     disposing = false
   const dialog = sheetForm(initial.title, [content], {
@@ -132,12 +135,12 @@ function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>) {
 function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
-  const tree = createView<M>(content, sink)
+  const tree = createView<M>(content, sink, { editor: options.editor })
   const bar = new Toolbar({ label: 'Действия', overflowLabel: options.overflowLabel ?? 'Ещё' })
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page', bar.el, navigationContent(scroll))
-  type Control = ToolbarItem & { label: string; on: M; symbol: string }
+  type Control = ToolbarItem & { label: string; on: M; symbol: string; editorCommand?: EditorCommand }
   let controls: Control[] = []
   let title: string | undefined
   let bodyKey: string | undefined
@@ -145,14 +148,22 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
   let items: Tool<M>[] = []
   bar.el.hidden = true
   const controlFor = (tool: Tool<M>): Control => {
+    const run = (anchor: HTMLButtonElement) => {
+      if (control.editorCommand && tree.editorCommand(control.editorCommand, anchor)) return
+      sink({ action: control.on })
+    }
     const control: Control = {
       button: button(tool.label, h('span', { 'aria-hidden': 'true' }, tool.symbol), () =>
-        sink({ action: control.on }),
+        run(control.button),
       ),
+      overflow: run,
       label: tool.label,
       symbol: tool.symbol,
       on: tool.on,
       placement: tool.placement,
+    }
+    control.button.onmousedown = e => {
+      if (control.editorCommand) e.preventDefault()
     }
     return control
   }
@@ -190,6 +201,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions) {
       const tool = tools[i],
         control = controls[i]
       control.on = tool.on
+      control.editorCommand = tool.editorCommand
       if (control.symbol !== tool.symbol)
         control.button.firstChild!.textContent = control.symbol = tool.symbol
       if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
@@ -453,7 +465,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       }
       if (presented) {
         if (form) form.update(presented)
-        else form = sheetHost(presented, sink)
+        else form = sheetHost(presented, sink, options)
       }
     },
     swapSide() {

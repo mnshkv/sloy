@@ -1,0 +1,217 @@
+import { test, expect, action, duo } from './ui-fixtures'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import type { DocumentBlock, EditorCommand, Scene } from '@sloy/ui'
+type UI = typeof import('@sloy/ui')
+
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(async ({ page }) => {
+  await page.route('**/runtime/**', route => {
+    const file = new URL(route.request().url()).pathname.slice('/runtime/'.length)
+    if (!file)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html lang=ru data-sl-theme=hig><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><link rel=stylesheet href=base.css><link rel=stylesheet href=themes.css><main></main>',
+      })
+    if (!/^[a-z-]+\.(?:js|css)$/.test(file)) return route.abort()
+    return route.fulfill({ path: join('packages/sloy/lib', file) })
+  })
+  await page.goto('./runtime/')
+})
+async function setup(page: Page, commands: EditorCommand[] = ['format', 'checklist', 'undo', 'redo']) {
+  return page.evaluateHandle(
+    async ({ entry, commands }) => {
+      const ui: UI = await import(entry)
+      const main = document.querySelector('main')!
+      const blocks: DocumentBlock[] = [
+        { id: 'a', style: 'title', text: 'Тест' },
+        { id: 'b', style: 'paragraph', text: 'Идея' },
+      ]
+      const changes: { at: number; remove: string[]; insert: DocumentBlock[] }[] = []
+      const files = new Map<string, Blob>()
+      const host = ui.createScene<string>(
+        main,
+        event => {
+          if (!('input' in event)) throw Error('Unexpected fallback')
+          const data = JSON.parse(event.input[1])
+          changes.push(data)
+          blocks.splice(data.at, data.remove.length, ...data.insert)
+        },
+        {
+          editor: ui.documentEditor({
+            file: async (_, id) => files.get(id),
+            submit: (batch, send) => {
+              for (const op of batch) files.set(op.id, op.data)
+              send()
+            },
+          }),
+        },
+      )
+      const frame: Scene<string> = {
+        kind: 'page',
+        title: '',
+        body: {
+          kind: 'documentEditor',
+          label: 'Заметка',
+          collection: 'd',
+          on: 'edit',
+          blocks: blocks.slice(),
+        },
+        toolbar: commands.map((editorCommand, i) => ({
+          on: 'fallback',
+          placement: i === 0 ? 'navigation' : 'bottom',
+          label: editorCommand,
+          symbol: editorCommand.slice(0, 2),
+          editorCommand,
+        })),
+      }
+      host.update(frame)
+      return { host, frame, blocks, changes, files }
+    },
+    { entry: './index.js', commands },
+  )
+}
+const editor = (p: Page) => p.getByRole('textbox', { name: 'Заметка', exact: true })
+const rows = (p: Page) => editor(p).locator('.sl-block')
+async function select(page: Page, i: number, start: number, end = start) {
+  await rows(page)
+    .nth(i)
+    .evaluate(
+      (row, [start, end]) => {
+        const target = row.querySelector('[data-text]')!
+        const text = target.firstChild!
+        const r = document.createRange()
+        r.setStart(text, start)
+        r.setEnd(text, end)
+        const s = getSelection()!
+        row.closest<HTMLElement>('.sl-document')!.focus()
+        s.removeAllRanges()
+        s.addRange(r)
+      },
+      [start, end],
+    )
+}
+
+test('native text, Enter, Backspace, a checked row and local history send only changed blocks', async ({
+  page,
+}) => {
+  const model = await setup(page)
+  const title = await rows(page).first().elementHandle()
+  await select(page, 1, 4)
+  await page.keyboard.insertText(' 💡')
+  await expect(rows(page).nth(1)).toHaveText('Идея 💡')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('Пункт')
+  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page).last()).toHaveText('Пункт')
+  await action(page, 'checklist').click()
+  const checkbox = page.getByRole('checkbox', { name: 'Пункт' })
+  await expect(checkbox).not.toBeChecked()
+  await checkbox.click()
+  await expect(checkbox).toBeChecked()
+  await action(page, 'undo').click()
+  await expect(checkbox).not.toBeChecked()
+  await action(page, 'redo').click()
+  await expect(checkbox).toBeChecked()
+  await select(page, 2, 0)
+  await page.keyboard.press('Backspace')
+  await expect(checkbox).toHaveCount(0)
+  await page.keyboard.press('Backspace')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page).last()).toHaveText('Идея 💡Пункт')
+  expect(await title!.evaluate(node => node.isConnected)).toBe(true)
+  expect(
+    await model.evaluate(({ changes }) => changes.every(c => c.remove.length <= 2 && c.insert.length <= 2)),
+  ).toBe(true)
+  expect(await model.evaluate(({ blocks }) => blocks.map(b => b.text))).toEqual(['Тест', 'Идея 💡Пункт'])
+})
+
+test('formatting preserves a real DOM selection, including nested marks and a side change', async ({
+  page,
+}) => {
+  const model = await setup(page)
+  await select(page, 1, 0, 4)
+  await action(page, 'format').click()
+  await page.getByRole('menuitemcheckbox', { name: 'Жирный' }).click()
+  const run = editor(page).locator('[data-marks~=bold]')
+  await expect(run).toHaveText('Идея')
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('Идея')
+  await page.keyboard.press('Meta+i')
+  await expect(run).toHaveAttribute('data-marks', /italic/)
+  await model.evaluate(({ host }) => host.swapSide())
+  await page.setViewportSize({ width: 469, height: 668 })
+  await expect(editor(page)).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.insertText('!')
+  await expect(rows(page).last()).toHaveText('Идея!')
+  expect(await model.evaluate(({ blocks }) => blocks[1].text)).toBe('Идея!')
+})
+
+test('composition stays native and a multiline paste treats markup as text', async ({ page }) => {
+  const model = await setup(page)
+  await select(page, 1, 4)
+  await editor(page).evaluate(el => {
+    const text = el.querySelectorAll('[data-text]')[1].firstChild!
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    text.nodeValue = 'Идея世'
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  })
+  expect(await model.evaluate(({ changes }) => changes)).toHaveLength(0)
+  await editor(page).evaluate(el => {
+    const text = el.querySelectorAll('[data-text]')[1].firstChild!
+    text.nodeValue = 'Идея世界'
+    getSelection()!.collapse(text, 6)
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  })
+  expect(await model.evaluate(({ changes }) => changes)).toHaveLength(1)
+  await select(page, 1, 6)
+  await editor(page).evaluate(el => {
+    const data = new DataTransfer()
+    data.setData('text/plain', '\n<a href="untrusted">Ссылка</a>\nДобро')
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: data })
+    el.dispatchEvent(event)
+  })
+  await expect(rows(page)).toHaveCount(4)
+  await expect(editor(page).locator('a')).toHaveCount(0)
+  await expect(rows(page).nth(2)).toHaveText('<a href="untrusted">Ссылка</a>')
+  await expect(rows(page).last()).toHaveText('Добро')
+  await action(page, 'undo').click()
+  await expect(rows(page).last()).toHaveText('Идея世界')
+})
+test('table, attachment and sketch are typed blocks and file bytes stay out of event JSON', async ({
+  page,
+}) => {
+  const model = await setup(page, ['attach', 'table', 'draw'])
+  await select(page, 1, 4)
+  await action(page, 'table').click()
+  const cell = page.getByRole('textbox', { name: 'Строка 1, столбец 1' })
+  await cell.fill('12.00')
+  await expect(cell).toHaveValue('12.00')
+  await action(page, 'Изменить таблицу').click()
+  await page.getByRole('menuitem', { name: 'Добавить строку' }).click()
+  await expect(page.getByRole('row')).toHaveCount(3)
+  await action(page, 'attach').click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'Выбрать файл' }).click()
+  await (
+    await chooser
+  ).setFiles({ name: 'Смета.txt', mimeType: 'text/plain', buffer: Buffer.from('hidden-body') })
+  await expect(action(page, 'Смета.txt')).toBeVisible()
+  await action(page, 'draw').click()
+  const canvas = page.locator('canvas')
+  const box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 90, box.y + 43, { steps: 6 })
+  await page.mouse.up()
+  await action(page, 'Вставить').click()
+  await expect(editor(page).locator('img')).toHaveCount(1)
+  expect(await model.evaluate(({ files }) => files.size)).toBe(2)
+  expect(await model.evaluate(({ changes }) => JSON.stringify(changes))).not.toContain('hidden-body')
+  expect(await model.evaluate(({ blocks }) => blocks.find(b => b.style === 'table')?.cells?.[0][0])).toBe(
+    '12.00',
+  )
+  await model.evaluate(({ host }) => host.dispose())
+  await expect(editor(page)).toHaveCount(0)
+})

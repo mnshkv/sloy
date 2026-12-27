@@ -1,3 +1,4 @@
+import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
 import { colorHex, styleBinding, type ViewStyle } from './style.js'
@@ -19,6 +20,7 @@ export type { Transition } from './controls.js'
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
 type NodeView<M> =
   | Control<M>
+  | DocumentView<M>
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
   | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
   | { kind: 'row' | 'column' | 'list'; children: View<M>[] }
@@ -54,6 +56,10 @@ type WindowHost<M> = (
   rowHeight: number,
   slice?: WindowSlice,
 ) => void
+type ViewHost<M> = {
+  windowed: WindowHost<M>
+  editor: (el: HTMLElement, view: DocumentView<M>, send: (value: string) => void) => void
+}
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
   el: HTMLElement
@@ -80,6 +86,8 @@ function label(el: HTMLElement, text: string) {
 
 function create(kind: Mounted<unknown>['kind']): HTMLElement {
   switch (kind) {
+    case 'documentEditor':
+      return h('div', 'sl-editor')
     case 'transition':
       return h('div', 'sl-transition')
     case 'disclosure':
@@ -264,7 +272,7 @@ function patchChildren<M>(
   node: Mounted<M>,
   children: View<M>[],
   sink: Sink<M>,
-  windows?: WindowHost<M>,
+  host?: ViewHost<M>,
 ) {
   const old = node.children
   // An ordinary update from Wasm contains new objects but the same sequence
@@ -282,7 +290,7 @@ function patchChildren<M>(
   if (old && aligned) {
     let replaced = false
     for (let i = 0; i < children.length; i++) {
-      const child = patch(children[i], sink, old[i], windows)
+      const child = patch(children[i], sink, old[i], host)
       if (child !== old[i]) {
         old[i] = child
         replaced = true
@@ -305,7 +313,7 @@ function patchChildren<M>(
   if (old && seen.size) for (const child of old) if (child.key !== undefined) keyed.set(child.key, child)
   const next = children.map((child, i) => {
     const previous = child.kind === 'keyed' ? keyed.get(child.key) : old?.[i]
-    return patch(child, sink, previous, windows)
+    return patch(child, sink, previous, host)
   })
   reconcileChildren(
     parent,
@@ -314,19 +322,13 @@ function patchChildren<M>(
   node.children = next
 }
 
-function patch<M>(
-  tree: View<M>,
-  sink: Sink<M>,
-  previous?: Mounted<M>,
-  windows?: WindowHost<M>,
-): Mounted<M> {
+function patch<M>(tree: View<M>, sink: Sink<M>, previous?: Mounted<M>, host?: ViewHost<M>): Mounted<M> {
   const element = tree.kind === 'keyed' ? tree.body : tree
   const view = element.kind === 'styled' ? element.body : element
   const key = tree.kind === 'keyed' ? tree.key : undefined
   // Changing from an ordinary section to a window must release the old
   // children and listeners, even when the public section key is unchanged.
-  const kind =
-    view.kind === 'section' && windows && view.rowHeight !== undefined ? 'windowedList' : view.kind
+  const kind = view.kind === 'section' && host && view.rowHeight !== undefined ? 'windowedList' : view.kind
   const node = previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink)
   const el = node.el
   // A style outside a retained builder may change even while the inner
@@ -340,6 +342,10 @@ function patch<M>(
   if (retained && applied.get(el) === view) return node
   if ('on' in view) node.on = view.on
   switch (view.kind) {
+    case 'documentEditor':
+      if (!host) throw new TypeError('Document editors require createView or a scene')
+      host.editor(el, view, value => sink({ input: [node.on!, value] }))
+      break
     case 'stepper':
     case 'slider':
     case 'code':
@@ -366,13 +372,13 @@ function patch<M>(
         node,
         view.children,
         sink,
-        windows,
+        host,
       )
       break
     }
     case 'transition': {
       const play = node.value !== undefined && node.value !== view.value
-      patchChildren(el, node, [view.body], sink, windows)
+      patchChildren(el, node, [view.body], sink, host)
       if (play) reveal(el, view.effect)
       node.value = view.value
       break
@@ -381,12 +387,12 @@ function patch<M>(
       break
     case 'padding':
       patchInsets(el, view.insets)
-      patchChildren(el, node, [view.body], sink, windows)
+      patchChildren(el, node, [view.body], sink, host)
       break
     case 'lazyList': {
-      if (!windows) throw new TypeError('Lazy lists require createView or a scene')
+      if (!host) throw new TypeError('Lazy lists require createView or a scene')
       if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
-      windows(el.lastElementChild as HTMLElement, view.children, view.rowHeight, {
+      host.windowed(el.lastElementChild as HTMLElement, view.children, view.rowHeight, {
         start: view.start,
         count: view.count,
         focus: view.focus,
@@ -406,8 +412,9 @@ function patch<M>(
       if (section && node.text !== (view.title ?? ''))
         el.firstElementChild!.textContent = node.text = view.title ?? ''
       const parent = section ? (el.lastElementChild as HTMLElement) : el
-      if (section && windows && view.rowHeight !== undefined) windows(parent, view.children, view.rowHeight)
-      else patchChildren(parent, node, view.children, sink, windows)
+      if (section && host && view.rowHeight !== undefined)
+        host.windowed(parent, view.children, view.rowHeight)
+      else patchChildren(parent, node, view.children, sink, host)
       break
     }
     case 'navigationLink':
@@ -506,10 +513,11 @@ function patch<M>(
 export function createView<M>(
   target: HTMLElement,
   sink: Sink<M>,
-  options: { scrollRoot?: HTMLElement } = {},
+  options: { scrollRoot?: HTMLElement; editor?: EditorFactory } = {},
 ) {
   let root: Mounted<M> | undefined
   let last: View<M> | undefined
+  let editors: Map<HTMLElement, EditorHandle> | undefined
   let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
   const renderRow = {
@@ -531,15 +539,44 @@ export function createView<M>(
     }
     list.set(children, renderRow, height, 6, slice)
   }
+  const host: ViewHost<M> = {
+    windowed,
+    editor(el, view, send) {
+      if (!options.editor)
+        throw new TypeError('Enable document editing with mountRecords() or editor: documentEditor()')
+      editors ??= new Map()
+      let handle = editors.get(el)
+      if (!handle) {
+        handle = options.editor(el, send)
+        editors.set(el, handle)
+      }
+      handle.update(view)
+    },
+  }
   return {
+    editorCommand(command: EditorCommand, anchor: HTMLButtonElement) {
+      if (!editors?.size) return false
+      const current =
+        Array.from(editors.entries()).find(([el]) => el.contains(document.activeElement))?.[1] ??
+        editors.values().next().value!
+      current.command(command, anchor)
+      return true
+    },
     update(tree: View<M>) {
       // An unchanged acknowledged root has already been reconciled. Visible
       // ranges still track scrolling and resizing through WindowRows.
       if (last === tree && root && applied.has(root.el) && root.el.parentNode === target) return
-      root = patch(tree, sink, root, windowed)
+      root = patch(tree, sink, root, host)
       last = tree
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
       cancelReveals()
+      if (editors)
+        for (const [el, editor] of editors) {
+          if (!target.contains(el)) {
+            editor.dispose()
+            editors.delete(el)
+          }
+        }
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
         for (const [cells, list] of lists) {
@@ -551,6 +588,8 @@ export function createView<M>(
         }
     },
     dispose() {
+      if (editors) for (const editor of editors.values()) editor.dispose()
+      editors = undefined
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
       if (root) cancelReveals(root.el)

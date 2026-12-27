@@ -1,3 +1,4 @@
+import { documentEditor } from './editor.js'
 import { createScene, type Scene, type SceneOptions } from './scene.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge } from './retained.js'
@@ -51,7 +52,21 @@ export async function mountRecords<M, R = unknown>(
         })
     }
   }
-  const scene = createScene<M>(root, dispatch, options)
+  let staged: FileWrite[] | undefined
+  const editor =
+    options.editor ??
+    documentEditor({
+      file: db.file,
+      submit: (files, send) => {
+        staged = files
+        try {
+          send()
+        } finally {
+          staged = undefined
+        }
+      },
+    })
+  const scene = createScene<M>(root, event => dispatch(event, staged), { ...options, editor })
   try {
     dispatch(db.initial.revision ? { restore: db.initial.rows } : { action: initial })
     // The Rust model now owns these values. Do not retain a duplicate copy.

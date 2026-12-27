@@ -103,6 +103,19 @@ impl<M> View<M> {
                 value,
                 on: f(on),
             },
+            DocumentEditor {
+                collection,
+                label,
+                blocks,
+                autofocus,
+                on,
+            } => DocumentEditor {
+                collection,
+                label,
+                blocks,
+                autofocus,
+                on: f(on),
+            },
             ColorPicker { label, value, on } => ColorPicker {
                 label,
                 value,

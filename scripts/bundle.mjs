@@ -90,6 +90,7 @@ function copySource() {
     'tests/runtime.spec.ts',
     'tests/framework.spec.ts',
     'tests/catalog.spec.ts',
+    'tests/document.spec.ts',
     ...[
       'benchmark-ui',
       'build-examples',

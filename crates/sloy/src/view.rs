@@ -121,6 +121,14 @@ pub enum View<M> {
         value: String,
         on: M,
     },
+    DocumentEditor {
+        collection: String,
+        label: String,
+        blocks: Vec<crate::Block>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        autofocus: bool,
+        on: M,
+    },
     ColorPicker {
         label: String,
         value: u32,
@@ -505,6 +513,8 @@ pub struct ToolbarItem<M> {
     pub collapsed_only: bool,
     #[serde(rename = "menuOnly", skip_serializing_if = "std::ops::Not::not")]
     pub menu_only: bool,
+    #[serde(rename = "editorCommand", skip_serializing_if = "Option::is_none")]
+    pub editor_command: Option<crate::EditorCommand>,
 }
 impl<M> ToolbarItem<M> {
     pub fn new(
@@ -523,6 +533,7 @@ impl<M> ToolbarItem<M> {
             disabled: false,
             collapsed_only: false,
             menu_only: false,
+            editor_command: None,
         }
     }
     pub fn group(mut self, group: impl Into<String>) -> Self {
@@ -535,6 +546,12 @@ impl<M> ToolbarItem<M> {
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+    /// Run a built-in command against this page's editor. The ordinary
+    /// action is the fallback when no editor is mounted.
+    pub fn editor_command(mut self, command: crate::EditorCommand) -> Self {
+        self.editor_command = Some(command);
         self
     }
     /// Keep a secondary command in the overflow menu on either axis.

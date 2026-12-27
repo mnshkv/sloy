@@ -31,6 +31,18 @@ export { bindSearch, type Search } from './search.js'
 export * from './scene.js'
 export * from './record-db.js'
 export * from './store.js'
+export { documentEditor } from './editor.js'
+export type {
+  DocumentBlock,
+  DocumentView,
+  EditorOptions,
+  EditorCommand,
+  EditorFactory,
+  Span,
+  Mark,
+  FileRef,
+  BlockStyle,
+} from './editor-model.js'
 
 export { compileModule, connect, type ModuleSource } from './bridge.js'
 
