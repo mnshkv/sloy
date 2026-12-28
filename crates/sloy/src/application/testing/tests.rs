@@ -58,6 +58,12 @@ impl Application for Demo {
                     ])
                     .disabled(!self.selected),
                     View::switch("Ready", self.selected, "ready".into()),
+                    View::toggle_button("Pin", self.selected, "pin".into())
+                        .key("settings")
+                        .overlay(
+                            Anchor::TopEnd,
+                            self.selected.then(|| View::button("Clear", "clear".into())),
+                        ),
                 ]),
             )
             .into();
@@ -92,6 +98,7 @@ impl Application for Demo {
                 .key("boxes")
                 .map(str::to_owned),
                 View::icon_button("Share", Icon::Share, "share".to_owned()),
+                View::toggle_icon_button("Star", Icon::Star, true, "star".to_owned()),
             ]);
             content.push(View::divider());
             return Page::new(
@@ -202,6 +209,34 @@ impl Application for Demo {
 }
 
 #[test]
+fn inspection_reads_disabled_and_active_controls_without_dispatching() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    let at = line!() + 1;
+    let err = app.control("Open").unwrap_err();
+    assert!(err.starts_with(&format!("{}:{at}:", file!())));
+    assert!(err.contains("Ambiguous control"));
+    assert!(app.control(Target::within("first", "Open"))?.enabled);
+    app.action("saving".into())?;
+    assert!(!app.control("Name")?.enabled);
+    assert!(!app.control("Send")?.enabled);
+    assert_eq!(app.control("Ready")?.checked, Some(false));
+    assert_eq!(app.control("Pin")?.pressed, Some(false));
+    assert_eq!(app.control("Option")?.selection, Some("a"));
+    let clear = Target::within("settings", "Clear");
+    assert!(app.control(clear).is_err());
+    assert_eq!(app.model().events, ["saving"]);
+    app.set_checked("Ready", true)?;
+    assert!(app.control("Send")?.enabled);
+    assert!(!app.control("Delete")?.enabled);
+    assert_eq!(app.control("Ready")?.checked, Some(true));
+    assert_eq!(app.control("Pin")?.pressed, Some(true));
+    assert!(app.control(clear)?.enabled);
+    app.tap(clear)?;
+    assert_eq!(app.model().events, ["saving", "ready", "clear"]);
+    Ok(())
+}
+
+#[test]
 fn inherited_availability_applies_to_only_the_current_subtree() -> AppResult {
     let mut app = TestApp::<Demo>::start()?;
     app.action("saving".into())?;
@@ -263,7 +298,11 @@ fn choices_use_bound_keys_and_validate_before_dispatch() -> AppResult {
         );
         app.choose(boxes, "sm")?;
         app.choose(boxes, "sm")?;
+        assert_eq!(app.control(boxes)?.selection, Some("sm"));
         app.choose("Plan", "week")?;
+        assert_eq!(app.control("Plan")?.selection, Some("week"));
+        assert_eq!(app.control("Star")?.pressed, Some(true));
+        assert_eq!(app.control("Share")?.pressed, None);
         assert_eq!(app.model().name, "week");
         app.tap("Share")?;
         assert_eq!(app.model().events, ["choices", "boxes", "plan", "share"]);
@@ -343,6 +382,8 @@ fn dialogs_mask_lower_layers_and_form_state_is_observable() -> AppResult {
     let mut app = TestApp::<Demo>::start()?;
     app.tap("Help")?;
     assert_eq!(app.field_error("Name")?, Some("Required"));
+    assert!(!app.control("Save")?.enabled);
+    assert!(!format!("{:?}", app.control("Blocked")?).contains("private"));
     assert!(app.tap("Save").unwrap_err().contains("Disabled"));
     assert!(
         !app.fill("Blocked", "ignored")
@@ -352,10 +393,12 @@ fn dialogs_mask_lower_layers_and_form_state_is_observable() -> AppResult {
     assert!(app.tap("Nested").is_err());
     app.set_checked("More", true)?;
     app.tap("Ask")?;
+    assert!(app.control("Name").is_err());
     assert!(app.fill("Name", "hidden").is_err());
     assert!(app.tap("Close").is_err());
     app.tap("Отмена")?;
     app.fill("Name", "Анна")?;
+    assert!(app.control("Save")?.enabled);
     assert_eq!(app.field_error("Name")?, None);
     app.tap("Save")?;
     assert_eq!(app.model().saved, "Анна");

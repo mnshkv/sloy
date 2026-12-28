@@ -122,6 +122,8 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['FormField::new', 'FormField::new', 'form.rs', 'pub fn new('],
     ['FieldPurpose::Email', 'FieldPurpose::Email', 'form.rs', 'Email,'],
     ['app.tap', 'testing::TestApp::tap', 'application/testing.rs', 'pub fn tap<'],
+    ['app.control', 'testing::TestApp::control', 'application/testing.rs', 'pub fn control<'],
+    ['ControlState', 'testing::ControlState', 'application/testing.rs', 'pub struct ControlState<'],
     ['Target::within', 'testing::Target::within', 'application/testing.rs', 'pub fn within('],
     [
       'sloy::application::testing::TestApp::reply_json',

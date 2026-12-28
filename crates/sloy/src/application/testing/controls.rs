@@ -5,6 +5,7 @@ use crate::{Page, Scene, View};
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub(super) enum Kind {
+    Inspect,
     Button,
     Field,
     Check,
@@ -14,6 +15,7 @@ pub(super) enum Kind {
 impl Kind {
     fn name(self) -> &'static str {
         match self {
+            Self::Inspect => "control",
             Self::Button => "button",
             Self::Field => "field",
             Self::Check => "toggle",
@@ -63,7 +65,7 @@ impl Options<'_> {
 }
 
 pub(super) enum Binding<'a, M> {
-    Tap(&'a M),
+    Tap(&'a M, Option<bool>),
     Field {
         on: &'a M,
         submit: Option<&'a M>,
@@ -80,7 +82,7 @@ pub(super) enum Binding<'a, M> {
 impl<M> Binding<'_, M> {
     pub(super) fn action(&self) -> &M {
         match self {
-            Self::Tap(on)
+            Self::Tap(on, _)
             | Self::Check(on, _)
             | Self::Field { on, .. }
             | Self::Choice { on, .. } => on,
@@ -88,7 +90,7 @@ impl<M> Binding<'_, M> {
     }
     fn kind(&self) -> Kind {
         match self {
-            Self::Tap(_) => Kind::Button,
+            Self::Tap(..) => Kind::Button,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Check,
             Self::Choice { .. } => Kind::Choice,
@@ -109,7 +111,7 @@ pub(super) fn find<'a, M>(
     scene: &'a Scene<M>,
     kind: Kind,
     target: Target<'_>,
-) -> Result<Binding<'a, M>, String> {
+) -> Result<(Binding<'a, M>, bool), String> {
     let mut query = Find {
         target,
         kind,
@@ -135,14 +137,15 @@ pub(super) fn find<'a, M>(
             describe(),
             query.examples
         )),
-        Some((_, true)) => Err(format!("Disabled {}", describe())),
-        Some((binding, false)) => Ok(binding),
+        Some((_, true)) if kind != Kind::Inspect => Err(format!("Disabled {}", describe())),
+        Some(found) => Ok(found),
     }
 }
 
 impl<'a, M> Find<'a, '_, M> {
     fn candidate(&mut self, label: &'a str, binding: Binding<'a, M>, disabled: bool) {
-        if self.target.key.is_some() || self.kind != binding.kind() {
+        if self.target.key.is_some() || (self.kind != Kind::Inspect && self.kind != binding.kind())
+        {
             return;
         }
         if label == self.target.label {
@@ -156,7 +159,7 @@ impl<'a, M> Find<'a, '_, M> {
         }
     }
     fn tap(&mut self, label: &'a str, on: &'a M) {
-        self.candidate(label, Binding::Tap(on), false);
+        self.candidate(label, Binding::Tap(on, None), false);
     }
     fn field(&mut self, label: &'a str, on: &'a M, submit: &'a Option<M>) {
         self.candidate(
@@ -197,7 +200,7 @@ impl<'a, M> Find<'a, '_, M> {
                 self.tap(&sheet.cancel_label, &sheet.cancel);
                 self.candidate(
                     &sheet.confirm_label,
-                    Binding::Tap(&sheet.confirm),
+                    Binding::Tap(&sheet.confirm, None),
                     sheet.disabled,
                 );
                 self.view(&sheet.body);
@@ -231,7 +234,7 @@ impl<'a, M> Find<'a, '_, M> {
         #[cfg(feature = "stack")]
         for item in &page.toolbar {
             if item.when_editing != Some(true) && !item.menu_only && !item.collapsed_only {
-                self.candidate(&item.label, Binding::Tap(&item.on), item.disabled);
+                self.candidate(&item.label, Binding::Tap(&item.on, None), item.disabled);
             }
         }
         self.view(&page.body);
@@ -282,11 +285,16 @@ impl<'a, M> Find<'a, '_, M> {
                     self.view(child);
                 }
             }
-            Button { text, on }
-            | ToggleButton { text, on, .. }
-            | NavigationLink { text, on, .. } => self.tap(text, on),
+            Button { text, on } | NavigationLink { text, on, .. } => self.tap(text, on),
+            ToggleButton { text, on, pressed } => {
+                self.candidate(text, Binding::Tap(on, Some(*pressed)), false);
+            }
             #[cfg(feature = "extended-ui")]
-            IconButton { label, on, .. } => self.tap(label, on),
+            IconButton {
+                label, on, pressed, ..
+            } => {
+                self.candidate(label, Binding::Tap(on, *pressed), false);
+            }
             Picker {
                 label,
                 value,

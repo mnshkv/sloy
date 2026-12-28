@@ -319,11 +319,30 @@ fn decode<M: Serialize + DeserializeOwned>(action: &M) -> Result<M, String> {
     crate::wire::from_slice(&bytes)
 }
 
+/// The current state of one control in the active scene. Inspection neither
+/// sends an event nor exposes text field contents, including passwords.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ControlState<'a> {
+    /// Includes restrictions inherited from ancestor views.
+    pub enabled: bool,
+    /// Checkbox, switch, filter chip or disclosure state.
+    pub checked: Option<bool>,
+    /// Persistent pressed state of a text or icon toggle button.
+    pub pressed: Option<bool>,
+    /// Bound option key for a picker, segmented control or radio group.
+    pub selection: Option<&'a str>,
+}
+
 impl<A: Application> TestApp<A> {
     // libtest prints a returned Err without its origin. Keep a source position
     // even when a scenario uses `?` instead of panicking on a missing control.
     #[track_caller]
-    fn binding(&self, kind: Kind, target: Target<'_>) -> Result<Binding<'_, A::Action>, String> {
+    fn locate(
+        &self,
+        kind: Kind,
+        target: Target<'_>,
+    ) -> Result<(Binding<'_, A::Action>, bool), String> {
         let at = std::panic::Location::caller();
         let scene = self
             .last
@@ -331,6 +350,32 @@ impl<A: Application> TestApp<A> {
             .as_ref()
             .ok_or_else(|| format!("{at}: No active scene"))?;
         controls::find(scene, kind, target).map_err(|message| format!("{at}: {message}"))
+    }
+
+    #[track_caller]
+    fn binding(&self, kind: Kind, target: Target<'_>) -> Result<Binding<'_, A::Action>, String> {
+        self.locate(kind, target).map(|(binding, _)| binding)
+    }
+
+    /// Read a control that tap, fill, set_checked or choose can address.
+    /// Disabled controls can be inspected. An ambiguous label requires
+    /// Target::within, including matches across different control kinds.
+    #[track_caller]
+    pub fn control<'a>(&self, target: impl Into<Target<'a>>) -> Result<ControlState<'_>, String> {
+        let (binding, disabled) = self.locate(Kind::Inspect, target.into())?;
+        let mut state = ControlState {
+            enabled: !disabled,
+            checked: None,
+            pressed: None,
+            selection: None,
+        };
+        match binding {
+            Binding::Tap(_, pressed) => state.pressed = pressed,
+            Binding::Check(_, checked) => state.checked = Some(checked),
+            Binding::Choice { value, .. } => state.selection = Some(value),
+            Binding::Field { .. } => {}
+        }
+        Ok(state)
     }
 
     /// Send the action bound to a visible button, link or navigation item.
