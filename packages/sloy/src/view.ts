@@ -301,8 +301,15 @@ class MountedControl<M> implements EventListenerObject {
           }
           return
         }
-        if (field.value === this.value) return
-        break
+        const value = field.value
+        if (value !== this.value) {
+          // The final native input and the IME fallback can arrive in either
+          // order. The next model replaces this value even on rejection.
+          this.value = value
+          nativeEdit(el)
+          sink({ input: [on!, value] })
+        }
+        return
       }
       case 'slider':
         syncSlider(event.currentTarget as HTMLInputElement)

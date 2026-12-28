@@ -563,6 +563,49 @@ test('rebound controls keep direct events and composition local to each field', 
   })
 })
 
+test('a native final input and the composition fallback produce one edit before the next model', async ({
+  page,
+}) => {
+  const values = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const log: unknown[] = []
+    // A consumer can collect edits without committing a new frame immediately.
+    const view = createView(root, event => log.push(event))
+    for (const kind of ['field', 'textEditor'] as const) {
+      const draw = () => view.update({ kind, value: '', label: 'Ввод', on: kind })
+      draw()
+      const input = root.firstElementChild as HTMLInputElement | HTMLTextAreaElement
+      const edit = () => input.dispatchEvent(new InputEvent('input'))
+      for (const [index, value] of ['か', 'かき', 'かきく'].entries()) {
+        input.dispatchEvent(new CompositionEvent('compositionstart'))
+        input.value = value
+        if (index === 0) edit()
+        input.dispatchEvent(new CompositionEvent('compositionend'))
+        if (index === 1) edit()
+        await Promise.resolve()
+        if (index === 2) edit()
+      }
+      // Returning to the old model before it repaints is also a real edit.
+      input.value = ''
+      edit()
+      input.value = 'かきく!'
+      edit()
+      // A rejected edit can be retried with exactly the same text.
+      draw()
+      input.value = 'かきく!'
+      edit()
+    }
+    view.dispose()
+    return log
+  }, './index.js')
+  expect(values).toEqual(
+    ['field', 'textEditor'].flatMap(kind =>
+      ['か', 'かき', 'かきく', '', 'かきく!', 'かきく!'].map(value => ({ input: [kind, value] })),
+    ),
+  )
+})
+
 test('keyed and positional children retain independent identity across edits and native composition', async ({
   page,
 }) => {
