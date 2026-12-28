@@ -55,6 +55,17 @@ function send(event) {
     const children = expected.body.body.children
     if (children[2].kind !== 'styled')
       children[2] = { kind: 'styled', body: children[2], style: { layout: { isolation: true } } }
+    // The original preview was the final child of the scrolling body.
+    // Only its location changed. Compare its full content and the side.
+    if (!expected.overlay && children.length === 4) {
+      const preview = children.pop()
+      assert.deepEqual(preview.style, { name: 'preview' })
+      expected.overlay = {
+        kind: 'styled',
+        style: expected.body.style,
+        body: { kind: 'column', children: [preview] },
+      }
+    }
     // Older builds had an extra style wrapper for each row. Verify its
     // exact meaning, including agreement with aria-pressed when present.
     for (const row of listGroup(expected).children) {

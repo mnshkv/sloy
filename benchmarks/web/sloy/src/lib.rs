@@ -160,21 +160,20 @@ impl UiApp for Atlas {
         } else {
             list.lazy_list("", 56, count, self.range, Action::Range, row)
         };
-        // Keep the list in its own stacking context below the preview card.
-        let mut children = vec![head, rail, rows.isolation(true)];
+        // The preview covers the list without taking part in its scrolling layout.
+        let side = if self.left { "atlas-left" } else { "atlas" };
+        let page = Page::new("", V::column([head, rail, rows.isolation(true)]).style(side));
         if self.open {
             let label = self
                 .records
                 .get(self.selected.saturating_sub(1))
                 .filter(|s| !s.is_empty())
                 .map_or("Empty", String::as_str);
-            children.push(V::column([V::text(label)]).style("preview"));
+            let preview = V::column([V::text(label)]).style("preview");
+            page.overlay(V::column([preview]).style(side)).into()
+        } else {
+            page.into()
         }
-        Page::new(
-            "",
-            V::column(children).style(if self.left { "atlas-left" } else { "atlas" }),
-        )
-        .into()
     }
 }
 
