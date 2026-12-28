@@ -6,10 +6,13 @@
     ".": "./src/index.ts",
     "./page": "./src/page.ts",
     "./page.css": "./src/page.css",
+    "./page-themes.css": "./src/page-themes.css",
     "./stack": "./src/stack.ts",
     "./stack.css": "./src/stack.css",
+    "./stack-themes.css": "./src/stack-themes.css",
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
+    "./scenes.css": "./src/scenes.css",
     "./themes.css": "./src/themes.css",
     "./shaders": "./src/shaders.ts",
     "./offline": "./offline.mjs"

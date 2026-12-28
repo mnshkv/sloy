@@ -57,7 +57,7 @@ npm run size
 - Доступны `Page`, поиск, пара из названия и значения `labeled`, индикатор прогресса, `stepper`, `slider`, текст, кнопки, поля, выбор и переключатели. Работают модификаторы оформления, стеки компоновки, сетки, секции и виртуальные списки. `textEditor` редактирует обычный многострочный текст.
 - Для панели команд и переходов между экранами можно перейти на [Stack](#стек-экранов). Для вкладок, диалогов, отдельных меню, изображений и разделённых колонок подключите полную библиотеку по инструкции ниже.
 - После перехода на полную библиотеку можно включить анимацию командой `npm pkg set sloy.shaders=true --json`. Загрузчик уже есть в проекте.
-- Для форматированного текста передайте `editor: documentEditor()` в `launchApp` с `mountLocal`. Для файлов и больших документов выберите `Stored` и `mountRecords`. В `docs/DOCUMENTS.md` есть оба примера с разными хранилищами.
+- Для форматированного текста подключите `@sloy/ui/base.css` и передайте `editor: documentEditor()` в `launchApp` с `mountLocal`. Для файлов и больших документов выберите `Stored` и `mountRecords`. В `docs/DOCUMENTS.md` есть оба примера с разными хранилищами.
 - Без явного шаблона `--compact` выбирает `minimal`. Поддерживаются только `minimal` и `stack` без `--shaders`.
 
 ## Стек экранов
@@ -76,13 +76,18 @@ npm run size
 
 ### Выбор компонентов Rust
 
-В проектах из SDK зависимость `sloy` указана в секции `[dependencies]` файла `Cargo.toml`. При переходе между вариантами замените эту строку и два импорта в `main.ts`.
+В проектах из SDK зависимость `sloy` указана в секции `[dependencies]` файла `Cargo.toml`. При переходе между вариантами замените эту строку и импорты в `main.ts`. Стили темы подключайте после базовых стилей компонентов.
 
 | Интерфейс | Строка в `Cargo.toml` | Импорты TypeScript и CSS |
 | --- | --- | --- |
-| Page | `sloy = { path = "vendor/sloy", default-features = false }` | `@sloy/ui/page` и `@sloy/ui/page.css` |
-| Stack | `sloy = { path = "vendor/sloy", default-features = false, features = ["stack"] }` | `@sloy/ui/stack` и `@sloy/ui/stack.css` |
-| Полный | `sloy = { path = "vendor/sloy" }` | `@sloy/ui` и `@sloy/ui/base.css` |
+| Page | `sloy = { path = "vendor/sloy", default-features = false }` | `@sloy/ui/page`, `@sloy/ui/page.css`, `@sloy/ui/page-themes.css` |
+| Stack | `sloy = { path = "vendor/sloy", default-features = false, features = ["stack"] }` | `@sloy/ui/stack`, `@sloy/ui/stack.css`, `@sloy/ui/stack-themes.css` |
+| Scene | `sloy = { path = "vendor/sloy" }` | `@sloy/ui`, `@sloy/ui/scenes.css`, `@sloy/ui/themes.css` |
+| Scene с редактором документов или `toolSurface` | `sloy = { path = "vendor/sloy" }` | `@sloy/ui`, `@sloy/ui/base.css`, `@sloy/ui/themes.css` |
+
+В шаблонах `minimal`, `stack` и `split` с `mountLocal` без `--compact` генератор выбирает `scenes.css`. В нём есть стили всех обычных компонентов, включая `textEditor`, панели Duo, модальные окна и экран установки. Для `documentEditor()` или `toolSurface()` замените этот импорт на `base.css`. В шаблонах `app`, `tabs` и `notes` уже подключён `base.css`.
+
+Каждый вариант включает обе темы, HIG и Material 3. В компактных шаблонах браузер загружает только стили нужных компонентов. Существующие приложения с `@sloy/ui/themes.css` продолжат работать и после обновления. Файл `./theme.css` со своими настройками оставьте последним среди импортов CSS.
 
 Функции Rust для неподдерживаемых элементов исключены при компиляции. Например, метод `Page::toolbar` доступен начиная со Stack, а `View::document_editor` требует полной библиотеки. Если в приложении уже есть дополнительные возможности Cargo, например `serde-json-input`, сохраните их. В рабочем пространстве Cargo объединяет возможности одной зависимости. Для замера конкретного приложения собирайте его пакет отдельно.
 

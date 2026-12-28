@@ -267,6 +267,7 @@ function installCLI(file, version) {
     const entry = read(join(compact, 'main.ts'))
     const path = '@sloy/ui/' + host
     assert(entry.includes("import '" + path + ".css'"))
+    assert(entry.includes("import '" + path + "-themes.css'"))
     assert(entry.includes("from '" + path + "'"))
     const features = ', default-features = false' + (host === 'stack' ? ', features = ["stack"]' : '')
     const manifest = read(join(compact, 'Cargo.toml'))
@@ -275,7 +276,10 @@ function installCLI(file, version) {
     // Switching the documented imports must restore the full host, including
     // the lazy shader loader, without copying any additional code.
     assert.equal(
-      entry.replace(path + '.css', '@sloy/ui/base.css').replace(path, '@sloy/ui'),
+      entry
+        .replace(path + '.css', '@sloy/ui/scenes.css')
+        .replace(path + '-themes.css', '@sloy/ui/themes.css')
+        .replace(path, '@sloy/ui'),
       read(join(workspace, name, 'main.ts')),
     )
     compare(join(workspace, name, 'src'), join(compact, 'src'))
@@ -441,12 +445,15 @@ try {
     if (!compactHosts.has(name)) continue
     const dir = join(compactRoot, name)
     const slim = await testStarter(dir, template)
-    for (const unit of ['raw', 'gzip'])
+    for (const unit of ['raw', 'gzip']) {
       assert(slim.wasm[unit] < full.wasm[unit], name + ' compact profile must reduce Wasm ' + unit)
+      assert(slim.css[unit] < full.css[unit], name + ' compact profile must reduce CSS ' + unit)
+    }
     compareWasm(dir, join(workspace, name))
     compareWasm(join(workspace, name), dir)
     console.log(name, 'Wasm gzip, full and compact:', full.wasm.gzip, slim.wasm.gzip)
     assert(webBytes(slim) < webBytes(full), name + ' compact import must reduce JS + CSS')
+    console.log(name, 'CSS gzip, full and compact:', full.css.gzip, slim.css.gzip)
     console.log(name, 'JS + CSS gzip, full and compact:', webBytes(full), webBytes(slim))
   }
   // A downstream Cargo profile may keep debug symbols. Compressed relocations

@@ -29,3 +29,23 @@
 .sl-page > .sl-toolbar button[data-placement='navigation'] {
   font-size: 31px;
 }
+
+/* Both Stack and the full host render vector symbols in actions and overflow menus. */
+.sl-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.sl-toolbar .sl-icon {
+  width: 24px;
+  height: 24px;
+}
+.sl-toolbar [data-sl-icon] {
+  display: grid;
+  place-items: center;
+}
+[data-sl-icon='back']:dir(rtl) .sl-icon {
+  transform: scaleX(-1);
+}

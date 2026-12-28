@@ -254,24 +254,6 @@
   border-color: var(--sl-danger);
 }
 
-.sl-icon {
-  width: 22px;
-  height: 22px;
-  display: block;
-  flex: none;
-  pointer-events: none;
-}
-.sl-toolbar .sl-icon {
-  width: 24px;
-  height: 24px;
-}
-.sl-toolbar [data-sl-icon] {
-  display: grid;
-  place-items: center;
-}
-[data-sl-icon='back']:dir(rtl) .sl-icon {
-  transform: scaleX(-1);
-}
 .sl-window-row .sl-destination {
   height: 100%;
 }

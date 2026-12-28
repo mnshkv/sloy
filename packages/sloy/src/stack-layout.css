@@ -93,9 +93,6 @@
       transform: translate3d(101%, 0, 0);
     }
   }
-  .sl-split:not(.sl-mounted) > .sl-pane > .sl-motion-clip > .sl-motion-body {
-    transition: none !important;
-  }
 }
 
 /* All vertical surfaces use the same outer column. Its top and bottom

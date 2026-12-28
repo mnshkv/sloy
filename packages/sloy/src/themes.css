@@ -1,254 +1,7 @@
-/* Sloy presets implement the public system color roles in sRGB.
-   See docs/THEMING.md for palette sources and role mappings. */
-:root[data-sl-theme='hig'],
-[data-sl-theme='hig'] {
-  --sl-accent: light-dark(#0088ff, #0091ff);
-  --sl-on-accent: #000;
-  --sl-text: light-dark(#000, #fff);
-  --sl-muted: light-dark(#6c6c70, #aeaeb2);
-  --sl-soft: light-dark(#f2f2f7, #000);
-  --sl-panel: light-dark(#fff, #1c1c1e);
-  --sl-line: light-dark(#d1d1d6, #3a3a3c);
-  --sl-danger: light-dark(#ff383c, #ff4245);
-  --sl-green: light-dark(#34c759, #30d158);
-  --sl-on-danger: light-dark(#fff, #000);
-  --sl-outline: #8e8e93;
-  --sl-secondary: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-panel));
-  /* Preserve system blue/red for fills. Small labels need more contrast. */
-  --sl-action: color-mix(in srgb, var(--sl-accent) 77%, var(--sl-text));
-  --sl-critical: color-mix(in srgb, var(--sl-danger) 68%, var(--sl-text));
-  --sl-on-secondary: var(--sl-action);
-  --sl-radius: 16px;
-  --sl-spacing: 16px;
-  --sl-control-height: 44px;
-  --sl-control-radius: min(14px, var(--sl-radius));
-  --sl-font: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif;
-  --sl-heading-font: var(--sl-font);
-  --sl-headline-weight: 620;
-  --sl-headline-size: 1.0625rem;
-  --sl-body-size: 1.0625rem;
-  --sl-caption-size: 0.8125rem;
-  --sl-label-weight: 550;
-}
-@media (prefers-contrast: more) {
-  :root[data-sl-theme='hig'],
-  [data-sl-theme='hig'] {
-    --sl-accent: light-dark(#1e6ef4, #5cb8ff);
-    --sl-on-accent: light-dark(#fff, #000);
-    --sl-danger: light-dark(#e9152d, #ff6165);
-    --sl-green: light-dark(#008932, #4ad968);
-    --sl-muted: color-mix(in srgb, var(--sl-text) 80%, var(--sl-panel));
-    --sl-line: light-dark(#aeaeb2, #545456);
-  }
-}
-:root[data-sl-theme='material3'],
-[data-sl-theme='material3'] {
-  --sl-accent: light-dark(#6750a4, #d0bcff);
-  --sl-on-accent: light-dark(#ffffff, #381e72);
-  --sl-secondary: light-dark(#e8def8, #4a4458);
-  --sl-on-secondary: light-dark(#4a4459, #e8def8);
-  --sl-text: light-dark(#1d1b20, #e6e0e9);
-  --sl-muted: light-dark(#49454f, #cac4d0);
-  --sl-soft: light-dark(#fef7ff, #141218);
-  --sl-panel: light-dark(#f3edf7, #211f26);
-  --sl-raised: light-dark(#ece6f0, #2b2930);
-  --sl-line: light-dark(#cac4d0, #49454f);
-  --sl-outline: light-dark(#79747e, #938f99);
-  --sl-danger: light-dark(#b3261e, #f2b8b5);
-  --sl-on-danger: light-dark(#ffffff, #601410);
-  --sl-primary-container: light-dark(#eaddff, #4f378b);
-  --sl-on-primary-container: light-dark(#4f378a, #eaddff);
-  --sl-action: var(--sl-accent);
-  --sl-critical: var(--sl-danger);
-  --sl-radius: 24px;
-  --sl-spacing: 20px;
-  --sl-control-height: 48px;
-  --sl-control-radius: min(12px, var(--sl-radius));
-  --sl-font: Roboto, 'Noto Sans', system-ui, sans-serif;
-  --sl-heading-font: var(--sl-font);
-  --sl-headline-weight: 500;
-  --sl-headline-size: 1rem;
-  --sl-body-size: 1rem;
-  --sl-caption-size: 0.8125rem;
-  --sl-label-weight: 500;
-}
-@media (prefers-contrast: more) {
-  :root[data-sl-theme='material3'],
-  [data-sl-theme='material3'] {
-    --sl-accent: light-dark(#27174e, #fff9ff);
-    --sl-on-accent: light-dark(#ffffff, #000000);
-    --sl-secondary: light-dark(#493971, #d3c1ff);
-    --sl-on-secondary: light-dark(#ffffff, #000000);
-    --sl-text: light-dark(#000000, #ffffff);
-    --sl-muted: light-dark(#25232b, #fff9ff);
-    --sl-soft: light-dark(#fdf7ff, #141218);
-    --sl-panel: light-dark(#f2ecf4, #211f24);
-    --sl-raised: light-dark(#ece6ee, #2b292f);
-    --sl-line: light-dark(#45414a, #cec8d4);
-    --sl-outline: light-dark(#45414a, #cec8d4);
-    --sl-danger: light-dark(#440f0e, #fff9f9);
-    --sl-on-danger: light-dark(#ffffff, #000000);
-    --sl-primary-container: light-dark(#493971, #d3c1ff);
-    --sl-on-primary-container: light-dark(#ffffff, #000000);
-  }
-}
-:root:is([data-sl-theme='hig'], [data-sl-theme='material3']),
-:is([data-sl-theme='hig'], [data-sl-theme='material3']) {
-  --sl-bright: var(--sl-accent);
-  --sl-on-bright: var(--sl-on-accent);
-  --sl-glass: color-mix(in srgb, var(--sl-panel) 87%, transparent);
-  --sl-hover: color-mix(in srgb, var(--sl-text) 9%, transparent);
-  --sl-toolbar-fill: var(--sl-glass);
-}
-:is([data-sl-theme='hig'], [data-sl-theme='material3']) {
-  font-family: var(--sl-font);
-}
-/* Stop structural changes at nested themes. An HIG form can contain one
-   Material control, or the opposite, without leaking styles across it. */
-@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-switch input {
-    --sl-switch-travel: 22px;
-    width: 64px;
-    height: 28px;
-    padding: 2px;
-    background: color-mix(in srgb, var(--sl-muted) 32%, var(--sl-panel));
-  }
-  .sl-switch input::before {
-    width: 38px;
-    height: 24px;
-    border-radius: 99px;
-    box-shadow: 0 1px 3px #0001;
-    transition:
-      transform 0.26s var(--sl-ease),
-      scale 0.2s var(--sl-ease);
-  }
-  .sl-switch input:checked {
-    background: var(--sl-green);
-  }
-  .sl-switch input:checked::before {
-    transform: translateX(var(--sl-switch-travel));
-  }
-  .sl-switch input:dir(rtl):checked::before {
-    transform: translateX(calc(-1 * var(--sl-switch-travel)));
-  }
-  .sl-switch input:active::before {
-    scale: 1.09 1.15;
-  }
-  .sl-segmented,
-  .sl-segmented button,
-  .sl-segmented:not([data-empty])::before {
-    border-radius: 99px;
-  }
-  .sl-segmented:not([data-empty])::before {
-    background: light-dark(var(--sl-panel), #636366);
-  }
-  .sl-track {
-    height: 4px;
-  }
-  /* Keep the larger label hit area even when using the Mac control size. */
-  @media (pointer: fine) and (hover: hover) and (min-width: 760px) {
-    .sl-switch input {
-      --sl-switch-travel: 18px;
-      width: 54px;
-      height: 24px;
-    }
-    .sl-switch input::before {
-      width: 32px;
-      height: 20px;
-    }
-    .sl-switch input:checked {
-      background: var(--sl-accent);
-    }
-  }
-}
+@import './stack-themes.css';
+
+/* Controls, tabs and dialogs from the full host. */
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-page-title {
-    font-size: clamp(1.5rem, 8.2cqi, 2rem);
-    font-weight: 400;
-    letter-spacing: normal;
-    line-height: 1.25;
-  }
-  .sl-heading,
-  .sl-sheet-head h2 {
-    font-weight: 500;
-    letter-spacing: 0;
-  }
-  .sl-button {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    letter-spacing: 0.007em;
-    font-weight: var(--sl-button-weight, 500);
-  }
-  .sl-button:is([data-sl-button-style='prominent'], [data-sl-button-style='tinted']) {
-    padding: var(--sl-button-padding, 8px 24px);
-    border-block: 4px solid transparent;
-    background-clip: padding-box;
-  }
-  .sl-search-field {
-    min-height: max(56px, var(--sl-control-height));
-    border-radius: calc(var(--sl-radius) * 7 / 6);
-    background: var(--sl-raised);
-    padding-inline: 18px 8px;
-    gap: 16px;
-  }
-  .sl-field:not(.sl-form-body > *, .sl-form-list > *) {
-    border: 1px solid var(--sl-outline);
-    border-radius: min(var(--sl-radius), 4px);
-    min-height: max(56px, var(--sl-control-height));
-    background: transparent;
-  }
-  .sl-field:not(.sl-form-body > *, .sl-form-list > *):focus-visible {
-    outline: 2px solid var(--sl-accent);
-    outline-offset: -2px;
-  }
-  .sl-toolbar {
-    --sl-toolbar-fill: var(--sl-panel);
-  }
-  .sl-toolbar[aria-orientation='horizontal'] {
-    --sl-button-size: 48px;
-  }
-  .sl-bar-group {
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .sl-switch input {
-    width: 52px;
-    height: 32px;
-    padding: 2px;
-    border: 2px solid var(--sl-outline);
-    background: var(--sl-line);
-  }
-  .sl-switch input::before {
-    background: var(--sl-outline);
-    box-shadow: none;
-    transform: scale(0.6667);
-  }
-  .sl-switch input:checked {
-    background: var(--sl-accent);
-    border-color: var(--sl-accent);
-  }
-  .sl-switch input:checked::before {
-    background: var(--sl-on-accent);
-    transform: translateX(20px);
-  }
-  .sl-switch input:dir(rtl):checked::before {
-    transform: translateX(-20px);
-  }
-  .sl-toggle input {
-    width: 18px;
-    height: 18px;
-    border-width: 2px;
-    border-radius: 2px;
-  }
-  .sl-toggle input:checked::after {
-    width: 6px;
-    height: 11px;
-  }
-  .sl-toggle,
-  .sl-switch {
-    min-height: max(48px, var(--sl-control-height));
-  }
   .sl-segmented {
     background: transparent;
     padding: 0;
@@ -296,21 +49,6 @@
       transform: translateY(-1px) rotate(45deg);
     }
   }
-  .sl-progress .sl-track {
-    background: var(--sl-primary-container);
-    height: 4px;
-    position: relative;
-  }
-  .sl-progress[aria-valuenow] .sl-track::after {
-    content: '';
-    position: absolute;
-    inset-inline-end: 0;
-    top: 0;
-    width: 4px;
-    height: 4px;
-    background: var(--sl-accent);
-    border-radius: 50%;
-  }
   .sl-tabs {
     --sl-tab-height: max(64px, 4rem);
     --sl-tab-width: max(96px, 6rem);
@@ -352,30 +90,6 @@
     font-weight: 500;
     color: var(--sl-on-danger);
     background: var(--sl-danger);
-  }
-  .sl-popup,
-  .sl-confirm {
-    background: var(--sl-raised);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow:
-      0 2px 6px #0002,
-      0 6px 16px #0001;
-  }
-  .sl-menu {
-    border-radius: min(16px, var(--sl-radius));
-    padding: 4px;
-    width: min(260px, calc(var(--sl-width, 100vw) - 24px));
-  }
-  .sl-menu button {
-    min-height: max(48px, var(--sl-control-height));
-    padding: 8px 12px;
-    font-size: 0.875rem;
-    border-radius: 12px;
-  }
-  .sl-menu button[aria-checked='true'] {
-    background: var(--sl-secondary);
-    color: var(--sl-on-secondary);
   }
   .sl-confirm {
     width: min(312px, calc(var(--sl-width, 100vw) - 32px));
@@ -419,32 +133,68 @@
     min-height: max(48px, var(--sl-control-height));
     min-width: 48px;
   }
+  .sl-date-picker input {
+    border: 1px solid var(--sl-outline);
+    min-height: 48px;
+    border-radius: min(8px, var(--sl-radius));
+    background: var(--sl-panel);
+  }
+  .sl-spinner {
+    color: var(--sl-accent);
+    width: 40px;
+    height: 40px;
+    border: 4px solid var(--sl-primary-container);
+    border-block-start-color: currentColor;
+    animation-duration: 1.05s;
+  }
+  .sl-chips button {
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0.006em;
+  }
+  .sl-chips button > span {
+    border-radius: 8px;
+    padding-inline: 23px;
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--sl-outline);
+  }
+  .sl-chips button[aria-pressed='true'] > span {
+    padding-inline: 11px 16px;
+    background: var(--sl-secondary);
+    color: var(--sl-on-secondary);
+    box-shadow: none;
+  }
+  .sl-empty-state h2 {
+    font-weight: 500;
+    letter-spacing: normal;
+    font-size: 1.375rem;
+  }
+  .sl-empty-state .sl-status-symbol {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: var(--sl-secondary);
+    color: var(--sl-on-secondary);
+    font-size: 2rem;
+  }
+  .sl-notice {
+    background: var(--sl-raised);
+    border-radius: 12px;
+    font-size: 0.875rem;
+  }
+  .sl-notice .sl-status-symbol {
+    color: var(--sl-accent);
+  }
 }
 
-/* Floating navigation for the HIG preset. Geometry comes from the host
-   (including Duo hit-test bounds). Content surfaces stay opaque. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-search-field {
+  .sl-segmented,
+  .sl-segmented button,
+  .sl-segmented:not([data-empty])::before {
     border-radius: 99px;
-    padding-inline-start: 16px;
   }
-  .sl-toolbar,
-  .sl-tab-bar,
-  .sl-popup,
-  .sl-confirm {
-    --sl-chrome-fill: color-mix(in srgb, var(--sl-panel) 78%, transparent);
-    --sl-chrome-edge: color-mix(in srgb, var(--sl-text) 14%, transparent);
-    --sl-chrome-shadow:
-      inset 0 0 0 0.5px var(--sl-chrome-edge), inset 0 1px 1px light-dark(#fffe, #fff3),
-      inset 0 -1px 2px light-dark(#0000000a, #0002), 0 2px 5px #00000008, 0 6px 24px #0000000c;
-  }
-  .sl-tab-bar,
-  .sl-confirm,
-  .sl-popup {
-    -webkit-backdrop-filter: blur(20px) saturate(155%);
-    backdrop-filter: blur(20px) saturate(155%);
-    background: var(--sl-chrome-fill);
-    box-shadow: var(--sl-chrome-shadow);
+  .sl-segmented:not([data-empty])::before {
+    background: light-dark(var(--sl-panel), #636366);
   }
   .sl-tabs {
     --sl-tab-height: max(62px, 3.875rem);
@@ -594,23 +344,6 @@
     color: var(--sl-on-danger);
     background: var(--sl-critical);
   }
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .sl-tab-bar,
-    .sl-popup,
-    .sl-confirm {
-      background: var(--sl-panel);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      box-shadow: inset 0 0 0 1px var(--sl-line);
-    }
-  }
-}
-
-@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-menu button {
-    min-height: 44px;
-    font-size: 1rem;
-  }
   .sl-spinner {
     width: 20px;
     height: 20px;
@@ -630,141 +363,7 @@
     color: var(--sl-action);
   }
 }
-@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-date-picker input {
-    border: 1px solid var(--sl-outline);
-    min-height: 48px;
-    border-radius: min(8px, var(--sl-radius));
-    background: var(--sl-panel);
-  }
-  .sl-spinner {
-    color: var(--sl-accent);
-    width: 40px;
-    height: 40px;
-    border: 4px solid var(--sl-primary-container);
-    border-block-start-color: currentColor;
-    animation-duration: 1.05s;
-  }
-}
 
-/* Keep range input semantics and native gestures. The painted fill is
-   anchored to the centre of the thumb, including in a right-to-left row. */
-@media (forced-colors: none) {
-  @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-    .sl-slider input {
-      --sl-thumb-width: 38px;
-      --sl-thumb-height: 24px;
-      --sl-thumb-ink: #fff;
-      --sl-thumb-shadow: 0 1px 5px #0002, inset 0 0 0 0.5px #0001;
-      --sl-track-height: 6px;
-      --sl-track-rest: var(--sl-line);
-    }
-  }
-  @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-    .sl-slider input {
-      --sl-thumb-width: 4px;
-      --sl-thumb-height: 44px;
-      --sl-thumb-ink: var(--sl-accent);
-      --sl-track-height: 16px;
-      --sl-track-rest: var(--sl-primary-container);
-      --sl-thumb-gap: 6px;
-    }
-  }
-  @scope (:is([data-sl-theme='material3'],[data-sl-theme='hig'])) to ([data-sl-theme]) {
-    .sl-slider input {
-      --sl-position: calc(
-        (100% - var(--sl-thumb-width)) * var(--sl-slider-value) + var(--sl-thumb-width) / 2
-      );
-      --sl-a: calc(var(--sl-position) - var(--sl-thumb-gap, 0px));
-      --sl-b: calc(var(--sl-position) + var(--sl-thumb-gap, 0px));
-      --sl-track-fill: linear-gradient(
-        var(--sl-slide-towards, to right),
-        var(--sl-accent) var(--sl-a),
-        transparent var(--sl-a) var(--sl-b),
-        var(--sl-track-rest) var(--sl-b)
-      );
-      appearance: none;
-      background: transparent;
-      border: 0;
-      padding: 0;
-    }
-    .sl-slider input:dir(rtl) {
-      --sl-slide-towards: to left;
-    }
-    .sl-slider input:disabled {
-      opacity: 0.45;
-      cursor: default;
-    }
-    .sl-slider input::-webkit-slider-runnable-track {
-      height: var(--sl-track-height);
-      border-radius: 99px;
-      background: var(--sl-track-fill);
-    }
-    .sl-slider input::-webkit-slider-thumb {
-      appearance: none;
-      margin-top: calc((var(--sl-track-height) - var(--sl-thumb-height)) / 2);
-      width: var(--sl-thumb-width);
-      height: var(--sl-thumb-height);
-      border-radius: 99px;
-      background: var(--sl-thumb-ink);
-      box-shadow: var(--sl-thumb-shadow, none);
-    }
-    .sl-slider input::-moz-range-track {
-      height: var(--sl-track-height);
-      border-radius: 99px;
-      background: var(--sl-track-fill);
-    }
-    .sl-slider input::-moz-range-thumb {
-      width: var(--sl-thumb-width);
-      height: var(--sl-thumb-height);
-      border-radius: 99px;
-      background: var(--sl-thumb-ink);
-      border: none;
-      box-shadow: var(--sl-thumb-shadow, none);
-    }
-  }
-}
-
-@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-chips button {
-    font-size: 0.875rem;
-    font-weight: 500;
-    letter-spacing: 0.006em;
-  }
-  .sl-chips button > span {
-    border-radius: 8px;
-    padding-inline: 23px;
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--sl-outline);
-  }
-  .sl-chips button[aria-pressed='true'] > span {
-    padding-inline: 11px 16px;
-    background: var(--sl-secondary);
-    color: var(--sl-on-secondary);
-    box-shadow: none;
-  }
-  .sl-empty-state h2 {
-    font-weight: 500;
-    letter-spacing: normal;
-    font-size: 1.375rem;
-  }
-  .sl-empty-state .sl-status-symbol {
-    width: 64px;
-    height: 64px;
-    border-radius: 20px;
-    background: var(--sl-secondary);
-    color: var(--sl-on-secondary);
-    font-size: 2rem;
-  }
-  .sl-notice {
-    background: var(--sl-raised);
-    border-radius: 12px;
-    font-size: 0.875rem;
-  }
-  .sl-notice .sl-status-symbol {
-    color: var(--sl-accent);
-  }
-}
 @media (forced-colors: active) {
   .sl-chips button > span {
     border: 1px solid ButtonText;

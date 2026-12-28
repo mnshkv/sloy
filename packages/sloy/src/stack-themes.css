@@ -1,0 +1,77 @@
+@import './page-themes.css';
+
+/* Overflow menus and full-size dialogs share their surface material. */
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-toolbar {
+    --sl-toolbar-fill: var(--sl-panel);
+  }
+  .sl-toolbar[aria-orientation='horizontal'] {
+    --sl-button-size: 48px;
+  }
+  .sl-bar-group {
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .sl-popup,
+  .sl-confirm {
+    background: var(--sl-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      0 2px 6px #0002,
+      0 6px 16px #0001;
+  }
+  .sl-menu {
+    border-radius: min(16px, var(--sl-radius));
+    padding: 4px;
+    width: min(260px, calc(var(--sl-width, 100vw) - 24px));
+  }
+  .sl-menu button {
+    min-height: max(48px, var(--sl-control-height));
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    border-radius: 12px;
+  }
+  .sl-menu button[aria-checked='true'] {
+    background: var(--sl-secondary);
+    color: var(--sl-on-secondary);
+  }
+}
+
+/* Floating navigation for the HIG preset. Geometry comes from the host
+   (including Duo hit-test bounds). Content surfaces stay opaque. */
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-toolbar,
+  .sl-tab-bar,
+  .sl-popup,
+  .sl-confirm {
+    --sl-chrome-fill: color-mix(in srgb, var(--sl-panel) 78%, transparent);
+    --sl-chrome-edge: color-mix(in srgb, var(--sl-text) 14%, transparent);
+    --sl-chrome-shadow:
+      inset 0 0 0 0.5px var(--sl-chrome-edge), inset 0 1px 1px light-dark(#fffe, #fff3),
+      inset 0 -1px 2px light-dark(#0000000a, #0002), 0 2px 5px #00000008, 0 6px 24px #0000000c;
+  }
+  .sl-tab-bar,
+  .sl-confirm,
+  .sl-popup {
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    backdrop-filter: blur(20px) saturate(155%);
+    background: var(--sl-chrome-fill);
+    box-shadow: var(--sl-chrome-shadow);
+  }
+  .sl-menu button {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .sl-tab-bar,
+    .sl-popup,
+    .sl-confirm {
+      background: var(--sl-panel);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: inset 0 0 0 1px var(--sl-line);
+    }
+  }
+}

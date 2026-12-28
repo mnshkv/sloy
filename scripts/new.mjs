@@ -16,12 +16,16 @@ export const uiFiles = [
   'index.js',
   'index.d.ts',
   'base.css',
+  'scenes.css',
+  'dialogs.css',
   'page.js',
   'page.d.ts',
   'page.css',
+  'page-themes.css',
   'stack.js',
   'stack.d.ts',
   'stack.css',
+  'stack-themes.css',
   'toolbar.css',
   'stack-layout.css',
   'page-toolbar.css',
@@ -166,7 +170,9 @@ export function createApp(
     if (compactHost)
       entry = entry
         .replace('@sloy/ui/base.css', compactHost + '.css')
+        .replace('@sloy/ui/themes.css', compactHost + '-themes.css')
         .replace("from '@sloy/ui'", "from '" + compactHost + "'")
+    else if (host === 'mountLocal') entry = entry.replace('@sloy/ui/base.css', '@sloy/ui/scenes.css')
     put('main.ts', entry)
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     let html = read('templates/app/index.html').replace('Мой проект', () => safe)

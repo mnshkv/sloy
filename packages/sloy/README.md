@@ -13,6 +13,8 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 // При отключении контейнера вызывайте scene.dispose() и appearance.dispose().
 ```
 
+Если приложению нужны только компоненты `Scene`, вместо `@sloy/ui/base.css` можно подключить `@sloy/ui/scenes.css`. Останутся вкладки, разделённые колонки, панели команд, диалоги, `textEditor` для обычного текста и экран установки PWA. Импорты JavaScript и палитр те же. Для `documentEditor()` и отдельного окна `toolSurface()` используйте `base.css`.
+
 - `watchDisplay(settings => …)` сообщает о настройках темы, контраста, движения, экономии трафика и состоянии модуля градиентов. Вызовите возвращённую функцию для отписки. В Rust используйте `cx.watch_display` и `cx.cancel`.
 - `mountApplication` обрабатывает `cx.pick_photo` из Rust. Для предпросмотра передайте временный URL в `View::image`. При удалении фото вызовите `cx.release_photo` с тем же ключом. После закрытия приложения URL становится недоступен.
 - Компоненты `image` и `avatar` принимают URL, а `images` в параметрах хоста позволяет связать имя из Rust с файлом сборщика. Для анимации `meshGradient` подключите `enableMeshGradients()` из `@sloy/ui/shaders` и вызовите `dispose()` при завершении. [Системные команды и ограничения графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
@@ -44,7 +46,7 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 
 ```ts
 import '@sloy/ui/page.css'
-import '@sloy/ui/themes.css'
+import '@sloy/ui/page-themes.css'
 import { launchApp, mountLocal } from '@sloy/ui/page'
 
 await launchApp(mountLocal, { key: 'counter.v1', development: import.meta.env.DEV })
@@ -59,6 +61,8 @@ await launchApp(mountLocal, { key: 'counter.v1', development: import.meta.env.DE
 | Содержимое | `heading`, `text`, `labeled`, `progress` |
 | Действия и ввод | `button`, `navigationLink`, `field`, `textEditor`, `picker`, `toggle`, `switch`, `slider`, `stepper` |
 
+В `page-themes.css` доступны обе палитры и оформление всех элементов Page. Ранее подключённый файл `@sloy/ui/themes.css` также подходит. Чтобы сократить объём загрузки в существующем проекте, замените только импорт тем.
+
 `navigationLink` отправляет событие модели. Если оно должно открыть другую страницу, используйте стек.
 
 ## Стек экранов
@@ -67,14 +71,14 @@ await launchApp(mountLocal, { key: 'counter.v1', development: import.meta.env.DE
 
 ```ts
 import '@sloy/ui/stack.css'
-import '@sloy/ui/themes.css'
+import '@sloy/ui/stack-themes.css'
 import { launchApp, mountLocal } from '@sloy/ui/stack'
 
 await launchApp(mountLocal, { key: 'trips.v1', development: import.meta.env.DEV })
 ```
 
-В Rust для такого проекта подходят `Page`, `Stack` и `ToolbarItem`. [Пример с двумя экранами](https://github.com/mnshkv/sloy/blob/next/templates/app/src/lib.rs). При переходе с `page` поменяйте оба импорта. В компактном проекте SDK добавьте `features = ["stack"]` к зависимости `sloy` в `Cargo.toml`, сохранив `default-features = false`. Сохраните ключ и схему хранилища, если нужны данные прежней версии.
+В Rust для такого проекта подходят `Page`, `Stack` и `ToolbarItem`. [Пример с двумя экранами](https://github.com/mnshkv/sloy/blob/next/templates/app/src/lib.rs). При переходе с `page` замените импорты JavaScript, стилей компонентов и тем, как в примере. В компактном проекте SDK добавьте `features = ["stack"]` к зависимости `sloy` в `Cargo.toml`, сохранив `default-features = false`. Сохраните ключ и схему хранилища, если нужны данные прежней версии.
 
 ## Полная библиотека
 
-Для нескольких колонок, вкладок, отдельных меню, модальных окон, изображений, шейдеров и команд редактора документов подключите `@sloy/ui` и `@sloy/ui/base.css`. Если проект создан генератором в режиме `--compact`, включите возможности Cargo по умолчанию для `sloy`, убрав `default-features = false` из `Cargo.toml`, и выполните `npm pkg delete sloy.compact`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.
+Для нескольких колонок, вкладок, отдельных меню, модальных окон, изображений и шейдеров подключите `@sloy/ui` и `@sloy/ui/scenes.css`. Для `toolSurface` и редактора документов замените `scenes.css` на `base.css`. При использовании встроенных тем замените `page-themes.css` или `stack-themes.css` на `@sloy/ui/themes.css`. Если проект создан генератором в режиме `--compact`, включите возможности Cargo по умолчанию для `sloy`, убрав `default-features = false` из `Cargo.toml`, и выполните `npm pkg delete sloy.compact`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.

@@ -20,9 +20,11 @@ npm run dev
 
 В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
 
-В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page` и `@sloy/ui/page.css` на `@sloy/ui/stack` и `@sloy/ui/stack.css`. В `Cargo.toml` добавьте `features = ["stack"]` в строку с зависимостью `sloy`, сохранив `default-features = false`.
+В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page`, `@sloy/ui/page.css` и `@sloy/ui/page-themes.css` на `@sloy/ui/stack`, `@sloy/ui/stack.css` и `@sloy/ui/stack-themes.css` соответственно. В `Cargo.toml` добавьте `features = ["stack"]` в строку с зависимостью `sloy`, сохранив `default-features = false`.
 
-Для вкладок, диалогов, изображений, редактора документов и графики используйте `@sloy/ui` и `@sloy/ui/base.css`. Для полной версии удалите `default-features = false` у зависимости `sloy` в `Cargo.toml`. После смены импортов выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
+Для перехода с `--compact` на вкладки, диалоги, изображения и графику используйте `@sloy/ui`, `@sloy/ui/scenes.css` и `@sloy/ui/themes.css`. В `Cargo.toml` удалите `default-features = false` у зависимости `sloy`. После смены импортов выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
+
+В шаблонах `minimal`, `stack` и `split` без `--compact` уже подключён `scenes.css`. Для редактора документов или отдельного окна `toolSurface()` замените этот импорт на `@sloy/ui/base.css`. В `app`, `tabs` и `notes` этот файл подключён с самого начала.
 
 Для форматированного текста дополнительно укажите `editor: documentEditor()` в `launchApp` с `mountLocal`. Вариант `Stored` и `mountRecords` подключает редактор автоматически. [Готовые примеры](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).
 

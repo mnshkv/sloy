@@ -744,7 +744,12 @@ try {
       const entry = readFileSync(join(cwd, 'main.ts'), 'utf8')
       assert(entry.includes("from '" + host + "'"))
       assert(entry.includes("import '" + host + ".css'"))
+      assert(entry.includes("import '" + host + "-themes.css'"))
     } else run(temp, 'create', cwd, '--template', template, '--name', title, '--theme', theme)
+    if (!compact) {
+      const css = ['minimal', 'stack', 'split'].includes(template) ? 'scenes.css' : 'base.css'
+      assert(readFileSync(join(cwd, 'main.ts'), 'utf8').includes("import '@sloy/ui/" + css + "'"))
+    }
     const manifest = JSON.parse(readFileSync(join(cwd, 'public/manifest.webmanifest'), 'utf8'))
     assert.equal(manifest.name, title)
     assert(readFileSync(join(cwd, 'index.html'), 'utf8').includes('&lt;/title&gt;&lt;b&gt;&amp; $&'))

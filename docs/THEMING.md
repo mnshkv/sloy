@@ -37,6 +37,10 @@ import { bindAppearance } from '@sloy/ui'
 const appearance = bindAppearance()
 ```
 
+Для приложения на `Scene` без `documentEditor()` и `toolSurface()` можно заменить `@sloy/ui/base.css` на `@sloy/ui/scenes.css`. Импорт `@sloy/ui/themes.css` оставьте после него.
+
+В компактных шаблонах для Page используйте `@sloy/ui/page.css` и `@sloy/ui/page-themes.css`, для Stack — `@sloy/ui/stack.css` и `@sloy/ui/stack-themes.css`. Оба варианта содержат HIG и Material 3, поддерживают смену палитры и оформление отдельных групп. Используйте один файл тем для всего приложения. Полный `@sloy/ui/themes.css` совместим со всеми вариантами.
+
 `bindAppearance()` следует за системной настройкой. Для ручного режима есть `appearance.setMode('dark')`, `'light'` или `'system'`. Свойство `data-theme` выбирает светлые или тёмные цвета, `data-sl-theme` задаёт палитру. При смене палитры и режима обновляется значение `meta[name="theme-color"]` без условия `media`. После замены CSS во время работы вызовите `appearance.refresh()`. При размонтировании своего хоста вызовите `appearance.dispose()`. Манифест установленного приложения остаётся статическим.
 
 ## Сцена, группа и кнопка
