@@ -79,7 +79,7 @@ function buildSloy(id) {
       'wasm32-unknown-unknown',
       '--target-dir',
       target,
-      ...wasmPaths({ manifest: join(web, 'sloy/Cargo.toml') }),
+      ...wasmPaths({ manifest: join(web, 'sloy/Cargo.toml'), compact: id !== 'sloy' }),
     ],
     repo,
   )

@@ -47,7 +47,9 @@ function build(id) {
   // build a fourth project when the generator actually changes Cargo.
   if (id === 'web') {
     if (file(id, 'Cargo.toml').equals(file('full', 'Cargo.toml'))) return
-    writeFileSync(join(cwd, 'Cargo.toml'), file('full', 'Cargo.toml'))
+    // Restore the full profile including the data stack in linear memory.
+    for (const fileName of ['Cargo.toml', 'package.json'])
+      writeFileSync(join(cwd, fileName), file('full', fileName))
   }
   if (id !== 'release')
     assert(file(id, 'src/lib.rs').equals(file('release', 'src/lib.rs')), 'Different model: ' + id)

@@ -62,6 +62,10 @@ function checkWasm(file) {
     }
   }
 }
+function initialMemory(file) {
+  const module = new WebAssembly.Module(readFileSync(file))
+  return new WebAssembly.Instance(module).exports.memory.buffer.byteLength
+}
 function checkSource(dir) {
   assert.deepEqual(
     list(join(dir, 'tests')).filter(file => file.endsWith('.ts')),
@@ -218,20 +222,23 @@ async function testStarter(dir, template) {
   })
   return sizes
 }
-// The CLI and zip intentionally use different Cargo features. Rebuild the
+// The CLI and zip intentionally use different features and stack sizes. Rebuild the
 // same profile in the other directory to check path-independent output.
 function compareWasm(from, to) {
-  const manifest = join(to, 'Cargo.toml')
-  const original = read(manifest)
+  const manifests = ['Cargo.toml', 'package.json'].map(name => ({
+    path: join(to, name),
+    source: read(join(from, name)),
+    original: read(join(to, name)),
+  }))
   try {
-    writeFileSync(manifest, read(join(from, 'Cargo.toml')))
+    for (const file of manifests) writeFileSync(file.path, file.source)
     execFileSync(process.execPath, ['build.mjs', 'wasm'], { cwd: to, env, stdio: 'inherit' })
     assert(
       readFileSync(join(to, 'public/app.wasm')).equals(readFileSync(join(from, 'dist/app.wasm'))),
       'Wasm differs between the CLI and archive directories for ' + from,
     )
   } finally {
-    writeFileSync(manifest, original)
+    for (const file of manifests) writeFileSync(file.path, file.original)
   }
 }
 function installCLI(file, version) {
@@ -449,6 +456,9 @@ try {
     if (!compactHosts.has(name)) continue
     const dir = join(compactRoot, name)
     const slim = await testStarter(dir, template)
+    const initial = initialMemory(join(dir, 'dist/app.wasm'))
+    assert(initial >= 256 * 1024 && initial < 512 * 1024, name + ' compact memory budget')
+    assert(initial < initialMemory(join(workspace, name, 'dist/app.wasm')))
     for (const unit of ['raw', 'gzip']) {
       assert(slim.wasm[unit] < full.wasm[unit], name + ' compact profile must reduce Wasm ' + unit)
       assert(slim.css[unit] < full.css[unit], name + ' compact profile must reduce CSS ' + unit)
@@ -464,12 +474,15 @@ try {
   // would make rust-lld reject this combination. Only touch the disposable app.
   const manifest = join(compact, 'Cargo.toml')
   writeFileSync(manifest, read(manifest).replace('strip = true', 'strip = false\ndebug = true'))
+  npm(compact, 'pkg', 'set', 'sloy.stackKiB=512', '--json')
   const debugEnv = { ...env }
   delete debugEnv.CARGO_PROFILE_RELEASE_STRIP
   execFileSync(process.execPath, ['build.mjs', 'wasm'], { cwd: compact, env: debugEnv, stdio: 'inherit' })
   const debug = new WebAssembly.Module(readFileSync(join(compact, 'public/app.wasm')))
   assert(WebAssembly.Module.customSections(debug, '.debug_info').length)
-  console.log('Custom release profile preserved Wasm debug information')
+  const initial = initialMemory(join(compact, 'public/app.wasm'))
+  assert(initial >= 512 * 1024 && initial < 1024 * 1024, 'Expected a custom 512 KiB stack')
+  console.log('Custom release profile preserved Wasm debug information and stack size')
 } finally {
   rmSync(workspace, { recursive: true, force: true })
 }

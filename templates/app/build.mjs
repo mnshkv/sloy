@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync } from 'node:fs'
+import { copyFileSync, readFileSync } from 'node:fs'
 import { buildOffline } from '@sloy/ui/offline'
 import { build } from 'vite'
 import { webTargets } from './web-targets.mjs'
@@ -7,6 +7,7 @@ import { wasmPaths } from './wasm-paths.mjs'
 
 if (process.argv[2] === 'wasm') {
   const target = 'wasm32-unknown-unknown'
+  const { sloy } = JSON.parse(readFileSync('package.json', 'utf8'))
   const result = spawnSync(
     'cargo',
     [
@@ -16,7 +17,7 @@ if (process.argv[2] === 'wasm') {
       '--target',
       target,
       '--message-format=json-render-diagnostics',
-      ...wasmPaths(),
+      ...wasmPaths({ compact: sloy?.compact, stackKiB: sloy?.stackKiB }),
     ],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   )
