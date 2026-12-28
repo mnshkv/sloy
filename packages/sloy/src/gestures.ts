@@ -301,9 +301,17 @@ export function contextActions(
     hold?.listeners.abort()
     hold = undefined
   }
+  // A compatibility click after touchend can be retargeted to the new
+  // dialog's backdrop, outside the node's click capture path. Cancel just
+  // the release of a recognized hold. Scrolling and fresh taps stay native.
+  const consumeRelease = (event: TouchEvent) => {
+    if (event.cancelable && event.touches.length === 0) event.preventDefault()
+  }
   const show = (anchor: Anchor) => {
+    const held = !!hold
     clear()
     if (!node.isConnected || node.closest('[inert]') || document.hidden) return
+    if (held) node.addEventListener('touchend', consumeRelease, { passive: false, once: true, signal })
     suppressUntil = performance.now() + 850
     closeSwipe()
     // Pointer coordinates position the popup, but its owner is still the
@@ -316,6 +324,7 @@ export function contextActions(
     'pointerdown',
     event => {
       clear()
+      node.removeEventListener('touchend', consumeRelease)
       suppressUntil = 0
       if (
         event.pointerType === 'mouse' ||

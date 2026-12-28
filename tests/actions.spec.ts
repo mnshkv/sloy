@@ -650,6 +650,52 @@ test('long press opens exactly once and cancels on motion, scroll, second contac
   await model.evaluate(m => m.scene.dispose())
 })
 
+test('releasing a long press keeps the menu open without stealing the next tap', async ({
+  page,
+  browserName,
+}) => {
+  const model = await inbox(page)
+  const first = action(group(page), 'Open a')
+  const box = (await first.boundingBox())!
+  const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+  const menu = page.getByRole('menu', { name: 'Actions a' })
+  if (browserName === 'chromium') {
+    // Synthesizing a DOM click would miss Chromium retargeting the real
+    // touch compatibility click at the newly created dialog's backdrop.
+    const input = await page.context().newCDPSession(page)
+    try {
+      await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await expect(menu).toBeVisible()
+      await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await input.detach()
+    }
+  } else {
+    const pointer = {
+      pointerType: 'touch',
+      pointerId: 6,
+      isPrimary: true,
+      button: 0,
+      clientX: point.x,
+      clientY: point.y,
+    }
+    await first.dispatchEvent('pointerdown', pointer)
+    await expect(menu).toBeVisible()
+    await first.dispatchEvent('pointerup', pointer)
+    const ended = await first.evaluate(el => {
+      const event = new Event('touchend', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'touches', { value: [] })
+      el.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    expect(ended).toBe(true)
+  }
+  await menu.getByRole('menuitemcheckbox', { name: 'Pin' }).tap()
+  await first.tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['pin.a.1', 'open.a'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
 test('windowed actions release their tray, menu and Back ownership when the row leaves the window', async ({
   page,
 }) => {
