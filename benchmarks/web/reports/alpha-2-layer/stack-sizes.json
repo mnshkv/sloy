@@ -1,0 +1,221 @@
+{
+  "revision": "22fb83f7b98987fd9a7bc5effec9c7a0797765ec",
+  "scaffold": {
+    "directory": "Trips",
+    "theme": "hig",
+    "template": "stack",
+    "name": "Поездки"
+  },
+  "full": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 326731,
+      "gzip": 113428
+    },
+    "groups": {
+      "js": {
+        "raw": 89680,
+        "gzip": 32590
+      },
+      "css": {
+        "raw": 81533,
+        "gzip": 16195
+      },
+      "wasm": {
+        "raw": 130865,
+        "gzip": 42505
+      },
+      "other": {
+        "raw": 24653,
+        "gzip": 22138
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 130865,
+        "gzip": 42505,
+        "sha256": "d0afe4e09fa4322a9ec828403f1ae4e525ab4754e0847fb9b5cbbcd35a7257e8"
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660,
+        "sha256": "456d33cbf36d906f4ba5d635ff19e0653a0f992eb59bba81473ceb6efa8b7533"
+      },
+      {
+        "path": "assets/index-C-_1EXIe.css",
+        "group": "css",
+        "raw": 81533,
+        "gzip": 16195,
+        "sha256": "112c060a27c2ed615897fe5bd8c9c4397da9c249a73eb6fdab82203600b9d1bf"
+      },
+      {
+        "path": "assets/index-COkKdabK.js",
+        "group": "js",
+        "raw": 87391,
+        "gzip": 31541,
+        "sha256": "c3b25a65641c9f3fc62d1b4e87c3c48bbd4dd57727e24fdf69ef930d5a0cd071"
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964,
+        "sha256": "be3da661343603f66d91f530cdaf04477c60b88efdee7bda603a0c9302ec4bf5"
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445,
+        "sha256": "6c4dd82162ccc0997819eb07bf9d0cd2d6cb09d117f4b1fa252339f5d224ae4f"
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325,
+        "sha256": "839bd95b60be636e06755d25ced2b80ddce553a1cc7fa4e997c13c25a7fc5b3c"
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 789,
+        "gzip": 430,
+        "sha256": "36fdd4665fd1d5caee886f887ad0e62954216dfbbc08dafa8467e2f41b9a1397"
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 481,
+        "gzip": 266,
+        "sha256": "15426fcf45ccf32c34bcb64d8067002af06acc0143135a3b1985ccbc71508eda"
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48,
+        "sha256": "0278b804fd66898eda3bcac7f5d19b4961297254f564af9143aff68ca2349acf"
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1049,
+        "sha256": "0c8cb04b754339190531a162644f8470face2a8ac57faba0698ec08e6999502b"
+      }
+    ]
+  },
+  "compact": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 250662,
+      "gzip": 96348
+    },
+    "groups": {
+      "js": {
+        "raw": 65660,
+        "gzip": 24827
+      },
+      "css": {
+        "raw": 46874,
+        "gzip": 10041
+      },
+      "wasm": {
+        "raw": 113475,
+        "gzip": 39344
+      },
+      "other": {
+        "raw": 24653,
+        "gzip": 22136
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 113475,
+        "gzip": 39344,
+        "sha256": "41b0bc52184d8c7a9ec31aa7c16c394b183f6a20da6ed42ace35196d0fb59951"
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660,
+        "sha256": "456d33cbf36d906f4ba5d635ff19e0653a0f992eb59bba81473ceb6efa8b7533"
+      },
+      {
+        "path": "assets/index-BfhgQVvT.css",
+        "group": "css",
+        "raw": 46874,
+        "gzip": 10041,
+        "sha256": "f9e650bd05f9485dadf945585da626479cebc3b4439169e82c44c4c57dc16a29"
+      },
+      {
+        "path": "assets/index-BksAOgCm.js",
+        "group": "js",
+        "raw": 63371,
+        "gzip": 23779,
+        "sha256": "9c6175d0a2bf9afc54f36dc41ac8e3168cb90f192a36ed89b8686bc275e5c57f"
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964,
+        "sha256": "be3da661343603f66d91f530cdaf04477c60b88efdee7bda603a0c9302ec4bf5"
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445,
+        "sha256": "6c4dd82162ccc0997819eb07bf9d0cd2d6cb09d117f4b1fa252339f5d224ae4f"
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325,
+        "sha256": "839bd95b60be636e06755d25ced2b80ddce553a1cc7fa4e997c13c25a7fc5b3c"
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 789,
+        "gzip": 428,
+        "sha256": "fe6f57d804d9b4bf422636109023622060fbc8883b7463384a93eca06eaebec7"
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 481,
+        "gzip": 266,
+        "sha256": "15426fcf45ccf32c34bcb64d8067002af06acc0143135a3b1985ccbc71508eda"
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48,
+        "sha256": "4324623da3bdf99e52f5e2b25216d241ca2c5ff937ceb9f3a8ab4f3e17ba3cfa"
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1048,
+        "sha256": "50a9999c467216475c5a3a01b4e75439142d59b9e557803f9bf7ae68516f1759"
+      }
+    ]
+  }
+}
