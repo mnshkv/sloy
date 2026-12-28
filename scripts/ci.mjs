@@ -54,6 +54,7 @@ function main() {
       ['npm', 'run', 'verify:bundle', ...(values.offline ? ['--', '--offline'] : [])],
       ['npm', 'run', 'test:sdk'],
       ['node', 'scripts/miniapps.mjs'],
+      ['npm', 'run', 'test:mini-catalog'],
     )
   }
   if (selected('site')) commands.push(['npm', 'run', 'site:render'], ['npm', 'run', 'site:test'])

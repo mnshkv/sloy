@@ -43,6 +43,7 @@ test('each distribution stage builds its inputs and a combined run reuses them',
     'npm run verify:bundle',
     'npm run test:sdk',
     'node scripts/miniapps.mjs',
+    'npm run test:mini-catalog',
   ]
   assert.deepEqual(plan('site'), [...build, ...site])
   assert.deepEqual(plan('sdk'), [...build, ...sdk])

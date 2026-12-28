@@ -1,0 +1,101 @@
+/* The Rust list uses a 72px stride. A placeholder reserves exactly one row. */
+#app :is([data-sl-style='product'], [data-sl-style='placeholder']) {
+  box-sizing: border-box;
+  min-height: 72px;
+  height: 72px;
+  padding: 0 8px 0 1px;
+  gap: 6px;
+  align-items: center;
+  background: var(--sl-panel);
+  border-bottom: 1px solid var(--sl-divider);
+  font-variant-numeric: tabular-nums;
+}
+#app [data-sl-style='product-title'] {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+  align-self: stretch;
+  text-align: start;
+  justify-content: flex-start;
+  padding: 0;
+  font-weight: 570;
+  line-height: 1.18;
+  overflow-wrap: normal;
+  border: 0;
+}
+#app [data-sl-style='product-title']::after {
+  display: none;
+}
+#app [data-sl-style='product'] .sl-text {
+  white-space: nowrap;
+  flex: none;
+  font-size: 0.93rem;
+  font-weight: 530;
+  color: var(--sl-muted);
+}
+#app [data-sl-style='product'] :is([data-sl-style='favorite'], [data-sl-style='favorite-pending']) {
+  flex: 0 0 44px;
+  padding: 0;
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  box-shadow: none;
+  line-height: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--sl-muted);
+  background: transparent;
+  font-size: 0;
+}
+#app [data-sl-style='product'] [data-sl-style='favorite']::before {
+  content: '';
+  display: block;
+  height: 23px;
+  width: 20px;
+  background: currentColor;
+  clip-path: polygon(
+    8% 0,
+    92% 0,
+    92% 100%,
+    50% 75%,
+    8% 100%,
+    8% 0,
+    17% 0,
+    17% 85%,
+    50% 65%,
+    83% 85%,
+    83% 8%,
+    17% 8%,
+    17% 0
+  );
+}
+#app [data-sl-style='product'] [data-sl-style='favorite'][aria-pressed='true'] {
+  color: var(--sl-accent);
+  background: color-mix(in srgb, var(--sl-accent) 10%, transparent);
+}
+#app [data-sl-style='product'] [data-sl-style='favorite']:focus-visible {
+  outline: 2px solid var(--sl-accent);
+}
+#app [data-sl-style='product'] [data-sl-style='favorite'][aria-pressed='true']::before {
+  clip-path: polygon(8% 0, 92% 0, 92% 100%, 50% 75%, 8% 100%);
+}
+#app [data-sl-style='product'] [data-sl-style='favorite']:active {
+  background: color-mix(in srgb, var(--sl-accent) 13%, transparent);
+}
+#app [data-sl-style='placeholder'] {
+  display: flex;
+  padding-inline-start: 16px;
+  color: var(--sl-muted);
+  font-size: 0.9rem;
+}
+#app > [role='alert'] {
+  margin: 18vh 24px 16px;
+}
+#app > [role='alert'] + button {
+  margin-inline: 24px;
+  color: var(--sl-accent);
+  min-height: 44px;
+}

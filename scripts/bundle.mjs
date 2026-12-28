@@ -155,6 +155,7 @@ function copySource() {
       'icons',
       'library',
       'miniapps',
+      'miniapp-driver',
       'new',
       'npm',
       'rust',
@@ -171,6 +172,7 @@ function copySource() {
   for (const dir of [
     'crates/sloy',
     'examples/catalog',
+    'examples/mini-catalog',
     'examples/counter',
     'examples/packing',
     'packages/sloy',

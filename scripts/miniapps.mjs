@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { webkit, chromium } from 'playwright'
 import { createApp } from './new.mjs'
 import { npmCommand } from './npm.mjs'
+import { command, installBridge } from './miniapp-driver.mjs'
 import { withBuild } from './test-server.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'sloy-direct-'))
@@ -45,44 +46,6 @@ async function build(target, template) {
   return root
 }
 
-function installBridge({ scope, allow }) {
-  let sid = '',
-    id = 0
-  const wire = []
-  const post = (type, params) =>
-    window.sloyHost.onmessage(
-      new MessageEvent('message', { data: JSON.stringify({ v: 1, sid, type, ...params }) }),
-    )
-  const init = () => post('init', { appId: 'agenda', scope, appearance: 'system' })
-  window.sloyHost = {
-    postMessage(json) {
-      const m = JSON.parse(json)
-      wire.push(m)
-      if (m.type === 'hello') {
-        sid = m.sid
-        if (allow) init()
-      }
-    },
-  }
-  window.testBridge = {
-    wire,
-    init,
-    command(type, params) {
-      post(type, { ...params, id: ++id })
-      return id
-    },
-  }
-}
-
-async function command(page, type, params = {}, expected = 'ok') {
-  const id = await page.evaluate(
-    ([type, params]) => window.testBridge.command(type, params),
-    [type, params],
-  )
-  await page.waitForFunction(id => window.testBridge.wire.some(m => m.id === id), id)
-  const reply = await page.evaluate(id => window.testBridge.wire.find(m => m.id === id), id)
-  assert.equal(reply.value ?? reply.code, expected, JSON.stringify({ type, reply }))
-}
 async function test(engine, url, target, template) {
   const browser = await engine.launch()
   try {

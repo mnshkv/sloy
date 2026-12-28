@@ -1,4 +1,5 @@
 import { createReadStream, lstatSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { parseArgs } from 'node:util'
 import { createGzip } from 'node:zlib'
@@ -8,23 +9,41 @@ const gzipLevel = 6
 
 // Count each published file once, including deferred chunks and install assets.
 // Walk directories explicitly so neither file nor directory links are followed.
-function* paths(prefix = '') {
-  for (const item of readdirSync('dist/' + prefix, { withFileTypes: true })) {
+function* paths(root, prefix = '') {
+  for (const item of readdirSync(root + '/' + prefix, { withFileTypes: true })) {
     const path = prefix + item.name
-    if (item.isDirectory()) yield* paths(path + '/')
+    if (item.isDirectory()) yield* paths(root, path + '/')
     else if (item.isFile() && !/\.map$/i.test(path)) yield path
   }
 }
 
-async function measure(path) {
+async function measure(root, path) {
   const ext = /\.(m?js|cjs|css|wasm)$/i.exec(path)?.[1].toLowerCase()
   const group = ext?.endsWith('js') ? 'js' : (ext ?? 'other')
-  const input = createReadStream('dist/' + path)
+  const input = createReadStream(root + '/' + path)
   let gzip = 0
   await pipeline(input, createGzip({ level: gzipLevel }), async chunks => {
     for await (const chunk of chunks) gzip += chunk.length
   })
   return { path, group, raw: input.bytesRead, gzip }
+}
+
+export async function publicationSize(root = 'dist') {
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory())
+    throw new Error('Нет каталога dist. Сначала выполните npm run build.')
+  const groups = Object.fromEntries(Object.keys(labels).map(key => [key, { raw: 0, gzip: 0 }]))
+  const total = { raw: 0, gzip: 0 }
+  const files = []
+  for (const path of [...paths(root)].sort()) {
+    const file = await measure(root, path)
+    files.push(file)
+    for (const sum of [groups[file.group], total]) {
+      sum.raw += file.raw
+      sum.gzip += file.gzip
+    }
+  }
+  if (!files.length) throw new Error('В dist нет файлов публикации. Выполните npm run build.')
+  return { metric: 'publication-files', unit: 'bytes', gzipLevel, total, groups, files }
 }
 
 async function run() {
@@ -39,32 +58,10 @@ async function run() {
   )
     throw new Error('Укажите один положительный целочисленный лимит в байтах после --max-gzip')
 
-  if (!lstatSync('dist', { throwIfNoEntry: false })?.isDirectory())
-    throw new Error('Нет каталога dist. Сначала выполните npm run build.')
-  const groups = Object.fromEntries(Object.keys(labels).map(key => [key, { raw: 0, gzip: 0 }]))
-  const total = { raw: 0, gzip: 0 }
-  const files = []
-  for (const path of [...paths()].sort()) {
-    const file = await measure(path)
-    files.push(file)
-    for (const sum of [groups[file.group], total]) {
-      sum.raw += file.raw
-      sum.gzip += file.gzip
-    }
-  }
-  if (!files.length) throw new Error('В dist нет файлов публикации. Выполните npm run build.')
+  const result = await publicationSize()
+  const { groups, total } = result
   if (values.json) {
-    console.log(
-      JSON.stringify({
-        metric: 'publication-files',
-        unit: 'bytes',
-        gzipLevel,
-        total,
-        groups,
-        files,
-        maxGzip,
-      }),
-    )
+    console.log(JSON.stringify({ ...result, maxGzip }))
   } else {
     const line = (name, { raw, gzip }) =>
       console.log(String(raw).padStart(12), String(gzip).padStart(12), ' ', name)
@@ -81,7 +78,8 @@ async function run() {
   }
 }
 
-run().catch(error => {
-  console.error('Sloy · ' + error.message)
-  process.exitCode = 1
-})
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+  run().catch(error => {
+    console.error('Sloy · ' + error.message)
+    process.exitCode = 1
+  })
