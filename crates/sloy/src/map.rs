@@ -1,4 +1,6 @@
-use crate::{Page, Search, ToolbarItem, UiEvent, View};
+#[cfg(feature = "stack")]
+use crate::ToolbarItem;
+use crate::{Page, Search, UiEvent, View};
 
 impl<M> Page<M> {
     /// Lift all actions from a reusable screen, including its toolbar,
@@ -7,6 +9,7 @@ impl<M> Page<M> {
         Page {
             title: self.title,
             body: self.body.map_with(&mut f),
+            #[cfg(feature = "stack")]
             toolbar: self
                 .toolbar
                 .into_iter()
@@ -20,6 +23,7 @@ impl<M> Page<M> {
                     disabled: t.disabled,
                     collapsed_only: t.collapsed_only,
                     menu_only: t.menu_only,
+                    #[cfg(feature = "extended-ui")]
                     editor_command: t.editor_command,
                     when_editing: t.when_editing,
                     destructive: t.destructive,
@@ -125,6 +129,7 @@ impl<M> View<M> {
                 pressed,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             FilterChips { label, items } => FilterChips {
                 label,
                 items: items
@@ -138,6 +143,7 @@ impl<M> View<M> {
                     })
                     .collect(),
             },
+            #[cfg(feature = "extended-ui")]
             EmptyState {
                 title,
                 detail,
@@ -149,6 +155,7 @@ impl<M> View<M> {
                 symbol,
                 action: action.map(|(label, on)| (label, f(on))),
             },
+            #[cfg(feature = "extended-ui")]
             Notice {
                 text,
                 symbol,
@@ -179,6 +186,7 @@ impl<M> View<M> {
                 value,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             DocumentEditor {
                 collection,
                 label,
@@ -194,6 +202,7 @@ impl<M> View<M> {
                 read_only,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             ColorPicker { label, value, on } => ColorPicker {
                 label,
                 value,
@@ -210,6 +219,7 @@ impl<M> View<M> {
                 options,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             Segmented {
                 label,
                 value,
@@ -231,9 +241,13 @@ impl<M> View<M> {
                 checked,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             Label { text, symbol } => Label { text, symbol },
+            #[cfg(feature = "extended-ui")]
             Badge { text } => Badge { text },
+            #[cfg(feature = "extended-ui")]
             ActivityIndicator { label } => ActivityIndicator { label },
+            #[cfg(feature = "extended-ui")]
             DatePicker {
                 label,
                 value,
@@ -249,6 +263,7 @@ impl<M> View<M> {
                 max,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             Menu { label, items } => Menu {
                 label,
                 items: items
@@ -264,6 +279,7 @@ impl<M> View<M> {
                     .collect(),
             },
             Labeled { label, value } => Labeled { label, value },
+            #[cfg(feature = "extended-ui")]
             Image {
                 source,
                 alt,
@@ -275,7 +291,9 @@ impl<M> View<M> {
                 height,
                 fit,
             },
+            #[cfg(feature = "extended-ui")]
             Avatar { name, size, source } => Avatar { name, size, source },
+            #[cfg(feature = "extended-ui")]
             MeshGradient {
                 height,
                 colors,
@@ -320,8 +338,11 @@ impl<M> View<M> {
                 max,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             CopyableText { text, copy } => CopyableText { text, copy },
+            #[cfg(feature = "extended-ui")]
             Code { text, copy } => Code { text, copy },
+            #[cfg(feature = "extended-ui")]
             Destination {
                 selected,
                 title,
@@ -335,6 +356,7 @@ impl<M> View<M> {
                 symbol,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
             Disclosure {
                 label,
                 expanded,
@@ -346,6 +368,7 @@ impl<M> View<M> {
                 on: f(on),
                 children: children_of(children, f),
             },
+            #[cfg(feature = "extended-ui")]
             Transition {
                 effect,
                 value,
@@ -384,9 +407,36 @@ impl<M> View<M> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Transition, View as V};
+    #[cfg(feature = "extended-ui")]
+    use crate::Transition;
+    use crate::{Page, Scene, Search, View as V};
     use serde_json::json;
 
+    #[test]
+    fn page_actions_and_search_are_mapped_in_every_profile() {
+        let page = Page::new(
+            "Draft",
+            V::column([
+                V::submit_field("Title", "", "type", "submit").key("field"),
+                V::toggle_button("Pin", false, "pin"),
+            ]),
+        )
+        .searchable(Search::new("Find", "word", "query").submit("open"))
+        .on_appear("show");
+        let scene = Scene::from(page.map(|action| (42, action))).theme("hig");
+        let frame = serde_json::to_value(scene).unwrap();
+        let screen = &frame["base"];
+        assert_eq!(screen["kind"], "page");
+        assert_eq!(screen.get("toolbar").is_some(), cfg!(feature = "stack"));
+        assert_eq!(screen["onAppear"], json!([42, "show"]));
+        assert_eq!(screen["search"]["on"], json!([42, "query"]));
+        assert_eq!(screen["search"]["submit"], json!([42, "open"]));
+        let rows = &screen["body"]["children"];
+        assert_eq!(rows[0]["body"]["submit"], json!([42, "submit"]));
+        assert_eq!(rows[1]["on"], json!([42, "pin"]));
+    }
+
+    #[cfg(feature = "extended-ui")]
     #[test]
     fn composing_preserves_structure_and_maps_every_action() {
         let child = V::disclosure(

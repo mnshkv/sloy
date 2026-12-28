@@ -173,6 +173,7 @@ impl<M> Scene<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "extended-ui")]
     use crate::{Page, Sheet};
     use serde_json::{json, to_value};
 
@@ -227,6 +228,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn theme_and_sheet_commute_and_replace_in_place() {
         let page = || Scene::from(Page::new("Test", View::text("Body")));
         let sheet = |name: &str| Sheet::new(name, "Sheet", View::text("Body"), 0, 1);

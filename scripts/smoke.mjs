@@ -579,6 +579,10 @@ async function checkDocumentGuide(cwd, local = false) {
   if (local) {
     const entry = guide.split('```ts\n')[1]?.split('\n```')[0]
     assert(entry, 'Missing local editor host')
+    const manifest = join(cwd, 'Cargo.toml')
+    const cargo = readFileSync(manifest, 'utf8')
+    assert(cargo.includes(', default-features = false'))
+    writeFileSync(manifest, cargo.replace(', default-features = false', ''))
     runNpm(cwd, 'pkg', 'delete', 'sloy.compact')
     writeFileSync(join(cwd, 'main.ts'), entry + '\n')
   }
@@ -712,7 +716,7 @@ try {
   await checkPlatformGuide(invitation)
   const variants = Object.keys(palettes).map(template => ({ template, compact: template === 'minimal' }))
   variants.push({ template: 'stack', compact: true })
-  let fullStackBytes
+  let fullStackBytes, fullStackWasm
   for (const { template, compact } of variants) {
     const cwd = join(temp, 'Пример ' + template + (compact ? ' compact' : ''))
     const theme = palettes[template]
@@ -771,8 +775,13 @@ try {
       const bytes = groups.js.gzip + groups.css.gzip
       if (compact) {
         assert(bytes < fullStackBytes, 'Compact stack must reduce JS + CSS')
+        assert(groups.wasm.gzip < fullStackWasm, 'Compact stack must reduce Wasm')
         console.log('Stack JS + CSS gzip, full and compact:', fullStackBytes, bytes)
-      } else fullStackBytes = bytes
+        console.log('Stack Wasm gzip, full and compact:', fullStackWasm, groups.wasm.gzip)
+      } else {
+        fullStackBytes = bytes
+        fullStackWasm = groups.wasm.gzip
+      }
     }
     const assets = join(cwd, 'dist/assets')
     const scripts = readdirSync(assets).filter(file => file.endsWith('.js'))

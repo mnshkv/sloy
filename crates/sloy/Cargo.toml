@@ -6,6 +6,11 @@ description = "Declarative app state, scenes, and a WASM bridge for Sloy"
 publish = false
 
 [features]
+# The bare crate renders Page. Each host adds variants to the same wire
+# format, so a smaller host never needs to serialize unsupported controls.
+default = ["extended-ui"]
+extended-ui = ["stack"]
+stack = []
 serde-json-input = []
 
 [dependencies]

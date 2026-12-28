@@ -218,6 +218,22 @@ async function testStarter(dir, template) {
   })
   return sizes
 }
+// The CLI and zip intentionally use different Cargo features. Rebuild the
+// same profile in the other directory to check path-independent output.
+function compareWasm(from, to) {
+  const manifest = join(to, 'Cargo.toml')
+  const original = read(manifest)
+  try {
+    writeFileSync(manifest, read(join(from, 'Cargo.toml')))
+    execFileSync(process.execPath, ['build.mjs', 'wasm'], { cwd: to, env, stdio: 'inherit' })
+    assert(
+      readFileSync(join(to, 'public/app.wasm')).equals(readFileSync(join(from, 'dist/app.wasm'))),
+      'Wasm differs between the CLI and archive directories for ' + from,
+    )
+  } finally {
+    writeFileSync(manifest, original)
+  }
+}
 function installCLI(file, version) {
   const cwd = consumer
   mkdirSync(cwd)
@@ -252,6 +268,10 @@ function installCLI(file, version) {
     const path = '@sloy/ui/' + host
     assert(entry.includes("import '" + path + ".css'"))
     assert(entry.includes("from '" + path + "'"))
+    const features = ', default-features = false' + (host === 'stack' ? ', features = ["stack"]' : '')
+    const manifest = read(join(compact, 'Cargo.toml'))
+    assert(manifest.includes(features))
+    assert.equal(manifest.replace(features, ''), read(join(workspace, name, 'Cargo.toml')))
     // Switching the documented imports must restore the full host, including
     // the lazy shader loader, without copying any additional code.
     assert.equal(
@@ -421,10 +441,11 @@ try {
     if (!compactHosts.has(name)) continue
     const dir = join(compactRoot, name)
     const slim = await testStarter(dir, template)
-    assert(
-      readFileSync(join(dir, 'dist/app.wasm')).equals(readFileSync(join(workspace, name, 'dist/app.wasm'))),
-      name + ' must produce identical Wasm in the CLI and archive directories',
-    )
+    for (const unit of ['raw', 'gzip'])
+      assert(slim.wasm[unit] < full.wasm[unit], name + ' compact profile must reduce Wasm ' + unit)
+    compareWasm(dir, join(workspace, name))
+    compareWasm(join(workspace, name), dir)
+    console.log(name, 'Wasm gzip, full and compact:', full.wasm.gzip, slim.wasm.gzip)
     assert(webBytes(slim) < webBytes(full), name + ' compact import must reduce JS + CSS')
     console.log(name, 'JS + CSS gzip, full and compact:', webBytes(full), webBytes(slim))
   }

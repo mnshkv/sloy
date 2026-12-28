@@ -199,10 +199,12 @@ pub enum View<M> {
         pressed: bool,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     FilterChips {
         label: String,
         items: Vec<FilterChip<M>>,
     },
+    #[cfg(feature = "extended-ui")]
     EmptyState {
         title: String,
         detail: String,
@@ -210,6 +212,7 @@ pub enum View<M> {
         #[serde(skip_serializing_if = "Option::is_none")]
         action: Option<(String, M)>,
     },
+    #[cfg(feature = "extended-ui")]
     Notice {
         text: String,
         symbol: crate::Symbol,
@@ -233,6 +236,7 @@ pub enum View<M> {
         value: String,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     DocumentEditor {
         collection: String,
         label: String,
@@ -243,6 +247,7 @@ pub enum View<M> {
         read_only: bool,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     ColorPicker {
         label: String,
         value: u32,
@@ -264,22 +269,27 @@ pub enum View<M> {
         checked: bool,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     Segmented {
         label: String,
         value: String,
         options: Vec<(String, String)>,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     Label {
         text: String,
         symbol: crate::Symbol,
     },
+    #[cfg(feature = "extended-ui")]
     Badge {
         text: String,
     },
+    #[cfg(feature = "extended-ui")]
     ActivityIndicator {
         label: String,
     },
+    #[cfg(feature = "extended-ui")]
     DatePicker {
         label: String,
         value: String,
@@ -290,6 +300,7 @@ pub enum View<M> {
         max: Option<String>,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     Menu {
         label: String,
         items: Vec<MenuAction<M>>,
@@ -298,18 +309,21 @@ pub enum View<M> {
         label: String,
         value: String,
     },
+    #[cfg(feature = "extended-ui")]
     Image {
         source: String,
         alt: String,
         height: u16,
         fit: ImageFit,
     },
+    #[cfg(feature = "extended-ui")]
     Avatar {
         name: String,
         size: u16,
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
+    #[cfg(feature = "extended-ui")]
     MeshGradient {
         height: u16,
         colors: [u32; 4],
@@ -334,15 +348,18 @@ pub enum View<M> {
         max: i32,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     CopyableText {
         text: String,
         copy: Box<[String; 3]>,
     },
+    #[cfg(feature = "extended-ui")]
     Code {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         copy: Option<Box<[String; 3]>>,
     },
+    #[cfg(feature = "extended-ui")]
     Destination {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         selected: bool,
@@ -351,12 +368,14 @@ pub enum View<M> {
         symbol: crate::Symbol,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
     Disclosure {
         label: String,
         expanded: bool,
         on: M,
         children: Vec<Self>,
     },
+    #[cfg(feature = "extended-ui")]
     Transition {
         effect: Transition,
         value: String,
@@ -487,6 +506,7 @@ impl<M> View<M> {
     }
     /// The swatch and exact HEX field share one value. UiEvent::Input
     /// delivers a complete lowercase #rrggbb string for either control.
+    #[cfg(feature = "extended-ui")]
     pub fn color_picker(label: impl Into<String>, value: u32, on: M) -> Self {
         Self::ColorPicker {
             label: label.into(),
@@ -522,6 +542,7 @@ impl<M> View<M> {
     }
     /// A mutually exclusive set of short choices. Returns the stable value
     /// through UiEvent::Input, just like picker.
+    #[cfg(feature = "extended-ui")]
     pub fn segmented<K: Into<String>, L: Into<String>>(
         label: impl Into<String>,
         value: impl Into<String>,
@@ -539,31 +560,37 @@ impl<M> View<M> {
         }
     }
     /// Decorative symbol and visible text, read once by screen readers.
+    #[cfg(feature = "extended-ui")]
     pub fn label(text: impl Into<String>, symbol: impl Into<crate::Symbol>) -> Self {
         Self::Label {
             text: text.into(),
             symbol: symbol.into(),
         }
     }
+    #[cfg(feature = "extended-ui")]
     pub fn badge(value: impl ToString) -> Self {
         Self::Badge {
             text: value.to_string(),
         }
     }
     /// Indeterminate work. Use progress for tasks with a known total.
+    #[cfg(feature = "extended-ui")]
     pub fn activity_indicator(label: impl Into<String>) -> Self {
         Self::ActivityIndicator {
             label: label.into(),
         }
     }
     /// Keep local dates as YYYY-MM-DD. No UTC conversion on the bridge.
+    #[cfg(feature = "extended-ui")]
     pub fn date_picker(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
         Self::date_input(DateMode::Date, label, value, on)
     }
     /// Time on a local clock (HH:MM).
+    #[cfg(feature = "extended-ui")]
     pub fn time_picker(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
         Self::date_input(DateMode::Time, label, value, on)
     }
+    #[cfg(feature = "extended-ui")]
     pub fn date_input(
         mode: DateMode,
         label: impl Into<String>,
@@ -580,6 +607,7 @@ impl<M> View<M> {
         }
     }
     /// Supply native input limits in the same format as the value.
+    #[cfg(feature = "extended-ui")]
     pub fn date_range(mut self, start: impl Into<String>, end: impl Into<String>) -> Self {
         let mut inner = &mut self;
         while let Self::Keyed { body, .. }
@@ -596,6 +624,7 @@ impl<M> View<M> {
         self
     }
     /// Multiple independent selections. Each change delivers UiEvent::Toggle.
+    #[cfg(feature = "extended-ui")]
     pub fn filter_chips(
         label: impl Into<String>,
         items: impl IntoIterator<Item = FilterChip<M>>,
@@ -606,6 +635,7 @@ impl<M> View<M> {
         }
     }
     /// No results, no saved content, or an empty first launch.
+    #[cfg(feature = "extended-ui")]
     pub fn empty_state(
         title: impl Into<String>,
         detail: impl Into<String>,
@@ -620,6 +650,7 @@ impl<M> View<M> {
         }
     }
     /// A persistent inline status, optionally with a recovery action.
+    #[cfg(feature = "extended-ui")]
     pub fn notice(
         text: impl Into<String>,
         symbol: impl Into<crate::Symbol>,
@@ -631,6 +662,7 @@ impl<M> View<M> {
             action: action.map(|(title, on)| (title.to_owned(), on)),
         }
     }
+    #[cfg(feature = "extended-ui")]
     pub fn menu(label: impl Into<String>, items: impl IntoIterator<Item = MenuAction<M>>) -> Self {
         Self::Menu {
             label: label.into(),
@@ -645,6 +677,7 @@ impl<M> View<M> {
     }
     /// A lazily loaded image. Empty alt text marks a decorative image.
     /// Use a URL so image bytes never have to cross the Wasm bridge.
+    #[cfg(feature = "extended-ui")]
     pub fn image(
         source: impl Into<String>,
         alt: impl Into<String>,
@@ -659,6 +692,7 @@ impl<M> View<M> {
         }
     }
     /// A circular monogram with a stable accessible name.
+    #[cfg(feature = "extended-ui")]
     pub fn avatar(name: impl Into<String>, size: u16) -> Self {
         Self::Avatar {
             name: name.into(),
@@ -667,6 +701,7 @@ impl<M> View<M> {
         }
     }
     /// Replaces the initials with a photo only after it has loaded.
+    #[cfg(feature = "extended-ui")]
     pub fn avatar_image(name: impl Into<String>, source: impl Into<String>, size: u16) -> Self {
         Self::Avatar {
             name: name.into(),
@@ -676,6 +711,7 @@ impl<M> View<M> {
     }
     /// A decorative background with four RGB stops. The optional host shader
     /// can animate it without issuing any per-frame updates to the application.
+    #[cfg(feature = "extended-ui")]
     pub fn mesh_gradient(height: u16, colors: [u32; 4], animated: bool) -> Self {
         Self::MeshGradient {
             height: height.clamp(1, 4096),
@@ -720,6 +756,7 @@ impl<M> View<M> {
     }
     /// A selectable, wrapping message. The copy, success and selection
     /// labels follow the same order as [Self::copyable_code].
+    #[cfg(feature = "extended-ui")]
     pub fn copyable_text(text: impl Into<String>, labels: [&str; 3]) -> Self {
         Self::CopyableText {
             text: text.into(),
@@ -728,6 +765,7 @@ impl<M> View<M> {
     }
 
     /// Selectable, preformatted text, always rendered as plain text.
+    #[cfg(feature = "extended-ui")]
     pub fn code(text: impl Into<String>) -> Self {
         Self::Code {
             text: text.into(),
@@ -737,6 +775,7 @@ impl<M> View<M> {
 
     /// Labels for the copy button, a successful write and manual selection
     /// when this context does not provide clipboard access.
+    #[cfg(feature = "extended-ui")]
     pub fn copyable_code(text: impl Into<String>, labels: [&str; 3]) -> Self {
         Self::Code {
             text: text.into(),
@@ -744,6 +783,7 @@ impl<M> View<M> {
         }
     }
     /// A two-line navigation row. The symbol is decorative.
+    #[cfg(feature = "extended-ui")]
     pub fn destination(
         title: impl Into<String>,
         detail: impl Into<String>,
@@ -760,6 +800,7 @@ impl<M> View<M> {
         }
     }
     /// Expansion is controlled by the model through UiEvent::Toggle.
+    #[cfg(feature = "extended-ui")]
     pub fn disclosure(
         label: impl Into<String>,
         expanded: bool,
@@ -775,6 +816,7 @@ impl<M> View<M> {
     }
     /// Changing value starts a transition without replacing the content.
     /// An initial mount and changes unrelated to value never animate.
+    #[cfg(feature = "extended-ui")]
     pub fn transition(self, effect: Transition, value: impl ToString) -> Self {
         Self::Transition {
             effect,
@@ -836,6 +878,7 @@ pub struct ToolbarItem<M> {
     pub collapsed_only: bool,
     #[serde(rename = "menuOnly", skip_serializing_if = "std::ops::Not::not")]
     pub menu_only: bool,
+    #[cfg(feature = "extended-ui")]
     #[serde(rename = "editorCommand", skip_serializing_if = "Option::is_none")]
     pub editor_command: Option<crate::EditorCommand>,
     #[serde(rename = "whenEditing", skip_serializing_if = "Option::is_none")]
@@ -860,6 +903,7 @@ impl<M> ToolbarItem<M> {
             disabled: false,
             collapsed_only: false,
             menu_only: false,
+            #[cfg(feature = "extended-ui")]
             editor_command: None,
             when_editing: None,
             destructive: false,
@@ -879,6 +923,7 @@ impl<M> ToolbarItem<M> {
     }
     /// Run a built-in command against this page's editor. The ordinary
     /// action is the fallback when no editor is mounted.
+    #[cfg(feature = "extended-ui")]
     pub fn editor_command(mut self, command: crate::EditorCommand) -> Self {
         self.editor_command = Some(command);
         self
@@ -937,6 +982,7 @@ impl<M> Search<M> {
 pub struct Page<M> {
     pub title: String,
     pub body: View<M>,
+    #[cfg(feature = "stack")]
     pub toolbar: Vec<ToolbarItem<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<Box<Search<M>>>,
@@ -948,11 +994,13 @@ impl<M> Page<M> {
         Self {
             title: title.into(),
             body,
+            #[cfg(feature = "stack")]
             toolbar: vec![],
             search: None,
             on_appear: None,
         }
     }
+    #[cfg(feature = "stack")]
     pub fn toolbar(mut self, items: impl IntoIterator<Item = ToolbarItem<M>>) -> Self {
         self.toolbar = items.into_iter().collect();
         self
@@ -1127,6 +1175,7 @@ impl<M> Tabs<M> {
     }
 }
 
+#[cfg(feature = "extended-ui")]
 impl<M> From<Tabs<M>> for Scene<M> {
     fn from(value: Tabs<M>) -> Self {
         Self::Tabs(Box::new(value))
@@ -1269,9 +1318,13 @@ impl<M> Alert<M> {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Scene<M> {
     Page(Page<M>),
+    #[cfg(feature = "stack")]
     Stack(Stack<M>),
+    #[cfg(feature = "extended-ui")]
     Split(Box<Split<M>>),
+    #[cfg(feature = "extended-ui")]
     Tabs(Box<Tabs<M>>),
+    #[cfg(feature = "extended-ui")]
     Alert {
         base: Box<Self>,
         alert: Box<Alert<M>>,
@@ -1280,11 +1333,13 @@ pub enum Scene<M> {
         theme: crate::Theme,
         base: Box<Self>,
     },
+    #[cfg(feature = "extended-ui")]
     Presented {
         base: Box<Self>,
         sheet: Box<Sheet<M>>,
     },
 }
+#[cfg(feature = "extended-ui")]
 impl<M> Scene<M> {
     /// Alerts can be presented on top of a sheet. A new alert replaces the old one.
     pub fn alert(self, alert: Alert<M>) -> Self {
@@ -1317,11 +1372,13 @@ impl<M> From<Page<M>> for Scene<M> {
         Self::Page(page)
     }
 }
+#[cfg(feature = "stack")]
 impl<M> From<Stack<M>> for Scene<M> {
     fn from(stack: Stack<M>) -> Self {
         Self::Stack(stack)
     }
 }
+#[cfg(feature = "extended-ui")]
 impl<M> From<Split<M>> for Scene<M> {
     fn from(split: Split<M>) -> Self {
         Self::Split(Box::new(split))
@@ -1340,6 +1397,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn local_date_bounds_survive_wrappers_and_action_mapping() {
         let view = View::date_picker("Date", "2027-01-01", 1)
             .padding(4)
@@ -1359,6 +1417,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn groups_and_recovery_actions_keep_their_identifiers_and_map_child_events() {
         let view = View::column([
             View::filter_chips(
@@ -1386,6 +1445,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn pictures_keep_sources_and_sizing_across_mapping() {
         let view = View::<u8>::row([
             View::image("coast.svg", "Берег", 0, ImageFit::Contain),
@@ -1406,6 +1466,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn gradient_is_decorative_and_limits_its_wire_values() {
         let view: View<()> = View::<i32>::mesh_gradient(5000, [0xffffffff, 0, 1, 2], false)
             .map(|_| panic!("no action"));
@@ -1429,6 +1490,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "stack")]
     fn search_and_selection_are_owned_by_the_model() {
         let page = Page::new(
             "Маршруты",
@@ -1452,6 +1514,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "stack")]
     fn placement_is_independent_of_screen_size() {
         let scene: Scene<_> = Page::new("Plan", View::list([]))
             .toolbar([
@@ -1469,6 +1532,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn replacing_a_sheet_keeps_one_base_and_stable_picker_values() {
         let form = || {
             Sheet::new(

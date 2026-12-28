@@ -112,9 +112,18 @@ export function createApp(
     for (const file of ['src', 'Cargo.toml', 'README.md'])
       copy('crates/sloy/' + file, 'vendor/sloy/' + file)
     copy('packages/sloy/lib', 'vendor/ui')
-    for (const file of ['Cargo.toml', 'Cargo.lock']) {
-      put(file, read('templates/app/' + file).replace('name = "sloy_app"', 'name = "' + crate + '"'))
+    const cargoTemplate = file =>
+      read('templates/app/' + file).replace('name = "sloy_app"', 'name = "' + crate + '"')
+    let cargo = cargoTemplate('Cargo.toml')
+    if (compactHost) {
+      const stack = template === 'stack' ? ', features = ["stack"]' : ''
+      cargo = cargo.replace(
+        'path = "vendor/sloy"',
+        'path = "vendor/sloy", default-features = false' + stack,
+      )
     }
+    put('Cargo.toml', cargo)
+    put('Cargo.lock', cargoTemplate('Cargo.lock'))
     const model = {
       app: 'templates/project/lib.rs',
       tabs: 'templates/tabs/src/lib.rs',

@@ -2,7 +2,9 @@
 //! and undo. Rust owns accepted blocks and validates every replacement.
 //! File bytes are addressed by ID and never encoded as JSON.
 mod order;
-use crate::{Changes, Records, View};
+#[cfg(feature = "extended-ui")]
+use crate::View;
+use crate::{Changes, Records};
 use order::BlockOrder;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -397,6 +399,7 @@ impl Document {
     }
 }
 
+#[cfg(feature = "extended-ui")]
 impl<M> View<M> {
     /// Mount one editor per page. Keep it in a retained view keyed by the
     /// document session. Send a new session for external replacements.
@@ -476,15 +479,19 @@ mod tests {
         ];
         let restored = Document::restore(rows).unwrap();
         assert_eq!(restored.text(), "one\n[x] done");
-        let view = View::document_editor("d", "Body", &doc, 0)
-            .focus_editor()
-            .map(|v| v + 1);
-        let value = to_value(view).unwrap();
-        assert_eq!(value["autofocus"], true);
-        assert_eq!(value["on"], 1);
+        #[cfg(feature = "extended-ui")]
+        {
+            let view = View::document_editor("d", "Body", &doc, 0)
+                .focus_editor()
+                .map(|v| v + 1);
+            let value = to_value(view).unwrap();
+            assert_eq!(value["autofocus"], true);
+            assert_eq!(value["on"], 1);
+        }
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
     fn rendering_shares_the_blocks_and_preserves_existing_frames_across_edits() {
         let mut doc = Document::new([Block::text(1, "original")]).unwrap();
         let view = View::document_editor("d", "Body", &doc, 0);

@@ -95,7 +95,7 @@ sloy::export!(Stored<Draft>, retained);
 
 Если требуется один текст с форматированием без загрузки файлов, можно начать с `npm run create -- ../Draft --compact` и подключить полный веб-слой. Такой пример сохраняет все блоки при изменении документа. Для длинных текстов и вложений выберите `Stored` и `mountRecords` из предыдущего раздела.
 
-В новом проекте выполните `npm ci` и `npm pkg delete sloy.compact`. Замените содержимое `src/lib.rs`.
+В новом проекте верните полную библиотеку. В `Cargo.toml` задайте `sloy = { path = "vendor/sloy" }` и выполните `npm ci` и `npm pkg delete sloy.compact`. Замените содержимое `src/lib.rs`.
 
 ```rust
 use serde::{Deserialize, Serialize};

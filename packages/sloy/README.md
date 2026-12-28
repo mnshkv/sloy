@@ -73,8 +73,8 @@ import { launchApp, mountLocal } from '@sloy/ui/stack'
 await launchApp(mountLocal, { key: 'trips.v1', development: import.meta.env.DEV })
 ```
 
-В Rust для такого проекта подходят `Page`, `Stack` и `ToolbarItem`. [Пример с двумя экранами](https://github.com/mnshkv/sloy/blob/next/templates/app/src/lib.rs). При переходе с `page` меняются два импорта. Сохраните ключ и схему хранилища, если нужны данные прежней версии.
+В Rust для такого проекта подходят `Page`, `Stack` и `ToolbarItem`. [Пример с двумя экранами](https://github.com/mnshkv/sloy/blob/next/templates/app/src/lib.rs). При переходе с `page` поменяйте оба импорта. В компактном проекте SDK добавьте `features = ["stack"]` к зависимости `sloy` в `Cargo.toml`, сохранив `default-features = false`. Сохраните ключ и схему хранилища, если нужны данные прежней версии.
 
 ## Полная библиотека
 
-Для нескольких колонок, вкладок, отдельных меню, модальных окон, изображений, шейдеров и команд редактора документов подключите `@sloy/ui` и `@sloy/ui/base.css`. Если проект создан генератором в режиме `--compact`, выполните `npm pkg delete sloy.compact`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.
+Для нескольких колонок, вкладок, отдельных меню, модальных окон, изображений, шейдеров и команд редактора документов подключите `@sloy/ui` и `@sloy/ui/base.css`. Если проект создан генератором в режиме `--compact`, включите возможности Cargo по умолчанию для `sloy`, убрав `default-features = false` из `Cargo.toml`, и выполните `npm pkg delete sloy.compact`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.
