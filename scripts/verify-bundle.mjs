@@ -254,6 +254,14 @@ import * as Stack from '@sloy/ui/stack'
 import * as Images from '@sloy/ui/stack-images'
 import '@sloy/ui/stack-images.css'
 const image={kind:'image',source:'cover',alt:'Обложка',height:144,fit:'cover'} as const
+const panel:Page.View<string>={kind:'styled',style:{disabled:false,
+  layout:{aspectRatio:[2,1],fontWeight:'semibold',background:'panel',shadow:'medium'}},
+  body:{kind:'card',children:[{kind:'divider',axis:'horizontal'},
+    {kind:'scroll',label:'Группа',axis:'vertical',children:[
+      {kind:'overlay',anchor:'bottomStart',body:{kind:'text',text:'Метка'},layer:{kind:'button',text:'Открыть',on:'show'}}
+    ]}]}}
+// @ts-expect-error compact hosts cannot hide full-only controls in a local overlay
+const extended:Stack.View<string>={kind:'overlay',anchor:'center',body:panel,layer:{kind:'icon',symbol:'+'}}
 const row:Images.View<string>={kind:'row',children:[image]}
 const page:Images.Page<string>={title:'Пример',body:row}
 const path:Images.Scene<string>={kind:'stack',pages:[{id:'home',page}],back:'back'}
@@ -352,6 +360,7 @@ function checkAgent(dir) {
   writeFileSync(join(dir, 'tests/saved.rs'), source)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
+  assert(form.includes('app.choose(') && form.includes('app.control('))
   const testPath = join(dir, 'tests/profile.rs')
   // The handler still compiles. Only the visible button's action is wrong.
   const broken = form.replace('button("Сохранить", Action::Save)', 'button("Сохранить", Action::Name)')

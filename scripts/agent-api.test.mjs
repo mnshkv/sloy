@@ -32,6 +32,9 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['Compose.LazyColumn', 'View::lazy_list'],
     ['Flutter.SingleChildScrollView', 'View::scroll'],
     ['.lineLimit()', 'View::line_limit'],
+    ['.aspectRatio()', 'View::aspect_ratio'],
+    ['.background()', 'View::background'],
+    ['.overlay()', 'View::overlay'],
     ['карточка', 'View::card'],
     ['радиокнопки', 'View::radio_group'],
     ['FormField::new', 'FormField::new'],
@@ -88,6 +91,14 @@ test('every agent UI example type-checks with only the selected Cargo features',
       examples.push('// ' + symbol, 'let _: View<String> = ' + item.example + ';')
     }
     examples.push('}')
+    if (profile === 'full') {
+      const guide = readFileSync(resolve(root, '../../../docs/COMPONENTS.md'), 'utf8')
+      const snippets = [...guide.matchAll(/\x60{3}rust\n(use sloy[^]*?)\n\x60{3}/g)]
+      assert(snippets.length >= 6)
+      for (const [index, snippet] of snippets.entries()) {
+        examples.push('#[allow(dead_code)] mod guide_' + index + ' {', snippet[1], '}')
+      }
+    }
     mkdirSync(source, { recursive: true })
     writeFileSync(join(source, 'lib.rs'), examples.join('\n'))
     execFileSync(

@@ -144,7 +144,10 @@ async function checkBrowser(engine, url, template, directory, compact) {
       await page.getByRole('button', { name: 'Профиль «Я»', exact: true }).tap()
       await page.getByRole('heading', { name: 'Профиль «Я»', exact: true }).waitFor()
       await page.getByText('Элемент интерфейса').waitFor()
-      await page.getByRole('button', { name: 'Назад' }).tap()
+      await page.getByRole('separator').waitFor()
+      assert(await page.getByRole('button', { name: 'Недоступно' }).isDisabled())
+      await page.getByRole('button', { name: 'Закрыть профиль' }).tap()
+      await page.getByRole('button', { name: 'Профиль «Я»', exact: true }).waitFor()
     } else if (template === 'minimal') {
       await page.getByRole('button', { name: 'Значение +1' }).click()
     } else if (template === 'notes') {
@@ -432,6 +435,52 @@ async function checkApplicationGuide(cwd) {
       console.log('webkit single-file application built, tested and restored from IndexedDB')
     } finally {
       await browser.close()
+    }
+  })
+}
+
+// Exercise the same controls from the generated guide with real Wasm events.
+// The application project already provides the host and the database.
+async function checkFormGuide(cwd) {
+  const guide = readFileSync(join(cwd, 'docs/forms.md'), 'utf8')
+  const example = guide.split('```rust\n')[1]?.split('\n```')[0]
+  assert(example?.includes('fn edit_profile()'))
+  writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(Profile);\n')
+  for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
+  await withBuild(join(cwd, 'dist'), async url => {
+    for (const engine of [webkit, chromium]) {
+      const browser = await engine.launch()
+      try {
+        const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true })
+        page.setDefaultTimeout(8000)
+        const errors = []
+        page.on('pageerror', e => errors.push(e.message))
+        await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+        await page.goto(url)
+        const name = page.getByRole('textbox', { name: 'Имя' })
+        const save = page.getByRole('button', { name: 'Сохранить' })
+        const team = page.getByRole('radio', { name: 'Команда' })
+        await name.fill('   ')
+        await save.tap()
+        await page.getByText('Введите имя', { exact: true }).waitFor()
+        assert(await save.isDisabled())
+        await name.fill('  Вера ')
+        assert(await save.isEnabled())
+        assert(await page.getByRole('radio', { name: 'Все' }).isDisabled())
+        await team.tap()
+        assert(await team.isChecked())
+        await name.press('Enter')
+        await page.getByText('Профиль сохранён').waitFor()
+        await page.reload()
+        await name.waitFor()
+        assert.equal(await name.inputValue(), 'Вера')
+        assert(await team.isChecked())
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        assert.deepEqual(errors, [])
+        console.log(engine.name(), 'generated form validated, chose a team and restored both values')
+      } finally {
+        await browser.close()
+      }
     }
   })
 }
@@ -928,7 +977,21 @@ async function smoke() {
         screen,
         source.replace(
           'View::column([])',
-          'crate::components::profile_card::view("Элемент интерфейса").modifier(crate::components::subtitle::Subtitle)',
+          `View::card([
+            crate::components::profile_card::view("Элемент интерфейса")
+                .modifier(crate::components::subtitle::Subtitle)
+                .line_limit(2),
+            View::divider(),
+            View::flow([
+                View::component("locked", || View::button("Недоступно", Action::Back).disabled(true))
+                    .disabled(false),
+            ]).gap(8),
+            View::component("base", || View::text("Профиль").padding(16))
+                .overlay(Anchor::Center,
+                    View::component("close", || View::icon_button("Закрыть профиль", Icon::Back, Action::Back)))
+                .height(72)
+                .fill_width(),
+          ]).shadow(Shadow::Small)`,
         ),
       )
       assert(!readFileSync(join(cwd, 'main.ts'), 'utf8').includes('mountRecords'))
@@ -1001,7 +1064,10 @@ async function smoke() {
       await checkThemeGuide(cwd)
       await checkDocumentGuide(cwd, true)
     }
-    if (template === 'app') await checkApplicationGuide(cwd)
+    if (template === 'app') {
+      await checkApplicationGuide(cwd)
+      await checkFormGuide(cwd)
+    }
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)
   }
