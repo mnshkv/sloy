@@ -91,6 +91,15 @@ impl<M> View<M> {
                 anchor,
                 children: children_of(children, f),
             },
+            Overlay {
+                anchor,
+                body,
+                layer,
+            } => Overlay {
+                anchor,
+                body: Box::new(body.map_with(f)),
+                layer: layer.map(|item| Box::new(item.map_with(f))),
+            },
             Grid {
                 min_cell_width,
                 children,

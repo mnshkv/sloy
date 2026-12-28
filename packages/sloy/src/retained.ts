@@ -109,6 +109,9 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
         if (layout) view.style.layout = layout
         view.body = part.body
       } else view.body = part
+    } else if (view.kind === 'overlay') {
+      view.body = expand(view.body)
+      if (view.layer) view.layer = expand(view.layer)
     } else if (view.kind === 'transition' || view.kind === 'padding') {
       view.body = expand(view.body)
     } else if ('children' in view) {

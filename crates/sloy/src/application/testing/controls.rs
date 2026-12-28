@@ -262,6 +262,12 @@ impl<'a, M> Find<'a, '_, M> {
             } => self.view(body),
             #[cfg(feature = "extended-ui")]
             Transition { body, .. } => self.view(body),
+            Overlay { body, layer, .. } => {
+                self.view(body);
+                if let Some(layer) = layer {
+                    self.view(layer);
+                }
+            }
             Column { children }
             | Row { children }
             | Card { children }

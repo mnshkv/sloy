@@ -509,3 +509,71 @@ test('a reused window button follows the new key, action and availability togeth
   }, './index.js')
   expect(result).toEqual({ same: true, blocked: true, enabled: true, events: [{ action: 'c0' }] })
 })
+
+test('a local overlay keeps the base mounted, mirrors anchors and routes taps to the right action', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, e => events.push(e))
+    const show = (layer: 'badge' | 'button' | 'none', rtl = false) => {
+      root.dir = rtl ? 'rtl' : 'ltr'
+      host.update({
+        kind: 'keyed',
+        key: 'tile',
+        body: {
+          kind: 'overlay',
+          anchor: layer === 'button' ? 'bottomStart' : 'topEnd',
+          body: {
+            kind: 'styled',
+            style: {
+              theme: { colors: { panel: [0xabcdee, 0x456789] } },
+              layout: { width: 220, aspectRatio: [2, 1], background: 'panel' },
+            },
+            body: { kind: 'button', text: 'Открыть', on: 'open' },
+          },
+          layer:
+            layer === 'badge'
+              ? { kind: 'padding', insets: [8, 8, 8, 8], body: { kind: 'badge', text: '42' } }
+              : layer === 'button'
+                ? { kind: 'button', text: 'Скрыть', on: 'hide' }
+                : undefined,
+        },
+      })
+    }
+    show('none')
+    return { show, events, dispose: host.dispose }
+  }, './index.js')
+  const base = action(page, 'Открыть')
+  const container = page.locator('[data-key=tile]')
+  const before = await container.boundingBox()
+  expect(before).toMatchObject({ width: 220, height: 110 })
+  await expect(base).toHaveCSS('background-color', 'rgb(171, 205, 238)')
+  await base.focus()
+  const original = await base.elementHandle()
+  await model.evaluate(m => m.show('badge'))
+  await expect(base).toBeFocused()
+  const label = page.getByText('42', { exact: true })
+  const tag = await label.boundingBox()
+  expect(tag!.x + tag!.width).toBeCloseTo(before!.x + before!.width - 8, 0)
+  expect(tag!.y).toBeCloseTo(before!.y + 8, 0)
+  await page.mouse.click(tag!.x + tag!.width / 2, tag!.y + tag!.height / 2)
+  await model.evaluate(m => m.show('badge', true))
+  const rtl = await container.boundingBox()
+  expect((await label.boundingBox())!.x).toBeCloseTo(rtl!.x + 8, 0)
+  await model.evaluate(m => m.show('button', true))
+  const hide = action(page, 'Скрыть')
+  const box = await hide.boundingBox()
+  expect(box!.x + box!.width).toBeCloseTo(rtl!.x + rtl!.width, 0)
+  expect(box!.y + box!.height).toBeCloseTo(before!.y + before!.height, 0)
+  await hide.click()
+  await base.focus()
+  await model.evaluate(m => m.show('none'))
+  expect(await container.boundingBox()).toEqual(before)
+  expect(await original!.evaluate(el => el === document.activeElement)).toBe(true)
+  await expect(hide).toHaveCount(0)
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'open' }, { action: 'hide' }])
+  await model.evaluate(m => m.dispose())
+})

@@ -2,13 +2,14 @@
    Nested layouts can shrink without leaking a child's intrinsic text width. */
 .sl-padding,
 .sl-grid,
+.sl-overlay,
 .sl-zstack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-:is(.sl-grid, .sl-padding, .sl-zstack, .sl-row, .sl-column, .sl-card, .sl-scroll) > * {
+:is(.sl-grid, .sl-padding, .sl-zstack, .sl-overlay, .sl-row, .sl-column, .sl-card, .sl-scroll) > * {
   min-width: 0;
   max-width: 100%;
 }
@@ -92,6 +93,39 @@
 }
 .sl-zstack[data-sl-anchor$='end' i] {
   justify-items: end;
+}
+/* Only the base participates in sizing. A passive decoration (even with
+   padding) lets taps through to the base. Actual controls remain interactive. */
+.sl-overlay {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  max-width: 100%;
+}
+.sl-overlay > :nth-child(2) {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  pointer-events: none;
+}
+.sl-overlay > :nth-child(2):is(button, input, textarea, select, label, [tabindex], [contenteditable]),
+.sl-overlay > :nth-child(2) :is(button, input, textarea, select, label, [tabindex], [contenteditable]) {
+  pointer-events: auto;
+}
+.sl-overlay[data-sl-anchor^='top'] > :nth-child(2) {
+  margin-block-start: 0;
+}
+.sl-overlay[data-sl-anchor^='bottom'] > :nth-child(2) {
+  margin-block-end: 0;
+}
+.sl-overlay[data-sl-anchor$='start' i] > :nth-child(2) {
+  margin-inline-start: 0;
+}
+.sl-overlay[data-sl-anchor$='end' i] > :nth-child(2) {
+  margin-inline-end: 0;
 }
 .sl-spacer {
   flex: 1 1 0px;

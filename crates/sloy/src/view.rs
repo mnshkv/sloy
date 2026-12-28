@@ -158,6 +158,12 @@ pub enum View<M> {
         anchor: crate::Anchor,
         children: Vec<Self>,
     },
+    Overlay {
+        anchor: crate::Anchor,
+        body: Box<Self>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layer: Option<Box<Self>>,
+    },
     Grid {
         #[serde(rename = "minCellWidth")]
         min_cell_width: u16,
@@ -718,6 +724,7 @@ impl<M> View<M> {
         while let Self::Keyed { body, .. }
         | Self::Styled { body, .. }
         | Self::Padding { body, .. }
+        | Self::Overlay { body, .. }
         | Self::Transition { body, .. } = inner
         {
             inner = body;

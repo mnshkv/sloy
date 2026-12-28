@@ -40,6 +40,7 @@ type Primitive<M, P extends Profile = 'full'> =
   | { kind: 'divider'; axis: Axis }
   | { kind: 'scroll'; axis: Axis; label: string; children: Array<ChildView<M, P>> }
   | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, P>> }
+  | { kind: 'overlay'; anchor: Anchor; body: ChildView<M, P>; layer?: ChildView<M, P> }
   | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, P>> }
   | { kind: 'padding'; insets: Insets; body: ChildView<M, P> }
   | { kind: 'spacer' }
@@ -256,6 +257,7 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
     case 'scroll':
       return h('div', { class: 'sl-scroll', role: 'region', tabindex: 0 })
     case 'card':
+    case 'overlay':
     case 'grid':
     case 'padding':
     case 'row':
@@ -635,6 +637,10 @@ function patch<M>(
     case 'padding':
       patchInsets(el, view.insets)
       patchChildren(el, node, [view.body], sink, host)
+      break
+    case 'overlay':
+      patchAnchor(el, view.anchor)
+      patchChildren(el, node, view.layer ? [view.body, view.layer] : [view.body], sink, host)
       break
     case 'lazyList': {
       if (!host.windowed) throw new TypeError('Lazy lists require createView or a scene')

@@ -26,6 +26,7 @@ export type Layout = {
   maxWidth?: number
   minHeight?: number
   maxHeight?: number
+  aspectRatio?: readonly [width: number, height: number]
   cornerRadius?: number
   surface?: Surface
   textStyle?: TextStyle
@@ -34,6 +35,7 @@ export type Layout = {
   /** Visible lines for text and headings. Zero restores unrestricted text. */
   lineLimit?: number
   foreground?: ColorRole
+  background?: ColorRole
   border?: Border
   shadow?: Shadow
   opacity?: number
@@ -135,6 +137,15 @@ export function layoutBinding(el: HTMLElement) {
     apply('max-width', max ? 'min(100%, ' + max + ')' : width !== undefined ? '100%' : undefined)
     apply('min-height', px(minHeight))
     apply('max-height', px(layout.maxHeight))
+    const ratio = layout.aspectRatio
+    apply(
+      'aspect-ratio',
+      Array.isArray(ratio) &&
+        ratio.length === 2 &&
+        ratio.every(n => Number.isInteger(n) && n > 0 && n <= 65535)
+        ? ratio[0] + ' / ' + ratio[1]
+        : undefined,
+    )
     apply('border-radius', px(cornerRadius))
     const { textAlign, fontWeight, lineLimit, opacity, border } = layout
     apply(
@@ -143,6 +154,7 @@ export function layoutBinding(el: HTMLElement) {
     )
     apply('font-weight', fontWeight && Object.hasOwn(weights, fontWeight) ? weights[fontWeight] : undefined)
     apply('color', color(layout.foreground))
+    apply('background-color', color(layout.background))
     apply(
       'opacity',
       opacity != null && Number.isFinite(opacity) ? String(Math.max(0, Math.min(1, opacity))) : undefined,

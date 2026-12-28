@@ -188,6 +188,8 @@ pub struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_height: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub aspect_ratio: Option<[u16; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub corner_radius: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<Surface>,
@@ -201,6 +203,8 @@ pub struct Layout {
     pub line_limit: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreground: Option<ColorRole>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<ColorRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub border: Option<Border>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -292,6 +296,17 @@ impl<M> View<M> {
         })
     }
 
+    /// Place a view above this content without affecting its measured size.
+    /// Pass None to hide the layer while keeping the base mounted. Logical
+    /// Start and End mirror automatically in right-to-left layouts.
+    pub fn overlay(self, anchor: Anchor, layer: impl Into<Option<Self>>) -> Self {
+        self.wrap_layout(|body| Self::Overlay {
+            anchor,
+            body: Box::new(body),
+            layer: layer.into().map(Box::new),
+        })
+    }
+
     /// Center a child inside a fixed frame. Use zstack for another anchor.
     pub fn frame(self, width: u16, height: u16) -> Self {
         self.wrap_layout(|view| {
@@ -352,6 +367,13 @@ impl<M> View<M> {
     pub fn max_height(self, px: u16) -> Self {
         self.modify(|layout| layout.max_height = Some(px))
     }
+    /// Prefer width:height when at least one dimension is automatic.
+    /// A zero on either axis clears the ratio.
+    pub fn aspect_ratio(self, width: u16, height: u16) -> Self {
+        self.modify(|layout| {
+            layout.aspect_ratio = (width > 0 && height > 0).then_some([width, height])
+        })
+    }
     pub fn corner_radius(self, px: u16) -> Self {
         self.modify(|layout| layout.corner_radius = Some(px))
     }
@@ -383,6 +405,11 @@ impl<M> View<M> {
     /// Resolve a semantic text or icon color against the nearest theme.
     pub fn foreground(self, color: ColorRole) -> Self {
         self.modify(|layout| layout.foreground = Some(color))
+    }
+    /// Set only the background color. Use surface for a coordinated pair
+    /// of fill and text colors, or foreground to choose the text explicitly.
+    pub fn background(self, color: ColorRole) -> Self {
+        self.modify(|layout| layout.background = Some(color))
     }
     /// Draw a solid border using a color from the local theme.
     pub fn border(self, width: u16, color: ColorRole) -> Self {
@@ -455,6 +482,36 @@ mod tests {
         ] {
             assert_eq!(to_value(Opacity::new(value)).unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn a_local_overlay_keeps_the_outer_key_and_both_bindings() {
+        let banner = View::button("Open", 4)
+            .key("A")
+            .aspect_ratio(2, 1)
+            .background(ColorRole::Panel)
+            .overlay(Anchor::TopEnd, View::button("Clear", 5).key("clear"))
+            .map(|i| i + 1);
+        let banner = to_value(banner).unwrap();
+        assert_eq!(banner["key"], "A");
+        let overlay = &banner["body"];
+        assert_eq!(overlay["kind"], "overlay");
+        assert_eq!(overlay["anchor"], "topEnd");
+        assert_eq!(
+            overlay["body"]["style"]["layout"],
+            json!({"aspectRatio":[2,1],"background":"panel"})
+        );
+        assert_eq!(overlay["body"]["body"]["on"], 5);
+        assert_eq!(overlay["layer"]["body"]["on"], 6);
+        assert_eq!(overlay["layer"]["key"], "clear");
+
+        let empty = View::<()>::text("Title")
+            .aspect_ratio(2, 1)
+            .aspect_ratio(0, 2)
+            .overlay(Anchor::Center, None);
+        let empty = to_value(empty).unwrap();
+        assert!(empty.get("layer").is_none());
+        assert_eq!(empty["body"]["style"]["layout"], json!({}));
     }
 
     #[test]
