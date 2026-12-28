@@ -133,6 +133,8 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(existsSync(join(app, 'docs/forms.md')), mount === 'mountApplication')
     assert.equal(guide.includes('docs/actions.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/actions.md')), mount === 'mountApplication')
+    assert.equal(guide.includes('docs/refresh.md'), mount === 'mountApplication')
+    assert.equal(existsSync(join(app, 'docs/refresh.md')), mount === 'mountApplication')
     const field = run(app, ['agent.mjs', 'api', 'FormField::new'])
     assert.equal(field.total > 0, profile === 'full')
     assert.equal(field.example, mount === 'mountApplication' ? 'docs/forms.md' : undefined)
@@ -141,6 +143,10 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'api', 'ActionItem::new']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Target::action_in']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Target::toolbar_action']).example, 'docs/actions.md')
+      assert.equal(run(app, ['agent.mjs', 'ui', 'swipeActions']).example, 'docs/actions.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'Context::request_json']).example, 'docs/refresh.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'TestApp::reply_json']).example, 'docs/refresh.md')
+      assert.equal(run(app, ['agent.mjs', 'ui', 'RefreshIndicator']).example, 'docs/refresh.md')
     }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])
@@ -164,6 +170,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert(ui.modifiers.includes('View::foreground'))
     assert.equal(ui.modifiers.includes('FormField::submit_label'), profile === 'full')
     assert.equal(ui.modifiers.includes('View::swipe_actions'), profile === 'full')
+    assert.equal(ui.modifiers.includes('View::refreshable'), profile === 'full')
     if (profile === 'full') {
       const command = run(app, ['agent.mjs', 'ui', 'contextMenu']).items[0]
       assert.equal(command.symbol, 'View::context_menu')

@@ -522,14 +522,14 @@ async function checkFormGuide(cwd) {
 
 // Verify the guide end-to-end, including the real Rust event codec and
 // toolbar lifecycle when a confirmed action removes its row.
-async function checkActionGuide(cwd) {
-  const guide = readFileSync(join(cwd, 'docs/actions.md'), 'utf8')
+async function checkInteractionGuide(cwd, file, model, exercise) {
+  const guide = readFileSync(join(cwd, 'docs', file), 'utf8')
   const example = guide.split('```rust\n')[1]?.split('\n```')[0]
-  assert(example?.includes('fn route_actions()'))
-  writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(Trips);\n')
+  assert(example?.includes('impl Application for ' + model), file)
+  writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(' + model + ');\n')
   for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
   await withBuild(join(cwd, 'dist'), async url => {
-    for (const engine of [webkit, chromium]) await exerciseActions(engine, url)
+    for (const engine of [webkit, chromium]) await exercise(engine, url)
   })
 }
 
@@ -602,6 +602,72 @@ async function exerciseActions(engine, url) {
       'generated action menu, shortcut, toolbar, swipe, confirmation and undo verified',
     )
   } finally {
+    await browser.close()
+  }
+}
+
+// Use the actual Wasm HTTP effect. Keep the first response pending while
+// checking the busy UI, then fail a refresh and retry without losing rows.
+async function exerciseRefresh(engine, url) {
+  const browser = await engine.launch()
+  const { promise, resolve } = Promise.withResolvers()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 382, height: 678 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+    })
+    page.setDefaultTimeout(7000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    let requests = 0
+    await page.route('**/routes.json', async route => {
+      const number = ++requests
+      if (number === 1) await promise
+      if (number === 2) return route.fulfill({ status: 503, body: '' })
+      return route.fulfill({ json: [number === 1 ? 'До моря' : 'В горы'] })
+    })
+    await page.goto(url)
+    const empty = page.getByText('Нет маршрутов', { exact: true })
+    const refresh = page.getByRole('button', { name: 'Обновить', exact: true })
+    const progress = page.getByRole('progressbar', { name: 'Обновить' })
+    const previous = page.getByText('До моря', { exact: true })
+    await empty.waitFor()
+    await empty.evaluate(target => {
+      for (const [name, y] of [
+        ['touchstart', 140],
+        ['touchmove', 243],
+        ['touchend', null],
+      ]) {
+        const event = new Event(name, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'touches', {
+          value: y === null ? [] : [{ target, clientX: 110, clientY: y }],
+        })
+        target.dispatchEvent(event)
+      }
+    })
+    await progress.waitFor()
+    assert.equal(await refresh.getAttribute('aria-disabled'), 'true')
+    await refresh.evaluate(button => button.click())
+    resolve()
+    await previous.waitFor()
+    assert.equal(requests, 1)
+    assert.equal(await progress.count(), 0)
+    await refresh.press('Enter')
+    await page.getByText('Не удалось обновить список', { exact: true }).waitFor()
+    assert.equal(await previous.isVisible(), true)
+    await page.getByRole('button', { name: 'Повторить', exact: true }).tap()
+    await page.getByText('В горы', { exact: true }).waitFor()
+    assert.equal(await previous.count(), 0)
+    assert.equal(await refresh.isEnabled(), true)
+    assert.equal(requests, 3)
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), 'generated pull-to-refresh, busy state, HTTP failure and retry verified')
+  } finally {
+    resolve()
     await browser.close()
   }
 }
@@ -1188,7 +1254,8 @@ async function smoke() {
     if (template === 'app') {
       await checkApplicationGuide(cwd)
       await checkFormGuide(cwd)
-      await checkActionGuide(cwd)
+      await checkInteractionGuide(cwd, 'actions.md', 'Trips', exerciseActions)
+      await checkInteractionGuide(cwd, 'refresh.md', 'Feed', exerciseRefresh)
     }
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)

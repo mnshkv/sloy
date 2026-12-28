@@ -77,6 +77,10 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['панель действий', 'ActionItem::toolbar'],
     ['Compose.DropdownMenuItem', 'ActionItem::menu_item'],
     ['Flutter.SnackBarAction', 'View::snackbar'],
+    ['SwiftUI.refreshable', 'View::refreshable'],
+    ['Compose.PullToRefreshBox', 'View::refreshable'],
+    ['Flutter.RefreshIndicator', 'View::refreshable'],
+    ['обновить список', 'View::refreshable'],
     ['кнопка команды', 'ActionItem::button'],
     ['Shortcut::alt', 'Shortcut::alt'],
   ])
@@ -89,6 +93,11 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     'View::switch',
   )
   assert.deepEqual(page.unavailable.profiles, ['full'])
+  for (const profile of ['page', 'stack', 'stack-images']) {
+    const refresh = lookupUi({ root, profile, query: 'refreshable' })
+    assert.equal(refresh.total, 0)
+    assert.deepEqual(refresh.unavailable.profiles, ['full'])
+  }
   assert.deepEqual(lookupUi({ root, profile: 'stack', query: 'image' }).unavailable.profiles, [
     'full',
     'stack-images',

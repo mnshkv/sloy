@@ -65,6 +65,7 @@ function checkSDK(dir) {
     'templates/app/records.md',
     'templates/app/forms.md',
     'templates/app/actions.md',
+    'templates/app/refresh.md',
     'crates/sloy/src/actions.rs',
     'crates/sloy/src/row.rs',
     'crates/sloy/src/form.rs',
@@ -75,6 +76,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/actions.d.ts',
     'packages/sloy/lib/actions.css',
     'packages/sloy/lib/action-swipe.js',
+    'packages/sloy/lib/refreshable.js',
     'packages/sloy/lib/shortcuts.js',
     'templates/app/agent-api.mjs',
     'templates/app/agent-ui.mjs',
@@ -392,6 +394,12 @@ function checkAgent(dir) {
   const trip = runAgent(true, 'test', 'route_actions')
   assert.equal(trip.tests.passed, 1)
   assert.equal(trip.tests.failed, 0)
+  const refresh = read(join(dir, 'docs/refresh.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  assert(refresh?.includes('.refreshable(') && refresh.includes('app.fail('))
+  writeFileSync(join(dir, 'tests/refresh.rs'), refresh)
+  const feed = runAgent(true, 'test', 'refresh_feed')
+  assert.equal(feed.tests.passed, 1)
+  assert.equal(feed.tests.failed, 0)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
   assert(form.includes('Target::id(') && form.includes('View::adaptive_stack('))

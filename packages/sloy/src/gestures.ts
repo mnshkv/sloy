@@ -2,33 +2,46 @@ import { backOwner } from './back.js'
 import type { Anchor } from './surfaces.js'
 export const edge = 28
 const panThreshold = 7
-type Pan = {
+type Pan<Direction extends string> = {
   start?: (touch: Touch) => boolean
+  /** Drop any reference kept by start when no drag was claimed. */
+  abandon?: () => void
   /** Decline an unsupported edge before cancelling native scrolling. */
   claim?: (distance: number) => boolean
   move: (distance: number) => void
   finish: (distance: number, velocity: number, cancelled: boolean) => void
-  direction?: 'left' | 'right'
+  direction?: Direction
+}
+export function panX(node: HTMLElement, handlers: Pan<'left' | 'right'>) {
+  return trackPan(node, handlers, false)
+}
+/** Positive distances are downward. Return false from claim to allow native scrolling. */
+export function panY(node: HTMLElement, handlers: Pan<'up' | 'down'>) {
+  return trackPan(node, handlers, true)
 }
 /** Claim one axis only after the user has established intent. A second
  * finger, a lost touch or a layout change always unwinds the current drag. */
-export function panX(node: HTMLElement, handlers: Pan) {
+function trackPan(node: HTMLElement, handlers: Pan<'left' | 'right' | 'up' | 'down'>, vertical: boolean) {
   const controller = new AbortController(),
     { signal } = controller
-  let x = 0,
-    y = 0,
+  let origin = 0,
+    cross = 0,
     prev = 0,
     time = 0,
     velocity = 0,
     active = false,
     maybe = false,
     suppressUntil = 0
-  let width = 0
+  let width = 0,
+    height = 0
+  const changed = () => width !== window.innerWidth || (vertical && height !== window.innerHeight)
+  const positive = handlers.direction === 'right' || handlers.direction === 'down'
+  const negative = handlers.direction === 'left' || handlers.direction === 'up'
   // Subscribe only while tracking a finger. A resize can arrive before
   // touchend, and some WebKit transitions never send touchcancel at all.
   const abortPan = () => end(true)
   const resize = () => {
-    if (width !== window.innerWidth) abortPan()
+    if (changed()) abortPan()
   }
   const end = (cancel: boolean) => {
     if (!maybe) return
@@ -36,11 +49,15 @@ export function panX(node: HTMLElement, handlers: Pan) {
     window.removeEventListener('resize', resize)
     window.removeEventListener('pagehide', abortPan)
     window.removeEventListener('blur', abortPan)
+    document.removeEventListener('visibilitychange', abortPan)
     const wasActive = active
     active = maybe = false
-    if (!wasActive) return
+    if (!wasActive) {
+      handlers.abandon?.()
+      return
+    }
     suppressUntil = cancel ? 0 : performance.now() + 400
-    handlers.finish(prev - x, performance.now() - time < 106 ? velocity : 0, cancel)
+    handlers.finish(prev - origin, performance.now() - time < 106 ? velocity : 0, cancel)
   }
   node.addEventListener(
     'touchstart',
@@ -52,14 +69,16 @@ export function panX(node: HTMLElement, handlers: Pan) {
       maybe = handlers.start?.(point) ?? true
       if (!maybe) return
       width = window.innerWidth
+      height = window.innerHeight
       // A second touch can start and end on a different row. In that
       // case the original element never receives a multi-touch event.
       window.addEventListener('touchstart', abortPan, { passive: true, capture: true })
       window.addEventListener('resize', resize)
       window.addEventListener('pagehide', abortPan)
       window.addEventListener('blur', abortPan)
-      x = prev = point.clientX
-      y = point.clientY
+      document.addEventListener('visibilitychange', abortPan)
+      origin = prev = vertical ? point.clientY : point.clientX
+      cross = vertical ? point.clientX : point.clientY
       time = performance.now()
       velocity = 0
     },
@@ -69,20 +88,21 @@ export function panX(node: HTMLElement, handlers: Pan) {
     'touchmove',
     e => {
       if (!maybe) return
-      if (e.touches.length !== 1 || e.defaultPrevented || width !== window.innerWidth) {
+      if (e.touches.length !== 1 || e.defaultPrevented || changed()) {
         end(true)
         return
       }
       const p = e.touches[0],
-        dx = p.clientX - x,
-        dy = p.clientY - y
+        position = vertical ? p.clientY : p.clientX,
+        distance = position - origin,
+        drift = (vertical ? p.clientX : p.clientY) - cross
       if (!active) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < panThreshold) return
+        if (Math.max(Math.abs(distance), Math.abs(drift)) < panThreshold) return
         if (
-          Math.abs(dy) * 1.15 >= Math.abs(dx) ||
-          (handlers.direction === 'right' && dx < 0) ||
-          (handlers.direction === 'left' && dx > 0) ||
-          (handlers.claim && (!e.cancelable || !handlers.claim(dx)))
+          Math.abs(drift) * 1.15 >= Math.abs(distance) ||
+          (positive && distance < 0) ||
+          (negative && distance > 0) ||
+          (handlers.claim && (!e.cancelable || !handlers.claim(distance)))
         ) {
           end(true)
           return
@@ -91,14 +111,14 @@ export function panX(node: HTMLElement, handlers: Pan) {
       }
       if (e.cancelable) e.preventDefault()
       const now = performance.now()
-      velocity = (p.clientX - prev) / Math.max(8, now - time)
-      prev = p.clientX
+      velocity = (position - prev) / Math.max(8, now - time)
+      prev = position
       time = now
-      handlers.move(dx)
+      handlers.move(distance)
     },
     { passive: false, signal },
   )
-  node.addEventListener('touchend', e => end(e.touches.length > 0 || width !== window.innerWidth), {
+  node.addEventListener('touchend', e => end(e.touches.length > 0 || changed()), {
     signal,
   })
   node.addEventListener('touchcancel', () => end(true), { signal })

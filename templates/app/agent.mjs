@@ -114,6 +114,7 @@ function projectContext(directory, config, sdk) {
     'docs/forms.md': 'Адаптивная форма, фокус после ошибки и проверка по подписям и test_id через TestApp.',
     'docs/actions.md':
       'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
+    'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
     'main.ts': 'Подключение хоста, Wasm и ключа данных.',
@@ -250,6 +251,16 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         result = { ...result, profile, query, kind: values.kind, ...matches }
         if (matches.items) {
           result.items = matches.items.map(locate)
+          if (profile === 'full' && result.items.length === 1) {
+            const symbol = result.items[0].symbol
+            if (symbol === 'View::refreshable' && context.files?.['docs/refresh.md'])
+              result.example = 'docs/refresh.md'
+            if (
+              /^(?:ActionItem::|Shortcut::|View::(?:context_menu|swipe_actions|snackbar)$)/.test(symbol) &&
+              context.files?.['docs/actions.md']
+            )
+              result.example = 'docs/actions.md'
+          }
           if (matches.alternative) result.alternative = locate(matches.alternative)
           if (result.items.length || matches.alternative) {
             const type = result.items.length === 1 && result.items[0].exampleType
@@ -293,6 +304,13 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           )
         )
           result.example = 'docs/actions.md'
+        if (
+          context.files?.['docs/refresh.md'] &&
+          profile === 'full' &&
+          total &&
+          /refreshable|request_json|reply_json/i.test(query)
+        )
+          result.example = 'docs/refresh.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
     }
@@ -334,9 +352,11 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (result.exampleContext) console.log(result.exampleContext.imports)
       if (result.alternative) show(result.alternative)
       for (const item of result.items ?? []) show(item)
+      if (result.example) console.log('Пример проекта · ' + result.example)
     } else if (command === 'api') {
       for (const item of result.items)
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
+      if (result.example) console.log('Пример проекта · ' + result.example)
       if (result.hint) console.log(result.hint)
     } else if (command === 'check' || command === 'test') {
       for (const check of result.checks) console.log((check.ok ? '✓ ' : '× ') + check.name)

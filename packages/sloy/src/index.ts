@@ -1,6 +1,14 @@
 export * from './surfaces.js'
 export * from './tool-surface.js'
-export { panX, closeSwipe, swipeActions, motionTarget, backSwipe, contextActions } from './gestures.js'
+export {
+  panX,
+  panY,
+  closeSwipe,
+  swipeActions,
+  motionTarget,
+  backSwipe,
+  contextActions,
+} from './gestures.js'
 export type { ActionItem, SwipeEdge } from './actions.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'

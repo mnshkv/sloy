@@ -497,13 +497,24 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
-            ActionButton { item } | Snackbar { item, .. } => {
+            ActionButton { item } | Snackbar { item, .. } | Refreshable { item, .. } => {
+                let outer = self.test_id;
+                let refreshing = if let Refreshable {
+                    body, refreshing, ..
+                } = view
+                {
+                    self.view(body);
+                    self.test_id = None;
+                    *refreshing
+                } else {
+                    false
+                };
                 self.action(
                     None,
                     &item.label,
                     &item.on,
                     item.selected,
-                    item.disabled,
+                    item.disabled || refreshing,
                     ActionInfo {
                         id: &item.id,
                         destructive: item.destructive,
@@ -512,6 +523,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                         shortcut: item.shortcut,
                     },
                 );
+                self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
             Actions { label, body, items } => {

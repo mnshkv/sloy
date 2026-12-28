@@ -378,6 +378,16 @@ impl<M> View<M> {
                 item: Box::new(item.map(f)),
             },
             #[cfg(feature = "extended-ui")]
+            Refreshable {
+                refreshing,
+                item,
+                body,
+            } => Refreshable {
+                refreshing,
+                item: Box::new(item.map(&mut *f)),
+                body: Box::new(body.map_with(f)),
+            },
+            #[cfg(feature = "extended-ui")]
             Actions { label, items, body } => Actions {
                 label,
                 items: items.into_iter().map(|item| item.map(&mut *f)).collect(),

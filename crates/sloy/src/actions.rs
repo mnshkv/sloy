@@ -178,6 +178,17 @@ impl<M> ActionItem<M> {
 }
 
 impl<M> View<M> {
+    /// Pull down at the top of the content, or activate the accessible refresh
+    /// button. Set refreshing while work is in flight to block duplicate requests.
+    /// The content stays interactive, including during a refresh.
+    pub fn refreshable(self, refreshing: bool, action: ActionItem<M>) -> Self {
+        self.wrap_layout(|body| Self::Refreshable {
+            refreshing,
+            item: action.direct(),
+            body: Box::new(body),
+        })
+    }
+
     /// Show non-modal feedback with one action. Use Page::overlay for a
     /// stationary message. The model owns dismissal, including any timeout.
     pub fn snackbar(message: impl Into<String>, action: ActionItem<M>) -> Self {
@@ -233,6 +244,51 @@ mod tests {
     use crate::prelude::*;
     use crate::testing::{Target, TestApp};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn refresh_is_one_action_and_busy_content_remains_interactive() -> AppResult {
+        #[derive(Default)]
+        struct Feed {
+            busy: bool,
+            opens: usize,
+        }
+        impl Application for Feed {
+            type Record = ();
+            type Action = String;
+            fn update(&mut self, event: UiEvent<String>, cx: &mut Context<Self>) -> AppResult {
+                if let UiEvent::Action(action) = event {
+                    match action.as_str() {
+                        "refresh" => {
+                            self.busy = true;
+                            cx.after("update", std::time::Duration::from_secs(1), "done".into());
+                        }
+                        "done" => self.busy = false,
+                        "open" => self.opens += 1,
+                        _ => unreachable!(),
+                    }
+                }
+                Ok(())
+            }
+            fn view(&self) -> Scene<String> {
+                let body = View::button("Open", "open")
+                    .key("inbox")
+                    .test_id("open")
+                    .refreshable(self.busy, ActionItem::new("reload", "Refresh", "refresh"))
+                    .map(String::from);
+                Page::new("Feed", body).into()
+            }
+        }
+        let mut app = TestApp::<Feed>::start()?;
+        let refresh = Target::action_in("inbox", "reload");
+        app.tap(refresh)?;
+        assert!(!app.control(refresh)?.enabled);
+        assert!(app.tap(refresh).is_err());
+        app.tap(Target::id("open"))?;
+        assert_eq!(app.model().opens, 1);
+        app.fire("update")?;
+        assert!(app.control(refresh)?.enabled);
+        Ok(())
+    }
 
     #[test]
     fn standalone_commands_map_once_and_expose_the_current_undo_action() -> AppResult {

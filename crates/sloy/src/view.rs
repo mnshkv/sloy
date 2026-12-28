@@ -387,6 +387,12 @@ pub enum View<M> {
         item: Box<crate::ActionItem<M>>,
     },
     #[cfg(feature = "extended-ui")]
+    Refreshable {
+        refreshing: bool,
+        item: Box<crate::ActionItem<M>>,
+        body: Box<Self>,
+    },
+    #[cfg(feature = "extended-ui")]
     Actions {
         label: String,
         items: Vec<crate::ActionItem<M>>,
@@ -794,7 +800,9 @@ impl<M> View<M> {
             | Self::Padding { body, .. }
             | Self::Overlay { body, .. } => body.control_mut(),
             #[cfg(feature = "extended-ui")]
-            Self::Transition { body, .. } | Self::Actions { body, .. } => body.control_mut(),
+            Self::Transition { body, .. }
+            | Self::Actions { body, .. }
+            | Self::Refreshable { body, .. } => body.control_mut(),
             Self::ZStack { children, .. } => match children.as_mut_slice() {
                 [base] => base.control_mut(),
                 _ => None,

@@ -164,6 +164,11 @@ const entries = {
     'ActionButton|кнопка действия|кнопка команды',
     'Action',
   ],
+  refreshable: [
+    'View::list([View::text("До моря")]).refreshable(false, ActionItem::new("refresh", "Обновить", "load".into()))',
+    'PullToRefreshBox|RefreshIndicator|pull to refresh|потянуть для обновления|обновить список',
+    'Action',
+  ],
   snackbar: [
     'View::snackbar("В архиве", ActionItem::new("undo", "Вернуть", "restore".into()))',
     'SnackbarHost|SnackBarAction|undo|отменить действие|сообщение с действием',
@@ -369,6 +374,7 @@ const interactions = {
   'ActionItem::menu_item': tapPin,
   'ActionItem::button': tapPin,
   snackbar: 'app.tap(sloy::testing::Target::action("undo"))?;',
+  refreshable: 'app.tap(sloy::testing::Target::action("refresh"))?;',
   'ActionItem::toolbar': 'app.tap(sloy::testing::Target::toolbar_action("pin"))?;',
   'ActionItem::shortcut': tapPin,
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',

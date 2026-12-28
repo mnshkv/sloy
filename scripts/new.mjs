@@ -48,6 +48,8 @@ export const uiFiles = [
   'action-menu.d.ts',
   'action-swipe.js',
   'action-swipe.d.ts',
+  'refreshable.js',
+  'refreshable.d.ts',
   'shortcuts.js',
   'shortcuts.d.ts',
   'base.css',
@@ -285,9 +287,10 @@ export function createApp(directory, options) {
       copy('templates/app/records.md', 'docs/records.md')
       copy('templates/app/forms.md', 'docs/forms.md')
       copy('templates/app/actions.md', 'docs/actions.md')
+      copy('templates/app/refresh.md', 'docs/refresh.md')
     }
     const storage = application
-      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. В `docs/actions.md` одна команда связана с меню, свайпом, клавиатурой и панелью. Для проверки привязок активной сцены вызови `app.controls()?`.'
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. В `docs/actions.md` одна команда связана с меню, свайпом, клавиатурой и панелью. В `docs/refresh.md` список обновляется через `refreshable` и `cx.request_json` с повтором после ошибки. Для проверки привязок активной сцены вызови `app.controls()?`.'
       : host === 'mountRecords'
         ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
         : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'
