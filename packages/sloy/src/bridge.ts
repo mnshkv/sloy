@@ -8,9 +8,8 @@ type Instance = {
 
 export type ModuleSource = string | URL | WebAssembly.Module
 
-// Match the mode of an explicit local fetch preload. A crossorigin preload
-// can make WebKit download the module twice. Workers and other origins keep
-// fetch's ordinary CORS behavior.
+// A local preload without crossorigin avoids a second download in WebKit.
+// Chromium also requires matching credentials to reuse the preload.
 function preloaded(url: string | URL) {
   if (typeof document === 'undefined') return
   const hints = document.querySelectorAll<HTMLLinkElement>(
@@ -25,10 +24,13 @@ function preloaded(url: string | URL) {
 
 async function load(url: string | URL) {
   const local = preloaded(url)
-  let response = local ? await fetch(local, { mode: 'no-cors' }) : await fetch(url)
-  // A local URL can redirect to a CORS-enabled asset host. Only retry
-  // a response whose body the preload mode made unreadable.
-  if (local && response.type === 'opaque') response = await fetch(local)
+  let response = local
+    ? await fetch(local, { mode: 'no-cors', credentials: 'include', redirect: 'manual' })
+    : await fetch(url)
+  // Never forward the credential override to a redirect target. A preload
+  // that already followed a redirect can also give us an opaque response.
+  if (local && (response.type === 'opaqueredirect' || response.type === 'opaque'))
+    response = await fetch(local)
   if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
   return response
 }

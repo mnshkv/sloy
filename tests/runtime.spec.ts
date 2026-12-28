@@ -914,10 +914,34 @@ test('a retained module retries unacknowledged writes, isolates mounts and still
   })
 })
 
-test('only an explicit, matching same-origin Wasm preload changes the request mode', async ({ page }) => {
-  const modes = await page.evaluate(async entry => {
+test('a local Wasm preload is consumed even when the HTTP cache is disabled', async ({ page }) => {
+  let requests = 0
+  await page.route('**/preloaded.wasm', route => {
+    requests++
+    return route.fulfill({
+      headers: { 'cache-control': 'no-store' },
+      contentType: 'application/wasm',
+      body: Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
+    })
+  })
+  const compiled = await page.evaluate(async entry => {
     const { compileModule }: UI = await import(entry)
-    const modes: RequestMode[] = []
+    const hint = document.createElement('link')
+    hint.rel = 'preload'
+    hint.as = 'fetch'
+    hint.href = './preloaded.wasm'
+    hint.dataset.sloyWasm = ''
+    document.head.append(hint)
+    return (await compileModule(hint.href)) instanceof WebAssembly.Module
+  }, './bridge.js')
+  expect(compiled).toBe(true)
+  expect(requests).toBe(1)
+})
+
+test('only an explicit, matching same-origin Wasm preload changes the request mode', async ({ page }) => {
+  const requests = await page.evaluate(async entry => {
+    const { compileModule }: UI = await import(entry)
+    const requests: string[] = []
     const fetch = window.fetch
     const hint = document.createElement('link')
     hint.rel = 'preload'
@@ -929,7 +953,8 @@ test('only an explicit, matching same-origin Wasm preload changes the request mo
     document.head.append(other, hint)
     try {
       window.fetch = async (input, options) => {
-        modes.push(new Request(input, options).mode)
+        const { mode, credentials, redirect } = new Request(input, options)
+        requests.push([mode, credentials, redirect].join('/'))
         return new Response(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]), {
           headers: { 'Content-Type': 'application/wasm' },
         })
@@ -948,14 +973,16 @@ test('only an explicit, matching same-origin Wasm preload changes the request mo
       await compileModule(hint.href)
       hint.href = './index.js'
       const ok = window.fetch
-      window.fetch = async (input, options) => {
-        const result = await ok(input, options)
-        if (options?.mode === 'no-cors') Object.defineProperty(result, 'type', { value: 'opaque' })
-        return result
+      for (const type of ['opaque', 'opaqueredirect']) {
+        window.fetch = async (input, options) => {
+          const result = await ok(input, options)
+          if (options?.mode === 'no-cors') Object.defineProperty(result, 'type', { value: type })
+          return result
+        }
+        await compileModule(hint.href)
       }
-      await compileModule(hint.href)
       window.fetch = async (input, options) => {
-        modes.push(new Request(input, options).mode)
+        await ok(input, options)
         return new Response(null, { status: 404 })
       }
       await compileModule(hint.href).then(
@@ -966,14 +993,16 @@ test('only an explicit, matching same-origin Wasm preload changes the request mo
           if (!String(error).includes('404')) throw error
         },
       )
-      return modes
+      return requests
     } finally {
       window.fetch = fetch
       hint.remove()
       other.remove()
     }
   }, './index.js')
-  expect(modes).toEqual(['cors', 'no-cors', 'cors', 'cors', 'cors', 'cors', 'no-cors', 'cors', 'no-cors'])
+  const fetch = 'cors/same-origin/follow'
+  const hint = 'no-cors/include/manual'
+  expect(requests).toEqual([fetch, hint, fetch, fetch, fetch, fetch, hint, fetch, hint, fetch, hint])
 })
 
 test('a prepared Wasm module loads once and creates independent stores even with a generic MIME type', async ({
