@@ -2,6 +2,8 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
+В ветке `next` идёт разработка **0.2 · Alpha 4**. В ссылках на скачивание ниже остаётся проверенная Alpha 3.
+
 **[Sloy 0.2 · Alpha 3](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.3)** добавляет инструменты для разработки через агентов и три режима запуска. Одно приложение можно открыть по ссылке, установить как PWA или встроить в WebView. [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
 
 [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-sdk.zip) · [Каталог компонентов](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-catalog.zip) · [Что проверено](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.3/docs/MINIAPPS-ACCEPTANCE.md)

@@ -1,4 +1,4 @@
-# Sloy SDK 0.2 · Alpha 3
+# Sloy SDK 0.2 · Alpha 4
 
 В SDK есть генератор, библиотека Rust, готовый пакет `@sloy/ui` с типами TypeScript, шесть шаблонов и документация. У генератора нет внешних зависимостей. Подготовьте Node.js 22.13 или новее с npm и Rust через rustup.
 
@@ -218,7 +218,7 @@ sloy = { path = "vendor/sloy", features = ["serde-json-input"] }
 Вместо запуска через `npm run` можно установить CLI в отдельную рабочую папку. Используйте файл из той же сборки, что и ваш SDK.
 
 ```sh
-npm install --no-save ./sloy-sdk-0.2.0-alpha.3.tgz
+npm install --no-save ./sloy-sdk-0.2.0-alpha.4.tgz
 ./node_modules/.bin/sloy doctor --json
 ./node_modules/.bin/sloy create ./Example --template split --theme hig
 cd Example
