@@ -17,7 +17,7 @@ const { values } = parseArgs({
   options: { baseline: { type: 'string' }, candidate: { type: 'string', default: repo } },
 })
 if (!values.baseline) throw Error('Pass --baseline=<directory of the earlier SDK>')
-const ids = ['release', 'full', 'compact']
+const ids = ['release', 'full', 'web', 'compact']
 const layouts = [
   [390, 844, 390, 'light'],
   [382, 678, 466, 'dark'],
@@ -32,13 +32,16 @@ const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, env, stdio: 'i
 function build(id) {
   const cwd = project(id)
   const sdk = resolve(id === 'release' ? values.baseline : values.candidate)
-  const args = id === 'compact' ? ['--compact'] : ['--template', 'minimal']
+  const compact = id === 'compact' || id === 'web'
+  const args = compact ? ['--compact'] : ['--template', 'minimal']
   mkdirSync(join(workspace, id))
   run(sdk, process.execPath, 'scripts/sloy.mjs', 'create', cwd, '--theme', 'material3', ...args)
   const settings = JSON.parse(file(id, 'package.json')).sloy
   assert.equal(settings.theme, 'material3')
   assert.equal(settings.template, 'minimal')
-  assert.equal(Boolean(settings.compact), id === 'compact')
+  assert.equal(Boolean(settings.compact), compact)
+  // Separate the smaller web host from the Cargo feature selection.
+  if (id === 'web') writeFileSync(join(cwd, 'Cargo.toml'), file('full', 'Cargo.toml'))
   if (id !== 'release')
     assert(file(id, 'src/lib.rs').equals(file('release', 'src/lib.rs')), 'Different model: ' + id)
   run(cwd, ...npmCommand(), 'ci', '--no-audit', '--no-fund')
@@ -99,9 +102,14 @@ async function check(browser, url, references, id) {
 try {
   const sizes = Object.fromEntries(ids.map(id => [id, build(id)]))
   assert(
-    file('full', 'dist/app.wasm').equals(file('compact', 'dist/app.wasm')),
-    'Different Wasm for compact',
+    file('full', 'dist/app.wasm').equals(file('web', 'dist/app.wasm')),
+    'Changing only web imports must preserve Wasm',
   )
+  for (const unit of ['raw', 'gzip']) {
+    assert(sizes.web.total[unit] < sizes.full.total[unit])
+    assert(sizes.compact.groups.wasm[unit] < sizes.web.groups.wasm[unit])
+    assert(sizes.compact.total[unit] < sizes.web.total[unit])
+  }
   for (const engine of ['webkit', 'chromium']) {
     const browser = await launch(engine)
     try {

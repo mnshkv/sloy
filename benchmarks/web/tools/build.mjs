@@ -60,8 +60,11 @@ const run = (file, args, cwd = web) => execFileSync(file, args, { cwd, stdio: 'i
 const fontFile = join(web, 'node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf')
 const vite = { configFile: false, mode: 'production', base: './', logLevel: 'warn' }
 
-if (selected.some(id => id.startsWith('sloy'))) {
+// Each entry uses the same Rust source with the features of its SDK template.
+function buildSloy(id) {
   const target = resolve(web, 'sloy/target')
+  const features = id === 'sloy' ? [] : ['--no-default-features']
+  if (id === 'sloy-stack') features.push('--features', 'stack')
   run(
     'cargo',
     [
@@ -70,6 +73,7 @@ if (selected.some(id => id.startsWith('sloy'))) {
       join(web, 'sloy/Cargo.toml'),
       '--locked',
       '--release',
+      ...features,
       '--target',
       'wasm32-unknown-unknown',
       '--target-dir',
@@ -116,7 +120,7 @@ for (const id of selected) {
       '2',
     ])
   } else {
-    // Same Rust module, screen and interactions. Only the two imports change.
+    if (id.startsWith('sloy')) buildSloy(id)
     const entry = id === 'sloy-page' ? '@sloy/ui/page' : id === 'sloy-stack' ? '@sloy/ui/stack' : null
     await build({
       ...vite,

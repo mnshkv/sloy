@@ -9,8 +9,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["sloy/default"]
+stack = ["sloy/stack"]
+
 [dependencies]
-sloy = {path = "../../../crates/sloy"}
+sloy = {path = "../../../crates/sloy", default-features = false}
 serde = {version = "1", features = ["derive"]}
 
 [profile.release]

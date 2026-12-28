@@ -27,17 +27,18 @@ function digest(id, path) {
 }
 for (const id of ids)
   assert.equal(digest(id, '/Bench.ttf'), digest('react', '/Bench.ttf'), 'Different font in ' + id)
-for (const suffix of values.baseline ? ['', '-base'] : ['']) {
-  assert.equal(
-    digest('sloy' + suffix, '/atlas.wasm'),
-    digest('sloy-page' + suffix, '/atlas.wasm'),
-    'Different Rust modules',
-  )
+const wasm = id => apps[id].files.find(f => f.path === '/atlas.wasm')
+for (const unit of ['raw', 'bytes']) {
+  assert(wasm('sloy-page')[unit] < wasm('sloy')[unit], 'Page must reduce Wasm ' + unit)
+  if (values.stack) {
+    assert(wasm('sloy-stack')[unit] < wasm('sloy')[unit], 'Stack must reduce Wasm ' + unit)
+    assert(wasm('sloy-page')[unit] < wasm('sloy-stack')[unit], 'Page includes unused navigation code')
+  }
 }
+if (values.baseline && wasm('sloy-base').raw === wasm('sloy-page-base').raw)
+  assert.equal(digest('sloy-base', '/atlas.wasm'), digest('sloy-page-base', '/atlas.wasm'))
 if (values.json) console.log(JSON.stringify(apps, null, 2))
 else console.table(ids.map(id => ({ id, raw: apps[id].raw, gzip: apps[id].gzip })))
-if (values.stack)
-  assert.equal(digest('sloy-stack', '/atlas.wasm'), digest('sloy', '/atlas.wasm'), 'Different Stack module')
 for (const unit of ['raw', 'gzip']) {
   assert(apps['sloy-page'][unit] < apps.react[unit], 'Page exceeded the React ' + unit + ' budget')
   if (values.stack) {

@@ -8,13 +8,33 @@ import { openBridge } from '../../../packages/sloy/lib/bridge.js'
 import { columnChanges, sceneBridge } from '../../../packages/sloy/lib/retained.js'
 import { dist } from './config.mjs'
 
-const { values } = parseArgs({ options: { baseline: { type: 'boolean' } } })
+const { values } = parseArgs({ options: { baseline: { type: 'boolean' }, stack: { type: 'boolean' } } })
 const compile = id => WebAssembly.compile(readFileSync(join(dist, id, 'atlas.wasm')))
 const module = await compile('sloy')
 const before = values.baseline ? await openBridge(await compile('sloy-base')) : undefined
 const full = await openBridge(module)
 const resolved = await sceneBridge(module)
 const wire = await openBridge(module)
+const profiles = []
+if (values.stack) {
+  for (const id of ['sloy-page', 'sloy-stack']) {
+    const variant = await compile(id)
+    profiles.push({
+      id,
+      full: await openBridge(variant),
+      wire: await openBridge(variant),
+      resolved: await sceneBridge(variant),
+    })
+  }
+}
+function checkProfile(id, actual, expected) {
+  // The Page type has no toolbar field. The full and Stack profiles must
+  // serialize exactly the same screen, including an empty toolbar.
+  if (id === 'sloy-page') {
+    assert(!Object.hasOwn(actual, 'toolbar'))
+    assert.deepEqual({ ...actual, toolbar: [] }, expected)
+  } else assert.deepEqual(actual, expected)
+}
 const bytes = value => Buffer.byteLength(JSON.stringify(value))
 let views = {}
 let events = 0
@@ -39,6 +59,19 @@ function send(event) {
   assert.deepEqual(tree, frame)
   const rows = tree.body.body.children[2]
   const raw = wire.send(event, { views, rowChanges: true })
+  const sizes = {}
+  for (const profile of profiles) {
+    const screen = profile.full.send(event)
+    const reply = profile.wire.send(event, { views, rowChanges: true })
+    checkProfile(profile.id, screen, frame)
+    checkProfile(
+      profile.id,
+      profile.resolved.update(event, () => {}),
+      frame,
+    )
+    checkProfile(profile.id, reply, raw)
+    sizes[profile.id] = { full: bytes(screen), wire: bytes(reply) }
+  }
   const list = raw.body.body.children[2]
   assert.equal(list.name, 'list')
   if (rows.kind === 'column' && list.body?.kind === 'rowChanges' && list.body.changes.length) {
@@ -52,7 +85,7 @@ function send(event) {
   previousRows = rows.children
   views = { list: list.version }
   events++
-  return { rows: list.body?.changes?.length, full: bytes(frame), wire: bytes(raw) }
+  return { rows: list.body?.changes?.length, full: bytes(frame), wire: bytes(raw), ...sizes }
 }
 
 const select = id => send({ action: { Select: id } })
@@ -70,7 +103,10 @@ for (const [mode, count] of [
     if (mode === 'eager') {
       assert.equal(first.rows, 1)
       assert.equal(second.rows, 2)
-      for (const result of [first, second]) assert(result.wire < result.full / 50)
+      for (const result of [first, second]) {
+        assert(result.wire < result.full / 50)
+        for (const { id } of profiles) assert(result[id].wire < result[id].full / 50)
+      }
       console.log('Selection reply (JSON bytes)', { first, second })
     }
     for (const id of [42, 1, 2, 2]) select(id)
@@ -93,3 +129,4 @@ for (const [mode, count] of [
   }
 }
 console.log(events, 'identical scenes', before ? 'including the baseline' : '')
+if (profiles.length) console.log('Matched full scenes, deltas and reconstructed screens for Page and Stack')
