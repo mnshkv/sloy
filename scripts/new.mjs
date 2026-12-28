@@ -39,6 +39,8 @@ export const uiFiles = [
   'storage-notice.d.ts',
   'form-field.js',
   'form-field.d.ts',
+  'list-row.js',
+  'list-row.d.ts',
   'base.css',
   'scenes.css',
   'dialogs.css',

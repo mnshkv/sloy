@@ -1,5 +1,83 @@
 @import './pictures.css';
 
+.sl-list-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: max(44px, var(--sl-control-height, 48px));
+  gap: 12px;
+  padding-block: 9px;
+  text-align: start;
+  color: var(--sl-text);
+  overflow-wrap: anywhere;
+}
+.sl-row-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  font-size: 21px;
+  color: var(--sl-action, var(--sl-accent));
+}
+.sl-row-symbol > .sl-icon {
+  width: 1em;
+  height: 1em;
+}
+.sl-row-content {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+}
+.sl-row-copy {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+.sl-row-title,
+.sl-row-detail {
+  display: block;
+}
+.sl-row-detail,
+.sl-row-value {
+  color: var(--sl-muted);
+}
+.sl-row-detail {
+  margin-block-start: 2px;
+  font-size: var(--sl-caption-size, 0.85rem);
+}
+.sl-row-value {
+  max-width: 100%;
+  min-width: 0;
+}
+.sl-list-row[data-sl-navigation]::after {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: solid var(--sl-muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  margin-inline-end: 3px;
+}
+.sl-list-row[data-sl-navigation]:dir(rtl)::after {
+  transform: rotate(-135deg);
+}
+.sl-list-row:has(> input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .sl-list-row:disabled,
+  .sl-list-row:has(> input:disabled) {
+    color: GrayText;
+    opacity: 1;
+  }
+}
+
 .sl-glyph,
 .sl-button.sl-icon-button {
   display: inline-grid;

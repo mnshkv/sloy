@@ -214,6 +214,24 @@ impl<M> View<M> {
             },
             #[cfg(feature = "extended-ui")]
             FormField(field) => field.map(f).into(),
+            #[cfg(feature = "extended-ui")]
+            InfoRow(label) => InfoRow(label),
+            #[cfg(feature = "extended-ui")]
+            ActionRow {
+                label,
+                navigation,
+                on,
+            } => ActionRow {
+                label,
+                navigation,
+                on: f(on),
+            },
+            #[cfg(feature = "extended-ui")]
+            SwitchRow { label, checked, on } => SwitchRow {
+                label,
+                checked,
+                on: f(on),
+            },
             TextEditor { label, value, on } => TextEditor {
                 label,
                 value,

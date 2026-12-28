@@ -256,6 +256,23 @@ pub enum View<M> {
     },
     #[cfg(feature = "extended-ui")]
     FormField(Box<crate::FormField<M>>),
+    #[cfg(feature = "extended-ui")]
+    InfoRow(Box<crate::RowLabel>),
+    #[cfg(feature = "extended-ui")]
+    ActionRow {
+        #[serde(flatten)]
+        label: Box<crate::RowLabel>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        navigation: bool,
+        on: M,
+    },
+    #[cfg(feature = "extended-ui")]
+    SwitchRow {
+        #[serde(flatten)]
+        label: Box<crate::RowLabel>,
+        checked: bool,
+        on: M,
+    },
     TextEditor {
         label: String,
         value: String,

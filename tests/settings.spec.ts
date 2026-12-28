@@ -1,0 +1,127 @@
+import { test, expect, action, duo, openRuntime } from './ui-fixtures'
+import type { View, UiEvent } from '@sloy/ui'
+
+type UI = typeof import('@sloy/ui')
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+
+for (const theme of ['hig', 'material3'] as const) {
+  test(
+    theme + ' rows have one target each and keep identity through updates, disabling and RTL',
+    async ({ page }) => {
+      const model = await page.evaluateHandle(
+        async ({ entry, theme }) => {
+          const { createView }: UI = await import(entry)
+          const root = document.querySelector('main')!
+          const styles = document.createElement('link')
+          styles.rel = 'stylesheet'
+          styles.href = 'themes.css'
+          const ready = new Promise<void>((resolve, reject) => {
+            styles.onload = () => resolve()
+            styles.onerror = reject
+          })
+          document.head.append(styles)
+          await ready
+          root.dataset.slTheme = theme
+          root.style.width = '320px'
+          const events: UiEvent<string>[] = []
+          let checked = false
+          const host = createView<string>(root, event => {
+            events.push(event)
+            if ('toggle' in event) {
+              checked = event.toggle[1]
+              render()
+            }
+          })
+          const render = (disabled = false, changed = false, long = false) => {
+            const rows: View<string>[] = [
+              { kind: 'infoRow', title: 'Версия', value: '0.2' },
+              {
+                kind: 'keyed',
+                key: 'color',
+                body: {
+                  kind: 'styled',
+                  style: { testId: 'appearance' },
+                  body: {
+                    kind: 'actionRow',
+                    title: 'Оформление',
+                    ...(changed
+                      ? {}
+                      : {
+                          symbol: { icon: 'palette' as const },
+                          subtitle: 'Цвет и контраст',
+                          value: long ? 'Оченьдлинноезначение'.repeat(6) : 'Авто',
+                          navigation: true,
+                        }),
+                    on: changed ? 'refresh' : 'open',
+                  },
+                },
+              },
+              { kind: 'actionRow', title: 'Экспорт', symbol: '⇧', on: 'export' },
+              {
+                kind: 'switchRow',
+                title: 'Синхронизация',
+                symbol: { icon: 'refresh' },
+                checked,
+                subtitle: 'Только по Wi-Fi',
+                on: 'sync',
+              },
+            ]
+            host.update({ kind: 'styled', style: { disabled }, body: { kind: 'list', children: rows } })
+          }
+          render()
+          return { root, render, events }
+        },
+        { theme, entry: './index.js' },
+      )
+      const open = action(page, 'Оформление')
+      const sync = page.getByRole('switch', { name: 'Синхронизация', exact: true })
+      await expect(page.getByRole('group', { name: 'Версия' })).toHaveAccessibleDescription('0.2')
+      await expect(page.getByRole('button')).toHaveCount(2)
+      await expect(open).toHaveAccessibleDescription('Цвет и контраст Авто')
+      await expect(sync).toHaveAccessibleDescription('Только по Wi-Fi')
+      await expect(sync).not.toBeChecked()
+      await expect(open.locator('svg')).toHaveCount(1)
+      expect(await open.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+        theme === 'material3' ? 72 : 44,
+      )
+      await open.getByText('Авто').click()
+      await page.getByText('Только по Wi-Fi').click()
+      await expect(sync).toBeChecked()
+      await sync.press('Space')
+      await expect(sync).not.toBeChecked()
+      expect(await model.evaluate(m => m.events)).toEqual([
+        { action: 'open' },
+        { toggle: ['sync', true] },
+        { toggle: ['sync', false] },
+      ])
+      await model.evaluate(m => m.render(true))
+      await expect(sync).toBeDisabled()
+      await expect(open).toBeDisabled()
+      await page.getByText('Синхронизация').dispatchEvent('click')
+      await open.dispatchEvent('click')
+      expect(await model.evaluate(m => m.events.length)).toBe(3)
+      await model.evaluate(m => m.render())
+      await open.focus()
+      const arrow = () => open.evaluate(el => getComputedStyle(el, '::after').transform)
+      const ltr = await arrow()
+      await model.evaluate(m => {
+        m.root.style.width = '234px'
+        m.root.dir = 'rtl'
+        m.render(false, false, true)
+      })
+      await page.emulateMedia({ colorScheme: 'dark' })
+      expect(await arrow()).not.toBe(ltr)
+      await expect(open).toBeFocused()
+      expect(await model.evaluate(m => m.root.scrollWidth <= m.root.clientWidth)).toBe(true)
+      await model.evaluate(m => m.render(false, true))
+      await expect(open).toBeFocused()
+      await expect(open).not.toHaveAttribute('aria-describedby')
+      await expect(open).not.toHaveAttribute('data-sl-navigation')
+      await expect(open.locator('svg')).toHaveCount(0)
+      await expect(open).toHaveText('Оформление')
+      await open.press('Enter')
+      expect(await model.evaluate(m => m.events.slice(3))).toEqual([{ action: 'refresh' }])
+    },
+  )
+}

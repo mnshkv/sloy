@@ -87,7 +87,7 @@ pub mod prelude {
         TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
     };
     #[cfg(feature = "extended-ui")]
-    pub use crate::{FieldPurpose, FormField, RadioOption};
+    pub use crate::{FieldPurpose, FormField, RadioOption, RowLabel};
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
 }
@@ -132,6 +132,8 @@ mod form;
 mod icon;
 mod layout;
 mod lazy;
+#[cfg(feature = "extended-ui")]
+mod row;
 pub use lazy::{ListRange, RowHeight, Selection};
 mod local;
 mod map;
@@ -178,6 +180,8 @@ pub use layout::{
 };
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
+#[cfg(feature = "extended-ui")]
+pub use row::RowLabel;
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, Theme, ViewModifier, ViewStyle};

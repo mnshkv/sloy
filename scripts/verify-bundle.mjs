@@ -267,6 +267,8 @@ const responsive:Page.View<string>={kind:'adaptiveStack',breakpoint:440,children
   {kind:'styled',style:{layout:{alignSelf:'end',italic:true,underline:true,monospacedDigits:true,strikethrough:false}},body:{kind:'text',text:'42'}}]}
 // @ts-expect-error compact profiles cannot nest full controls in responsive groups
 const adaptive:Stack.View<string>={kind:'adaptiveStack',breakpoint:440,children:[{kind:'icon',symbol:'+'}]}
+// @ts-expect-error settings rows require the full control renderer
+const setting:Images.View<string>={kind:'switchRow',title:'Sync',checked:false,on:'sync'}
 const page:Images.Page<string>={title:'Пример',body:row}
 const path:Images.Scene<string>={kind:'stack',pages:[{id:'home',page}],back:'back'}
 const opts={root:document.body,initial:'Start',source:'./app.wasm',key:'catalog.v1'}

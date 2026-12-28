@@ -90,6 +90,7 @@ export function scan(root, profile) {
   // Earlier SDKs have no form module. An external CLI must reflect the
   // actual vendored sources, even when its own SDK is newer.
   if (profile === 'full' && existsSync(join(root, 'form.rs'))) files.push('form')
+  if (profile === 'full' && existsSync(join(root, 'row.rs'))) files.push('row')
   const available = symbol =>
     (profile === 'full' || !extended.has(symbol)) &&
     (profile !== 'page' || !stack.has(symbol)) &&

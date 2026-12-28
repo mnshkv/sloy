@@ -39,7 +39,7 @@ const entries = {
     'Input',
   ],
   toggle: ['View::toggle("Выполнено", false, "check".into())', 'Checkbox|флажок', 'Toggle'],
-  switch: ['View::switch("Уведомления", true, "notify".into())', 'SwitchListTile|переключатель', 'Toggle'],
+  switch: ['View::switch("Уведомления", true, "notify".into())', 'переключатель', 'Toggle'],
   text_editor: [
     'View::text_editor("Описание", "", "details".into())',
     'многострочный текст|textarea',
@@ -69,6 +69,25 @@ const entries = {
     'Action',
   ],
   label: ['View::label("Профиль", Icon::Person)', 'подпись со значком'],
+  info_row: [
+    'View::info_row(RowLabel::new("Версия").value("1.0"))',
+    'ListItem|информационная строка|строка со значением',
+  ],
+  action_row: [
+    'View::action_row(RowLabel::new("Обновить").symbol(Icon::Refresh).subtitle("Получить изменения"), "refresh".into())',
+    'ListTile|строка действия|кнопка в списке',
+    'Action',
+  ],
+  navigation_row: [
+    'View::navigation_row(RowLabel::new("Оформление").symbol(Icon::Palette).value("Авто"), "theme".into())',
+    'NavigationListTile|строка настроек|строка перехода',
+    'Action',
+  ],
+  switch_row: [
+    'View::switch_row(RowLabel::new("Синхронизация").subtitle("Только по Wi-Fi"), false, "sync".into())',
+    'SwitchListTile|строка с переключателем',
+    'Toggle',
+  ],
   badge: ['View::badge(3)', 'счётчик|метка'],
   activity_indicator: [
     'View::activity_indicator("Загрузка")',
@@ -215,6 +234,9 @@ const entries = {
 // The interaction targets the label and stable option key in this exact
 // expression. Only offer it when the vendored TestApp exposes the method.
 const interactions = {
+  action_row: 'app.tap("Обновить")?;',
+  navigation_row: 'app.tap("Оформление")?;',
+  switch_row: 'app.set_checked("Синхронизация", true)?;',
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
   button: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
@@ -241,6 +263,10 @@ const interactions = {
 // Profiles are determined from the installed declarations, including when
 // invoked from a newer SDK next to an older generated project.
 const replacements = {
+  action_row: 'button',
+  navigation_row: 'navigation_link',
+  switch_row: 'switch',
+  info_row: 'labeled',
   radio_group: 'picker',
   segmented: 'picker',
   icon_button: 'button',

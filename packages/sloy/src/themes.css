@@ -24,6 +24,22 @@
   }
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-list-row {
+    min-height: max(56px, var(--sl-control-height));
+    gap: 16px;
+  }
+  .sl-list-row:has(.sl-row-detail:not([hidden])) {
+    min-height: max(72px, var(--sl-control-height));
+  }
+  .sl-row-detail,
+  .sl-row-value {
+    font-size: 0.875rem;
+  }
+  .sl-row-symbol {
+    width: 24px;
+    font-size: 24px;
+    color: var(--sl-muted);
+  }
   .sl-icon-button {
     border-radius: 50%;
   }

@@ -3,6 +3,7 @@ import { h } from './dom.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
+import { listRowElement, patchListRow, type ListRow } from './list-row.js'
 export type { MenuAction } from './action-menu.js'
 import {
   patchAnchor,
@@ -84,6 +85,7 @@ export type PageView<M> = Tree<Primitive<M, 'page'>>
 export type ImageView<M> = Tree<Primitive<M, 'images'> | Extract<Picture, { kind: 'image' }>>
 type ExtendedView<M> =
   | Control<M>
+  | ListRow<M>
   | FormField<M>
   | Picture
   | MenuView<M>
@@ -180,6 +182,10 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'actionRow':
+    case 'switchRow':
+    case 'infoRow':
+      return listRowElement(kind)
     case 'formField':
       return formFieldElement()
     case 'documentEditor':
@@ -340,6 +346,7 @@ class MountedControl<M> implements EventListenerObject {
     switch (kind) {
       case 'iconButton':
       case 'destination':
+      case 'actionRow':
       case 'button':
       case 'navigationLink':
         return sink({ action: on! })
@@ -375,6 +382,7 @@ class MountedControl<M> implements EventListenerObject {
         syncSlider(event.currentTarget as HTMLInputElement)
         break
       case 'switch':
+      case 'switchRow':
       case 'toggle':
         nativeEdit(el)
         sink({ toggle: [on!, (event.currentTarget as HTMLInputElement).checked] })
@@ -397,6 +405,7 @@ function mountNode<M>(
   switch (kind) {
     case 'iconButton':
     case 'destination':
+    case 'actionRow':
     case 'button':
     case 'navigationLink':
     case 'stepper': {
@@ -416,6 +425,7 @@ function mountNode<M>(
       return control
     }
     case 'switch':
+    case 'switchRow':
     case 'picker':
     case 'toggle':
     case 'slider':
@@ -819,6 +829,11 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'actionRow':
+    case 'switchRow':
+    case 'infoRow':
+      patchListRow(el, view)
+      break
     case 'formField': {
       const input = node.input as HTMLInputElement
       const previousType = input.type

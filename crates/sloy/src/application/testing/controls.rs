@@ -415,6 +415,12 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.candidate(label, Binding::Check(on, *checked), false)
             }
             #[cfg(feature = "extended-ui")]
+            ActionRow { label, on, .. } => self.tap(&label.title, on),
+            #[cfg(feature = "extended-ui")]
+            SwitchRow { label, checked, on } => {
+                self.candidate(&label.title, Binding::Check(on, *checked), false)
+            }
+            #[cfg(feature = "extended-ui")]
             FormField(field) => self.candidate(
                 &field.label,
                 Binding::Field {

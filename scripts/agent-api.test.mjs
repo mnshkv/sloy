@@ -36,6 +36,8 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['SwiftUI.monospacedDigit', 'View::monospaced_digits'],
     ['SwiftUI.accessibilityIdentifier', 'View::test_id'],
     ['Compose.testTag', 'View::test_id'],
+    ['Flutter.SwitchListTile', 'View::switch_row'],
+    ['строка настроек', 'View::navigation_row'],
     ['.lineLimit()', 'View::line_limit'],
     ['.aspectRatio()', 'View::aspect_ratio'],
     ['.background()', 'View::background'],
@@ -48,6 +50,10 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
   assert.equal(page.total, 0)
   assert.equal(page.alternative.symbol, 'View::picker')
+  assert.equal(
+    lookupUi({ root, query: 'SwitchListTile', profile: 'page' }).alternative.symbol,
+    'View::switch',
+  )
   assert.deepEqual(page.unavailable.profiles, ['full'])
   assert.deepEqual(lookupUi({ root, profile: 'stack', query: 'image' }).unavailable.profiles, [
     'full',

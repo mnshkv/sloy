@@ -55,6 +55,31 @@
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. У ползунка и пошагового ввода целочисленный диапазон включает обе границы. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
 
+### Строки настроек
+
+В полном профиле Alpha 5 одна строка отвечает за одно действие. В `View::info_row` можно показать версию или статус. Кнопка `View::action_row` и переход `View::navigation_row` передают `UiEvent::Action`. Переход отмечен стрелкой, а маршрут выбирает модель. В `View::switch_row` нажатие по заголовку или пояснению переключает тот же системный флажок и отправляет `UiEvent::Toggle`.
+
+```rust
+use sloy::prelude::*;
+
+fn settings<M>(theme: &str, sync: bool, appearance: M, toggle: M, export: M) -> View<M> {
+    View::section("Настройки", [
+        View::navigation_row(
+            RowLabel::new("Оформление").symbol(Icon::Palette).value(theme),
+            appearance,
+        ).test_id("settings.theme"),
+        View::switch_row(
+            RowLabel::new("Синхронизация").subtitle("Только по Wi-Fi"),
+            sync, toggle,
+        ),
+        View::action_row(RowLabel::new("Экспорт").symbol(Icon::Share), export),
+        View::info_row(RowLabel::new("Версия").value("1.0")),
+    ])
+}
+```
+
+Вместо `RowLabel` можно передать строку, например `View::navigation_row("Профиль", open)`. Заголовок задаёт доступное имя. Пояснение и значение читаются как описание. Кнопку с меняющимся значением легко найти через `app.tap("Оформление")?` или `app.tap(sloy::testing::Target::id("settings.theme"))?`. У информационной строки нет действия. Для длинных текстов используйте обычный список или строки с измеряемой высотой.
+
 ### Выбор одного значения
 
 ```rust

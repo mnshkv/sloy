@@ -3,6 +3,7 @@ export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
 export type { FieldPurpose, FormField } from './form-field.js'
+export type { ListRow, RowLabel } from './list-row.js'
 export {
   createView,
   render,
