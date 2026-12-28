@@ -97,3 +97,66 @@
     transition: none !important;
   }
 }
+
+/* All vertical surfaces use the same outer column. Its top and bottom
+   are measured from the window, not from the document's safe text area. */
+:root {
+  --sl-rail-end: calc(10px + env(safe-area-inset-right, 0px));
+  --sl-rail-top: max(14px, var(--sl-safe));
+  --sl-rail-bottom: max(14px, var(--sl-bottom));
+  --sl-rail-button: 44px;
+}
+:root[data-sl-keyboard] {
+  --sl-rail-top: 7px;
+  --sl-rail-bottom: 7px;
+}
+:root[data-sl-side-bar] {
+  --sl-rail-rest-top: 174px;
+  --sl-rail-top: var(--sl-rail-rest-top);
+  --sl-rail-bottom: 24px;
+  --sl-rail-button: 48px;
+}
+:root[data-sl-side-bar='shared'] {
+  /* 84 pt status column, with the clock centred 48 pt from the edge.
+     The inset protects content. Adding it to the button offset a second
+     time would put the controls in a separate column. */
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+/* On the inner display the status cluster is 50 pt higher. Only the
+   right-hand window shares that cluster. The left rail has no clock. */
+:root[data-sl-side-bar]:is([data-sl-window-side='right'], [data-sl-layout='split']) {
+  --sl-rail-rest-top: 124px;
+}
+:root[data-sl-side-bar][data-sl-window-side='left'] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2 + 6px);
+}
+:root[data-sl-side-bar='reserved'] {
+  /* WebKit clips both painting and hit testing beyond the viewport. */
+  --sl-rail-end: calc((var(--sl-rail-width) - var(--sl-rail-button)) / 2);
+}
+:root[data-sl-side-bar][data-sl-outer-landscape] {
+  --sl-rail-rest-top: 24px;
+  --sl-rail-bottom: 74px;
+  --sl-tools-reserve: 70px;
+}
+:root[data-sl-side-bar][data-sl-keyboard] {
+  --sl-rail-button: 44px;
+  --sl-rail-bottom: 6px;
+  --sl-rail-top: min(var(--sl-rail-rest-top), max(158px, var(--sl-height) - 148px));
+}
+:root[data-sl-side-bar='reserved'][data-sl-keyboard] {
+  --sl-rail-top: 8px;
+}
+
+/* The bar is a sibling of the scrolling layer. Stop its two changing
+   offsets here so a window swap doesn't restyle every row and text run. */
+.sl-page > .sl-page-scroll,
+.sl-motion-clip {
+  --sl-rail-rest-top: initial;
+  --sl-rail-top: initial;
+}
+.sl-motion-clip,
+.sl-motion-body {
+  display: contents;
+}
