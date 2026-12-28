@@ -3,6 +3,7 @@
 //! only depend on the last successfully applied version.
 use super::{ListRange, RowHeight};
 use crate::{Retained, View};
+use std::fmt::Write;
 
 /// A single selection in a retained collection. Construct with [Retained::selection].
 pub struct Selection<'a> {
@@ -90,40 +91,48 @@ impl Selection<'_> {
         let Some(views) = self.retained.views.as_ref() else {
             return wrap((start..end).chain(focus).map(make).collect());
         };
-        let prefix = format!(
-            "{kind}/{count}/{start}/{end}/{}/{}",
+        let mut version = format!(
+            "{kind}/{count}/{start}/{end}/{}/{}/",
             focus.unwrap_or(count),
             self.revision
         );
-        self.retained
-            .view(self.name, format_args!("{prefix}/{selected}"), || {
-                let previous = views
-                    .get(self.name)
-                    .and_then(|version| version.rsplit_once('/'))
-                    .filter(|(shape, _)| *shape == prefix)
-                    .and_then(|(_, index)| index.parse::<usize>().ok())
-                    .filter(|&i| i <= count && i != selected);
-                if self.retained.row_changes
-                    && let Some(old) = previous
-                {
-                    let mut make = make;
-                    let changes = [old, selected]
-                        .into_iter()
-                        .filter_map(|i| {
-                            let slot = if (start..end).contains(&i) {
-                                i - start
-                            } else if Some(i) == focus {
-                                end - start
-                            } else {
-                                return None;
-                            };
-                            Some((slot, make(i)))
-                        })
-                        .collect();
-                    return View::RowChanges { changes };
-                }
-                wrap((start..end).chain(focus).map(make).collect())
-            })
+        let previous = views.get(self.name);
+        // Compare through the last delimiter. Only the decimal index may
+        // remain, even if the revision itself contains '/' or ends in digits.
+        let old = previous.and_then(|s| s.strip_prefix(version.as_str()));
+        // Writing a usize into a String is infallible. Reuse the prefix buffer.
+        let _ = write!(version, "{selected}");
+        let build = || {
+            if self.retained.row_changes
+                && let Some(old) = old
+                && let Ok(old) = old.parse::<usize>()
+                && old <= count
+                && old != selected
+            {
+                let mut make = make;
+                let changes = [old, selected]
+                    .into_iter()
+                    .filter_map(|i| {
+                        let slot = if (start..end).contains(&i) {
+                            i - start
+                        } else if Some(i) == focus {
+                            end - start
+                        } else {
+                            return None;
+                        };
+                        Some((slot, make(i)))
+                    })
+                    .collect();
+                return View::RowChanges { changes };
+            }
+            wrap((start..end).chain(focus).map(make).collect())
+        };
+        let body = (previous != Some(&version)).then(|| Box::new(build()));
+        View::Retained {
+            name: self.name.into(),
+            version,
+            body,
+        }
     }
 }
 
@@ -198,6 +207,20 @@ mod tests {
             legacy["body"],
             column(&Retained::default(), Some(17), revision, 1000).0
         );
+    }
+
+    #[test]
+    fn a_revision_prefix_cannot_acknowledge_another_collection() {
+        let first = column(&retained(&Value::Null, true), Some(1), "a/7", 4).0;
+        assert_eq!(first["version"], "column/4/0/4/4/a/7/1");
+        let ack = retained(&first, true);
+        for revision in ["a", "a/7/", "a/7/1", "a/70"] {
+            let (view, rows) = column(&ack, Some(2), revision, 4);
+            assert_eq!(rows, [0, 1, 2, 3]);
+            assert_eq!(view["body"]["kind"], "column");
+        }
+        assert_eq!(column(&ack, Some(2), "a/7", 4).1, [1, 2]);
+        assert!(column(&ack, Some(1), "a/7", 4).1.is_empty());
     }
 
     #[test]
