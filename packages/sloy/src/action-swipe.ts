@@ -124,7 +124,9 @@ export function bindActionSwipe<M>(
     const room = row.clientWidth - 44
     const slots = Math.min(3, Math.floor(room / 52), commands.length)
     if (slots < 1) return
-    const overflow = commands.length > slots && slots > 1
+    // With just one slot and several commands, offer More instead of
+    // stranding the user with the first (possibly disabled) action.
+    const overflow = commands.length > slots
     const gap = 8
     size = Math.min(room, slots * 76 + gap)
     const panel = (tray = h('div', {
