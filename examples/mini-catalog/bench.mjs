@@ -8,12 +8,11 @@ import { join, resolve, dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { webkit, chromium } from 'playwright'
 import { publicationSize } from '../../templates/app/size.mjs'
-import { buildCatalog, rustEnv, variant } from './build.mjs'
+import { buildAll, variants, rustEnv, variant } from './build.mjs'
 import { serve } from './api.mjs'
 import { diagnoseEmbedded, diagnoseWeb } from './diagnostics.mjs'
 import { phone, runCold } from './measure.mjs'
 import { plainProfile, checkProfiles } from './profiles.mjs'
-import { verify } from './verify.mjs'
 
 const root = import.meta.dirname
 const repo = resolve(root, '../..')
@@ -78,13 +77,6 @@ export function order(items, round) {
   const direction = Math.floor(round / n) % 2 ? -1 : 1
   return items.map((_, i) => items[(start + i * direction + n) % n])
 }
-export async function buildAll(configs) {
-  for (const config of configs)
-    for (const embedded of [false, true]) {
-      await buildCatalog({ ...config, embedded })
-    }
-}
-
 async function publication(config) {
   const id = variant(config)
   const path = directory(config)
@@ -191,8 +183,6 @@ async function runEngine(engine, configs, settings) {
     await owner.close()
   }
 }
-const profiles = ['full', 'stack']
-export const variants = profiles.flatMap(profile => [false, true].map(photos => ({ profile, photos })))
 export async function main() {
   const { values } = parseArgs({
     options: {
@@ -212,7 +202,6 @@ export async function main() {
       : { launches: 24, every: 6, actions: 20, warmup: 6, cycles: 20 }
   if (!values.built) await buildAll(variants)
   if (values.build) return
-  if (values.checks) for (const config of variants) await verify(directory(config))
   const sha = command('git', 'rev-parse', 'HEAD')
   const report = {
     format: 1,

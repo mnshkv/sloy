@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { npmCommand } from './npm.mjs'
 
-const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--dry-run]
+const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--functional] [--dry-run]
 
   pr    Проверки исходников, Rust, WebKit и Chromium (по умолчанию)
   sdk   Архивы, проекты, CLI и обновление PWA
@@ -13,13 +13,14 @@ const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--dry-run]
   all   Все этапы с общей сборкой
 
   --offline  Использовать кэши npm и Cargo
-  --dry-run  Только показать команды`
+  --functional  Только функциональные проверки, без замеров и сравнения бюджетов\n  --dry-run  Только показать команды`
 
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       offline: { type: 'boolean' },
+      functional: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -40,7 +41,13 @@ function main() {
       ['npm', 'run', 'format:check'],
       ['npm', 'run', 'lint'],
       ['node', 'scripts/rust.mjs', 'test', '--locked', '-p', 'sloy', '--features', 'serde-json-input'],
-      ['npm', 'test'],
+      ...(values.functional
+        ? [
+            ['npm', 'run', 'test:rust'],
+            ['npm', 'run', 'build'],
+            ['npm', 'run', 'test:e2e'],
+          ]
+        : [['npm', 'test']]),
     )
   }
   if (selected('sdk') || selected('site')) {
@@ -49,12 +56,22 @@ function main() {
     commands.push(['npm', 'run', 'bundle:create-sloy'])
   }
   if (selected('sdk')) {
+    const bundleArgs = [
+      ...(values.offline ? ['--offline'] : []),
+      ...(values.functional ? ['--functional'] : []),
+    ]
     commands.push(
+      ['npm', 'run', 'test:agent'],
       ['npm', 'run', 'test:create-sloy'],
-      ['npm', 'run', 'verify:bundle', ...(values.offline ? ['--', '--offline'] : [])],
-      ['npm', 'run', 'test:sdk'],
+      ['npm', 'run', 'verify:bundle', ...(bundleArgs.length ? ['--', ...bundleArgs] : [])],
+      ['npm', 'run', 'test:sdk', ...(values.functional ? ['--', '--functional'] : [])],
       ['node', 'scripts/miniapps.mjs'],
-      ['npm', 'run', 'test:mini-catalog'],
+      ...(values.functional
+        ? [
+            ['node', '--test', 'examples/mini-catalog/api.test.mjs'],
+            ['node', 'examples/mini-catalog/check.mjs', '--functional'],
+          ]
+        : [['npm', 'run', 'test:mini-catalog']]),
     )
   }
   if (selected('site')) commands.push(['npm', 'run', 'site:render'], ['npm', 'run', 'site:test'])

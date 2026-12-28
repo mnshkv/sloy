@@ -39,6 +39,7 @@ test('each distribution stage builds its inputs and a combined run reuses them',
   const build = ['npm run bundle', 'npm run bundle:create-sloy']
   const site = ['npm run site:render', 'npm run site:test']
   const sdk = [
+    'npm run test:agent',
     'npm run test:create-sloy',
     'npm run verify:bundle',
     'npm run test:sdk',
@@ -79,4 +80,14 @@ test('offline mode reaches child commands and their first failure stops the run'
   const result = run(['sdk', 'site', '--offline'], { npm_execpath: cli })
   assert.equal(result.status, 17, result.stderr)
   assert.equal(result.stdout.trim(), '> npm run bundle\n> npm run bundle:create-sloy')
+})
+
+test('functional mode keeps SDK, web, embedded and browser flows separate from performance suites', () => {
+  const commands = plan('all', '--offline', '--functional')
+  assert(commands.includes('npm run test:agent'))
+  assert(commands.includes('npm run test:e2e'))
+  assert(commands.includes('npm run verify:bundle -- --offline --functional'))
+  assert(commands.includes('npm run test:sdk -- --functional'))
+  assert(commands.includes('node examples/mini-catalog/check.mjs --functional'))
+  assert(!commands.some(x => /bench|test:wire|test:mini-catalog|^npm test$/.test(x)))
 })

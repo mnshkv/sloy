@@ -14,6 +14,15 @@ export const rustEnv = existsSync(join(rustup, 'toolchains'))
 export function variant({ embedded = false, photos = false, profile = 'full' } = {}) {
   return profile + (photos ? '-photos' : '') + (embedded ? '-embedded' : '')
 }
+const profiles = ['full', 'stack']
+export const variants = profiles.flatMap(profile => [false, true].map(photos => ({ profile, photos })))
+export async function buildAll(configs) {
+  for (const config of configs)
+    for (const embedded of [false, true]) {
+      await buildCatalog({ ...config, embedded })
+    }
+}
+
 export async function buildCatalog({ embedded = false, photos = false, profile = 'full' } = {}) {
   const compact = profile === 'stack'
   if (!compact && profile !== 'full') throw new Error('Unknown catalog profile')

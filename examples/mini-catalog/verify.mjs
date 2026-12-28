@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { basename, join, resolve } from 'node:path'
 import { expect, chromium, webkit } from '@playwright/test'
 import { product, serve } from './api.mjs'
+import { command, installBridge } from '../../scripts/miniapp-driver.mjs'
 
 const listPath = '/api/items'
 const phone = {
@@ -520,3 +521,64 @@ export async function verify(directory = join(import.meta.dirname, 'dist', 'full
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) await verify(process.argv[2])
+
+// The same production bundle and browser storage are reused for A → B → A.
+// No bridge instrumentation, memory snapshots, timings or byte budgets.
+export async function verifyEmbedded(directory) {
+  const server = await serve({ directory })
+  try {
+    for (const engine of [chromium, webkit]) {
+      const browser = await engine.launch()
+      try {
+        const context = await browser.newContext(phone)
+        const errors = []
+        for (const [scope, restored, edit] of [
+          ['A', false, true],
+          ['B', false, false],
+          ['A', true, false],
+        ]) {
+          const page = await context.newPage()
+          page.setDefaultTimeout(7000)
+          page.on('pageerror', e => errors.push(e.message))
+          await page.addInitScript(installBridge, { allow: true, scope, appId: 'catalog' })
+          await page.goto(server.url)
+          await expect(row(page, 2)).toBeVisible()
+          assert.equal(
+            await page.evaluate(() => window.testBridge.wire.filter(m => m.type === 'ready').length),
+            1,
+          )
+          await expect(favorite(list(page), 2)).toHaveAttribute('aria-pressed', String(restored))
+          await row(page, 2).click()
+          const current = card(page, 2)
+          await expect(current.locator('[data-sl-style=description]')).toContainText('Стальная колба')
+          if (basename(directory).includes('-photos-')) await photo(page, 2)
+          await expect(favorite(current, 2)).toHaveAttribute('aria-pressed', String(restored))
+          if (edit) {
+            await favorite(current, 2).click()
+            await command(page, 'suspend')
+            await command(page, 'back', {}, 'blocked')
+            await command(page, 'resume')
+            await expect(favorite(current, 2)).toHaveAttribute('aria-pressed', 'true')
+          }
+          await command(page, 'back', {}, 'handled')
+          await expect(current).toHaveCount(0)
+          await expect(favorite(list(page), 2)).toHaveAttribute('aria-pressed', String(restored || edit))
+          await command(page, 'back', {}, 'unhandled')
+          await command(page, 'close', {}, 'closed')
+          await expect(page.locator('#app .sl-page')).toHaveCount(0)
+          await page.close()
+        }
+        assert.deepEqual(errors, [])
+        console.log(
+          engine.name(),
+          basename(directory),
+          '· B01 · Back, suspend, resume, close and favorites across A → B → A passed',
+        )
+      } finally {
+        await browser.close()
+      }
+    }
+  } finally {
+    await server.close()
+  }
+}

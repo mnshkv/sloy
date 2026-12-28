@@ -966,7 +966,7 @@ async function smoke() {
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
-    if (template === 'stack') {
+    if (template === 'stack' && !process.argv.includes('--functional')) {
       const { groups } = JSON.parse(run(cwd, 'size', '--json'))
       const bytes = groups.js.gzip + groups.css.gzip
       if (compact) {
