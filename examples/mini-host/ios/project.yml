@@ -1,0 +1,31 @@
+name: MiniHost
+options:
+  deploymentTarget:
+    iOS: "16.4"
+targets:
+  MiniHost:
+    type: application
+    platform: iOS
+    sources:
+      - Host
+      - path: ../diagnostics/probe.js
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.sloy.minihost
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        INFOPLIST_PREPROCESS: YES
+      configs:
+        Debug:
+          INFOPLIST_PREPROCESSOR_DEFINITIONS: MINI_DEBUG=1
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: probe.js
+schemes:
+  MiniHost:
+    build:
+      targets:
+        MiniHost: all

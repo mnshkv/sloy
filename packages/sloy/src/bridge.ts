@@ -22,15 +22,15 @@ function preloaded(url: string | URL) {
     if (hint.href === target.href && (!hint.media || matchMedia(hint.media).matches)) return target
 }
 
-async function load(url: string | URL) {
+async function load(url: string | URL, signal?: AbortSignal) {
   const local = preloaded(url)
   let response = local
-    ? await fetch(local, { mode: 'no-cors', credentials: 'include', redirect: 'manual' })
-    : await fetch(url)
+    ? await fetch(local, { mode: 'no-cors', credentials: 'include', redirect: 'manual', signal })
+    : await fetch(url, { signal })
   // Never forward the credential override to a redirect target. A preload
   // that already followed a redirect can also give us an opaque response.
   if (local && (response.type === 'opaqueredirect' || response.type === 'opaque'))
-    response = await fetch(local)
+    response = await fetch(local, { signal })
   if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
   return response
 }
@@ -56,17 +56,19 @@ export async function connect<Event, Frame>(source: ModuleSource) {
   return (event: Event) => bridge.send(event)
 }
 
-export async function openBridge<Event, Frame>(source: ModuleSource) {
+export async function openBridge<Event, Frame>(source: ModuleSource, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   let instance: WebAssembly.Instance
   if (source instanceof WebAssembly.Module) instance = await WebAssembly.instantiate(source, {})
   else {
-    const response = await load(source)
+    const response = await load(source, signal)
     const result =
       typeof WebAssembly.instantiateStreaming === 'function' && streamable(response)
         ? await WebAssembly.instantiateStreaming(response, {})
         : await WebAssembly.instantiate(await response.arrayBuffer(), {})
     instance = result.instance
   }
+  signal?.throwIfAborted()
   const wasm = instance.exports as unknown as Instance
   if (
     !(wasm.memory instanceof WebAssembly.Memory) ||

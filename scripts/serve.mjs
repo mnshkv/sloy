@@ -55,7 +55,7 @@ const server = createServer(async (req, res) => {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) return fail(405)
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
-    const candidate = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname))
+    const candidate = resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname))
     if (!candidate.startsWith(root)) return fail(403)
     const file = await realpath(candidate)
     if (

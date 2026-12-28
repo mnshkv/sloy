@@ -1,8 +1,9 @@
 {
   "name": "sloy",
-  "version": "0.2.0-alpha.2",
+  "version": "0.2.0-alpha.3",
   "type": "module",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "workspaces": [
     "packages/sloy"
   ],
@@ -29,6 +30,7 @@
     "test:rust": "node scripts/rust.mjs test --locked --workspace && npm run test:profiles",
     "test:e2e": "playwright test",
     "test:wire": "node scripts/check-reactivity.mjs && node scripts/check-records.mjs && node scripts/check-application.mjs",
+    "test:miniapps": "npm run build:ui && node scripts/miniapps.mjs",
     "test:sdk": "npm run build:ui && node scripts/smoke.mjs",
     "test": "npm run test:rust && npm run build && npm run test:wire && npm run test:e2e",
     "bench:documents": "node scripts/benchmark-documents.mjs",
@@ -37,6 +39,13 @@
     "bench": "npm run bench:ui --",
     "bundle": "npm run build && node scripts/bundle.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
+    "bundle:create-sloy": "node scripts/create-sloy.mjs",
+    "test:create-sloy": "node --test scripts/create-sloy.test.mjs",
+    "site:setup": "npm ci --prefix website --no-audit --no-fund",
+    "site:build": "npm run bundle && npm run bundle:create-sloy && npm run site:render",
+    "site:render": "node website/playground/build.mjs && node website/build.mjs",
+    "site:serve": "node scripts/serve.mjs website/dist",
+    "site:test": "node --test website/docs/*.test.mjs website/playground/*.test.mjs website/export/*.test.mjs website/tests/*.test.mjs && node website/tests/browser.mjs",
     "notes:install": "npm ci --prefix apps/notes",
     "notes:wasm": "node scripts/rust.mjs build --locked --release --target wasm32-unknown-unknown --manifest-path crates/notes/Cargo.toml --wasm-out apps/notes/public",
     "notes:dev": "npm run notes:wasm && node scripts/assets.mjs && vite --config vite.notes.config.ts",

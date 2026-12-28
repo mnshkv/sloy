@@ -64,7 +64,7 @@ export function sheetGesture(el: HTMLDialogElement, mayDismiss: () => boolean, c
       !e.isPrimary ||
       e.button !== 0 ||
       el.hasAttribute('data-dismiss-disabled') ||
-      el.querySelector(':scope > form[aria-busy="true"]')
+      el.firstElementChild?.getAttribute('aria-busy') === 'true'
     )
       return
     const target = e.target

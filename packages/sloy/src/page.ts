@@ -7,6 +7,7 @@ import {
   createPageScene,
   mountLocalHost,
   mountSceneHost,
+  type BackResult,
   type SceneOptions as FullOptions,
   type LocalSceneOptions as FullLocalOptions,
   type Page as FullPage,
@@ -23,7 +24,15 @@ type Screen<M> = { kind: 'page' } & Page<M>
 export type Scene<M> = Screen<M> | { kind: 'themed'; theme: Theme; base: Screen<M> }
 export type SceneOptions = Pick<
   FullOptions,
-  'axis' | 'splitAt' | 'columnsAt' | 'clearSearchLabel' | 'onChange' | 'recycleRowButtons'
+  | 'axis'
+  | 'splitAt'
+  | 'columnsAt'
+  | 'clearSearchLabel'
+  | 'onChange'
+  | 'recycleRowButtons'
+  | 'externalBack'
+  | 'onNavigationChange'
+  | 'signal'
 >
 export type LocalSceneOptions = SceneOptions & Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError'>
 
@@ -43,7 +52,15 @@ export function createScene<M>(
   root: HTMLElement,
   sink: (event: UiEvent<M>) => void,
   options: SceneOptions = {},
-): { update(frame: Scene<M>): void; refresh(): void; swapSide(): void; dispose(): void } {
+): {
+  update(frame: Scene<M>): void
+  refresh(): void
+  swapSide(): void
+  readonly canGoBack: boolean
+  handleBack(): BackResult
+  setInputEnabled(enabled: boolean): void
+  dispose(): void
+} {
   return createPageScene(root, sink, options)
 }
 

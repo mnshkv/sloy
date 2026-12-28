@@ -1,5 +1,5 @@
 import type { EditorFactory, EditorOptions } from './editor-model.js'
-import { createScene, type Scene, type SceneOptions } from './scene.js'
+import type { createScene, Scene, SceneOptions } from './scene.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge } from './retained.js'
 import {
@@ -26,6 +26,7 @@ export type StoredEvent<M, R> =
 export type HostDriver<E, R, C> = {
   initial: (data: { rows: Records<R>; revision: number }) => E
   run?: (commands: C[]) => void
+  setSuspended?: (value: boolean) => void
   dispose?: () => void
 }
 
@@ -35,12 +36,16 @@ export async function mountRecordHost<M, R, E, C>(
   source: ModuleSource,
   options: RecordSceneOptions,
   driver: (send: (event: E) => void) => HostDriver<E, R, C>,
+  create: typeof createScene,
   makeEditor?: (options: EditorOptions) => EditorFactory,
 ) {
   const report = options.onStorageError ?? ((e: unknown) => console.error(e))
   const [moduleResult, storageResult] = await Promise.allSettled([
-    sceneBridge<M, StoredEvent<M, R> | E, StoredFrame<M, R, C>>(source, true),
-    openRecordStore<R>(options.key, reason => report(reason, 'write'), { recoverOnReload: true }),
+    sceneBridge<M, StoredEvent<M, R> | E, StoredFrame<M, R, C>>(source, true, options.signal),
+    openRecordStore<R>(options.key, reason => report(reason, 'write'), {
+      recoverOnReload: true,
+      signal: options.signal,
+    }),
   ])
   if (storageResult.status === 'rejected') throw storageResult.reason
   const db = storageResult.value
@@ -50,6 +55,8 @@ export async function mountRecordHost<M, R, E, C>(
   }
   const bridge = moduleResult.value
   let disposed = false
+  let scene: ReturnType<typeof createScene<M>>
+  let host: HostDriver<E, R, C>
   let cancelIdle: (() => void) | undefined
   const prepare = () => {
     if (cancelIdle) return
@@ -128,63 +135,77 @@ export async function mountRecordHost<M, R, E, C>(
     if (frame.commands) host.run?.(frame.commands)
   }
   let staged: FileWrite[] | undefined
-  const editor =
-    options.editor ??
-    makeEditor?.({
-      file: db.file,
-      submit: (files, send) => {
-        staged = files
-        try {
-          send()
-        } finally {
-          staged = undefined
-        }
-      },
-    })
-  const scene = createScene<M>(root, event => dispatch(event, staged), { ...options, editor })
-  const host = driver(event => dispatch(event))
+  async function dispose() {
+    if (disposed) return
+    disposed = true
+    cancelSearch()
+    cancelIdle?.()
+    bridge.clear()
+    try {
+      host?.dispose?.()
+    } finally {
+      try {
+        scene?.dispose()
+      } finally {
+        await db.close()
+      }
+    }
+  }
   try {
+    options.signal?.throwIfAborted()
+    const editor =
+      options.editor ??
+      makeEditor?.({
+        file: db.file,
+        submit: (files, send) => {
+          staged = files
+          try {
+            send()
+          } finally {
+            staged = undefined
+          }
+        },
+      })
+    scene = create<M>(root, event => dispatch(event, staged), { ...options, editor })
+    host = driver(event => dispatch(event))
     dispatch(host.initial(db.initial))
     // The Rust model now owns these values. Do not retain a duplicate copy.
     db.initial.rows.length = 0
   } catch (error) {
-    disposed = true
-    host.dispose?.()
-    cancelSearch()
-    cancelIdle?.()
-    scene.dispose()
-    await db.close()
+    await dispose()
     throw error
+  }
+  async function flush() {
+    let read
+    do {
+      read = loading
+      await read
+      await db.flush()
+    } while (read !== loading || db.dirty)
   }
   return {
     dispatch,
     refresh: scene.refresh,
     swapSide: scene.swapSide,
-    async flush() {
-      let read
-      do {
-        read = loading
-        await read
-      } while (read !== loading)
-      await db.flush()
+    get canGoBack() {
+      return !disposed && scene.canGoBack
     },
+    handleBack: scene.handleBack,
+    setInputEnabled: scene.setInputEnabled,
+    setSuspended: host.setSuspended,
+    get dirty() {
+      return db.dirty
+    },
+    flush,
     async retry() {
       await db.retry()
       if (disposed) return
       if (failedLoad !== undefined) await loadRows(failedLoad)
       if (failedSearch && searching) await searchFor(failedSearch, searching.signal)
+      // A loaded collection can request the next collection synchronously.
+      await flush()
       if (failedLoad !== undefined || failedSearch) throw new Error('Storage retry failed')
-      await db.flush()
     },
-    async dispose() {
-      if (disposed) return
-      disposed = true
-      host.dispose?.()
-      cancelSearch()
-      cancelIdle?.()
-      bridge.clear()
-      scene.dispose()
-      await db.close()
-    },
+    dispose,
   }
 }

@@ -38,6 +38,49 @@ if (offline) {
 const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, env, stdio: 'inherit' })
 const npm = (cwd, ...args) => run(cwd, ...npmCommand(), ...args)
 const read = file => readFileSync(file, 'utf8')
+const license = read('LICENSE')
+assert(license.trim(), 'Missing Sloy license')
+function checkLicense(dir, name = 'LICENSE') {
+  assert.equal(read(join(dir, name)), license, 'Sloy license mismatch in ' + dir)
+}
+function checkPackage(dir) {
+  checkLicense(dir)
+  assert.equal(JSON.parse(read(join(dir, 'package.json'))).license, 'SEE LICENSE IN LICENSE', dir)
+}
+function checkCrate(dir) {
+  checkLicense(dir)
+  assert.match(read(join(dir, 'Cargo.toml')), /^license-file = "LICENSE"$/m, dir)
+}
+function checkSDK(dir) {
+  checkPackage(dir)
+  checkCrate(join(dir, 'crates/sloy'))
+  checkPackage(join(dir, 'packages/sloy/lib'))
+  for (const path of [
+    'docs/MINIAPPS.md',
+    'examples/mini-host/README.md',
+    'examples/mini-host/diagnostics/probe.js',
+    'packages/sloy/lib/host.js',
+    'packages/sloy/lib/host.d.ts',
+  ])
+    assert(existsSync(join(dir, path)), path)
+  const entry = JSON.parse(read(join(dir, 'packages/sloy/lib/package.json'))).exports['./host']
+  assert.deepEqual(entry, { types: './host.d.ts', import: './host.js' })
+  for (const path of list(dir))
+    assert(
+      !/(^|[\\/])(build|\.gradle|DerivedData)([\\/]|$)|\.(jks|keystore|mobileprovision|apk|ipa|p12|pem)$/i.test(
+        path,
+      ),
+      path,
+    )
+}
+function checkStarter(dir) {
+  checkLicense(dir, 'public/sloy-license.txt')
+  checkPackage(join(dir, 'vendor/ui'))
+  checkCrate(join(dir, 'vendor/sloy'))
+  assert(!existsSync(join(dir, 'LICENSE')), 'Unexpected application license')
+  assert(!('license' in JSON.parse(read(join(dir, 'package.json')))))
+  assert.doesNotMatch(read(join(dir, 'Cargo.toml')), /^license(-file)?\s*=/m)
+}
 const list = dir =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter(e => e.isFile())
@@ -67,6 +110,8 @@ function initialMemory(file) {
   return new WebAssembly.Instance(module).exports.memory.buffer.byteLength
 }
 function checkSource(dir) {
+  checkPackage(dir)
+  assert.match(read(join(dir, 'crates/sloy/Cargo.toml')), /^license-file = "\.\.\/\.\.\/LICENSE"$/m)
   assert.deepEqual(
     list(join(dir, 'tests')).filter(file => file.endsWith('.ts')),
     list('tests').filter(file => file.endsWith('.ts')),
@@ -151,7 +196,9 @@ function checkSize(dir, template) {
   return result.groups
 }
 async function testStarter(dir, template) {
+  checkStarter(dir)
   build(dir)
+  checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
   const sizes = checkSize(dir, template)
   npm(dir, 'test')
@@ -246,6 +293,7 @@ function installCLI(file, version) {
   mkdirSync(cwd)
   writeFileSync(join(cwd, 'package.json'), '{"name":"sloy-consumer","private":true}')
   npm(cwd, 'install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', '--no-save', file)
+  checkSDK(join(cwd, 'node_modules/sloy-sdk'))
   for (const file of references) {
     assert.equal(read(join(cwd, 'node_modules/sloy-sdk', file)), read(join('examples/catalog/dist', file)))
   }
@@ -264,7 +312,27 @@ function installCLI(file, version) {
   for (const [name, { template, compact }] of starters) {
     if (template === 'app') command('new', name)
     else command('create', name, '--template', template, ...(compact ? ['--compact'] : []))
+    checkStarter(join(cwd, name))
     compare(join(cwd, name), join(workspace, name))
+  }
+  // Compare the portable ZIP CLI and the actual npm binary, then build a
+  // project from each distribution with no access to monorepo dependencies.
+  for (const target of ['web', 'embedded']) {
+    const name = 'direct-' + target
+    const args = target === 'web' ? ['--stack', '--compact'] : ['--template', 'tabs']
+    const local = join(cwd, name),
+      sdk = join(workspace, 'sloy-sdk'),
+      portable = join(sdk, name)
+    command('create', local, ...args, '--target', target)
+    npm(sdk, 'run', 'create', '--', portable, ...args, '--target', target)
+    checkStarter(local)
+    compare(local, portable)
+    const sample = target === 'web' ? local : portable
+    build(sample)
+    checkLicense(sample, 'dist/sloy-license.txt')
+    checkWasm(join(sample, 'dist/app.wasm'))
+    assert(!existsSync(join(sample, 'dist/sw.js')))
+    assert(read(join(sample, 'dist/index.html')).includes('data-sloy-wasm'))
   }
   mkdirSync(compactRoot)
   for (const [name, host] of compactHosts) {
@@ -411,13 +479,25 @@ try {
     run(out, 'unzip', '-q', file, '-d', file === 'sloy-catalog.zip' ? catalog : workspace)
   run(out, 'tar', '-xzf', library, '-C', workspace)
   compare('examples/catalog/dist', catalog)
+  checkLicense(catalog)
+  for (const file of references) assert(read(join(catalog, file)).includes(license), file)
   checkWasm(join(catalog, 'catalog.wasm'))
   const snippets = await checkCatalog(catalog)
   compare('packages/sloy/lib', join(workspace, 'package'))
+  checkPackage(join(workspace, 'package'))
   checkSource(source)
   const sdk = join(workspace, 'sloy-sdk')
+  checkSDK(sdk)
   compare('packages/sloy/lib', join(sdk, 'packages/sloy/lib'))
-  compare(join(source, 'crates/sloy'), join(sdk, 'crates/sloy'))
+  // The SDK crate is relocatable. Only Cargo's notice path differs from the source tree.
+  const original = join(source, 'crates/sloy')
+  const standalone = join(sdk, 'crates/sloy')
+  assert.deepEqual(list(standalone), [...list(original), 'LICENSE'].sort())
+  for (const file of list(original)) {
+    const contents = read(join(original, file))
+    const expected = file === 'Cargo.toml' ? contents.replace('../../LICENSE', 'LICENSE') : contents
+    assert.equal(read(join(standalone, file)), expected, file)
+  }
   for (const dir of [sdk, source]) {
     assert(
       !list(dir).some(path =>

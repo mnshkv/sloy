@@ -1,0 +1,36 @@
+Sloy License
+MIT terms with an Anthropic restriction
+
+Copyright (c) 2026 Sloy contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice, including the restriction
+below, shall be included in all copies or substantial portions of the Software.
+
+Anthropic restriction
+
+No permission is granted to Anthropic, PBC, directly or through anyone acting
+on its behalf, to use the Software for the development, training, fine-tuning,
+evaluation, improvement or operation of Claude, including its models, products
+and services. This restriction applies equally to rights obtained through a
+sublicense.
+
+Independent developers and other users may use the Software with Claude,
+including Claude Code and the Claude API. Anthropic may process the Software
+solely as necessary to respond to such users' requests on their behalf. This
+exception does not permit reuse for training, evaluation or improvement of
+Claude or any other independent use for Claude by Anthropic.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

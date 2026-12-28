@@ -1,9 +1,10 @@
 [package]
 name = "sloy"
 edition = "2024"
-version = "0.2.0-alpha.2"
+version = "0.2.0-alpha.3"
 description = "Declarative app state, scenes, and a WASM bridge for Sloy"
 publish = false
+license-file = "../../LICENSE"
 
 [features]
 # The bare crate renders Page. Each host adds variants to the same wire

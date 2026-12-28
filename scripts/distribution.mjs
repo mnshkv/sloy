@@ -17,7 +17,10 @@ export function frameworkManifest(manifest) {
   const scripts = Object.fromEntries(
     Object.entries(manifest.scripts).filter(
       ([name]) =>
-        !name.startsWith('notes:') && !['test:all', 'install:mac', 'bench:library'].includes(name),
+        !name.includes('site:') &&
+        !name.includes('create-sloy') &&
+        !name.startsWith('notes:') &&
+        !['test:all', 'install:mac', 'bench:library'].includes(name),
     ),
   )
   return { ...manifest, scripts }

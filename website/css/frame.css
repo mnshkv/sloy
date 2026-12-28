@@ -1,0 +1,71 @@
+:root,
+body {
+  margin: 0;
+  background: var(--sl-soft);
+  color: var(--sl-text);
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: auto;
+}
+:root:not(.demo) main {
+  min-height: 100dvh;
+}
+html.demo,
+html.demo body {
+  overflow: hidden;
+}
+main.sl-sheet-content {
+  background: var(--sl-soft);
+  padding: 22px 20px;
+  color: var(--sl-text);
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+#app > .sl-column {
+  align-items: stretch;
+}
+#app .sl-heading {
+  font-size: 1.52rem;
+  letter-spacing: -0.045em;
+  line-height: 1.22;
+}
+#app .sl-heading,
+#app .sl-text {
+  overflow-wrap: anywhere;
+}
+#app .sl-labeled {
+  gap: 6px;
+}
+#app .sl-row {
+  justify-content: center;
+}
+#app .sl-row .sl-button {
+  flex: 1;
+  padding-inline: 10px;
+}
+#app .sl-button {
+  width: 100%;
+}
+#app .sl-toggle {
+  font-size: 0.96rem;
+}
+#app .sl-progress {
+  font-size: 0.91rem;
+}
+#app .sl-progress .sl-labeled {
+  font-weight: 500;
+  color: var(--sl-muted);
+}
+#app .sl-track {
+  margin-top: 6px;
+}
+@media (max-width: 315px) {
+  main.sl-sheet-content {
+    padding: 18px 15px;
+  }
+  #app .sl-heading {
+    font-size: 1.4rem;
+  }
+}

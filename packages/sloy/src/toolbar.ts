@@ -1,4 +1,5 @@
 import { button, h } from './dom.js'
+import { visibleTrigger } from './back.js'
 import { reconcileChildren } from './reconcile.js'
 import { menu, type MenuItem } from './surfaces.js'
 
@@ -148,7 +149,7 @@ export class Toolbar {
     // focus. Both may rebuild the buttons synchronously. Keep the commands
     // the user saw and check the lifetime of the bar that owns them.
     const commands = this.overflow
-    const available = () => this.el.isConnected && !this.el.closest('[inert],[hidden]')
+    const available = () => visibleTrigger(this.el)
     const extra = commands.map(({ button: b, overflow }): MenuItem => ({
       text: b.getAttribute('aria-label') || b.title,
       icon:
@@ -166,7 +167,9 @@ export class Toolbar {
     }))
     // A popup lives in document.body, outside its owning page. Invalidate
     // only that popup when the page leaves or its command snapshot expires.
-    const watch = new MutationObserver(() => this.popup?.close())
+    const watch = new MutationObserver(records => {
+      if (!available() || records.some(record => record.attributeName === 'disabled')) this.popup?.close()
+    })
     this.popup = menu(
       this.more,
       [...extra, extra.length > 0 && rest.length > 0 && 'line', ...rest],

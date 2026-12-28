@@ -37,6 +37,10 @@ for (const [example, template, name] of [
 // module script as ESM so top-level await runs after the <main> is parsed.
 // Vite library mode also inlines CSS assets like the application icon.
 const catalog = 'examples/catalog'
+copyFileSync('LICENSE', catalog + '/dist/LICENSE')
+const license = readFileSync('LICENSE', 'utf8')
+if (/--!?>/.test(license)) throw new Error('Cannot embed LICENSE in a portable HTML comment')
+const notice = '\n<!--\n' + license + '-->\n'
 const dataUrl = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
 const inlineScript = code => code.replaceAll(/<\/script/gi, '<\\/script')
 const moduleUrl = dataUrl(catalog + '/dist/catalog.wasm', 'application/wasm')
@@ -66,7 +70,7 @@ const html = readFileSync(catalog + '/index.html', 'utf8')
     () => '<script type="module">' + inlineScript(js.code) + '</script>',
   )
 if (!html.includes(moduleUrl)) throw new Error('Catalog module entry is missing in index.html')
-writeFileSync(catalog + '/dist/catalog.html', html)
+writeFileSync(catalog + '/dist/catalog.html', html + notice)
 
 // Pack the interactive, client-only theme reference into a single local file.
 // The example imports the same public Sloy components used in real apps.
@@ -90,5 +94,6 @@ writeFileSync(
 <meta name="color-scheme" content="light dark">
 <title>Sloy · Оформление</title>
 <style>body{margin:0}main{max-width:880px;margin-inline:auto}</style>
-</head><body><main class="standalone"></main><script>${inlineScript(output[0].code)}</script></body></html>`,
+</head><body><main class="standalone"></main><script>${inlineScript(output[0].code)}</script></body></html>` +
+    notice,
 )

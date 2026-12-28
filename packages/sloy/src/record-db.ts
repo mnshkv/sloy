@@ -13,19 +13,34 @@ export type FileWrite = { collection: string; id: string; data: Blob }
 
 const bounds = (name: string) => IDBKeyRange.bound([name], [name, []], false, true)
 const names = ['meta', 'rows', 'files']
-function open(key: string) {
+function open(key: string, signal?: AbortSignal) {
   return new Promise<IDBDatabase>((resolve, reject) => {
     if (!key) throw new Error('A database key is required')
+    signal?.throwIfAborted()
     const req = indexedDB.open('sloy.records.' + key, 1)
+    const abort = () => reject(signal?.reason)
+    signal?.addEventListener('abort', abort, { once: true })
     req.onupgradeneeded = () => {
+      if (signal?.aborted) {
+        req.transaction?.abort()
+        return
+      }
       for (const name of names) req.result.createObjectStore(name)
     }
     req.onsuccess = () => {
+      signal?.removeEventListener('abort', abort)
       const db = req.result
+      if (signal?.aborted) {
+        db.close()
+        return
+      }
       db.onversionchange = () => db.close()
       resolve(db)
     }
-    req.onerror = () => reject(req.error)
+    req.onerror = () => {
+      signal?.removeEventListener('abort', abort)
+      reject(req.error)
+    }
   })
 }
 
@@ -210,15 +225,19 @@ async function recover<R>(db: IDBDatabase, key: string, writer: string) {
 export async function openRecordStore<R>(
   key: string,
   onError?: (error: unknown) => void,
-  options: { /** Opt in only for JSON-compatible records. */ recoverOnReload?: boolean } = {},
+  options: {
+    /** Opt in only for JSON-compatible records. */ recoverOnReload?: boolean
+    signal?: AbortSignal
+  } = {},
 ) {
-  const db = await open(key)
+  const db = await open(key, options.signal)
   const reloadKey = 'sloy.reload.' + key
   const writer = options.recoverOnReload ? keyId() : undefined
   let initial: { revision: number; rows: Records<R> }
   try {
     if (writer) await recover<R>(db, reloadKey, writer)
     const { revision, rows } = await read<R>(db, '')
+    options.signal?.throwIfAborted()
     initial = { revision, rows }
   } catch (error) {
     db.close()
@@ -335,6 +354,9 @@ export async function openRecordStore<R>(
       })
     },
     flush,
+    get dirty() {
+      return !!(active || queue.length || blobs.length || error)
+    },
     retry() {
       assertOpen()
       error = undefined

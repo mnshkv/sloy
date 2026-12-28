@@ -1,3 +1,4 @@
+import { createScene } from './scene.js'
 import type { ModuleSource } from './bridge.js'
 import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { Records } from './record-db.js'
@@ -84,8 +85,13 @@ async function execute(input: HttpRequest, signal: AbortSignal): Promise<Complet
 function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Command> {
   const pending = new Map<number, () => void>()
   let photos: PhotoPicker | undefined
-  let hidden = false
-  const environment = () => ({ online: navigator.onLine, visible: !hidden && !document.hidden })
+  const notices = new AbortController()
+  let hidden = false,
+    suspended = false
+  const environment = () => ({
+    online: navigator.onLine,
+    visible: !hidden && !document.hidden && !suspended,
+  })
   let current = environment()
   const update = () => {
     const next = environment()
@@ -134,6 +140,10 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
       document.addEventListener('visibilitychange', update)
       return { launch: [rows, current] }
     },
+    setSuspended(value) {
+      suspended = value
+      update()
+    },
     run(commands) {
       for (const command of commands) {
         if ('cancel' in command) cancel(command.cancel)
@@ -162,7 +172,7 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
           const [id, ms] = command.after
           const timer = window.setTimeout(() => resolve(id, 'elapsed'), ms)
           pending.set(id, () => clearTimeout(timer))
-        } else toast(command.toast)
+        } else toast(command.toast, undefined, 3400, notices.signal)
       }
     },
     dispose() {
@@ -173,6 +183,7 @@ function effects<R>(send: (event: Event<R>) => void): HostDriver<Event<R>, R, Co
       document.removeEventListener('visibilitychange', update)
       for (const id of pending.keys()) cancel(id)
       photos?.dispose()
+      notices.abort()
     },
   }
 }
@@ -190,5 +201,12 @@ export function mountApplication<M = unknown, R = unknown>(
   _initial: unknown,
   options: ApplicationOptions,
 ) {
-  return mountRecordHost<M, R, Event<R>, Command>(root, source, options, effects<R>, options.makeEditor)
+  return mountRecordHost<M, R, Event<R>, Command>(
+    root,
+    source,
+    options,
+    effects<R>,
+    createScene,
+    options.makeEditor,
+  )
 }

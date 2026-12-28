@@ -138,3 +138,18 @@ test('a GitHub draft and public response must match all files including SHA256SU
     assert.throws(() => check({ assets: edited }), /SHA256SUMS/)
   }
 })
+
+test('developer kit releases require the CLI, deployable site and full license', t => {
+  const { root, put, dir, check } = fixture(t, null)
+  check()
+  put('docs/releases/' + tag + '.json', { developerKit: true })
+  const meta = releaseMetadata(root, commit)
+  const names = payloads(meta)
+  assert(names.includes('LICENSE.txt'))
+  assert(names.includes('create-sloy-' + version + '.tgz'))
+  assert(names.includes('sloy-website.zip'))
+  assert.throws(() => verify(dir, meta), /inventory/)
+  assert(!names.includes('sloy-runtime-performance.zip'))
+  put('docs/releases/' + tag + '.json', { developerKit: 'yes' })
+  assert.throws(() => releaseMetadata(root, commit), assert.AssertionError)
+})

@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 import { npmCommand } from './npm.mjs'
-import { createApp, uiFiles, version } from './new.mjs'
+import { createApp, localizeCrateLicense, uiFiles, version } from './new.mjs'
 import { output, references, starters, frameworkManifest } from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
@@ -33,6 +33,36 @@ function copySource() {
   mkdirSync(dest)
   // Only include project sources, manifests, documentation and public images.
   // Build directories, caches, local configuration and private QA files stay out.
+  // Explicit native sources only. Do not archive local IDE settings, signing
+  // material, built apps or Gradle/Xcode caches.
+  for (const path of [
+    'README.md',
+    '.gitignore',
+    'diagnostics/probe.js',
+    'protocol/check.sh',
+    'protocol/Check.kt',
+    'protocol/main.swift',
+    'protocol/v1.txt',
+    'ios/Host',
+    'ios/Info.plist',
+    'ios/project.yml',
+    'android/app/src',
+    'android/app/build.gradle.kts',
+    'android/settings.gradle.kts',
+    'android/gradle.properties',
+  ]) {
+    const name = join('examples/mini-host', path)
+    cpSync(name, join(dest, name), {
+      recursive: true,
+      filter: file => {
+        const info = lstatSync(file)
+        return (
+          !info.isSymbolicLink() &&
+          (info.isDirectory() || file === name || ['.swift', '.xml', '.kt'].includes(extname(file)))
+        )
+      },
+    })
+  }
   const allowed = new Set([
     '.ts',
     '.mts',
@@ -73,6 +103,7 @@ function copySource() {
     'artifacts',
   ])
   for (const name of [
+    'LICENSE',
     'Cargo.toml',
     'Cargo.lock',
     'rust-toolchain.toml',
@@ -91,7 +122,10 @@ function copySource() {
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
     'docs/PLATFORM.md',
+    'docs/MINIAPPS.md',
     'tests/ui-fixtures.ts',
+    'tests/host.spec.ts',
+    'tests/host-back.spec.ts',
     'tests/runtime.spec.ts',
     'tests/page.spec.ts',
     'tests/compact-themes.spec.ts',
@@ -120,6 +154,7 @@ function copySource() {
       'distribution',
       'icons',
       'library',
+      'miniapps',
       'new',
       'npm',
       'rust',
@@ -172,29 +207,43 @@ function copySDK() {
   const src = join(staging, 'sloy')
   const dest = join(staging, 'sloy-sdk')
   for (const path of [
+    'LICENSE',
     'scripts/new.mjs',
     'scripts/npm.mjs',
     'scripts/sloy.mjs',
+    'scripts/serve.mjs',
     'rust-toolchain.toml',
     'templates',
     'crates/sloy',
     'docs/FRAMEWORK.md',
     'docs/APPLICATIONS.md',
+    'examples/mini-host',
     'docs/COMPONENTS.md',
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
     'docs/PLATFORM.md',
+    'docs/MINIAPPS.md',
   ])
     cpSync(join(src, path), join(dest, path), { recursive: true })
+  localizeCrateLicense(join(dest, 'crates/sloy'))
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
   cpSync('packages/sloy/lib', join(dest, 'packages/sloy/lib'), { recursive: true })
   for (const file of references) cpSync(join('examples/catalog/dist', file), join(dest, file))
+  // In the SDK the generator guide lives at the root.
+  for (const file of ['MINIAPPS', 'FRAMEWORK']) {
+    const path = join(dest, 'docs', file + '.md')
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/\]\(SDK\.md(?=[#)])/g, '](../README.md'))
+  }
   const guide = readFileSync(join(src, 'docs/SDK.md'), 'utf8')
   // The SDK guide moves up one level. Its sibling guides stay under docs/.
-  writeFileSync(join(dest, 'README.md'), guide.replace(/\]\(([\w-]+\.md)(?=[#)])/g, '](docs/$1'))
+  writeFileSync(
+    join(dest, 'README.md'),
+    guide.replace(/\]\(([\w-]+\.md)(?=[#)])/g, '](docs/$1').replaceAll('](../LICENSE)', '](LICENSE)'),
+  )
   save(join(dest, 'package.json'), {
     name: 'sloy-sdk',
     version,
+    license: json('package.json').license,
     private: true,
     type: 'module',
     description: 'CLI and templates for Sloy Rust/WebAssembly projects',
@@ -248,14 +297,21 @@ try {
     'platform.d.ts',
   ])
   pack(sdk, [
+    'LICENSE',
+    'crates/sloy/LICENSE',
     ...references,
     'docs/APPLICATIONS.md',
     'docs/THEMING.md',
     'docs/DOCUMENTS.md',
     'docs/PLATFORM.md',
+    'docs/MINIAPPS.md',
     'scripts/sloy.mjs',
     'scripts/npm.mjs',
     'templates/app/add.mjs',
+    'templates/app/mock-host.ts',
+    'templates/app/direct.ts',
+    'examples/mini-host/ios/Host/App.swift',
+    'examples/mini-host/android/app/src/main/java/dev/sloy/minihost/MainActivity.kt',
     'templates/app/size.mjs',
     'templates/project/lib.rs',
     'templates/tabs/src/lib.rs',

@@ -5,22 +5,25 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { npmCommand } from './npm.mjs'
 import { add } from '../templates/app/add.mjs'
-import { bundledUI, createApp, templates, themes, version } from './new.mjs'
+import { bundledUI, createApp, targets, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const usage = `Sloy ${version}
 
-  sloy new <каталог> [--name "Название"] [--theme hig|material3] [--shaders]
-  sloy create <каталог> --compact [--stack] [--name "Название"] [--theme hig|material3]
+  sloy new <каталог> [--target pwa|web|embedded] [--name "Название"] [--theme hig|material3] [--shaders]
+  sloy create <каталог> [--target pwa|web|embedded] --compact [--stack] [--name "Название"] [--theme hig|material3]
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
-  sloy create <каталог> [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
+  sloy create <каталог> [--target pwa|web|embedded] [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
   sloy dev | build | test | serve
   sloy size [--json] [--max-gzip BYTES]
   sloy --version
 
 new создаёт чистый проект app. create по умолчанию выбирает stack.
+--target pwa по умолчанию показывает установщик в браузере.
+--target web открывает приложение напрямую по ссылке.
+--target embedded ожидает WebView. Локальный имитатор запускается через npm run dev:mock.
 --compact создаёт одноэкранный проект minimal с @sloy/ui/page.
 --compact --stack создаёт проект с навигацией на @sloy/ui/stack.
 Оба варианта --compact работают без --shaders.
@@ -28,12 +31,16 @@ new создаёт чистый проект app. create по умолчанию
 В созданном проекте сначала выполните npm ci.`
 
 function create(args, fallback = 'stack') {
-  let directory, template, name, theme, shaders, compact
+  let directory, template, name, theme, shaders, compact, target
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (arg === '--shaders' && !shaders) shaders = true
     else if (arg === '--compact' && !compact) compact = true
-    else if (arg === '--name' && !name) {
+    else if (arg === '--target' || arg.startsWith('--target=')) {
+      if (target !== undefined) throw new Error('Параметр --target можно указать только один раз')
+      target = arg === '--target' ? args[++i] : arg.slice('--target='.length)
+      if (!targets.includes(target)) throw new Error('Выберите --target ' + targets.join('|'))
+    } else if (arg === '--name' && !name) {
       name = args[++i]
       if (!name || name.startsWith('-')) throw new Error('Укажите название после --name')
     } else if (arg === '--theme' && !theme) {
@@ -50,9 +57,10 @@ function create(args, fallback = 'stack') {
   }
   if (!directory) throw new Error(usage)
   template ??= compact ? 'minimal' : fallback
-  const app = createApp(directory, { template, name, theme, shaders, compact })
+  const app = createApp(directory, { template, name, theme, shaders, compact, target })
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
-  console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\nnpm run dev')
+  const start = target === 'embedded' ? 'npm run dev:mock' : 'npm run dev'
+  console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\n' + start)
 }
 
 function doctor(json) {

@@ -71,8 +71,30 @@ export function rustReload({
   }
 }
 
+// Keep the mock out of the production module graph, even with --mode mock.
+function mockHost() {
+  let enabled = false
+  return {
+    name: 'sloy:mock-host',
+    apply: 'serve',
+    configResolved(config) {
+      enabled = config.mode === 'mock'
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(_html, context) {
+        const url = new URL(context.originalUrl || context.path, 'http://localhost')
+        if (!enabled && url.searchParams.get('sloy-host') !== 'mock') return
+        return [
+          { tag: 'script', attrs: { type: 'module', src: '/mock-host.ts' }, injectTo: 'head-prepend' },
+        ]
+      },
+    },
+  }
+}
+
 export default {
   define: { 'import.meta.env.SLOY_SHADERS': manifest.sloy?.shaders === true },
   server: { host: '127.0.0.1', watch: { ignored: ['**/target/**', '**/public/*.wasm'] } },
-  plugins: [rustReload()],
+  plugins: [rustReload(), ...(manifest.sloy?.target === 'embedded' ? [mockHost()] : [])],
 }

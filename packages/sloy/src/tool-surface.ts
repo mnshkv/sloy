@@ -7,6 +7,7 @@ import { Toolbar, type ToolbarItem } from './toolbar.js'
 export function toolSurface(
   title: string,
   options: {
+    owner?: HTMLElement
     cls?: string
     onClose?: () => void
     beforeDismiss?: DismissGuard
@@ -18,10 +19,12 @@ export function toolSurface(
   const bar = new Toolbar({ label: title, axis: axis(), overflowLabel: options.overflowLabel ?? 'Ещё' })
   const observer = new MutationObserver(() => bar.setAxis(axis()))
   let busy = false
+  let timeout: ReturnType<typeof setTimeout> | undefined
   const dialog = surface(
     title,
     'sl-tool-surface ' + (options.cls || ''),
     () => {
+      clearTimeout(timeout)
       observer.disconnect()
       bar.dispose()
       options.onClose?.()
@@ -37,7 +40,7 @@ export function toolSurface(
     if (busy || !dialog.el.open) return
     const focused = document.activeElement
     const status = label ? h('div', { class: 'sl-task-progress', role: 'status' }, label) : undefined
-    const timeout = status && setTimeout(() => dialog.el.append(status), 300)
+    timeout = status && setTimeout(() => dialog.el.append(status), 300)
     busy = layout.inert = true
     dialog.el.setAttribute('aria-busy', 'true')
     try {
@@ -56,7 +59,7 @@ export function toolSurface(
     bar.setAxis(axis())
     bar.set(items)
     observer.observe(root, { attributes: true, attributeFilter: ['data-sl-axis'] })
-    dialog.el.showModal()
+    dialog.show(options.owner)
   }
   return { ...dialog, body, bar, show, perform }
 }

@@ -1,12 +1,25 @@
 # Sloy
 
-Декларативный UI-фреймворк на Rust и WebAssembly для устанавливаемых веб-приложений. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
+Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**Выпуск 0.2 · Alpha 2** · [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-sdk.zip) · [Скачать каталог](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-catalog.zip) · [Все файлы выпуска](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.2)
-
-Готовые облегчённые проекты [Page](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-page.zip) и [Stack](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-stack.zip) можно скачать отдельно. [Как обновиться с Alpha 1](docs/SDK.md#обновление-модели-и-хоста)
+**0.2 · Alpha 3 в разработке.** В этой рабочей версии доступны [миниаппы](docs/MINIAPPS.md), [примеры для iOS и Android](examples/mini-host/README.md), CLI и два компактных профиля. [Последний опубликованный выпуск](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.2) предшествует поддержке миниаппов.
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
+
+## Запуск без установки
+
+Из корня рабочей копии запустите команды ниже. Проект откроется по ссылке, переключение системного режима не требуется.
+
+```sh
+npm ci
+npm run create -- ../Trips --stack --compact --target web
+cd ../Trips
+npm ci
+npm run build
+npm run serve
+```
+
+Для нативного контейнера выберите `--template tabs --target embedded`. Проверить его локально можно через `npm run dev:mock` в созданном проекте. Без `--target` генератор сохраняет режим PWA. В [руководстве](docs/MINIAPPS.md) описаны запуск, системный возврат, область данных и обновление с Alpha 2.
 
 ## Открыть каталог
 
@@ -15,8 +28,6 @@
 Для разработки из исходников понадобятся Node.js 22.13 или новее, npm и Rust через rustup. Версию Rust и цель `wasm32-unknown-unknown` задаёт [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
-git clone --branch v0.2.0-alpha.2 https://github.com/mnshkv/sloy.git
-cd sloy
 npm ci
 npm run dev
 ```
@@ -152,8 +163,12 @@ Page::new("Мой проект", counter).into()
 
 Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes).
 
-[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/INFRASTRUCTURE.md) · [Что изменилось в Alpha 2](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/releases/v0.2.0-alpha.2.md)
+[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
 
 ## Статус
 
 Это предварительный выпуск 0.2. API и формат обмена могут измениться. Используйте библиотеку Rust и веб-слой одной версии. Полноэкранная сцена рассчитана на одно окно документа. Доступную для ввода область определяет браузер. Приложение не может занять системную полосу, которую ОС исключила из окна.
+
+## Лицензия
+
+[Лицензия Sloy](LICENSE) основана на MIT и содержит дополнительное условие для Anthropic. Компания и действующие от её имени лица не получают разрешения использовать Sloy для разработки, обучения, оценки, улучшения и эксплуатации Claude. Разработчикам разрешены Claude Code и Claude API. Anthropic может обрабатывать код только для выполнения их запросов. При распространении Sloy сохраняйте полное уведомление. Лицензию собственного приложения вы выбираете сами.

@@ -1,4 +1,5 @@
 import { h } from './dom.js'
+import { visibleTrigger } from './back.js'
 import { menu, type Surface } from './surfaces.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
 
@@ -17,7 +18,7 @@ export type MenuView<M> = { kind: 'menu'; label: string; items: readonly MenuAct
 export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
   let model: MenuView<M>
   let open: Surface | undefined
-  const visible = () => el.isConnected && !el.closest('[hidden],[inert]')
+  const visible = () => visibleTrigger(el)
   const show = () => {
     if (open || !visible() || el.disabled) return
     const owner = new MutationObserver(() => {

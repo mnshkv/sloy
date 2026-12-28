@@ -14,11 +14,16 @@ let serial = 0
 
 /** Keep the alert live through ordinary model updates. A different ID
  * creates a new prompt. Programmatic replacement is not a user action. */
-export function alertHost<M>(initial: Alert<M>, sink: (e: UiEvent<M>) => void) {
+export function alertHost<M>(
+  initial: Alert<M>,
+  sink: (e: UiEvent<M>) => void,
+  root: HTMLElement,
+  signal?: AbortSignal,
+) {
   let model = initial
-  let disposing = false
+  let disposing = true
   const dialog = surface(initial.title, 'sl-confirm sl-alert', () => {
-    if (!disposing) sink({ action: model.dismiss })
+    if (!disposing && !signal?.aborted) sink({ action: model.dismiss })
   })
   const { el } = dialog
   const heading = h('h2')
@@ -50,7 +55,8 @@ export function alertHost<M>(initial: Alert<M>, sink: (e: UiEvent<M>) => void) {
     if (el.open && !el.contains(document.activeElement)) cancel.focus()
   }
   update(initial)
-  el.showModal()
+  dialog.show(root)
+  disposing = false
   cancel.focus({ preventScroll: true })
   return {
     id: initial.id,

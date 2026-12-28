@@ -7,12 +7,20 @@ export function standalone() {
   )
 }
 
-export async function requireStandalone(app: () => Promise<void>, browser: () => Promise<void>) {
+export async function requireStandalone(
+  app: () => Promise<void>,
+  browser: () => Promise<void>,
+  signal?: AbortSignal,
+) {
   const mode = matchMedia('(display-mode: standalone)')
   const initial = standalone()
-  mode.addEventListener('change', () => {
-    if (standalone() !== initial) location.reload()
-  })
+  mode.addEventListener(
+    'change',
+    () => {
+      if (standalone() !== initial) location.reload()
+    },
+    { signal },
+  )
   if (initial) await app()
   else await browser()
 }

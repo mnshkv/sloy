@@ -1,3 +1,4 @@
+import { createScene } from './scene.js'
 import { documentEditor } from './editor.js'
 import { mountRecordHost, type RecordSceneOptions } from './record-host.js'
 import type { ModuleSource } from './bridge.js'
@@ -18,6 +19,7 @@ export async function mountRecords<M, R = unknown>(
     source,
     options,
     () => ({ initial: ({ revision, rows }) => (revision ? { restore: rows } : { action: initial }) }),
+    createScene,
     documentEditor,
   )
 }

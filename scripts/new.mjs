@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
+export const targets = ['pwa', 'web', 'embedded']
 export const templates = ['app', 'tabs', 'minimal', 'stack', 'split', 'notes']
 const compactHosts = new Map([
   ['minimal', '@sloy/ui/page'],
@@ -13,8 +14,19 @@ const compactHosts = new Map([
 ])
 // Check the same entry points and shared styles in doctor and both npm packages.
 export const uiFiles = [
+  'LICENSE',
   'index.js',
   'index.d.ts',
+  'host.js',
+  'host.d.ts',
+  'host-channel.js',
+  'host-channel.d.ts',
+  'session.js',
+  'session.d.ts',
+  'back.js',
+  'back.d.ts',
+  'storage-notice.js',
+  'storage-notice.d.ts',
   'base.css',
   'scenes.css',
   'dialogs.css',
@@ -42,6 +54,14 @@ export const uiFiles = [
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
 
+// Standalone crates must keep their license even when moved out of the SDK.
+export function localizeCrateLicense(directory) {
+  const manifest = join(directory, 'Cargo.toml')
+  const cargo = readFileSync(manifest, 'utf8')
+  writeFileSync(manifest, cargo.replace('license-file = "../../LICENSE"', 'license-file = "LICENSE"'))
+  cpSync(join(root, 'LICENSE'), join(directory, 'LICENSE'))
+}
+
 export function bundledUI() {
   const lib = join(root, 'packages/sloy/lib')
   const fix = existsSync(join(root, 'scripts/library.mjs'))
@@ -50,7 +70,11 @@ export function bundledUI() {
   const missing = uiFiles.find(file => !existsSync(join(lib, file)))
   if (missing) return { ok: false, detail: 'Нет файла ' + missing, fix }
   try {
-    const detail = JSON.parse(readFileSync(join(lib, 'package.json'), 'utf8')).version
+    const manifest = JSON.parse(readFileSync(join(lib, 'package.json'), 'utf8'))
+    const host = manifest.exports?.['./host']
+    if (host?.import !== './host.js' || host?.types !== './host.d.ts')
+      return { ok: false, detail: 'Нет экспорта @sloy/ui/host', fix }
+    const detail = manifest.version
     return { ok: detail === version, detail: detail || 'Версия не указана', fix }
   } catch {
     return { ok: false, detail: 'Не удалось прочитать версию @sloy/ui', fix }
@@ -67,8 +91,11 @@ export function createApp(
     name,
     theme = 'hig',
     shaders = false,
+    target = 'pwa',
   } = {},
 ) {
+  if (!targets.includes(target)) throw new Error('Выберите --target ' + targets.join('|'))
+  const pwa = target === 'pwa'
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))
   if (!templates.includes(template)) throw new Error('Неизвестный шаблон: ' + template)
@@ -99,10 +126,10 @@ export function createApp(
       'tsconfig.json',
       'theme.css',
       'vite.config.mjs',
-      'public/icon.svg',
-      'public/icon-192.png',
-      'public/icon-512.png',
-      'public/apple-touch-icon.png',
+      ...(pwa
+        ? ['public/icon.svg', 'public/icon-192.png', 'public/icon-512.png', 'public/apple-touch-icon.png']
+        : ['direct.css']),
+      ...(target === 'embedded' ? ['mock-host.ts'] : []),
     ])
       copy('templates/app/' + file, file)
     // npm pack can omit nested package-lock files from the executable SDK.
@@ -115,7 +142,10 @@ export function createApp(
     copy('rust-toolchain.toml', 'rust-toolchain.toml')
     for (const file of ['src', 'Cargo.toml', 'README.md'])
       copy('crates/sloy/' + file, 'vendor/sloy/' + file)
+    localizeCrateLicense(join(out, 'vendor/sloy'))
     copy('packages/sloy/lib', 'vendor/ui')
+    // Carry Sloy's notice into dist without licensing the developer's application.
+    copy('LICENSE', 'public/sloy-license.txt')
     const cargoTemplate = file =>
       read('templates/app/' + file).replace('name = "sloy_app"', 'name = "' + crate + '"')
     let cargo = cargoTemplate('Cargo.toml')
@@ -165,7 +195,7 @@ export function createApp(
         : template === 'notes'
           ? 'mountRecords'
           : 'mountLocal'
-    let entry = read('templates/app/main.ts')
+    let entry = read(pwa ? 'templates/app/main.ts' : 'templates/app/direct.ts')
       .replaceAll('mountLocal', host)
       .replace('sloy.example.v1', crate + '.v1')
     if (compactHost)
@@ -174,22 +204,52 @@ export function createApp(
         .replace('@sloy/ui/themes.css', compactHost + '-themes.css')
         .replace("from '@sloy/ui'", "from '" + compactHost + "'")
     else if (host === 'mountLocal') entry = entry.replace('@sloy/ui/base.css', '@sloy/ui/scenes.css')
+    if (target === 'embedded') {
+      entry = entry
+        .replace('import { startWeb }', 'import { startEmbedded, webViewTransport }')
+        .replace('startWeb<string>', 'startEmbedded<string>')
+        .replace('      root,', '      root,\n      transport: webViewTransport(),')
+        .replace('Проверьте подключение к сети.', 'Откройте миниапп в приложении с поддержкой Sloy.')
+    }
     put('main.ts', entry)
     const safe = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     let html = read('templates/app/index.html').replace('Мой проект', () => safe)
+    // Keep one same-origin Wasm preload. Direct launches need it before any init message.
+    if (!pwa)
+      html = html
+        .replace(' media="(display-mode: standalone)"', '')
+        .replace(
+          /^    <(?:meta name="apple-mobile-web-app-capable"|link rel="(?:manifest|icon|apple-touch-icon)").*\r?\n/gm,
+          '',
+        )
     if (theme)
       html = html
         .replace('<html lang="ru">', '<html lang="ru" data-sl-theme="' + theme + '">')
         .replace('content="#f3f3f6"', 'content="' + colors[theme] + '"')
     put('index.html', html)
-    const manifest = JSON.parse(read('templates/app/public/manifest.webmanifest'))
-    if (theme) manifest.background_color = manifest.theme_color = colors[theme]
-    json('public/manifest.webmanifest', { ...manifest, name: title, short_name: title })
+    if (pwa) {
+      const manifest = JSON.parse(read('templates/app/public/manifest.webmanifest'))
+      if (theme) manifest.background_color = manifest.theme_color = colors[theme]
+      json('public/manifest.webmanifest', { ...manifest, name: title, short_name: title })
+    }
     const manifestApp = JSON.parse(read('templates/app/package.json'))
     if (template === 'app') manifestApp.scripts.add = 'node add.mjs'
+    if (target === 'embedded') {
+      manifestApp.scripts['dev:mock'] = manifestApp.scripts.dev + ' --mode mock'
+      const tsconfig = JSON.parse(read('templates/app/tsconfig.json'))
+      tsconfig.include.push('mock-host.ts')
+      json('tsconfig.json', tsconfig)
+    }
     json('package.json', {
       ...manifestApp,
-      sloy: { version, template, theme, ...(shaders && { shaders: true }), ...(compact && { compact }) },
+      sloy: {
+        version,
+        template,
+        theme,
+        ...(!pwa && { target }),
+        ...(shaders && { shaders: true }),
+        ...(compact && { compact }),
+      },
     })
     return out
   } catch (error) {

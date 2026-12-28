@@ -3,6 +3,8 @@ import type { EditorFactory } from './editor-model.js'
 import type { StorageOperation } from './store.js'
 import { h } from './dom.js'
 import { bindAppearance } from './style.js'
+import { reserve } from './session.js'
+import { storageNotice } from './storage-notice.js'
 import { toast } from './surfaces.js'
 import { requireStandalone, watchReleases } from './pwa.js'
 
@@ -21,6 +23,7 @@ type Mount = (
     editor?: EditorFactory
     recycleRowButtons?: boolean
     onStorageError(error: unknown, operation?: StorageOperation): void
+    signal?: AbortSignal
   },
 ) => Promise<Host>
 
@@ -51,39 +54,27 @@ export async function launchApp(
   },
 ) {
   if (!root) throw new Error('Нет корневого элемента Sloy')
-  bindAppearance()
+  const release = reserve(root.ownerDocument)
+  const appearance = bindAppearance()
+  const owner = new AbortController()
   let app: Host | undefined
+  const notices = storageNotice(() => app?.retry?.())
+  let releases: Awaited<ReturnType<typeof watchReleases>> | undefined
+  const clean = () => {
+    owner.abort()
+    releases?.dispose()
+    notices.dispose()
+    appearance.dispose()
+    release()
+  }
   const start = async () => {
     app = await mount(root, source, initial, {
       key,
       images,
       editor,
       recycleRowButtons,
-      onStorageError(error, operation = 'write') {
-        console.error(error)
-        const retry = app?.retry
-        const message = {
-          write: 'Не удалось сохранить данные на устройстве.',
-          load: 'Не удалось открыть данные на устройстве.',
-          search: 'Не удалось завершить поиск.',
-        }
-        toast(
-          message[operation],
-          retry && {
-            label: 'Повторить',
-            run: () =>
-              retry().then(
-                () => {
-                  if (operation === 'write') toast('Сохранено')
-                },
-                () => {
-                  /* already reported by the store */
-                },
-              ),
-          },
-          9000,
-        )
-      },
+      signal: owner.signal,
+      onStorageError: notices.report,
     })
   }
   const install = async () => {
@@ -117,14 +108,20 @@ export async function launchApp(
   try {
     if (development) await start()
     else {
-      await requireStandalone(start, install)
-      await watchReleases({
+      await requireStandalone(start, install, owner.signal)
+      releases = await watchReleases({
         installer: !app,
         beforeReload: () => app?.flush?.(),
-        onAvailable: apply => toast('Есть новая версия', { label: 'Обновить', run: apply }),
+        onAvailable: apply =>
+          toast('Есть новая версия', { label: 'Обновить', run: apply }, 3400, owner.signal),
       })
     }
   } catch (error) {
+    try {
+      await app?.dispose()
+    } finally {
+      clean()
+    }
     if (app) throw error
     root.replaceChildren(
       h(
@@ -134,5 +131,25 @@ export async function launchApp(
       ),
     )
   }
+  if (app) {
+    const mounted = app
+    const dispose = mounted.dispose.bind(mounted)
+    let done = false
+    let result: void | Promise<void>
+    mounted.dispose = () => {
+      if (done) return result
+      done = true
+      try {
+        const pending = dispose()
+        if (pending) return (result = pending.finally(clean))
+      } catch (error) {
+        clean()
+        throw error
+      }
+      clean()
+    }
+  }
+  // The installer has no returned host. Keep its display mode and update
+  // subscriptions for the document, including back-forward cache restores.
   return app
 }

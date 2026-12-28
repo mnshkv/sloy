@@ -1,40 +1,8 @@
 import { button, h, type Child } from './dom.js'
 import { backSwipe, closeSwipe, panX } from './gestures.js'
 import { observeViewport, type BarPreference, type SceneTraits } from './viewport.js'
-
-/** Keep platform Back tied to the model. An open native dialog owns its
- * higher-priority watcher. WebKit needs no duplicate history entries. */
-export function platformBack(enabled: () => boolean, back: () => unknown) {
-  let watcher: (EventTarget & { destroy(): void }) | undefined
-  let disposed = false
-  const refresh = () => {
-    if (disposed || !('CloseWatcher' in window)) return
-    if (!enabled()) {
-      watcher?.destroy()
-      watcher = undefined
-      return
-    }
-    if (watcher) return
-    const Watcher = window.CloseWatcher as new () => EventTarget & { destroy(): void }
-    watcher = new Watcher()
-    watcher.addEventListener('close', async () => {
-      watcher = undefined
-      try {
-        await back()
-      } finally {
-        refresh()
-      }
-    })
-  }
-  return {
-    refresh,
-    dispose() {
-      disposed = true
-      watcher?.destroy()
-      watcher = undefined
-    },
-  }
-}
+import { platformBack, type BackResult } from './back.js'
+export { platformBack } from './back.js'
 
 /** Keep a side toolbar at the edge while its page slides. The clipping
  * boundary belongs to the content, so even a partly revealed page can't
@@ -53,6 +21,7 @@ export interface SplitOptions {
   axis?: () => BarPreference
   splitAt?: number
   columnsAt?: number
+  externalBack?: boolean
   onBack: () => unknown
   onDismissSidebar: () => unknown
   onChange?: (traits: SceneTraits, previous: SceneTraits) => void
@@ -67,10 +36,8 @@ export class NavigationSplitView {
   private current: Column
   private sidebar: boolean
   private focused = false
-  private readonly back = platformBack(
-    () => this.overlay || this.detailOnly || (this.stacked && this.current !== 'sidebar'),
-    () => (this.overlay ? this.options.onDismissSidebar() : this.options.onBack()),
-  )
+  private readonly back?: ReturnType<typeof platformBack>
+  private pending?: Promise<unknown>
   private disposed = false
   traits!: SceneTraits
   get stacked() {
@@ -82,14 +49,34 @@ export class NavigationSplitView {
   get detailOnly() {
     return this.focused && !this.stacked && this.current === 'detail'
   }
+  get canGoBack() {
+    return (
+      !this.disposed && (this.overlay || this.detailOnly || (this.stacked && this.current !== 'sidebar'))
+    )
+  }
+  handleBack(): BackResult {
+    if (this.disposed || this.pending) return 'blocked'
+    if (!this.canGoBack) return 'unhandled'
+    const result = this.overlay ? this.options.onDismissSidebar() : this.options.onBack()
+    if (result instanceof Promise)
+      this.pending = result.finally(() => {
+        this.pending = undefined
+      })
+    return 'handled'
+  }
   get vertical() {
     return this.traits.axis === 'vertical'
   }
   constructor(private readonly options: SplitOptions) {
-    const { root, panes, onBack, onDismissSidebar } = options
+    const { root, panes } = options
     this.current = options.current
     this.sidebar = options.sidebar ?? true
-    this.backdrop = button(options.dismissLabel || 'Close sidebar', null, onDismissSidebar, 'sl-scrim')
+    const goBack = () => {
+      this.handleBack()
+      return this.pending
+    }
+    if (!options.externalBack) this.back = platformBack(() => this.canGoBack, goBack)
+    this.backdrop = button(options.dismissLabel || 'Close sidebar', null, goBack, 'sl-scrim')
     this.backdrop.tabIndex = -1
     root.classList.add('sl-split')
     for (const [column, el] of Object.entries(panes)) {
@@ -114,8 +101,8 @@ export class NavigationSplitView {
     // History entries in standalone WebKit trigger a second, system-owned
     // edge animation. Route changes stay internal on that platform.
     this.cleanups.push(
-      backSwipe(panes.detail, () => this.stacked && this.current === 'detail', onBack, panes.content),
-      backSwipe(panes.content, () => this.stacked && this.current === 'content', onBack, panes.sidebar),
+      backSwipe(panes.detail, () => this.stacked && this.current === 'detail', goBack, panes.content),
+      backSwipe(panes.content, () => this.stacked && this.current === 'content', goBack, panes.sidebar),
       panX(panes.sidebar, {
         direction: 'left',
         start: () => this.overlay,
@@ -126,7 +113,7 @@ export class NavigationSplitView {
         finish: (dx, v, cancel) => {
           panes.sidebar.removeAttribute('data-dragging')
           panes.sidebar.style.removeProperty('transform')
-          if (!cancel && this.overlay && (dx < -80 || v < -0.45)) onDismissSidebar()
+          if (!cancel && this.overlay && (dx < -80 || v < -0.45)) goBack()
         },
       }),
     )
@@ -144,9 +131,10 @@ export class NavigationSplitView {
     }
     window.addEventListener('resize', resize)
     this.cleanups.push(() => window.removeEventListener('resize', resize))
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       if (!this.disposed) root.classList.add('sl-mounted')
     })
+    this.cleanups.push(() => cancelAnimationFrame(frame))
   }
   private layout() {
     const { panes, root } = this.options
@@ -161,7 +149,7 @@ export class NavigationSplitView {
     if (panes.sidebar.inert !== !sidebar) panes.sidebar.inert = !sidebar
     if (panes.content.inert !== contentInert) panes.content.inert = contentInert
     if (panes.detail.inert !== detailInert) panes.detail.inert = detailInert
-    this.back.refresh()
+    this.back?.refresh()
   }
   select(column: Column, showSidebar = this.sidebar) {
     if (this.current === column && this.sidebar === showSidebar && (!this.focused || column === 'detail'))
@@ -186,7 +174,7 @@ export class NavigationSplitView {
   }
   dispose() {
     this.disposed = true
-    this.back.dispose()
+    this.back?.dispose()
     this.viewport.dispose()
     for (const cleanup of this.cleanups) cleanup()
     this.backdrop.remove()

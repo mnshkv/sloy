@@ -1,5 +1,6 @@
 import { button, h, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
+import { backOwner, type BackResult } from './back.js'
 export type DismissReason = 'button' | 'escape' | 'backdrop' | 'swipe'
 export type DismissGuard = (reason: DismissReason, signal: AbortSignal) => boolean | Promise<boolean>
 export type Surface = {
@@ -23,51 +24,89 @@ function focusContainer(el: HTMLDialogElement) {
 // gesture and an asynchronous dismissal policy without pulling either
 // dependency into applications that only open toolbar overflow menus.
 type DialogBehavior = {
-  mayDismiss: (reason: DismissReason) => boolean
+  mayDismiss: (reason: DismissReason) => boolean | 'pending'
   dispose: () => void
 }
+type Dialog = Surface & { show: (anchor?: HTMLElement) => void }
+const guardParents = /* @__PURE__ */ new WeakMap<AbortSignal, HTMLDialogElement>()
 function dialog(
   title: string,
   cls: string,
   onClose?: () => void,
   setup?: (el: HTMLDialogElement, close: () => void, swipe: () => boolean) => DialogBehavior,
-): Surface {
+): Dialog {
   const el = h('dialog', { class: 'sl-surface ' + cls, 'aria-label': title })
   document.body.append(el)
   let closed = false
+  let owner: ReturnType<typeof backOwner>
+  let release: (() => void) | undefined
   const close = () => {
     if (closed) return
     closed = true
     behavior?.dispose()
+    release?.()
+    release = owner = undefined
     if (el.open) el.close()
     el.remove()
     onClose?.()
   }
-  const mayDismiss = (reason: DismissReason): boolean =>
-    !closed &&
-    el.open &&
-    !el.querySelector(':scope > form[aria-busy="true"]') &&
+  const active = () => !closed && el.open && (!owner || (owner.enabled && owner.top?.el === el))
+  // Native inert suppresses user input. Also stop synthetic activation and
+  // form submission while suspended or beneath another modal.
+  const guard = (event: Event) => {
+    if (active()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  el.addEventListener('click', guard, true)
+  el.addEventListener('submit', guard, true)
+  const mayDismiss = (reason: DismissReason): boolean | 'pending' =>
+    active() &&
+    el.firstElementChild?.getAttribute('aria-busy') !== 'true' &&
     (behavior?.mayDismiss(reason) ?? true)
-  const behavior = setup?.(el, close, () => mayDismiss('swipe'))
+  const request = (reason: DismissReason): BackResult => {
+    const answer = mayDismiss(reason)
+    if (!answer) return 'blocked'
+    if (answer === true) close()
+    return 'handled'
+  }
+  const handleBack = () => request('escape')
+  const behavior = setup?.(
+    el,
+    () => {
+      if (active()) close()
+    },
+    () => mayDismiss('swipe') === true,
+  )
   el.addEventListener('cancel', event => {
     event.preventDefault()
-    if (mayDismiss('escape')) close()
+    if (active()) (owner?.handleBack ?? handleBack)()
   })
   el.addEventListener('close', close)
   el.addEventListener('click', e => {
     if (e.target !== el) return
     const r = el.getBoundingClientRect()
-    if (
-      (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) &&
-      mayDismiss('backdrop')
-    )
-      close()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      request('backdrop')
   })
   return {
     el,
     close,
+    show(anchor) {
+      if (closed || el.open) return
+      if (anchor) {
+        owner = backOwner(anchor)
+        release = owner?.present({ el, handleBack, close }, anchor)
+      }
+      try {
+        el.showModal()
+      } catch (error) {
+        close()
+        throw error
+      }
+    },
     dismiss: () => {
-      if (mayDismiss('button')) close()
+      request('button')
     },
   }
 }
@@ -77,39 +116,50 @@ export function surface(
   cls = '',
   onClose?: () => void,
   beforeDismiss?: DismissGuard,
-): Surface {
+): Dialog {
   return dialog(title, cls, onClose, (el, close, swipe) => {
     const owner = new AbortController()
+    if (beforeDismiss) guardParents.set(owner.signal, el)
     let asking = false
     const failed = (error: unknown) => {
-      if (!owner.signal.aborted) toast(error instanceof Error ? error.message : 'Не удалось закрыть окно')
+      toast(
+        error instanceof Error ? error.message : 'Не удалось закрыть окно',
+        undefined,
+        undefined,
+        owner.signal,
+      )
     }
-    const mayDismiss = (reason: DismissReason) => {
+    const mayDismiss = (reason: DismissReason): boolean | 'pending' => {
       if (asking) return false
+      asking = true
       let answer: boolean | Promise<boolean>
       try {
         answer = beforeDismiss?.(reason, owner.signal) ?? true
       } catch (error) {
+        asking = false
         failed(error)
         return false
       }
-      if (typeof answer === 'boolean') return answer
+      if (typeof answer === 'boolean') {
+        asking = false
+        return answer
+      }
       // Return the sheet to rest while a separate confirmation is on top.
       // A single accepted attempt invokes the owner's cancellation exactly once.
-      asking = true
       void answer
         .then(allowed => {
-          if (allowed) close()
+          if (allowed && !owner.signal.aborted) close()
         }, failed)
         .finally(() => {
           asking = false
         })
-      return false
+      return 'pending'
     }
     const detach = el.classList.contains('sl-sheet') ? sheetGesture(el, swipe, close) : undefined
     return {
       mayDismiss,
       dispose() {
+        guardParents.delete(owner.signal)
         owner.abort()
         detach?.()
       },
@@ -118,6 +168,8 @@ export function surface(
 }
 
 export type SheetOptions = {
+  /** An element in the scene or dialog which presents this sheet. */
+  owner?: HTMLElement
   label?: string
   cancel?: string
   /** A single confirmation that dismisses a sheet whose changes are already applied. */
@@ -196,7 +248,7 @@ export function sheet(
     }
   }
   focusContainer(dialog.el)
-  dialog.el.showModal()
+  dialog.show(options.owner)
   return dialog
 }
 
@@ -205,7 +257,11 @@ export function confirmAction(
   message: string,
   action: string,
   danger = true,
-  { cancelLabel = 'Отмена', signal }: { cancelLabel?: string; signal?: AbortSignal } = {},
+  {
+    cancelLabel = 'Отмена',
+    signal,
+    owner,
+  }: { cancelLabel?: string; signal?: AbortSignal; owner?: HTMLElement } = {},
 ) {
   return new Promise<boolean>(resolve => {
     if (signal?.aborted) return resolve(false)
@@ -233,7 +289,7 @@ export function confirmAction(
         ),
       ),
     )
-    box.el.showModal()
+    box.show(owner ?? (signal && guardParents.get(signal)))
     cancel.focus()
   })
 }
@@ -255,7 +311,7 @@ export type MenuItem = {
   hint?: string
   disabled?: boolean
 }
-export type Anchor = HTMLElement | { x: number; y: number }
+export type Anchor = HTMLElement | { x: number; y: number; owner?: HTMLElement }
 export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = '', onClose?: () => void) {
   return openPopup(anchor, body, title, cls, onClose, surface)
 }
@@ -266,7 +322,7 @@ function openPopup(
   title: string,
   cls: string,
   onClose: (() => void) | undefined,
-  open: (title: string, cls: string, onClose: () => void) => Surface,
+  open: (title: string, cls: string, onClose: () => void) => Dialog,
 ) {
   const rect = () =>
     anchor instanceof HTMLElement
@@ -318,7 +374,7 @@ function openPopup(
     frame.el.style.top = Math.max(top + 8, Math.min(y, top + vh - d - 10)) + 'px'
   }
   focusContainer(frame.el)
-  frame.el.showModal()
+  frame.show(anchor instanceof HTMLElement ? anchor : anchor.owner)
   place()
   observer.observe(frame.el)
   edges.observe(document.documentElement, {
@@ -390,21 +446,31 @@ export function menu(
 }
 
 let clearToast: undefined | (() => void)
-export function toast(message: string, action?: { label: string; run: () => unknown }, ms = 3400) {
+export function toast(
+  message: string,
+  action?: { label: string; run: () => unknown },
+  ms = 3400,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted) return
   clearToast?.()
   const el = h('div', { class: 'sl-toast', role: 'status' }, h('span', '', message))
   const clear = () => {
     el.remove()
     clearTimeout(timer)
+    signal?.removeEventListener('abort', clear)
+    if (clearToast === clear) clearToast = undefined
   }
   if (action)
     el.append(
       button(action.label, action.label, () => {
+        if (clearToast !== clear) return
         clear()
         action.run()
       }),
     )
   const timer = setTimeout(clear, ms)
   clearToast = clear
+  signal?.addEventListener('abort', clear, { once: true })
   ;(document.querySelector('dialog[open]:last-of-type') || document.body).append(el)
 }

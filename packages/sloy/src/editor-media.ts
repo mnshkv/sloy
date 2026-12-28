@@ -8,10 +8,11 @@ export function download(file: Blob, name: string) {
   h('a', { href: url, download: name }).click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
-export function shareText(title: string, text: string) {
+export function shareText(title: string, text: string, owner: HTMLElement, signal: AbortSignal) {
   if (typeof navigator.share === 'function') {
-    void requestPlatform({ share: { title, text } }).then(error => {
-      if (error && error !== 'cancelled') toast('Не удалось поделиться документом')
+    void requestPlatform({ share: { title, text } }, signal).then(error => {
+      if (error && error !== 'cancelled')
+        toast('Не удалось поделиться документом', undefined, undefined, signal)
     })
   } else {
     const area = h('textarea', {
@@ -21,7 +22,7 @@ export function shareText(title: string, text: string) {
       'aria-label': 'Текст документа',
     })
     area.value = text
-    sheet(
+    return sheet(
       'Поделиться',
       [
         area,
@@ -33,9 +34,10 @@ export function shareText(title: string, text: string) {
         ),
       ],
       {
+        owner,
         label: 'Копировать',
         submit: async () => {
-          if ((await requestPlatform({ copyText: text })) === null) return true
+          if ((await requestPlatform({ copyText: text }, signal)) === null || signal.aborted) return true
           area.focus()
           area.select()
           return false
@@ -56,7 +58,7 @@ export function pickFile(picked: (files: File[]) => void, kind: 'camera' | 'imag
 }
 
 /** The binary stays in IndexedDB until its placeholder approaches the viewport. */
-export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>) {
+export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>, signal: AbortSignal) {
   const card = h('div', { class: 'sl-file', contenteditable: 'false' })
   const image = file.mime.startsWith('image/') && file.mime !== 'image/svg+xml'
   const icon = h('span', { 'aria-hidden': true }, image ? '▧' : '↧')
@@ -68,6 +70,7 @@ export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>) 
   )
   card.append(label)
   let url: string | undefined,
+    preview: Surface | undefined,
     pending: Promise<Blob | undefined> | undefined,
     disposed = false
   const get = () => (pending ??= load().catch(() => undefined))
@@ -75,18 +78,24 @@ export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>) 
     const blob = await get()
     if (disposed) return
     if (!blob) {
-      toast('Вложение недоступно')
+      toast('Вложение недоступно', undefined, undefined, signal)
       return
     }
     if (image) {
       url ??= URL.createObjectURL(blob)
-      sheet(
+      preview = sheet(
         file.name,
         [
           h('img', { src: url, class: 'sl-full-image', alt: file.name }),
           button('Сохранить файл', 'Сохранить файл', () => download(blob, file.name), 'sl-button'),
         ],
-        { done: 'Готово' },
+        {
+          done: 'Готово',
+          owner: card,
+          onClose: () => {
+            preview = undefined
+          },
+        },
       )
     } else download(blob, file.name)
   }
@@ -120,6 +129,7 @@ export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>) 
     card,
     dispose() {
       disposed = true
+      preview?.close()
       observer?.disconnect()
       if (url) URL.revokeObjectURL(url)
     },
@@ -127,7 +137,7 @@ export function mediaView(file: FileRef, load: () => Promise<Blob | undefined>) 
 }
 
 type Stroke = { color: string; points: number[][] }
-export function sketch(attach: (files: File[]) => void) {
+export function sketch(attach: (files: File[]) => void, owner?: HTMLElement) {
   const canvas = h('canvas', { width: 1200, height: 880, 'aria-label': 'Область рисунка' })
   const ctx = canvas.getContext('2d')!
   let color = '#1d1b20',
@@ -200,6 +210,7 @@ export function sketch(attach: (files: File[]) => void) {
   }
   redraw()
   return sheet('Рисунок', [h('div', 'sl-drawing', canvas, colors)], {
+    owner,
     label: 'Вставить',
     submit: async () => {
       if (!history.length) throw new Error('Нарисуйте что-нибудь')
@@ -210,7 +221,7 @@ export function sketch(attach: (files: File[]) => void) {
   })
 }
 
-export function audioNote(attach: (files: File[]) => void) {
+export function audioNote(attach: (files: File[]) => void, owner?: HTMLElement) {
   const status = h('p', { role: 'status' }, 'Подключение микрофона…')
   let microphone: MediaStream | undefined,
     recorder: MediaRecorder | undefined,
@@ -220,6 +231,7 @@ export function audioNote(attach: (files: File[]) => void) {
     microphone?.getTracks().forEach(t => t.stop())
   }
   const dialog = sheet('Аудиозапись', [status], {
+    owner,
     label: 'Завершить',
     onClose: () => {
       closed = true
@@ -277,7 +289,7 @@ export function attachmentMenu(
       !!navigator.mediaDevices?.getUserMedia &&
         typeof MediaRecorder !== 'undefined' && {
           text: 'Записать аудио',
-          action: () => own(audioNote(attach)),
+          action: () => own(audioNote(attach, anchor)),
         },
     ],
     'Вложение',

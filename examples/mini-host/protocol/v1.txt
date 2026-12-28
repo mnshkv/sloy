@@ -1,0 +1,102 @@
+# Each packet is passed to the native implementation as an intact JSON string.
+# max and over pad a valid hello to 8192 and 8193 UTF-8 bytes.
+new A
+blocked back
+drop {]
+drop {"v":1,"sid":"first","type":"ready","canGoBack":false}
+drop {"v":2,"sid":"first","type":"hello"}
+drop {"v":"1","sid":"first","type":"hello"}
+drop {"v":true,"sid":"first","type":"hello"}
+drop {"v":1,"sid":false,"type":"hello"}
+drop {"v":1,"sid":"a/b","type":"hello"}
+drop {"v":1,"sid":"","type":"hello"}
+drop {"v":1,"sid":"first","type":"hello","extra":true}
+over {"v":1,"sid":"first","type":"hello"}
+max {"v":1,"sid":"first","type":"hello"}
+drop {"v":1,"sid":"first","type":"hello"}
+drop {"v":1,"sid":"other","type":"hello"}
+out {"v":1,"sid":"first","type":"init","appId":"agenda","scope":"account_A","appearance":"system"}
+blocked back
+drop {"v":1,"sid":"first","type":"navigation","canGoBack":true}
+drop {"v":1,"sid":"other","type":"ready","canGoBack":false}
+drop {"v":1,"sid":"first","type":"ready","canGoBack":"false"}
+drop {"v":1,"sid":"first","type":"ready","canGoBack":1}
+drop {"v":1,"sid":"first","type":"ready","canGoBack":null}
+in {"v":1,"sid":"first","type":"ready","canGoBack":false}
+drop {"v":1,"sid":"first","type":"ready","canGoBack":true}
+drop {"v":1,"sid":"first","type":"back","id":1}
+drop {"v":1,"sid":"first","type":"navigation","canGoBack":true,"unknown":1}
+drop {"v":1,"sid":"other","type":"navigation","canGoBack":true}
+in {"v":1,"sid":"first","type":"navigation","canGoBack":true}
+
+# A navigation update can arrive before a command reply. Nothing else may displace the request.
+out {"v":1,"sid":"first","type":"back","id":1}
+blocked back
+blocked close
+drop {"v":1,"sid":"first","type":"result","id":"1","value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":true,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":0,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":-1,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":1.25,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":2,"value":"handled"}
+drop {"v":1,"sid":"other","type":"result","id":1,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":"closed"}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":true}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":"handled","extra":{}}
+drop {"v":1,"sid":"first","type":"error","code":"storage_failed"}
+drop {"v":1,"sid":"first","type":"error","id":1,"code":"raw exception"}
+in {"v":1,"sid":"first","type":"navigation","canGoBack":false}
+blocked suspend
+in {"v":1,"sid":"first","type":"result","id":1,"value":"handled"}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":"handled"}
+out {"v":1,"sid":"first","type":"back","id":2}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":"unhandled"}
+in {"v":1,"sid":"first","type":"result","id":2,"value":"blocked"}
+
+# Suspend stops input even if persistence fails. Resume, flush and retry stay in this session.
+out {"v":1,"sid":"first","type":"suspend","id":3}
+in {"v":1,"sid":"first","type":"error","id":3,"code":"storage_failed"}
+out {"v":1,"sid":"first","type":"resume","id":4}
+in {"v":1,"sid":"first","type":"result","id":4,"value":"ok"}
+out {"v":1,"sid":"first","type":"flush","id":5}
+in {"v":1,"sid":"first","type":"error","id":5,"code":"storage_failed"}
+out {"v":1,"sid":"first","type":"retry","id":6}
+drop {"v":1,"sid":"first","type":"error","id":5,"code":"storage_failed"}
+in {"v":1,"sid":"first","type":"result","id":6,"value":"ok"}
+out {"v":1,"sid":"first","type":"setAppearance","id":7,"appearance":"dark"}
+in {"v":1,"sid":"first","type":"result","id":7,"value":"ok"}
+out {"v":1,"sid":"first","type":"suspend","id":8}
+in {"v":1,"sid":"first","type":"result","id":8,"value":"ok"}
+out {"v":1,"sid":"first","type":"resume","id":9}
+in {"v":1,"sid":"first","type":"result","id":9,"value":"ok"}
+
+# Only a matching close result authorizes normal destruction.
+out {"v":1,"sid":"first","type":"close","id":10}
+in {"v":1,"sid":"first","type":"result","id":10,"value":"blocked"}
+out {"v":1,"sid":"first","type":"back","id":11}
+in {"v":1,"sid":"first","type":"result","id":11,"value":"unhandled"}
+out {"v":1,"sid":"first","type":"close","id":12}
+drop {"v":1,"sid":"first","type":"result","id":12,"value":"ok"}
+in {"v":1,"sid":"first","type":"error","id":12,"code":"storage_failed"}
+out {"v":1,"sid":"first","type":"retry","id":13}
+in {"v":1,"sid":"first","type":"result","id":13,"value":"ok"}
+out {"v":1,"sid":"first","type":"close","id":14}
+drop {"v":1,"sid":"first","type":"result","id":12,"value":"closed"}
+drop {"v":1,"sid":"other","type":"result","id":14,"value":"closed"}
+in {"v":1,"sid":"first","type":"result","id":14,"value":"closed"}
+drop {"v":1,"sid":"first","type":"result","id":14,"value":"closed"}
+
+new B
+in {"v":1,"sid":"second","type":"hello"}
+out {"v":1,"sid":"second","type":"init","appId":"agenda","scope":"account_B","appearance":"system"}
+drop {"v":1,"sid":"first","type":"ready","canGoBack":true}
+in {"v":1,"sid":"second","type":"ready","canGoBack":false}
+out {"v":1,"sid":"second","type":"close","id":1}
+drop {"v":1,"sid":"first","type":"result","id":1,"value":"closed"}
+in {"v":1,"sid":"second","type":"result","id":1,"value":"closed"}
+
+new A
+in {"v":1,"sid":"third","type":"hello"}
+out {"v":1,"sid":"third","type":"init","appId":"agenda","scope":"account_A","appearance":"system"}
+in {"v":1,"sid":"third","type":"error","code":"mount_failed"}
+blocked close

@@ -9,7 +9,9 @@ import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge, type LocalUpdate } from './retained.js'
 import { button, h } from './dom.js'
-import { navigationContent, NavigationSplitView, platformBack, type Column } from './navigation.js'
+import { navigationContent, NavigationSplitView, type Column } from './navigation.js'
+import { sceneBack, type BackResult } from './back.js'
+export type { BackResult } from './back.js'
 import { backSwipe, motionTarget } from './gestures.js'
 import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
 import { confirmDiscard, sheetForm } from './surfaces.js'
@@ -75,6 +77,10 @@ type Underlay<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet
 type ContentScene<M> = Underlay<M> | { kind: 'alert'; base: Underlay<M>; alert: Alert<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
 export type SceneOptions = {
+  /** A container supplies Back events instead of the browser's CloseWatcher. */
+  externalBack?: boolean
+  onNavigationChange?: () => void
+  signal?: AbortSignal
   /** Maps stable Rust image names to URLs supplied by a bundler or the host. */
   images?: ImageAssets
   editor?: EditorFactory
@@ -90,11 +96,11 @@ export type SceneOptions = {
 }
 type Sink<M> = (event: UiEvent<M>) => void
 
-function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
+function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions, root: HTMLElement) {
   const content = h('div', 'sl-sheet-content')
   const tree = createView(content, sink, options)
   let model = initial,
-    disposing = false
+    disposing = true
   const dialog = sheetForm(initial.title, [content], {
     label: initial.confirmLabel || 'Готово',
     cancel: initial.cancelLabel,
@@ -104,7 +110,7 @@ function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
       return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
     },
     onClose: () => {
-      if (!disposing) sink({ action: model.cancel })
+      if (!disposing && !options.signal?.aborted) sink({ action: model.cancel })
     },
   })
   dialog.form.onsubmit = e => {
@@ -141,7 +147,8 @@ function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
     update(initial)
     if (initial.autofocus)
       content.querySelector<HTMLElement>('input[type=text],textarea')?.setAttribute('autofocus', '')
-    dialog.el.showModal()
+    dialog.show(root)
+    disposing = false
   } catch (error) {
     dispose()
     throw error
@@ -439,10 +446,12 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
     retiring = new Set<Layer>()
   let model: Stack<M>,
     axis: BarAxis = 'horizontal'
-  const pop = () => {
-    if (layers.length > 1) sink({ action: model.back })
+  const canGoBack = () => !root.hidden && layers.length > 1
+  const pop = (): BackResult => {
+    if (!canGoBack()) return 'unhandled'
+    sink({ action: model.back })
+    return 'handled'
   }
-  const platform = platformBack(() => !root.hidden && layers.length > 1, pop)
   const remove = (layer: Layer) => {
     if (retiring.delete(layer)) layer.host.dispose()
   }
@@ -465,6 +474,10 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
   root.replaceChildren()
   root.classList.add('sl-stack')
   return {
+    get canGoBack() {
+      return canGoBack()
+    },
+    handleBack: pop,
     axis(value: BarAxis) {
       axis = value
       for (const layer of layers) layer.host.axis(value)
@@ -472,7 +485,6 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
     suspend() {
       const top = layers.at(-1)
       if (top) top.host.el.inert = true
-      platform.refresh()
     },
     update(next: Stack<M>) {
       if (!next.pages.length) throw new Error('A navigation stack needs a root page')
@@ -503,7 +515,12 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
           const host = pageHost(sink, options, features)
           const layer: Layer = { id, host }
           if (i > 0)
-            layer.release = backSwipe(host.el, () => layers.at(-1) === layer, pop, layers[i - 1].host.el)
+            layer.release = backSwipe(
+              host.el,
+              () => !root.hidden && layers.at(-1) === layer,
+              pop,
+              layers[i - 1].host.el,
+            )
           host.el.dataset.route = id
           if (pushing && top) host.el.setAttribute('data-pushed', '')
           host.axis(axis)
@@ -535,10 +552,8 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
         heading.focus({ preventScroll: true })
       }
       if (oldLength !== layers.length) root.dataset.depth = String(layers.length)
-      platform.refresh()
     },
     dispose() {
-      platform.dispose()
       for (const layer of retiring) remove(layer)
       for (const layer of layers) unmount(layer, false)
       layers.length = 0
@@ -614,8 +629,15 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
   const changes = sceneChanges(options)
   let page: ReturnType<typeof pageHost<M>> | undefined
   let viewport: ReturnType<typeof observeViewport> | undefined
+  let enabled = true
   return {
+    canGoBack: false,
+    handleBack: (): BackResult => (enabled && !options.signal?.aborted ? 'unhandled' : 'blocked'),
+    setInputEnabled(value: boolean) {
+      enabled = value
+    },
     update(frame: Scene<M>) {
+      if (options.signal?.aborted) return
       const outer = frame.kind === 'themed' ? frame.base : frame
       if (outer.kind !== 'page' || outer.toolbar?.length) {
         const feature = outer.kind === 'page' ? 'toolbars' : outer.kind
@@ -623,6 +645,7 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
       }
       theme(frame.kind === 'themed' ? frame.theme : undefined)
       if (!page) {
+        enabled = true
         root.classList.add('sl-scene')
         page = pageHost(sink, options)
         viewport = showPage(root, page, options, changes)
@@ -637,6 +660,7 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
       viewport?.swapSide()
     },
     dispose() {
+      enabled = false
       changes?.reset()
       theme()
       viewport?.dispose()
@@ -657,6 +681,7 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
   let single: ReturnType<typeof pageHost<M>> | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
   let viewport: ReturnType<typeof observeViewport> | undefined
+  const back = sceneBack(root, () => stack, options)
   const needsEditor = (page: Page<M>) => page.toolbar?.some(tool => tool.editorCommand)
   const reset = () => {
     changes?.reset()
@@ -668,7 +693,13 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
     clearScene(root)
   }
   return {
+    get canGoBack() {
+      return back.canGoBack
+    },
+    handleBack: back.handleBack,
+    setInputEnabled: back.setInputEnabled,
     update(frame: Scene<M>) {
+      if (options.signal?.aborted) return
       const scene = frame.kind === 'themed' ? frame.base : frame
       if (scene.kind !== 'page' && scene.kind !== 'stack')
         throw new TypeError('Use @sloy/ui and base.css for ' + scene.kind)
@@ -676,7 +707,10 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
         throw new TypeError('Use @sloy/ui and base.css for editor commands')
       if (scene.kind === 'page' ? stack : single) reset()
       theme(frame.kind === 'themed' ? frame.theme : undefined)
-      if (!single && !stack) root.classList.add('sl-scene')
+      if (!single && !stack) {
+        back.mount()
+        root.classList.add('sl-scene')
+      }
       if (scene.kind === 'page') {
         if (!single) {
           single = pageHost(sink, options, stackPage, false)
@@ -697,6 +731,7 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
         }
         stack.update(scene)
       }
+      back.refresh()
       changes?.commit()
     },
     refresh() {
@@ -705,7 +740,10 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
     swapSide() {
       viewport?.swapSide()
     },
-    dispose: reset,
+    dispose() {
+      reset()
+      back.dispose()
+    },
   }
 }
 
@@ -718,6 +756,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   let split: NavigationSplitView | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
   let tabs: ReturnType<typeof tabHost<M>> | undefined
+  const back = sceneBack(root, () => stack ?? tabs ?? split, options)
   const theme = sceneTheme()
   const changes = sceneChanges(options)
   let current: BaseScene<M> | undefined
@@ -732,6 +771,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
       panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
     }
+    back.refresh()
     changes?.change(traits)
   }
   const reset = () => {
@@ -755,7 +795,13 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
     if (current?.kind === 'split') sink({ action: current[kind] })
   }
   return {
+    get canGoBack() {
+      return back.canGoBack
+    },
+    handleBack: back.handleBack,
+    setInputEnabled: back.setInputEnabled,
     update(frame: Scene<M>) {
+      if (options.signal?.aborted) return
       const outer = frame.kind === 'themed' ? frame.base : frame
       const content = outer.kind === 'alert' ? outer.base : outer
       const alert = outer.kind === 'alert' ? outer.alert : undefined
@@ -778,7 +824,10 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         form.dispose()
         form = undefined
       }
-      if (!current) root.classList.add('sl-scene')
+      if (!current) {
+        back.mount()
+        root.classList.add('sl-scene')
+      }
       current = scene
       if (scene.kind === 'page') {
         if (!single) {
@@ -807,6 +856,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
           }
           split = new NavigationSplitView({
             ...options,
+            externalBack: true,
             root,
             current: scene.current,
             sidebar: scene.showSidebar,
@@ -822,12 +872,13 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       }
       if (presented) {
         if (form) form.update(presented)
-        else form = sheetHost(presented, sink, options)
+        else form = sheetHost(presented, sink, options, root)
       }
       if (alert) {
         if (prompt) prompt.update(alert)
-        else prompt = alertHost(alert, sink)
+        else prompt = alertHost(alert, sink, root, options.signal)
       }
+      back.refresh()
       changes?.commit()
     },
     swapSide() {
@@ -838,7 +889,10 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       viewport?.refresh()
       split?.refresh()
     },
-    dispose: reset,
+    dispose() {
+      reset()
+      back.dispose()
+    },
   }
 }
 
@@ -860,14 +914,18 @@ export async function mountSceneHost<M>(
   options: SceneOptions,
   create: typeof createScene,
 ) {
-  const bridge = await sceneBridge<M, UiEvent<M>, Scene<M>>(source)
+  const bridge = await sceneBridge<M, UiEvent<M>, Scene<M>>(source, false, options.signal)
+  options.signal?.throwIfAborted()
+  let disposed = false
   const dispatch = (event: UiEvent<M>) => {
-    bridge.update(event, scene.update)
+    if (!disposed) bridge.update(event, scene.update)
   }
   const scene = create<M>(root, dispatch, options)
   try {
     dispatch({ action: initial })
   } catch (error) {
+    disposed = true
+    bridge.clear()
     scene.dispose()
     throw error
   }
@@ -875,7 +933,14 @@ export async function mountSceneHost<M>(
     dispatch,
     refresh: scene.refresh,
     swapSide: scene.swapSide,
+    get canGoBack() {
+      return !disposed && scene.canGoBack
+    },
+    handleBack: scene.handleBack,
+    setInputEnabled: scene.setInputEnabled,
     dispose: () => {
+      if (disposed) return
+      disposed = true
       bridge.clear()
       scene.dispose()
     },
@@ -907,29 +972,45 @@ export async function mountLocalHost<M, S = unknown>(
   options: LocalSceneOptions,
   create: typeof createScene,
 ) {
-  const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(source)
+  const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(
+    source,
+    false,
+    options.signal,
+  )
+  options.signal?.throwIfAborted()
+  let disposed = false
   const storage = options.storage ?? localStorage
   const key = options.key
   let saved = storage.getItem(key)
-  const dispatch = (event: UiEvent<M> | { restore: S }) => {
-    const frame = bridge.update(event, scene.update)
-    if (!('snapshot' in frame)) return
-    const next = JSON.stringify(frame.snapshot)
+  let pending: { text: string; version?: string | null; reason: unknown } | undefined
+  function persist(text: string, version?: string | null) {
     try {
-      if (next !== saved) {
-        storage.setItem(key, next)
-        saved = next
+      if (text !== saved) {
+        storage.setItem(key, text)
+        saved = text
       }
-      bridge.saved(frame.snapshotVersion)
-    } catch (error) {
-      if (options.onStorageError) options.onStorageError(error)
-      else throw error
+      pending = undefined
+      bridge.saved(version)
+    } catch (reason) {
+      pending = { text, version, reason }
+      if (options.onStorageError) options.onStorageError(reason)
+      else throw reason
     }
+  }
+  const dispatch = (event: UiEvent<M> | { restore: S }) => {
+    if (disposed) return
+    const frame = bridge.update(event, scene.update)
+    // A retained model omits the snapshot only when it matches the last
+    // acknowledged version. Reverting an unsaved edit must cancel its retry.
+    if ('snapshot' in frame) persist(JSON.stringify(frame.snapshot), frame.snapshotVersion)
+    else if (frame.snapshotVersion != null) pending = undefined
   }
   const scene = create<M>(root, dispatch, options)
   try {
     dispatch(saved === null ? { action: initial } : { restore: JSON.parse(saved) })
   } catch (error) {
+    disposed = true
+    bridge.clear()
     scene.dispose()
     throw error
   }
@@ -937,7 +1018,25 @@ export async function mountLocalHost<M, S = unknown>(
     dispatch,
     refresh: scene.refresh,
     swapSide: scene.swapSide,
+    get canGoBack() {
+      return !disposed && scene.canGoBack
+    },
+    handleBack: scene.handleBack,
+    setInputEnabled: scene.setInputEnabled,
+    get dirty() {
+      return !!pending
+    },
+    async flush() {
+      if (pending) throw pending.reason
+    },
+    async retry() {
+      if (disposed || !pending) return
+      persist(pending.text, pending.version)
+      if (pending) throw pending.reason
+    },
     dispose: () => {
+      if (disposed) return
+      disposed = true
       bridge.clear()
       scene.dispose()
     },

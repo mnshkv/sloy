@@ -11,11 +11,13 @@ for (const file of readdirSync(join(root, 'src')).filter(f => f.endsWith('.css')
   cpSync(join(root, 'src', file), join(dest, file))
 for (const file of ['offline.mjs', 'offline.d.mts', 'worker.js', 'README.md'])
   cpSync(join(root, file), join(dest, file))
+cpSync('LICENSE', join(dest, 'LICENSE'))
 const publish = {
   ...manifest,
   types: './index.d.ts',
   exports: {
     '.': { types: './index.d.ts', import: './index.js' },
+    './host': { types: './host.d.ts', import: './host.js' },
     './page': { types: './page.d.ts', import: './page.js' },
     './page.css': './page.css',
     './page-themes.css': './page-themes.css',

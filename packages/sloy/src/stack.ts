@@ -13,6 +13,7 @@ import {
   createStackScene,
   mountLocalHost,
   mountSceneHost,
+  type BackResult,
   type SceneOptions as FullOptions,
   type Page as FullPage,
   type Tool as FullTool,
@@ -37,7 +38,15 @@ export function createScene<M>(
   root: HTMLElement,
   sink: (event: UiEvent<M>) => void,
   options: SceneOptions = {},
-): { update(frame: Scene<M>): void; refresh(): void; swapSide(): void; dispose(): void } {
+): {
+  update(frame: Scene<M>): void
+  refresh(): void
+  swapSide(): void
+  readonly canGoBack: boolean
+  handleBack(): BackResult
+  setInputEnabled(enabled: boolean): void
+  dispose(): void
+} {
   return createStackScene(root, sink, options)
 }
 

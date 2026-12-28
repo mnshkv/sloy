@@ -327,6 +327,7 @@ class Editor {
       const media = mediaView(
         file,
         () => this.options.file?.(this.collection, file.id) ?? Promise.resolve(undefined),
+        this.cleanup.signal,
       )
       this.media.set(b.id, media)
       row.append(media.card)
@@ -755,6 +756,7 @@ class Editor {
       })
       this.own(
         sheet('Ссылка', [value], {
+          owner: this.content,
           label: 'Вставить',
           submit: () => {
             const href = linkURL(value.value)
@@ -852,7 +854,7 @@ class Editor {
   private attach = (files: File[]) => {
     if (this.disposed || !files.length) return
     if (!this.options.submit) {
-      toast('Для вложений подключите хранилище')
+      toast('Для вложений подключите хранилище', undefined, undefined, this.cleanup.signal)
       return
     }
     const data: FileWrite[] = []
@@ -894,6 +896,7 @@ class Editor {
       modal.ok.disabled = !matches.length
     }
     const modal = sheet('Найти', [input, count], {
+      owner: this.content,
       label: 'Перейти',
       submit: () => {
         if (!matches.length) return false
@@ -933,14 +936,21 @@ class Editor {
         if (anchor) this.own(attachmentMenu(anchor, this.attach, this.own))
         break
       case 'draw':
-        this.own(sketch(this.attach))
+        this.own(sketch(this.attach, this.content))
         break
       case 'find':
         this.find()
         break
-      case 'share':
-        shareText(this.blocks[0].text.trim() || 'Документ', this.blocks.map(plain).join('\n'))
+      case 'share': {
+        const dialog = shareText(
+          this.blocks[0].text.trim() || 'Документ',
+          this.blocks.map(plain).join('\n'),
+          this.content,
+          this.cleanup.signal,
+        )
+        if (dialog) this.own(dialog)
         break
+      }
       case 'done':
         ;(document.activeElement as HTMLElement | null)?.blur()
         break

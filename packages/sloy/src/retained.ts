@@ -145,8 +145,9 @@ function sceneOf<M>(frame: Scene<M> | LocalUpdate<M, unknown>): Scene<M> {
 export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unknown> | { unchanged: true }>(
   source: ModuleSource,
   acceptDeltas = false,
+  signal?: AbortSignal,
 ) {
-  const bridge = await openBridge<E, F>(source)
+  const bridge = await openBridge<E, F>(source, signal)
   let parts = emptyParts<M>()
   let snapshot: string | undefined
   let acknowledged = false

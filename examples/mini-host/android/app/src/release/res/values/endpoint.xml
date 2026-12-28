@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mini_origin" translatable="false">https://mini.example.invalid</string>
+</resources>

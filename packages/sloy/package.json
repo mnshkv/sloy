@@ -1,9 +1,10 @@
 {
   "name": "@sloy/ui",
-  "version": "0.2.0-alpha.2",
+  "version": "0.2.0-alpha.3",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./host": "./src/host.ts",
     "./page": "./src/page.ts",
     "./page.css": "./src/page.css",
     "./page-themes.css": "./src/page-themes.css",
@@ -18,7 +19,7 @@
     "./offline": "./offline.mjs"
   },
   "description": "Adaptive web views, gestures and a WebAssembly host for Sloy",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "sideEffects": [
     "**/*.css"
   ]

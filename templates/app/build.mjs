@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, readFileSync } from 'node:fs'
-import { buildOffline } from '@sloy/ui/offline'
 import { build } from 'vite'
 import { webTargets } from './web-targets.mjs'
 import { wasmPaths } from './wasm-paths.mjs'
 
+const { sloy } = JSON.parse(readFileSync('package.json', 'utf8'))
+const mode = sloy?.target === undefined ? 'pwa' : sloy.target
+if (!['pwa', 'web', 'embedded'].includes(mode))
+  throw new Error('Выберите sloy.target pwa, web или embedded')
+
 if (process.argv[2] === 'wasm') {
   const target = 'wasm32-unknown-unknown'
-  const { sloy } = JSON.parse(readFileSync('package.json', 'utf8'))
   const result = spawnSync(
     'cargo',
     [
@@ -36,6 +39,9 @@ if (process.argv[2] === 'wasm') {
   copyFileSync(from, 'public/app.wasm')
 } else if (process.argv[2] === 'web') {
   await build({ base: './', build: webTargets })
-  const { hash } = buildOffline()
-  console.log('PWA', hash)
+  if (mode === 'pwa') {
+    const { buildOffline } = await import('@sloy/ui/offline')
+    const { hash } = buildOffline()
+    console.log('PWA', hash)
+  }
 } else throw new Error('Use npm run build')

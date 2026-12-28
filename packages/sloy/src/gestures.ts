@@ -1,3 +1,5 @@
+import { backOwner } from './back.js'
+import type { Anchor } from './surfaces.js'
 const edge = 28
 type Pan = {
   start?: (touch: Touch) => boolean
@@ -212,17 +214,14 @@ export function backSwipe(
       }
   }
   let completing = false
+  const allowed = () => {
+    const owner = backOwner(panel)
+    return (!owner || (owner.enabled && !owner.top)) && canPop()
+  }
   const dispose = panX(panel, {
     direction: 'right',
     start: p => {
-      if (
-        completing ||
-        p.clientX < 0 ||
-        p.clientX >= edge ||
-        !canPop() ||
-        document.querySelector('dialog[open]')
-      )
-        return false
+      if (completing || p.clientX < 0 || p.clientX >= edge || !allowed()) return false
       front = motionTarget(panel)
       behind = under && motionTarget(under)
       width = front.clientWidth
@@ -230,7 +229,7 @@ export function backSwipe(
       return width > 0
     },
     move: x => {
-      if (!canPop()) {
+      if (!allowed()) {
         release()
         return
       }
@@ -247,7 +246,7 @@ export function backSwipe(
       const commit = !cancel && x > 18 && velocity > -0.4 && (x > width * 0.34 || velocity > 0.52)
       completing = true
       try {
-        if (commit && canPop()) await onPop()
+        if (commit && allowed()) await onPop()
       } finally {
         completing = false
         release()
@@ -266,11 +265,7 @@ export function backSwipe(
 /** Present one contextual command menu from touch, pen, mouse or a keyboard.
  * Do not claim a pan, text selection, a second finger or a cancelled touch.
  * Event listeners belong to the element, never to a per-row global listener. */
-export function contextActions(
-  node: HTMLElement,
-  open: (anchor: HTMLElement | { x: number; y: number }) => void,
-  delay = 470,
-) {
+export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void, delay = 470) {
   const controller = new AbortController(),
     { signal } = controller
   let timer: ReturnType<typeof setTimeout> | undefined,
@@ -280,12 +275,14 @@ export function contextActions(
     clearTimeout(timer)
     hold = undefined
   }
-  const show = (anchor: HTMLElement | { x: number; y: number }) => {
+  const show = (anchor: Anchor) => {
     clear()
     if (!node.isConnected || node.closest('[inert]') || document.hidden) return
     suppressUntil = performance.now() + 850
     closeSwipe()
-    open(anchor)
+    // Pointer coordinates position the popup, but its owner is still the
+    // originating row, which can belong to a tab or to another dialog.
+    open(anchor instanceof HTMLElement ? anchor : { ...anchor, owner: node })
   }
   node.setAttribute('data-context-actions', '')
   node.setAttribute('aria-haspopup', 'menu')

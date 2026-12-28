@@ -3,6 +3,7 @@ import { setSymbol, type SymbolContent } from './symbol.js'
 import type { Stack, Page } from './scene.js'
 import type { BarAxis, SceneTraits } from './viewport.js'
 import type { UiEvent } from './view.js'
+import type { BackTarget } from './back.js'
 
 export type Tab<M> = { id: string; label: string; symbol: SymbolContent; on: M; badge?: string }
 export type Tabs<M> = {
@@ -13,7 +14,7 @@ export type Tabs<M> = {
   content: Stack<M> | ({ kind: 'page' } & Page<M>)
 }
 type Sink<M> = (event: UiEvent<M>) => void
-type Panel<M> = {
+type Panel<M> = BackTarget & {
   update(model: Stack<M>): void
   axis(value: BarAxis): void
   suspend(): void
@@ -54,6 +55,9 @@ export function tabHost<M>(
     button.onclick = () => sink({ action })
     return {
       button,
+      get panel() {
+        return panel
+      },
       update(item: Tab<M>, selected: boolean) {
         action = item.on
         if (label.textContent !== item.label) label.textContent = item.label
@@ -119,6 +123,12 @@ export function tabHost<M>(
   root.classList.add('sl-tabs')
   root.replaceChildren(bar)
   return {
+    get canGoBack() {
+      return current?.panel?.canGoBack ?? false
+    },
+    handleBack() {
+      return current?.panel?.handleBack() ?? 'unhandled'
+    },
     layout(traits: SceneTraits) {
       axis = traits.axis
       // The unfolded inner display in portrait has room for two columns,
@@ -177,6 +187,7 @@ export function tabHost<M>(
     },
     dispose() {
       for (const entry of entries.values()) entry.dispose()
+      current = undefined
       entries.clear()
       bar.remove()
       root.classList.remove('sl-tabs')

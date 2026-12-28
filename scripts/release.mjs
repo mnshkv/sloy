@@ -40,13 +40,14 @@ export function releaseMetadata(root, commit) {
   }
   const base = join(root, 'docs/releases', tag)
   assert(read(base + '.md').trim(), 'Missing release notes')
-  const { report = null } = JSON.parse(read(base + '.json'))
+  const { report = null, developerKit = false } = JSON.parse(read(base + '.json'))
+  assert.equal(typeof developerKit, 'boolean')
   if (report !== null) {
     assert.deepEqual(Object.keys(report).sort(), ['previous', 'revision', 'series'])
     for (const name of [report.series, report.previous]) assert.match(name, /^[a-z0-9][a-z0-9-]*$/)
     assert.match(report.revision, sha)
   }
-  return { version, tag, commit, report }
+  return { version, tag, commit, report, ...(developerKit ? { developerKit } : {}) }
 }
 
 function bundles(version) {
@@ -56,8 +57,15 @@ function bundles(version) {
     'sloy-sdk-' + version + '.tgz',
   ]
 }
-export function payloads({ version, report }) {
-  return [...bundles(version), ...(report ? [reportZip] : []), 'release.json']
+const siteZip = 'sloy-website.zip'
+const initializer = version => 'create-sloy-' + version + '.tgz'
+export function payloads({ version, report, developerKit }) {
+  return [
+    ...bundles(version),
+    ...(report ? [reportZip] : []),
+    ...(developerKit ? [initializer(version), siteZip, 'LICENSE.txt'] : []),
+    'release.json',
+  ]
 }
 
 // Never use paths from a downloaded checksum file as filesystem input.
@@ -141,7 +149,12 @@ function prepare(offline) {
   mkdirSync(parent, { recursive: true })
   assert(!existsSync(destination), 'Release directory already exists ' + destination)
   const temp = mkdtempSync(join(tmpdir(), 'sloy-candidate-'))
-  const env = { ...process.env, CI: '1', COPYFILE_DISABLE: '1' }
+  const env = {
+    SLOY_SITE_URL: 'https://mnshkv.github.io/sloy/',
+    ...process.env,
+    CI: '1',
+    COPYFILE_DISABLE: '1',
+  }
   if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
   if (offline) Object.assign(env, { CARGO_NET_OFFLINE: 'true', npm_config_offline: 'true' })
   const run = (cwd, bin, ...args) => execFileSync(bin, args, { cwd, env, stdio: 'inherit' })
@@ -156,9 +169,9 @@ function prepare(offline) {
     assert.deepEqual(releaseMetadata(src, commit), meta)
     if (meta.report) packReport(run, src, stage, temp, meta.report)
 
-    run(src, process.execPath, '--test', 'scripts/release.test.mjs')
     npm('ci', '--no-fund', '--no-audit', ...(offline ? ['--offline'] : []))
-    for (const task of ['build:ui', 'lint', 'format:check']) npm('run', task)
+    if (meta.developerKit) npm('run', 'site:setup')
+    npm('run', 'build:ui')
     run(
       src,
       'cargo',
@@ -171,11 +184,18 @@ function prepare(offline) {
       '-D',
       'warnings',
     )
-    run(src, 'cargo', 'test', '--locked', '-p', 'sloy', '--features', 'serde-json-input')
-    npm('test')
-    npm('run', 'test:sdk')
-    run(src, process.execPath, 'scripts/bundle.mjs')
-    npm('run', 'verify:bundle', ...(offline ? ['--', '--offline'] : []))
+    const stages = meta.developerKit ? ['all'] : ['pr', 'sdk']
+    run(src, process.execPath, 'scripts/ci.mjs', ...stages, ...(offline ? ['--offline'] : []))
+    if (meta.developerKit) {
+      const dist = join(src, 'website/dist')
+      const tar = initializer(meta.version)
+      const archive = join(src, 'artifacts/create-sloy', tar)
+      assert(readFileSync(join(dist, meta.tag, tar)).equals(readFileSync(archive)))
+      copyFileSync(archive, join(stage, tar))
+      copyFileSync(join(src, 'LICENSE'), join(stage, 'LICENSE.txt'))
+      run(dist, 'zip', '-Xqr', join(stage, siteZip), '.')
+      run(src, 'unzip', '-tq', join(stage, siteZip))
+    }
 
     const out = join(src, 'artifacts/next')
     const archives = bundles(meta.version)

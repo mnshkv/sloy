@@ -83,3 +83,11 @@ await launchApp(mountLocal, { key: 'trips.v1', development: import.meta.env.DEV 
 ## Полная библиотека
 
 Для нескольких колонок, вкладок, отдельных меню, модальных окон, изображений и шейдеров подключите `@sloy/ui` и `@sloy/ui/scenes.css`. Для `toolSurface` и редактора документов замените `scenes.css` на `base.css`. При использовании встроенных тем замените `page-themes.css` или `stack-themes.css` на `@sloy/ui/themes.css`. Если проект создан генератором в режиме `--compact`, включите возможности Cargo по умолчанию для `sloy`, убрав `default-features = false` из `Cargo.toml`, и выполните `npm pkg delete sloy.compact`. Редактор документов дополнительно требует `editor: documentEditor()` в параметрах `launchApp` при использовании `mountLocal`. В `mountRecords` редактор встроен. [Примеры на Rust и TypeScript](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/DOCUMENTS.md). Если Rust передал неподдерживаемый элемент, веб-слой сообщит его тип и нужный импорт.
+
+## Миниаппы
+
+В `@sloy/ui/host` доступны `startWeb`, `startEmbedded` и `webViewTransport`. Первый аргумент начальной функции — `mountLocal`, `mountRecords` или `mountApplication` из нужного профиля. Владелец ждёт `session.ready`, передаёт системный Back в `session.handleBack()` и дожидается `closed` от `session.close()` перед выходом. Встроенное приложение читает данные только после получения контекста контейнера. См. `docs/MINIAPPS.md` в SDK.
+
+## Лицензия
+
+Sloy использует условия MIT с дополнительным ограничением для Anthropic в отношении Claude. Разработчикам разрешены Claude Code и Claude API. Сохраняйте полный текст `LICENSE` из комплекта поставки.

@@ -1,0 +1,28 @@
+.sloy-launch-error {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  min-height: 100%;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  color: var(--sl-text);
+  text-align: center;
+}
+
+.sloy-launch-error p {
+  max-width: 30ch;
+  margin: 0;
+}
+
+.sloy-launch-error button {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

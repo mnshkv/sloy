@@ -693,7 +693,190 @@ async function checkThemeGuide(cwd) {
   })
 }
 
-try {
+// A01. Keep the directory name constant so storage and Cargo identities must
+// match across modes, and reject bad arguments before touching the filesystem.
+function checkTargets(run) {
+  const path = join(temp, 'Target')
+  const read = file => readFileSync(join(path, file), 'utf8')
+  const check = (target, template, compact = false, theme = 'hig') => {
+    const pwa = target === 'pwa'
+    const meta = JSON.parse(read('package.json'))
+    assert.deepEqual(meta.sloy, {
+      version,
+      template,
+      theme,
+      ...(compact && { compact: true }),
+      ...(!pwa && { target }),
+    })
+    const entry = read('main.ts')
+    const html = read('index.html')
+    const key = entry.match(/key: '([^']+)'/)?.[1]
+    assert(key)
+    assert.equal((html.match(/data-sloy-wasm/g) || []).length, 1)
+    assert.equal(html.includes('media="(display-mode: standalone)"'), pwa)
+    assert.equal(html.includes('manifest.webmanifest'), pwa)
+    assert.equal(html.includes('apple-mobile-web-app-capable'), pwa)
+    assert(html.includes('charset="utf-8"') && html.includes('viewport-fit=cover'))
+    assert(html.includes('data-sl-theme="' + theme + '"'))
+    for (const file of [
+      'manifest.webmanifest',
+      'icon.svg',
+      'icon-192.png',
+      'icon-512.png',
+      'apple-touch-icon.png',
+    ])
+      assert.equal(existsSync(join(path, 'public', file)), pwa)
+    assert.equal(entry.includes('launchApp('), pwa)
+    assert.equal(entry.includes('startWeb<string>('), target === 'web')
+    assert.equal(entry.includes('startEmbedded<string>('), target === 'embedded')
+    assert.equal(entry.includes('webViewTransport()'), target === 'embedded')
+    assert.equal(existsSync(join(path, 'mock-host.ts')), target === 'embedded')
+    assert.equal(!!meta.scripts['dev:mock'], target === 'embedded')
+    if (!pwa) {
+      assert(entry.includes("from '@sloy/ui/host'") && entry.includes('await session.ready'))
+      assert(!/navigator\.standalone|development:|launchApp/.test(entry))
+      assert(html.includes('<link rel="preload" as="fetch" href="./app.wasm" data-sloy-wasm>'))
+    }
+    const model = [key, read('Cargo.toml'), read('src/lib.rs')]
+    rmSync(path, { recursive: true })
+    return { model, entry, html, meta }
+  }
+  const direct = ['web', 'embedded']
+  for (const [verb, template] of [
+    ['new', 'app'],
+    ['create', 'stack'],
+  ]) {
+    for (const args of [
+      ['--target'],
+      ['--target', ''],
+      ['--target', 'other'],
+      ['--target', '--compact'],
+      ['--target', 'pwa', '--target', 'web'],
+      ['--target', 'web', '--target', 'web'],
+    ]) {
+      assert.throws(() => run(temp, verb, path, ...args), /--target/)
+      assert(!existsSync(path))
+    }
+    run(temp, verb, path)
+    const old = check('pwa', template)
+    run(temp, verb, path, '--target', 'pwa')
+    assert.deepEqual(check('pwa', template), old)
+    for (const target of direct) {
+      run(temp, verb, path, '--target', target)
+      assert.deepEqual(check(target, template).model, old.model)
+    }
+  }
+  for (const target of ['', null, false, 'unknown']) {
+    assert.throws(() => createApp(path, { target }), /target/)
+    assert(!existsSync(path))
+  }
+  const options = { template: 'stack', compact: true, theme: 'material3' }
+  createApp(path, options)
+  const old = check('pwa', 'stack', true, 'material3')
+  createApp(path, { ...options, target: 'pwa' })
+  assert.deepEqual(check('pwa', 'stack', true, 'material3'), old)
+  for (const target of direct) {
+    createApp(path, { ...options, target })
+    const stack = check(target, 'stack', true, 'material3')
+    assert.deepEqual(stack.model, old.model)
+    assert(stack.entry.includes("from '@sloy/ui/stack'"))
+    for (const [template, mount] of [
+      ['tabs', 'mountApplication'],
+      ['notes', 'mountRecords'],
+      ['minimal', 'mountLocal'],
+    ]) {
+      createApp(path, { target, template, compact: template === 'minimal' })
+      const result = check(target, template, template === 'minimal')
+      assert(result.entry.includes('(' + mount + ','))
+      if (template === 'minimal') assert(result.entry.includes("from '@sloy/ui/page'"))
+    }
+    assert.throws(
+      () => run(temp, 'create', path, '--target', target, '--compact', '--shaders'),
+      /--compact/,
+    )
+    assert(!existsSync(path))
+  }
+  console.log('A01 · CLI targets and stable project identities passed')
+}
+
+// Exercise the actual Vite plugin with the generated transport. Production
+// must not start a synthetic account, even when a dev URL is bookmarked.
+async function checkEmbeddedPreview() {
+  const cwd = createApp(join(temp, 'Preview'), { template: 'stack', compact: true, target: 'embedded' })
+  writeFileSync(join(cwd, 'public/custom.txt'), 'Пользовательский файл')
+  runNpm(cwd, 'ci', '--no-audit', '--no-fund', '--prefer-offline')
+  runNpm(cwd, 'run', 'build')
+  const dist = join(cwd, 'dist')
+  assert.equal(readFileSync(join(dist, 'custom.txt'), 'utf8'), 'Пользовательский файл')
+  for (const file of [
+    'manifest.webmanifest',
+    'icon.svg',
+    'icon-192.png',
+    'icon-512.png',
+    'apple-touch-icon.png',
+    'sw.js',
+    'release.json',
+    'mock-host.ts',
+  ])
+    assert(!existsSync(join(dist, file)), file)
+  for (const file of readdirSync(join(dist, 'assets')).filter(file => file.endsWith('.js')))
+    assert.doesNotMatch(
+      readFileSync(join(dist, 'assets', file), 'utf8'),
+      /sloy-host|mock-host|Имитатор WebView/,
+    )
+  const browser = await webkit.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 382, height: 678 } })
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.setDefaultTimeout(9000)
+    const panel = page.locator('details').filter({ hasText: 'Имитатор WebView' })
+    async function withoutHost(url) {
+      await page.goto(url)
+      await page.getByRole('button', { name: 'Повторить', exact: true }).waitFor()
+      assert.equal(await panel.count(), 0)
+      assert(!(await page.evaluate(() => 'sloyHost' in window)))
+    }
+    await withBuild(dist, url => withoutHost(url + '?sloy-host=mock'))
+    for (const mode of ['development', 'mock']) {
+      const server = await createServer({
+        root: cwd,
+        mode,
+        server: { host: '127.0.0.1', port: 0 },
+        logLevel: 'error',
+      })
+      try {
+        await server.listen()
+        const url = server.resolvedUrls.local[0]
+        if (mode === 'development') await withoutHost(url)
+        await page.goto(mode === 'mock' ? url : url + '?sloy-host=mock')
+        await page.getByRole('textbox').waitFor()
+        await panel.locator('summary').click()
+        const action = name => panel.getByRole('button', { name, exact: true }).click()
+        await action('Тёмная')
+        await page.locator('html[data-theme=dark]').waitFor({ state: 'attached' })
+        const input = page.getByRole('textbox')
+        await input.fill('Один')
+        await input.press('Enter')
+        await page.getByRole('button', { name: 'Изменить список' }).click()
+        await page.getByRole('textbox', { name: 'Пункт 1' }).waitFor()
+        await action('Назад')
+        await panel.getByText('handled', { exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Изменить список' }).waitFor()
+        await action('Сохранить')
+        await panel.getByText('ok', { exact: true }).waitFor()
+      } finally {
+        await server.close()
+      }
+    }
+    assert.deepEqual(errors, [])
+    console.log('WebKit · embedded mock requires explicit dev opt-in and supports WebView commands')
+  } finally {
+    await browser.close()
+  }
+}
+
+async function smoke() {
   const crates = new Set()
   const storageKeys = new Set()
   const cli = resolve('scripts/sloy.mjs')
@@ -704,6 +887,10 @@ try {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
+  checkTargets(run)
+  if (process.argv.includes('--targets-only')) return
+  await checkEmbeddedPreview()
+  if (process.argv.includes('--mock-only')) return
   const diagnostics = JSON.parse(run(temp, 'doctor', '--json'))
   assert.equal(diagnostics.version, version)
   assert(diagnostics.ok)
@@ -814,6 +1001,10 @@ try {
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)
   }
+}
+
+try {
+  await smoke()
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }
