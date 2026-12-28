@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { targets, templates, themes, version } from './new.mjs'
+
+const cli = resolve('scripts/sloy.mjs')
+const folder = t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Sloy agent '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+function run(cwd, args, error) {
+  const result = spawnSync(process.execPath, [...args, '--json'], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { ...process.env, CI: '1' },
+  })
+  if (result.error) throw result.error
+  assert.equal(result.status, error ? 1 : 0, result.stderr + result.stdout)
+  assert.equal(result.stderr, '')
+  assert.equal(result.stdout.trim().split('\n').length, 1)
+  const answer = JSON.parse(result.stdout)
+  assert.equal(answer.schemaVersion, 1)
+  assert.equal(answer.ok, !error)
+  if (error) assert.equal(answer.error.code, error)
+  return answer
+}
+
+test('SDK discovery and CLI dry runs work without installing a project', t => {
+  const dir = folder(t)
+  const sdk = run(dir, [cli, 'agent'])
+  assert.equal(sdk.scope, 'sdk')
+  assert.equal(sdk.version, version)
+  assert.deepEqual(
+    sdk.templates.map(x => x.template),
+    templates,
+  )
+  assert.deepEqual(Object.keys(sdk.targets).sort(), [...targets].sort())
+  assert.deepEqual(sdk.themes, themes)
+  for (const [verb, template] of [
+    ['new', 'app'],
+    ['create', 'stack'],
+  ]) {
+    const result = run(dir, [cli, verb, 'Dry', '--dry-run'])
+    assert.equal(result.dryRun, true)
+    assert.equal(result.project.template, template)
+    assert.equal(result.project.target, 'pwa')
+    assert(!existsSync(join(dir, 'Dry')))
+  }
+  const api = run(dir, [cli, 'agent', 'api', 'Page::new', '--limit', '1'])
+  assert.equal(api.items[0].symbol, 'Page::new')
+  assert.equal(api.items.length, 1)
+  assert.match(api.items[0].file, /^crates\/sloy\/src\//)
+  assert.equal(run(dir, [cli, 'agent', 'api', 'View::image', '--profile', 'page']).total, 0)
+  run(dir, [cli, 'agent', 'check'], 'NOT_SLOY_PROJECT')
+  run(dir, [cli, 'new', 'Dry', '--compact', '--tabs', '--dry-run'], 'INVALID_ARGUMENTS')
+  run(dir, [cli, 'new', 'Dry', '--target', 'bad'], 'INVALID_ARGUMENTS')
+  run(dir, [cli, 'new', 'Dry', '--target', 'web', '--target', 'web'], 'INVALID_ARGUMENTS')
+  run(dir, [cli, 'new', 'Dry', '--json'], 'INVALID_ARGUMENTS')
+  run(dir, [cli, 'new', 'missing/Dry', '--dry-run'], 'PARENT_MISSING')
+  assert(!existsSync(join(dir, 'Dry')))
+})
+
+test('agent bootstrap and API reflect the actual project, not SDK defaults', t => {
+  const dir = folder(t)
+  for (const [template, target, profile, mount] of [
+    ['app', 'web', 'full', 'mountApplication'],
+    ['tabs', 'embedded', 'full', 'mountApplication'],
+    ['notes', 'pwa', 'full', 'mountRecords'],
+    ['minimal', 'pwa', 'page', 'mountLocal'],
+    ['stack', 'web', 'stack', 'mountLocal'],
+    ['split', 'embedded', 'full', 'mountLocal'],
+    ['minimal', 'web', 'full', 'mountLocal'],
+    ['stack', 'pwa', 'full', 'mountLocal'],
+  ]) {
+    const name = template + '-' + profile
+    const args = [
+      cli,
+      'create',
+      name,
+      '--template',
+      template,
+      '--target',
+      target,
+      '--theme',
+      'material3',
+      '--name',
+      '{{target}} $(echo untrusted)',
+    ]
+    if (profile !== 'full') args.push('--compact')
+    const plan = run(dir, [...args, '--dry-run'])
+    const created = run(dir, args)
+    assert.deepEqual(created.project, plan.project)
+    const app = join(dir, name)
+    const guide = readFileSync(join(app, 'AGENTS.md'), 'utf8')
+    assert.doesNotMatch(guide, /untrusted|\{\{/)
+    assert.equal(guide.includes('dev:mock'), target === 'embedded')
+    const readme = readFileSync(join(app, 'README.md'), 'utf8')
+    assert.equal(readme.includes('dev:mock'), target === 'embedded')
+    assert.equal(readme.includes('launchApp'), target === 'pwa')
+    assert.equal(readme.includes('startWeb'), target === 'web')
+    assert.equal(readme.includes('startEmbedded'), target === 'embedded')
+    assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
+    assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
+    assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
+    const context = run(app, ['agent.mjs', 'context'])
+    assert.deepEqual(context, run(app, [cli, 'agent', 'context']))
+    assert.equal(context.version, version)
+    assert.equal(context.scope, 'project')
+    assert.deepEqual(
+      [context.project.template, context.project.target, context.project.profile, context.project.mount],
+      [template, target, profile, mount],
+    )
+    assert.equal(context.project.theme, 'material3')
+    assert.equal(context.project.storage, mount === 'mountLocal' ? 'localStorage' : 'IndexedDB')
+    assert.equal(Boolean(context.commands.screen), template === 'app')
+    assert.deepEqual(context.commands.dev, ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'])
+    for (const file of Object.keys(context.files)) assert(existsSync(join(app, file)), file)
+    assert(!existsSync(join(app, 'node_modules')))
+    const lookup = run(app, context.commands.api.slice(1, -1))
+    assert.equal(lookup.items[0].symbol, 'View::button')
+    assert.match(lookup.items[0].file, /^vendor\/sloy\/src\//)
+    const src = readFileSync(join(app, lookup.items[0].file), 'utf8')
+    assert.match(src.split('\n')[lookup.items[0].line - 1], /fn button\(/)
+    if (profile !== 'full') {
+      run(app, ['agent.mjs', 'api', 'View::image', '--profile', 'full'], 'PROFILE_MISMATCH')
+      assert.equal(run(app, ['agent.mjs', 'api', 'View::image']).total, 0)
+    }
+  }
+})
+
+test('screen and component dry runs predict the write set, refuse collisions and keep edits', t => {
+  const dir = folder(t)
+  run(dir, [cli, 'new', 'App', '--target', 'web'])
+  const root = join(dir, 'App')
+  run(dir, [cli, 'new', 'App', '--dry-run'], 'PATH_EXISTS')
+  const initial = run(root, ['agent.mjs'])
+  for (const kind of ['screen', 'component']) {
+    const args = initial.commands[kind].slice(1, -2)
+    const [, , name] = args
+    const index = 'src/' + kind + 's/mod.rs'
+    const path = 'src/' + kind + 's/' + name + '.rs'
+    const file = join(root, index)
+    const before = readFileSync(file, 'utf8')
+    const dry = run(root, [...args, '--dry-run'])
+    assert.deepEqual(dry.changes, [
+      { operation: 'create', path },
+      { operation: 'update', path: index },
+    ])
+    assert.equal(readFileSync(file, 'utf8'), before)
+    assert(!existsSync(join(root, path)))
+    const result = run(root, [cli, 'add', ...args.slice(1)])
+    assert.deepEqual(result, { ...dry, dryRun: false })
+    const updated = readFileSync(file, 'utf8')
+    assert.notEqual(updated, before)
+    writeFileSync(join(root, path), '// developer edit\n')
+    run(root, [...args, '--dry-run'], 'MODULE_EXISTS')
+    run(root, args, 'MODULE_EXISTS')
+    assert.equal(readFileSync(join(root, path), 'utf8'), '// developer edit\n')
+    assert.equal(readFileSync(file, 'utf8'), updated)
+    assert(run(root, ['agent.mjs']).modules.includes(path))
+  }
+  run(root, ['agent.mjs', 'api', 'View', '--limit', '0'], 'INVALID_ARGUMENTS')
+  run(root, ['agent.mjs', 'api', 'View', '--limit', '21'], 'INVALID_ARGUMENTS')
+  run(root, ['agent.mjs', 'check', 'extra'], 'INVALID_ARGUMENTS')
+  run(root, ['agent.mjs', 'context', '--profile', 'stack'], 'INVALID_ARGUMENTS')
+  writeFileSync(join(root, 'package.json'), '{')
+  run(root, ['agent.mjs', 'context'], 'INVALID_MANIFEST')
+})
+
+test('a customized Stack is identified by its mount and never by a commented example', t => {
+  const dir = folder(t)
+  run(dir, [cli, 'new', 'Reader', '--stack', '--compact', '--target', 'web'])
+  const root = join(dir, 'Reader')
+  const path = join(root, 'main.ts')
+  const entry = readFileSync(path, 'utf8')
+    .replaceAll('mountLocal', 'mountApplication')
+    .replaceAll("@sloy/ui/stack'", "@sloy/ui/stack-images'")
+  writeFileSync(
+    path,
+    "// import { mountRecords } from '@sloy/ui'\nimport { other } from '@sloy/ui'\n" + entry,
+  )
+  const { project } = run(root, ['agent.mjs', 'context'])
+  assert.equal(project.model, 'Application')
+  assert.equal(project.mount, 'mountApplication')
+  assert.equal(project.storage, 'IndexedDB')
+  assert.equal(project.profile, 'stack-images')
+  assert.equal(run(root, ['agent.mjs', 'api', 'View::image']).items[0].symbol, 'View::image')
+})
+
+test('the SDK can guide an existing app without writing tools into the project', t => {
+  const dir = folder(t)
+  run(dir, [cli, 'new', 'Existing'])
+  const root = join(dir, 'Existing')
+  for (const name of ['agent.mjs', 'agent-api.mjs', 'agent-check.mjs', 'AGENTS.md'])
+    rmSync(join(root, name))
+  const { commands } = run(root, [cli, 'agent', 'context'])
+  assert.equal(commands.api[1], cli)
+  assert.equal(run(root, commands.api.slice(1, -1)).items[0].symbol, 'View::button')
+  assert(run(root, commands.screen.slice(1, -1)).dryRun)
+  assert(!existsSync(join(root, 'src/screens/profile.rs')))
+  assert(!existsSync(join(root, 'agent.mjs')))
+})

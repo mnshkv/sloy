@@ -1,0 +1,253 @@
+// Project-side CLI. Also runs from the SDK before an app exists.
+// Context and API discovery work without packages, builds, or network access.
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+
+export const starterInfo = {
+  app: [
+    'Application',
+    'mountApplication',
+    'Несколько экранов, свои действия и данные. Есть генератор модулей.',
+  ],
+  tabs: ['Application', 'mountApplication', 'Вкладки с независимой навигацией, HTTP и записями.'],
+  minimal: ['UiApp + LocalState', 'mountLocal', 'Один экран с локальным состоянием.'],
+  stack: ['UiApp + LocalState', 'mountLocal', 'Список и карточка с локальным состоянием.'],
+  split: ['UiApp + LocalState', 'mountLocal', 'Список и детали в соседних колонках.'],
+  notes: ['UiApp + RecordState', 'mountRecords', 'Редактор документов, записи и отдельные коллекции.'],
+}
+const profiles = ['full', 'page', 'stack', 'stack-images']
+export const launchModes = {
+  web: 'Прямая ссылка без установки.',
+  embedded: 'Миниапп внутри WebView. Для локальной проверки есть dev:mock.',
+  pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
+}
+const usage =
+  'agent context | agent api <символ> [--limit 8] | agent check. Добавьте --json для автоматизации.'
+
+export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
+export function printFailure(command, error, json) {
+  const { code = 'INVALID_ARGUMENTS', message, hint } = error
+  if (json)
+    console.log(JSON.stringify({ schemaVersion: 1, ok: false, command, error: { code, message, hint } }))
+  else console.error('Sloy · ' + message + (hint ? '\n' + hint : ''))
+  process.exitCode = 1
+}
+
+function sdkContext({ version, themes }) {
+  return {
+    scope: 'sdk',
+    version,
+    defaults: { new: 'app', create: 'stack', target: 'pwa', theme: 'hig' },
+    templates: Object.entries(starterInfo).map(([template, [model, mount, purpose]]) => ({
+      template,
+      model,
+      mount,
+      purpose,
+      ...(template === 'stack' || template === 'minimal'
+        ? { compact: template === 'stack' ? 'stack' : 'page' }
+        : {}),
+    })),
+    targets: launchModes,
+    themes,
+    constraints: ['--compact несовместим с --shaders.', 'add screen и add component доступны в app.'],
+    example: ['node', 'scripts/sloy.mjs', 'new', 'MyApp', '--target', 'web', '--json'],
+    next: 'В созданном проекте прочитайте AGENTS.md и выполните node agent.mjs context --json.',
+  }
+}
+
+function projectConfig(directory) {
+  const file = join(directory, 'package.json')
+  if (!existsSync(file)) return
+  let manifest
+  try {
+    manifest = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    throw failure('INVALID_MANIFEST', 'Исправьте JSON в package.json.')
+  }
+  if (!Object.hasOwn(manifest ?? {}, 'sloy')) return
+  const config = manifest.sloy
+  if (
+    !config ||
+    typeof config.template !== 'string' ||
+    typeof config.version !== 'string' ||
+    (config.target !== undefined && typeof config.target !== 'string') ||
+    !Object.hasOwn(starterInfo, config.template) ||
+    !Object.hasOwn(launchModes, config.target ?? 'pwa')
+  )
+    throw failure('INVALID_PROJECT', 'Проверьте sloy.template и sloy.target в package.json.')
+  return config
+}
+
+// Only inspect the static entry point of generated projects. Never report
+// storage keys, environment variables, arbitrary source text or package scripts.
+function projectContext(directory, config, sdk) {
+  const { template, target = 'pwa', theme = 'hig', compact = false, version } = config
+  const [, defaultMount] = starterInfo[template]
+  const entry = join(directory, 'main.ts')
+  const source = existsSync(entry) ? readFileSync(entry, 'utf8') : ''
+  // Prefer the mount import over unrelated @sloy/ui utilities or a
+  // commented example. The template is only a fallback after customization.
+  const ui = source.match(
+    /^\s*import\s*\{[^}]*?\b(mountLocal|mountApplication|mountRecords)\b[^}]*\}\s*from\s*['"]@sloy\/ui(?:\/(stack-images|stack|page))?['"]/m,
+  )
+  const profile = ui ? (ui[2] ?? 'full') : compact ? (template === 'stack' ? 'stack' : 'page') : 'full'
+  const mount = ui?.[1] ?? defaultMount
+  const model = Object.values(starterInfo).find(([, host]) => host === mount)[0]
+  const storage = mount === 'mountLocal' ? 'localStorage' : 'IndexedDB'
+  const files = {
+    'src/lib.rs': 'Состояние, действия, обновление модели и экспорт Rust.',
+    'src/screens/mod.rs': 'Реестр маршрутов sloy::routes!.',
+    'src/screens/home.rs': 'Стартовая страница и ссылки на экраны.',
+    'src/components/mod.rs': 'Регистрация компонентов.',
+    'src/screens.rs': 'Представления и навигация.',
+    'src/settings.rs': 'Настройки.',
+    'src/library.rs': 'Операции над документами.',
+    'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
+    'src/tests.rs': 'Сценарии модели.',
+    'theme.css': 'Токены оформления и стили представлений.',
+    'main.ts': 'Подключение хоста, Wasm и ключа данных.',
+    'mock-host.ts': 'Локальная имитация WebView.',
+    'index.html': 'Тема и точка входа.',
+    'Cargo.toml': 'Зависимости и возможности Rust.',
+    'package.json': 'Параметры Sloy и команды.',
+  }
+  const modules = []
+  for (const group of ['screens', 'components']) {
+    const path = 'src/' + group
+    if (!existsSync(join(directory, path))) continue
+    for (const file of readdirSync(join(directory, path), { withFileTypes: true })) {
+      if (file.isFile() && file.name !== 'mod.rs' && /^[a-zA-Z_][a-zA-Z0-9_]*\.rs$/.test(file.name))
+        modules.push(path + '/' + file.name)
+    }
+  }
+  const add = template === 'app' && existsSync(join(directory, 'add.mjs'))
+  // Alpha 2 and other older projects can use the CLI in a neighboring SDK
+  // without replacing their own code, dependencies, instructions or scripts.
+  const external = sdk && !existsSync(join(directory, 'agent.mjs'))
+  const cli = external ? join(sdk.root, 'scripts/sloy.mjs') : undefined
+  const agent = external ? ['node', cli, 'agent'] : ['node', 'agent.mjs']
+  const generator = external ? ['node', cli, 'add'] : ['node', 'add.mjs']
+  return {
+    scope: 'project',
+    version,
+    project: { template, target, theme, profile, model, mount, storage, shaders: !!config.shaders },
+    files: Object.fromEntries(Object.entries(files).filter(([path]) => existsSync(join(directory, path)))),
+    modules: modules.sort().slice(0, 40),
+    ...(modules.length > 40 && { modulesOmitted: modules.length - 40 }),
+    commands: {
+      setup: ['npm', 'ci'],
+      api: [...agent, 'api', 'View::button', '--json'],
+      ...(add && {
+        screen: [...generator, 'screen', 'profile', '--dry-run', '--json'],
+        component: [...generator, 'component', 'profile_card', '--dry-run', '--json'],
+      }),
+      check: [...agent, 'check', '--json'],
+      test: ['npm', 'test'],
+      build: ['npm', 'run', 'build'],
+      dev: ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'],
+    },
+    guidance: [
+      launchModes[target],
+      'Сохраните ключ в main.ts и схему данных при обновлении.',
+      'Код приложения размещайте в src/. Согласованную пару vendor/sloy и vendor/ui обновляйте вместе.',
+    ],
+  }
+}
+
+export async function runAgent(args, sdk, directory = process.cwd()) {
+  const json = args.includes('--json')
+  let command = 'context'
+  try {
+    if (args.length === 1 && ['--help', '-h', 'help'].includes(args[0])) return console.log(usage)
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        json: { type: 'boolean' },
+        profile: { type: 'string' },
+        limit: { type: 'string' },
+      },
+    })
+    command = positionals[0] ?? 'context'
+    if (
+      !['context', 'api', 'check'].includes(command) ||
+      (command === 'api'
+        ? positionals.length !== 2
+        : positionals.length > 1 || values.profile !== undefined || values.limit !== undefined)
+    )
+      throw failure('INVALID_ARGUMENTS', usage)
+    const config = projectConfig(directory)
+    if (!config && (!sdk || command === 'check'))
+      throw failure('NOT_SLOY_PROJECT', 'Запустите команду из каталога приложения Sloy.')
+    const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
+    let result = { schemaVersion: 1, ok: true, command, version: context.version, scope: context.scope }
+    if (command === 'context') result = { ...result, ...context }
+    if (command === 'api') {
+      const query = positionals[1].trim()
+      const profile = values.profile ?? context.project?.profile ?? 'full'
+      if (
+        !query ||
+        query.length > 100 ||
+        /[\x00-\x1f]/.test(query) ||
+        !/^(?:[1-9]|1\d|20)$/.test(values.limit ?? '8') ||
+        !profiles.includes(profile)
+      )
+        throw failure(
+          'INVALID_ARGUMENTS',
+          'Укажите символ, --limit от 1 до 20 и допустимый профиль ' + profiles.join('|') + '.',
+        )
+      if (config && values.profile && values.profile !== context.project.profile)
+        throw failure(
+          'PROFILE_MISMATCH',
+          'В проекте поиск ограничен профилем ' + context.project.profile + '.',
+        )
+      const dir = config ? directory : sdk.root
+      const base = config ? 'vendor/sloy/src' : 'crates/sloy/src'
+      const root = join(dir, base)
+      if (!existsSync(join(root, 'lib.rs')))
+        throw failure('API_SOURCE_MISSING', 'Нет исходников ' + base + '.')
+      const { lookupApi } = await import('./agent-api.mjs')
+      const { total, items } = lookupApi({ root, query, profile, limit: Number(values.limit ?? 8) })
+      result = {
+        ...result,
+        profile,
+        query,
+        total,
+        items: items.map(item => ({ ...item, file: base + '/' + item.file })),
+      }
+      if (
+        context.files?.['docs/records.md'] &&
+        /records|changes|application::start|restart|with_storage/i.test(query)
+      )
+        result.example = 'docs/records.md'
+      if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
+    }
+    if (command === 'check') {
+      const { checkProject } = await import('./agent-check.mjs')
+      result = { ...result, ...(await checkProject(directory)) }
+    }
+    if (!result.ok) process.exitCode = 1
+    if (json) console.log(JSON.stringify(result))
+    else if (command === 'api') {
+      for (const item of result.items)
+        console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
+      if (result.hint) console.log(result.hint)
+    } else if (command === 'check') {
+      for (const check of result.checks) console.log((check.ok ? '✓ ' : '× ') + check.name)
+      for (const diag of result.diagnostics)
+        console.log(
+          [diag.file, diag.line, diag.column].filter(Boolean).join(':') +
+            ' ' +
+            diag.code +
+            ' ' +
+            diag.message +
+            (diag.hint ? '\n' + diag.hint : ''),
+        )
+    } else console.log(JSON.stringify(result, null, 2))
+  } catch (error) {
+    printFailure(command, error, json)
+  }
+}
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+  await runAgent(process.argv.slice(2))

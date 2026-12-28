@@ -350,3 +350,31 @@ test('the packument rejects the wrong npm package and non-public URLs', () => {
     assert.throws(() => packument(tgz, url), assert.AssertionError)
   }
 })
+
+test('create-sloy supports unattended planning, exact JSON results and conflicts from the TGZ', () => {
+  const args = ['Agent project', '--target', 'web', '--json']
+  const create = (extra, status = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args, ...extra], {
+      cwd: tmp,
+      env,
+      encoding: 'utf8',
+      timeout: 10000,
+    })
+    assert.equal(result.status, status, result.stdout + result.stderr)
+    assert.equal(result.stderr, '')
+    return JSON.parse(result.stdout)
+  }
+  const preview = create(['--dry-run'])
+  assert.equal(preview.project.template, 'app')
+  assert.equal(preview.project.target, 'web')
+  const dir = join(tmp, 'Agent project')
+  assert(!existsSync(dir))
+  assert.deepEqual(create([]).project, preview.project)
+  assert(existsSync(join(dir, 'AGENTS.md')))
+  assert.equal(create([], 1).error.code, 'PATH_EXISTS')
+  assert(!existsSync(join(dir, 'node_modules')))
+  const response = JSON.parse(
+    execFileSync(process.execPath, ['agent.mjs', 'context', '--json'], { cwd: dir, env, encoding: 'utf8' }),
+  )
+  assert.equal(response.project.target, 'web')
+})

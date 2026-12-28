@@ -18,6 +18,7 @@ const help = `Sloy ${version}
 Режим web открывает приложение по ссылке, embedded ждёт контекст от WebView.
 Для Page укажите --compact, для Stack добавьте --stack. Обе сборки работают без --shaders.
 Папка должна быть новой. Инициализатор не устанавливает зависимости.
+--json отключает диалог и возвращает один объект. --dry-run проверяет план без создания файлов.
 
   create-sloy MyApp --yes
   create-sloy Trips --stack --compact --theme material3 --target web
@@ -31,6 +32,8 @@ async function main(args) {
   if (flags.length === 1 && flags[0] === '--license')
     return process.stdout.write(readFileSync(new URL('../../LICENSE', import.meta.url)))
   const defaults = flags.length !== args.length
+  if (defaults && flags.length && flags.every(flag => ['--json', '--dry-run'].includes(flag)))
+    flags.unshift('my-app')
   const terminal = process.stdin.isTTY && process.stdout.isTTY && !process.env.CI
   const simple = !flags.length || (flags.length === 1 && !flags[0].startsWith('-'))
   if (simple && terminal && !defaults) {

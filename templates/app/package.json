@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "agent": "node agent.mjs",
     "wasm": "node build.mjs wasm",
     "dev": "npm run wasm && vite --host 127.0.0.1",
     "check":"tsc --noEmit",

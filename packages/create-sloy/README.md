@@ -20,6 +20,12 @@ npm ci
 npm run dev
 ```
 
+## Создание проекта агентом
+
+Из установленного пакета выполните `create-sloy Trips --target web --dry-run --json`. Проверьте шаблон, путь и режим в `project`, затем повторите команду без `--dry-run`. Обе команды пропускают диалог. Существующая папка остаётся без изменений.
+
+В проекте сначала прочитайте `AGENTS.md`. Команды `node agent.mjs context --json` и `node agent.mjs api View::button --json` работают до установки пакетов. После `npm ci` доступны `node agent.mjs check --json`, `npm test` и `npm run build`.
+
 ## Без диалога
 
 ```sh

@@ -1,0 +1,236 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { lookupApi } from '../templates/app/agent-api.mjs'
+
+const root = resolve(import.meta.dirname, '../crates/sloy/src')
+const find = (query, options) => lookupApi({ root, query, ...options })
+const symbols = (query, options) => find(query, options).items.map(item => item.symbol)
+
+test('the first result is an exact Rust symbol, with a one-based link to its declaration', () => {
+  for (const [query, symbol, file, source] of [
+    ['sloy::prelude::View::button()', 'View::button', 'view.rs', 'pub fn button('],
+    ['button', 'View::button', 'view.rs', 'pub fn button('],
+    ['Page', 'Page', 'view.rs', 'pub struct Page<M>'],
+    ['.padding()', 'View::padding', 'layout.rs', 'pub fn padding('],
+    ['PAGE::MAP', 'Page::map', 'map.rs', 'pub fn map<N>'],
+    ['View::component_with', 'View::component_with', 'state.rs', 'pub fn component_with('],
+    ['View::button_style', 'View::button_style', 'style.rs', 'pub fn button_style('],
+    ['View::document_editor', 'View::document_editor', 'document.rs', 'pub fn document_editor('],
+    ['Retained::selection', 'Retained::selection', 'lazy/selection.rs', "pub fn selection<'a>("],
+    ['Context::after', 'Context::after', 'application.rs', 'pub fn after('],
+    ['Context::share', 'Context::share', 'application/platform.rs', 'pub fn share('],
+    ['Context.records', 'Context.records', 'application.rs', 'pub records:'],
+    ['TestApp', 'testing::TestApp', 'application/testing.rs', 'pub struct TestApp<'],
+    [
+      'sloy::application::testing::TestApp::reply_json',
+      'testing::TestApp::reply_json',
+      'application/testing.rs',
+      'pub fn reply_json(',
+    ],
+    ['Application::loaded', 'Application::loaded', 'application.rs', 'fn loaded('],
+    ['application::Action', 'Application::Action', 'application.rs', 'type Action:'],
+    ['sloy::application::Frame', 'application::Frame', 'application.rs', 'pub struct Frame<'],
+    ['sloy::application::Context::after', 'Context::after', 'application.rs', 'pub fn after('],
+    ['sloy::app!', 'app!', 'application.rs', 'macro_rules! app'],
+    ['routes!', 'routes!', 'routes.rs', 'macro_rules! routes'],
+    ['colors::hig::BLUE', 'colors::hig::BLUE', 'colors.rs', 'pub const BLUE:'],
+    ['ButtonStyle::Prominent', 'ButtonStyle::Prominent', 'style.rs', 'Prominent,'],
+  ]) {
+    const [hit] = find(query).items
+    assert.equal(hit?.symbol, symbol, query)
+    assert.equal(hit.file, file)
+    const line = readFileSync(join(root, hit.file), 'utf8').split('\n')[hit.line - 1]
+    assert.ok(line.trim().startsWith(source), query + ' resolved to ' + line)
+  }
+})
+
+test('signatures keep closures, generics, lifetimes, arrays and bounds without implementation bodies', () => {
+  const signature = query => find(query).items[0].signature
+  assert.equal(signature('View::button'), 'pub fn button(text: impl Into<String>, on: M) -> Self')
+  assert.deepEqual(symbols('lazy_list'), ['View::lazy_list', 'Selection::lazy_list'])
+  assert.equal(
+    signature('lazy_list'),
+    'pub fn lazy_list(title: impl Into<String>, row_height: impl Into<RowHeight>, count: usize, range: ListRange, on: M, row: impl FnMut(usize) -> Self) -> Self',
+  )
+  assert.equal(
+    signature('Context::request_json'),
+    "pub fn request_json<T: DeserializeOwned>(&mut self, key: impl Into<String>, request: Request, action: impl FnOnce(Result<T, HttpError>) -> A::Action + 'static)",
+  )
+  assert.match(
+    signature('Navigation::stack'),
+    /mut page: impl FnMut\(&T\) -> \(K, Page<M>\)\) -> Stack<M>$/,
+  )
+  assert.match(signature('View::mesh_gradient'), /colors: \[u32; 4\], animated: bool\) -> Self$/)
+  assert.match(signature('State::set'), /where T: PartialEq$/)
+  assert.match(signature('Application::view'), /^fn view\(&self\) -> Scene<Self::Action>$/)
+  assert.match(signature('Retained::selection'), /-> Selection<'a>$/)
+  assert.equal(signature('app!'), 'app!($model:ty)')
+})
+
+test('records leads from the context field to real write methods within the default limit', () => {
+  const result = find('cx.records')
+  assert.deepEqual(result, find('Context.records'))
+  assert.deepEqual(result, find('Context::records'))
+  const [field, put, remove] = result.items
+  assert.equal(field.symbol, 'Context.records')
+  assert.equal(field.signature, 'pub records: Changes<A::Record>')
+  assert.equal(put.symbol, 'Changes::put')
+  assert.equal(remove.symbol, 'Changes::remove')
+  assert.equal(put.file, 'store.rs')
+  assert.equal(remove.file, 'store.rs')
+  assert.deepEqual([put, remove], [find('Changes::put').items[0], find('Changes::remove').items[0]])
+  const records = symbols('records')
+  assert.deepEqual(records.slice(0, 2), ['Records', 'Context.records'])
+  assert.ok(records.includes(put.symbol) && records.includes(remove.symbol))
+  assert.equal(new Set(records).size, records.length)
+  assert.deepEqual(symbols('cx.records', { limit: 1 }), ['Context.records'])
+  assert.deepEqual(symbols('cx.rec'), ['Context.records'])
+  assert.deepEqual(symbols('cx.records.put'), ['Changes::put', 'Changes::put_in'])
+  assert.deepEqual(find('cx.records.remove()').items[0], remove)
+  assert.deepEqual(find('Context::records::put_in'), find('Changes::put_in'))
+  assert.deepEqual(find('records.remove'), find('Changes::remove'))
+  assert.deepEqual(find('cx.after'), find('Context::after'))
+  assert.deepEqual(symbols('cx.records.unknown'), [])
+  assert.deepEqual(symbols('Split.sidebar.new'), [])
+  assert.deepEqual(symbols('Split.sidebar.searchable'), ['Page::searchable'])
+  assert.equal(symbols('Page::overlay')[0], 'Page::overlay')
+  assert.equal(symbols('Page.overlay')[0], 'Page.overlay')
+})
+
+test('app calls and TestApp paths use current test helper declarations', () => {
+  const lines = readFileSync(join(root, 'application/testing.rs'), 'utf8').split('\n')
+  const methods = lines.flatMap((line, index) => {
+    const name = /^    pub fn (\w+)/.exec(line)?.[1]
+    return name ? [[name, index + 1]] : []
+  })
+  const all = find('TestApp::', { limit: methods.length }).items
+  assert.deepEqual(
+    all.map(item => [item.symbol, item.line]),
+    methods.map(([name, line]) => ['testing::TestApp::' + name, line]),
+  )
+  assert.ok(symbols('TestApp').includes('testing::TestApp::with_storage'))
+  assert.ok(symbols('TestApp').includes('testing::TestApp::restart'))
+  for (const method of ['action', 'restart', 'records', 'reply_json']) {
+    const canonical = find('testing::TestApp::' + method)
+    assert.equal(canonical.items[0].symbol, 'testing::TestApp::' + method)
+    assert.deepEqual(find('app.' + method + '()'), canonical)
+    assert.deepEqual(find('TestApp.' + method), canonical)
+  }
+  assert.equal(symbols('App::update')[0], 'App::update')
+})
+
+test('profile filtering follows method and impl cfg plus capabilities of the selected host', () => {
+  for (const profile of ['full', 'stack', 'stack-images', 'page']) {
+    const full = profile === 'full'
+    const data = profile !== 'page'
+    const picture = full || profile === 'stack-images'
+    for (const query of [
+      'records',
+      'cx.records',
+      'cx.records.put',
+      'cx.after',
+      'app.action',
+      'app.restart',
+      'TestApp::with_storage',
+    ]) {
+      assert.equal(find(query, { profile }).total > 0, data, profile + ' ' + query)
+    }
+    for (const query of ['cx.share', 'cx.records.keep_files', 'app.reply_photo']) {
+      assert.equal(find(query, { profile }).total > 0, full, profile + ' ' + query)
+    }
+    const check = (available, ...names) => {
+      for (const name of names) {
+        assert.equal(symbols(name, { profile }).includes(name), available, profile + ' ' + name)
+      }
+    }
+    check(
+      true,
+      'View::button',
+      'View::lazy_list',
+      'View::text_editor',
+      'Page::map',
+      'Page::searchable',
+      'Scene::theme',
+      'Theme::material3',
+    )
+    check(
+      data,
+      'Stack::new',
+      'Navigation::stack',
+      'Scene::Stack',
+      'ToolbarItem::new',
+      'Page::toolbar',
+      'Context::request_json',
+      'Context::after',
+      'Changes::put_in',
+      'testing::TestApp::reply_json',
+    )
+    check(picture, 'ImageFit::Contain', 'View::image')
+    check(
+      full,
+      'Tabs::new',
+      'Tab::new',
+      'Split',
+      'Scene::Split',
+      'Scene::sheet',
+      'Alert::new',
+      'DateMode',
+      'View::date_picker',
+      'View::mesh_gradient',
+      'ToolbarItem::editor_command',
+      'View::document_editor',
+      'Context::share',
+      'Context::pick_photo',
+      'testing::TestApp::reply_photo',
+    )
+  }
+})
+
+test('stable bounded results exclude wire internals, private functions and hidden types', () => {
+  const page = find('Page')
+  assert.equal(page.items.length, 8)
+  assert.ok(page.total > 8)
+  assert.deepEqual(find('Page', { limit: 2 }), { total: page.total, items: page.items.slice(0, 2) })
+  assert.equal(page.items[1].symbol, 'Page::new')
+  assert.deepEqual(symbols('View::button', { limit: 1 }), ['View::button'])
+  for (const name of [
+    'Bridge',
+    'Observation',
+    'RowTuple',
+    'View::keyed',
+    'View::map_with',
+    'Context::stage',
+    'Context::commit',
+    'testing::TestApp::finish',
+    '.*',
+  ]) {
+    assert.deepEqual(find(name), { total: 0, items: [] }, name)
+  }
+})
+
+test('the vendored source determines both signature and line, even after the first lookup', t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sloy-agent-api-'))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const vendor = join(tmp, 'vendor/sloy/src')
+  cpSync(root, vendor, { recursive: true })
+  const lookup = () => find('View::button', { root: vendor }).items[0]
+  const before = lookup()
+  const file = join(vendor, before.file)
+  const changed = readFileSync(file, 'utf8').replace('pub fn button(text:', 'pub fn button(label:')
+  writeFileSync(file, '// Project-local SDK\r\n' + changed.replace(/\r?\n/g, '\r\n'))
+  assert.deepEqual(lookup(), {
+    ...before,
+    line: before.line + 1,
+    signature: before.signature.replace('text:', 'label:'),
+  })
+})
+
+test('reject empty queries, invalid limits and unsupported profiles before reading the SDK', () => {
+  for (const query of ['', '  ', null, 42, 'sloy::']) assert.throws(() => find(query), TypeError)
+  for (const limit of [0, -1, 1.3, NaN, '5']) assert.throws(() => find('View', { limit }), RangeError)
+  assert.throws(() => find('Page', { profile: 'other' }), RangeError)
+  assert.throws(() => find('Page', { root: './src' }), TypeError)
+})

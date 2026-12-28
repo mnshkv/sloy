@@ -104,6 +104,7 @@ function copySource() {
   ])
   for (const name of [
     'LICENSE',
+    'AGENTS.md',
     'Cargo.toml',
     'Cargo.lock',
     'rust-toolchain.toml',
@@ -141,6 +142,9 @@ function copySource() {
     'tests/document.spec.ts',
     'tests/notebook.spec.ts',
     ...[
+      'agent.test',
+      'agent-api.test',
+      'agent-check.test',
       'benchmark-ui',
       'benchmark-shaders',
       'benchmark-documents',
@@ -210,6 +214,7 @@ function copySDK() {
   const dest = join(staging, 'sloy-sdk')
   for (const path of [
     'LICENSE',
+    'AGENTS.md',
     'scripts/new.mjs',
     'scripts/npm.mjs',
     'scripts/sloy.mjs',
@@ -255,6 +260,7 @@ function copySDK() {
       new: 'node scripts/sloy.mjs new',
       create: 'node scripts/sloy.mjs create',
       doctor: 'node scripts/sloy.mjs doctor',
+      agent: 'node scripts/sloy.mjs agent',
     },
   })
   return dest
@@ -310,6 +316,12 @@ try {
     'scripts/sloy.mjs',
     'scripts/npm.mjs',
     'templates/app/add.mjs',
+    'templates/app/agent.mjs',
+    'templates/app/agent-check.mjs',
+    'templates/app/agent-api.mjs',
+    'templates/app/agent-guide.md',
+    'templates/app/records.md',
+    'AGENTS.md',
     'templates/app/mock-host.ts',
     'templates/app/direct.ts',
     'examples/mini-host/ios/Host/App.swift',

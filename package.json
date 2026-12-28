@@ -8,6 +8,7 @@
     "packages/sloy"
   ],
   "scripts": {
+    "agent": "node scripts/sloy.mjs agent",
     "build:ui": "node scripts/library.mjs",
     "wasm": "node scripts/rust.mjs build --locked --release --target wasm32-unknown-unknown --workspace",
     "build:examples": "node scripts/build-examples.mjs",
@@ -35,6 +36,7 @@
     "bench:miniapps": "node examples/mini-catalog/bench.mjs",
     "test:mini-catalog": "node --test examples/mini-catalog/api.test.mjs examples/mini-catalog/bench.test.mjs && node examples/mini-catalog/check.mjs",
     "test:miniapps": "npm run build:ui && node scripts/miniapps.mjs",
+    "test:agent": "node --test scripts/agent-api.test.mjs scripts/agent-check.test.mjs scripts/agent.test.mjs",
     "test:sdk": "npm run build:ui && node scripts/smoke.mjs",
     "test": "npm run test:rust && npm run build && npm run test:wire && npm run test:e2e",
     "bench:documents": "node scripts/benchmark-documents.mjs",

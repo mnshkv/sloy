@@ -1,13 +1,23 @@
-import { existsSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  cpSync,
+  lstatSync,
+  statSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
-import { basename, resolve, join } from 'node:path'
+import { basename, dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { failure, starterInfo } from '../templates/app/agent.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => readFileSync(join(root, file), 'utf8')
 export const version = JSON.parse(read('package.json')).version
 export const targets = ['pwa', 'web', 'embedded']
-export const templates = ['app', 'tabs', 'minimal', 'stack', 'split', 'notes']
+export const templates = Object.keys(starterInfo)
 const compactHosts = new Map([
   ['minimal', '@sloy/ui/page'],
   ['stack', '@sloy/ui/stack'],
@@ -88,8 +98,27 @@ export function bundledUI() {
   }
 }
 
-/** Create a self-contained app. No package installation or registry is used. */
-export function createApp(
+const modelGuides = {
+  app: '`src/lib.rs` задаёт `Application`, `Model` и `Action`. Экраны описаны в `src/screens/`, маршруты зарегистрированы в `src/screens/mod.rs`. Проверь `node add.mjs screen profile --title "Профиль" --dry-run --json` или `node add.mjs component profile_card --dry-run --json`. Убери `--dry-run`, чтобы применить. Меняй созданный модуль. Проверь переходы через `sloy::testing::TestApp`.',
+  tabs: '`Application`, события, запросы и записи находятся в `src/lib.rs`. Экраны и настройки разделены между `src/screens.rs` и `src/settings.rs`. Расширяй сценарии `TestApp` в `src/tests.rs`. При обновлении данных учитывай текущую вкладку и отмену старого запроса.',
+  notes:
+    'Модель `UiApp` и сохранение `RecordState` находятся в `src/lib.rs`. Проверь операции с документами в `src/library.rs` и экраны в `src/screens.rs`. Обновляй отдельные записи по устойчивому ключу.',
+  minimal:
+    'Состояние, обработка действий и единственная страница находятся в `src/lib.rs`. Проект использует `UiApp` и `LocalState`. Проверь восстановление после повторного открытия.',
+  stack:
+    'Список, карточка и стек навигации описаны в `src/lib.rs` через `UiApp` и `LocalState`. Сохраняй системный возврат через модель и проверяй восстановление списка.',
+  split:
+    'В `src/lib.rs` находятся `UiApp`, `LocalState` и колонки Split. Проверь выбор и возврат и на узком, и на широком экране.',
+}
+const targetGuides = {
+  pwa: 'Режим `pwa`. Для разработки используй `npm run dev`. В production браузер показывает установщик. Сохраняй запуск с главного экрана и обновления офлайн-кэша.',
+  web: 'Режим `web`. Используй `npm run dev`. После сборки `npm run serve` открывает приложение прямо в браузере. Сохраняй прямой запуск без установщика и Service Worker.',
+  embedded:
+    'Режим `embedded`. Для разработки используй `npm run dev:mock`. В production нужны WebView и `init` от владельца. Сохраняй обработку Back и подтверждение `closed` после успешной записи. Имитатор не подтверждает работу на устройстве.',
+}
+
+/** Preflight is shared with --dry-run. Creation still takes an exclusive directory. */
+export function planApp(
   directory,
   {
     split = false,
@@ -102,7 +131,6 @@ export function createApp(
   } = {},
 ) {
   if (!targets.includes(target)) throw new Error('Выберите --target ' + targets.join('|'))
-  const pwa = target === 'pwa'
   if (theme !== undefined && !themes.includes(theme))
     throw new Error('Выберите тему из списка ' + themes.join(', '))
   if (!templates.includes(template)) throw new Error('Неизвестный шаблон: ' + template)
@@ -112,9 +140,40 @@ export function createApp(
   const out = resolve(directory)
   const title = (name ?? basename(out)).trim()
   if (!title || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Укажите однострочное название проекта')
-  if (existsSync(out)) throw new Error('Выберите новый каталог. Путь уже существует: ' + out)
+  if (lstatSync(out, { throwIfNoEntry: false }))
+    throw failure('PATH_EXISTS', 'Выберите новый каталог. Путь уже существует: ' + out)
+  if (!statSync(dirname(out), { throwIfNoEntry: false })?.isDirectory())
+    throw failure('PARENT_MISSING', 'Нет родительского каталога ' + dirname(out))
   const ui = bundledUI()
-  if (!ui.ok) throw new Error('Несовместимая сборка @sloy/ui (' + ui.detail + '). ' + ui.fix)
+  if (!ui.ok)
+    throw failure('INCOMPATIBLE_UI', 'Несовместимая сборка @sloy/ui (' + ui.detail + '). ' + ui.fix)
+  return {
+    directory: out,
+    template,
+    title,
+    target,
+    theme,
+    shaders,
+    compact,
+    profile: compactHost ? compactHost.split('/').at(-1) : 'full',
+    mount: starterInfo[template][1],
+  }
+}
+
+/** Create a self-contained app. No package installation or registry is used. */
+export function createApp(directory, options) {
+  const {
+    directory: out,
+    title,
+    template,
+    target,
+    theme,
+    shaders,
+    compact,
+    mount: host,
+  } = planApp(directory, options)
+  const pwa = target === 'pwa'
+  const compactHost = compact && compactHosts.get(template)
   // Fail atomically on a pre-existing directory, including an empty one.
   mkdirSync(out, { recursive: false })
   const copy = (from, to) => cpSync(join(root, from), join(out, to), { recursive: true })
@@ -125,11 +184,13 @@ export function createApp(
     const crate = 'sloy_' + template + '_' + id
     copy('templates/app/gitignore', '.gitignore')
     for (const file of [
+      'agent.mjs',
+      'agent-api.mjs',
+      'agent-check.mjs',
       'build.mjs',
       'size.mjs',
       'wasm-paths.mjs',
       'web-targets.mjs',
-      'README.md',
       'tsconfig.json',
       'theme.css',
       'vite.config.mjs',
@@ -196,12 +257,45 @@ export function createApp(
     if (template === 'notes') {
       for (const file of ['library.rs', 'screens.rs']) copy('templates/notebook/' + file, 'src/' + file)
     }
-    const host =
-      template === 'app' || template === 'tabs'
-        ? 'mountApplication'
-        : template === 'notes'
-          ? 'mountRecords'
-          : 'mountLocal'
+    const profileGuide = compactHost
+      ? 'Компактный профиль `' +
+        compactHost +
+        '`. Перед использованием нового компонента проверь поддержку в Rust и выбранном хосте. Сохраняй соответствие импортов JS, CSS и Cargo features.'
+      : 'Полный профиль `@sloy/ui`. Точка входа использует `' + host + '`. Меняй логику приложения в Rust.'
+    const launch = targetGuides[target]
+    const modelGuide = modelGuides[template]
+    const application = host === 'mountApplication'
+    if (application) copy('templates/app/records.md', 'docs/records.md')
+    const storage = application
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть готовый пример `cx.records` и тест перезапуска через `TestApp::with_storage`.'
+      : host === 'mountRecords'
+        ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
+        : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'
+    const details = {
+      version,
+      template,
+      theme,
+      target,
+      model: modelGuide,
+      profile: profileGuide,
+      launch,
+      storage,
+      dev: target === 'embedded' ? 'dev:mock' : 'dev',
+      start: { pwa: 'launchApp', web: 'startWeb', embedded: 'startEmbedded' }[target],
+      serve: {
+        web: 'Запустите `npm run serve` и откройте адрес из терминала в обычной вкладке.',
+        pwa: 'Запустите `npm run serve`, чтобы проверить установщик. Для телефона разместите приложение на HTTPS-сервере, добавьте на экран «Домой» и откройте с иконки. При обновлении сохраните адрес, путь и `public/manifest.webmanifest`.',
+        embedded:
+          'Опубликуйте статические файлы по доверенному HTTPS-адресу и откройте в контейнере. Протокол описан в `docs/MINIAPPS.md` распакованного SDK. Локальный имитатор в сборку не входит.',
+      }[target],
+    }
+    const guide = file =>
+      read('templates/app/' + file).replace(/\{\{(\w+)\}\}/g, (_, key) => {
+        if (!Object.hasOwn(details, key)) throw new Error('Unknown guide field ' + key)
+        return details[key]
+      })
+    put('AGENTS.md', guide('agent-guide.md'))
+    put('README.md', guide('README.md'))
     let entry = read(pwa ? 'templates/app/main.ts' : 'templates/app/direct.ts')
       .replaceAll('mountLocal', host)
       .replace('sloy.example.v1', crate + '.v1')

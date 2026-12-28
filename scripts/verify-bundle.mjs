@@ -29,6 +29,7 @@ const compactHosts = new Map([
   ['sloy-starter', 'stack'],
 ])
 const offline = process.argv.includes('--offline')
+const functional = process.argv.includes('--functional')
 const env = { ...process.env, CARGO_TARGET_DIR: join(workspace, 'target') }
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
 if (offline) {
@@ -56,6 +57,11 @@ function checkSDK(dir) {
   checkCrate(join(dir, 'crates/sloy'))
   checkPackage(join(dir, 'packages/sloy/lib'))
   for (const path of [
+    'AGENTS.md',
+    'templates/app/agent-guide.md',
+    'templates/app/records.md',
+    'templates/app/agent-api.mjs',
+    'templates/app/agent-check.mjs',
     'docs/MINIAPPS.md',
     'examples/mini-host/README.md',
     'examples/mini-host/diagnostics/probe.js',
@@ -83,6 +89,13 @@ function checkSDK(dir) {
     )
 }
 function checkStarter(dir) {
+  const context = JSON.parse(
+    execFileSync(process.execPath, ['agent.mjs', 'context', '--json'], { cwd: dir, env, encoding: 'utf8' }),
+  )
+  assert.equal(context.ok, true)
+  assert.equal(context.project.template, JSON.parse(read(join(dir, 'package.json'))).sloy.template)
+  assert(!read(join(dir, 'AGENTS.md')).includes('{{'))
+  assert(!read(join(dir, 'README.md')).includes('{{'))
   checkLicense(dir, 'public/sloy-license.txt')
   checkPackage(join(dir, 'vendor/ui'))
   checkCrate(join(dir, 'vendor/sloy'))
@@ -278,12 +291,60 @@ Page.mountApplication
   )
   for (const file of ['contract.ts', ...examples]) rmSync(join(dir, file))
 }
+// Run the local, project-side CLI from a disposable starter outside the repository.
+function checkAgent(dir) {
+  const runCheck = success => {
+    const proc = spawnSync(process.execPath, ['agent.mjs', 'check', '--json'], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    })
+    assert.equal(proc.status, success ? 0 : 1, proc.stdout + proc.stderr)
+    assert.equal(proc.stderr, '')
+    const data = JSON.parse(proc.stdout)
+    assert.equal(data.ok, success)
+    assert.deepEqual(
+      data.checks.map(check => check.name),
+      ['cargo', 'tsc'],
+    )
+    return data.diagnostics
+  }
+  const rust = join(dir, 'src/lib.rs'),
+    entry = join(dir, 'main.ts')
+  const original = read(rust),
+    originalTS = read(entry)
+  try {
+    writeFileSync(rust, original + '\nconst INVALID: bool = 1;\n')
+    writeFileSync(entry, originalTS + '\nconst broken: boolean = 1;\n')
+    const diagnostics = runCheck(false)
+    for (const [code, file] of [
+      ['E0308', 'src/lib.rs'],
+      ['TS2322', 'main.ts'],
+    ]) {
+      const error = diagnostics.find(d => d.code === code)
+      assert.equal(error?.file, file, JSON.stringify(diagnostics))
+      assert(error.line > 0 && error.column > 0)
+    }
+  } finally {
+    writeFileSync(rust, original)
+    writeFileSync(entry, originalTS)
+  }
+  runCheck(true)
+  const source = read(join(dir, 'docs/records.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  assert(source?.includes('.restart()?'))
+  mkdirSync(join(dir, 'tests'), { recursive: true })
+  writeFileSync(join(dir, 'tests/saved.rs'), source)
+  console.log('Agent diagnostics and recovery verified. Running the saved records example in cargo test.')
+}
 async function testStarter(dir, template) {
   checkStarter(dir)
   build(dir)
   checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
-  const sizes = checkSize(dir, template)
+  for (const path of list(join(dir, 'dist')))
+    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md)$/.test(path), path)
+  if (template === 'app') checkAgent(dir)
+  const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')
   await withBuild(join(dir, 'dist'), async url => {
     const browser = await webkit.launch()
@@ -389,6 +450,11 @@ function installCLI(file, version) {
   const command = (...args) =>
     execFileSync(program, [...prefix, ...args], { cwd, env, encoding: 'utf8' }).trim()
   assert.equal(command('--version'), version)
+  assert.equal(JSON.parse(command('agent', 'context', '--json')).scope, 'sdk')
+  assert.equal(
+    JSON.parse(command('agent', 'api', 'View::button', '--json')).items[0].symbol,
+    'View::button',
+  )
   const diagnostics = JSON.parse(command('doctor', '--json'))
   assert(diagnostics.ok)
   assert.equal(diagnostics.version, version)
@@ -610,7 +676,7 @@ try {
   console.log('Verified checksums, packaged files, catalog and document links')
   build(source)
   npm(source, 'run', 'test:rust')
-  npm(source, 'run', 'test:wire')
+  if (!functional) npm(source, 'run', 'test:wire')
   compare(join(source, 'packages/sloy/lib'), join(workspace, 'package'))
   // Compile the code actually copied from both examples in a generated crate.
   const lib = join(workspace, 'sloy-minimal', 'src/lib.rs')
@@ -628,6 +694,9 @@ try {
     if (!compactHosts.has(name)) continue
     const dir = join(compactRoot, name)
     const slim = await testStarter(dir, template)
+    compareWasm(dir, join(workspace, name))
+    compareWasm(join(workspace, name), dir)
+    if (functional) continue
     const initial = initialMemory(join(dir, 'dist/app.wasm'))
     assert(initial >= 256 * 1024 && initial < 512 * 1024, name + ' compact memory budget')
     assert(initial < initialMemory(join(workspace, name, 'dist/app.wasm')))
@@ -635,8 +704,6 @@ try {
       assert(slim.wasm[unit] < full.wasm[unit], name + ' compact profile must reduce Wasm ' + unit)
       assert(slim.css[unit] < full.css[unit], name + ' compact profile must reduce CSS ' + unit)
     }
-    compareWasm(dir, join(workspace, name))
-    compareWasm(join(workspace, name), dir)
     console.log(name, 'Wasm gzip, full and compact:', full.wasm.gzip, slim.wasm.gzip)
     assert(webBytes(slim) < webBytes(full), name + ' compact import must reduce JS + CSS')
     console.log(name, 'CSS gzip, full and compact:', full.css.gzip, slim.css.gzip)

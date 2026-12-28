@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { npmCommand } from './npm.mjs'
 import { add } from '../templates/app/add.mjs'
-import { bundledUI, createApp, targets, templates, themes, version } from './new.mjs'
+import { printFailure, runAgent } from '../templates/app/agent.mjs'
+import { bundledUI, createApp, planApp, targets, templates, themes, version } from './new.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const usage = `Sloy ${version}
@@ -16,6 +17,9 @@ const usage = `Sloy ${version}
   sloy add component <имя>
   sloy create <каталог> [--target pwa|web|embedded] [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
+  sloy agent context [--json]
+  sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
+  sloy agent check [--json]
   sloy dev | build | test | serve
   sloy size [--json] [--max-gzip BYTES]
   sloy --version
@@ -28,9 +32,16 @@ new создаёт чистый проект app. create по умолчанию
 --compact --stack создаёт проект с навигацией на @sloy/ui/stack.
 Оба варианта --compact работают без --shaders.
 --shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
-В созданном проекте сначала выполните npm ci.`
+Для new, create и add доступны --dry-run без записи файлов и --json.
+В созданном проекте начните с node agent.mjs context --json, затем выполните npm ci.`
 
 function create(args, fallback = 'stack') {
+  const json = args.includes('--json')
+  const dryRun = args.includes('--dry-run')
+  const options = args.filter(arg => !['--json', '--dry-run'].includes(arg))
+  if (options.length + Number(dryRun) + Number(json) !== args.length)
+    throw new Error('Повторный флаг --dry-run или --json.')
+  args = options
   let directory, template, name, theme, shaders, compact, target
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
@@ -57,10 +68,38 @@ function create(args, fallback = 'stack') {
   }
   if (!directory) throw new Error(usage)
   template ??= compact ? 'minimal' : fallback
-  const app = createApp(directory, { template, name, theme, shaders, compact, target })
+  const settings = { template, name, theme, shaders, compact, target }
+  const project = planApp(directory, settings)
+  const app = dryRun ? project.directory : createApp(directory, settings)
+  if (json)
+    return console.log(
+      JSON.stringify({
+        schemaVersion: 1,
+        ok: true,
+        command: fallback === 'app' ? 'new' : 'create',
+        version,
+        dryRun,
+        project,
+        next: dryRun ? 'Повторите команду без --dry-run.' : 'node agent.mjs context --json',
+      }),
+    )
+  if (dryRun)
+    return console.log(
+      [project.template, project.target, project.profile, project.theme, project.directory].join(' · '),
+    )
   const path = "'" + app.replaceAll("'", "'\\''") + "'"
   const start = target === 'embedded' ? 'npm run dev:mock' : 'npm run dev'
-  console.log('Sloy ' + version + ' · ' + template + '\n\ncd ' + path + '\nnpm ci\n' + start)
+  console.log(
+    'Sloy ' +
+      version +
+      ' · ' +
+      template +
+      '\n\ncd ' +
+      path +
+      '\nnpm ci\n' +
+      start +
+      '\n\nДля агента · AGENTS.md и node agent.mjs context --json',
+  )
 }
 
 function doctor(json) {
@@ -113,6 +152,7 @@ function run() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || ['-h', '--help', 'help'].includes(command)) return console.log(usage)
   if (['-v', '--version', 'version'].includes(command)) return console.log(version)
+  if (command === 'agent') return runAgent(args, { root, version, themes })
   if (command === 'new') return create(args, 'app')
   if (command === 'add') return console.log(add(args))
   if (command === 'create') return create(args)
@@ -129,8 +169,7 @@ function run() {
   process.exitCode = child.status ?? 1
 }
 try {
-  run()
+  await run()
 } catch (error) {
-  console.error('Sloy · ' + error.message)
-  process.exitCode = 1
+  printFailure(process.argv[2], error, process.argv.slice(3).includes('--json'))
 }

@@ -60,7 +60,18 @@ try {
   tar('-xzf', '-', '-C', staging)
   const pkg = join(staging, 'package')
   assert.equal(JSON.parse(read(join(pkg, 'packages/sloy/lib/package.json'))).version, version)
-  for (const file of ['scripts/sloy.mjs', 'scripts/new.mjs', 'scripts/npm.mjs']) {
+  for (const file of [
+    'scripts/sloy.mjs',
+    'scripts/new.mjs',
+    'scripts/npm.mjs',
+    'AGENTS.md',
+    'templates/app/agent.mjs',
+    'templates/app/agent-api.mjs',
+    'templates/app/agent-check.mjs',
+    'templates/app/agent-guide.md',
+    'templates/app/add.mjs',
+    'templates/app/records.md',
+  ]) {
     assert.equal(read(join(pkg, file)), read(file), 'Stale SDK file ' + file)
   }
   const launcher = 'packages/create-sloy'
