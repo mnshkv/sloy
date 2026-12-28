@@ -12,7 +12,8 @@ import {
   type Anchor,
 } from '@sloy/ui'
 import type { Node as PNode } from '@tiptap/pm/model'
-import type { JSONContent } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import type { Command, JSONContent } from '@tiptap/core'
 import { mediaNode, para } from './model'
 import type { Writer } from './writer'
 import { chooseFile, download, icon, item, tool } from './ui'
@@ -38,6 +39,13 @@ export function blobSize(bytes: number) {
     ? Math.max(1, Math.round(bytes / 1024)) + ' КБ'
     : (bytes / 1048576).toFixed(1) + ' МБ'
 }
+// An import is one undo step. Removing a file right afterwards must not
+// undo the import or the text typed immediately before it.
+const attachmentEdit: Command = ({ tr }) => {
+  closeHistory(tr)
+  return true
+}
+
 function place(writer: Writer, nodes: JSONContent[]) {
   if (!nodes.length || !writer.editable) return
   const ed = writer.editor!
@@ -51,6 +59,7 @@ function place(writer: Writer, nodes: JSONContent[]) {
   return ed
     .chain()
     .focus()
+    .command(attachmentEdit)
     .insertContentAt(pos, [...nodes, para('')])
     .run()
 }
@@ -323,6 +332,7 @@ export function makeMedia(writer: Writer, node: PNode, getPos: () => number | un
                 writer.editor
                   ?.chain()
                   .focus()
+                  .command(attachmentEdit)
                   .deleteRange({ from: p, to: p + node.nodeSize })
                   .run()
             },

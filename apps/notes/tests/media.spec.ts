@@ -77,6 +77,32 @@ test('attachment bytes, undo removal, backup and restoration under a new id', as
   await expect(editor(page)).toContainText('утренний.txt')
 })
 
+test('quick attachment edits remain separate undo steps', async ({ notes: page }) => {
+  await create(page, 'Файлы', 'Текст')
+  // Reproduce a fast pair of edits even on a slow runner. Only Date is fixed.
+  await page.clock.setFixedTime(Date.now())
+  await attach(page, [
+    { name: '1.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+    { name: '2.txt', mimeType: 'text/plain', buffer: Buffer.from('two') },
+  ])
+  const files = editor(page).locator('.media')
+  await expect(files).toHaveCount(2)
+  await action(editor(page), 'Действия с вложением').last().click()
+  await menuItem(page, 'Удалить вложение').click()
+  await action(page.getByRole('dialog'), 'Удалить').click()
+  await expect(files).toHaveCount(1)
+  await action(page, 'Отменить ввод').click()
+  await expect(files).toHaveCount(2)
+  await action(page, 'Отменить ввод').click()
+  await expect(files).toHaveCount(0)
+  await expect(editor(page)).toContainText('Текст')
+  await action(page, 'Повторить ввод').click()
+  await expect(files).toHaveCount(2)
+  await action(page, 'Повторить ввод').click()
+  await expect(files).toHaveCount(1)
+  await expect(files).toContainText('1.txt')
+})
+
 test('PDF search reads embedded text, damaged PDF remains downloadable', async ({ notes: page }) => {
   await create(page, 'Печать PDF')
   const pdf = await PDFDocument.create()
