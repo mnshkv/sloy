@@ -9,7 +9,7 @@ pub type Records<R> = Vec<(String, R)>;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Change<R> {
+pub(crate) enum Change<R> {
     Put(String, String, R),
     Remove(String, String),
     Clear(String),
@@ -52,6 +52,11 @@ impl<R> Default for Changes<R> {
 }
 
 impl<R> Changes<R> {
+    // The test host consumes the same ordered writes as the browser, without
+    // draining them from the frame or decoding a second copy of the protocol.
+    pub(crate) fn writes(&self) -> &[Change<R>] {
+        &self.writes
+    }
     pub fn put(&mut self, key: impl ToString, value: R) {
         self.put_in("", key, value)
     }

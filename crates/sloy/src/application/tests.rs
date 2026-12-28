@@ -102,6 +102,177 @@ fn real_update_loop_without_browser() -> AppResult {
 }
 
 #[test]
+fn restart_keeps_successful_writes_and_environment_but_drops_old_tasks() -> AppResult {
+    let mut app = TestApp::<Model>::with_storage(vec![("n".into(), 5)], Environment::default())?;
+    assert_eq!(app.model().number, 5);
+    app.fire("work")?;
+    app.reply_json("work", &19)?;
+    assert!(app.action(Action::Reject).is_err());
+    app.action(Action::Read)?;
+    app.environment(Environment {
+        online: false,
+        visible: false,
+    })?;
+    app.restart()?;
+    assert_eq!(app.model().number, 19);
+    assert!(app.request("work").is_none());
+    assert!(app.delay("work").is_none());
+    assert!(app.reply_json("work", &99).is_err());
+
+    app.environment(Environment::default())?;
+    app.restart()?;
+    assert_eq!(app.delay("work"), Some(Duration::from_millis(120)));
+    assert_eq!(app.records("")?, [("n".into(), 19)]);
+    Ok(())
+}
+
+// No Clone on the model, actions or stored values.
+#[derive(Default)]
+struct Notebook {
+    index: Records<Row>,
+    loaded: Records<Row>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+enum Row {
+    Number(u32),
+    #[serde(skip)]
+    Unwritable,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Edit {
+    Save,
+    Delete,
+    Clear,
+    BlockStartup,
+    Repair,
+    InvalidBatch,
+}
+
+impl Application for Notebook {
+    type Record = Row;
+    type Action = Edit;
+    fn start(&mut self, rows: Records<Row>, cx: &mut Context<Self>) -> AppResult {
+        if rows.iter().any(|(key, _)| key == "broken") {
+            cx.records.clear("");
+            cx.records.clear("notes");
+            return Err("unreadable index".into());
+        }
+        self.index = rows;
+        if self.index.is_empty() {
+            cx.records.put("id", Row::Number(1));
+        }
+        cx.records.load("notes");
+        Ok(())
+    }
+    fn loaded(&mut self, name: String, rows: Records<Row>, _: &mut Context<Self>) -> AppResult {
+        assert_eq!(name, "notes");
+        self.loaded = rows;
+        Ok(())
+    }
+    fn update(&mut self, event: UiEvent<Edit>, cx: &mut Context<Self>) -> AppResult {
+        let UiEvent::Action(action) = event else {
+            return Ok(());
+        };
+        match action {
+            Edit::Save => {
+                cx.records.put_in("notes", "id", Row::Number(2));
+                cx.records.put_in("drafts", "id", Row::Number(3));
+                cx.records.put_in("notes", "id", Row::Number(4));
+                cx.records.keep_files("notes", vec![]);
+            }
+            Edit::Delete => {
+                cx.records.remove("id");
+                cx.records.remove_in("notes", "id");
+            }
+            Edit::Clear => {
+                cx.records.clear("notes");
+                cx.records.clear("");
+                cx.records.put_in("notes", "new", Row::Number(5));
+            }
+            Edit::BlockStartup => {
+                cx.records.put("broken", Row::Number(0));
+                cx.after("repair", Duration::from_secs(1), Edit::Repair);
+            }
+            Edit::Repair => cx.records.remove("broken"),
+            Edit::InvalidBatch => {
+                cx.records.clear("notes");
+                cx.records.remove("id");
+                cx.records.put("broken", Row::Unwritable);
+            }
+        }
+        Ok(())
+    }
+    fn view(&self) -> Scene<Edit> {
+        Page::new("Notes", View::text("Notes")).into()
+    }
+}
+
+#[test]
+fn storage_replays_startup_writes_and_keeps_collection_reads_explicit() -> AppResult {
+    use Row::Number;
+    let mut app = TestApp::<Notebook>::with_storage(vec![], Environment::default())?;
+    assert!(app.model().index.is_empty());
+    assert_eq!(app.records("")?, [("id".into(), Number(1))]);
+    app.action(Edit::Save)?;
+    app.restart()?;
+    assert_eq!(app.model().index, [("id".into(), Number(1))]);
+    assert!(app.model().loaded.is_empty());
+    app.loaded("notes", app.records("notes")?)?;
+    assert_eq!(app.model().loaded, [("id".into(), Number(4))]);
+    app.action(Edit::Delete)?;
+    assert!(app.records("")?.is_empty());
+    assert!(app.records("notes")?.is_empty());
+    app.restart()?;
+    assert!(app.model().index.is_empty());
+    assert!(app.model().loaded.is_empty());
+    assert_eq!(app.records("")?, [("id".into(), Number(1))]);
+    app.action(Edit::Save)?;
+    app.action(Edit::Clear)?;
+    assert!(app.records("")?.is_empty());
+    assert_eq!(app.records("notes")?, [("new".into(), Number(5))]);
+    assert_eq!(app.records("drafts")?, [("id".into(), Number(3))]);
+    Ok(())
+}
+
+#[test]
+fn failed_restart_keeps_the_current_model_tasks_and_records_for_repair() -> AppResult {
+    let mut app = TestApp::<Notebook>::with_storage(vec![], Environment::default())?;
+    app.action(Edit::Save)?;
+    app.loaded("notes", app.records("notes")?)?;
+    app.action(Edit::BlockStartup)?;
+    let index = app.records("")?;
+    assert_eq!(app.restart().unwrap_err(), "unreadable index");
+    assert_eq!(app.records("")?, index);
+    assert_eq!(app.model().loaded, app.records("notes")?);
+    assert_eq!(app.model().loaded.len(), 1);
+    app.fire("repair")?;
+    app.restart()?;
+    assert_eq!(app.model().index, [("id".into(), Row::Number(1))]);
+    app.action(Edit::BlockStartup)?;
+    app.action(Edit::Repair)?;
+    app.restart()?;
+    assert!(app.fire("repair").is_err());
+    Ok(())
+}
+
+#[test]
+fn storage_is_opt_in_and_serialization_failure_keeps_the_previous_batch() -> AppResult {
+    let mut plain = TestApp::<Notebook>::start()?;
+    plain.action(Edit::InvalidBatch)?;
+    assert!(plain.restart().unwrap_err().contains("with_storage"));
+    assert!(plain.records("").unwrap_err().contains("with_storage"));
+    let mut app = TestApp::<Notebook>::with_storage(vec![], Environment::default())?;
+    app.action(Edit::Save)?;
+    assert!(app.action(Edit::InvalidBatch).is_err());
+    app.restart()?;
+    assert_eq!(app.model().index, [("id".into(), Row::Number(1))]);
+    assert_eq!(app.records("notes")?, [("id".into(), Row::Number(4))]);
+    Ok(())
+}
+
+#[test]
 fn only_last_task_per_key_starts_and_cancel_is_final() -> AppResult {
     let mut app = TestApp::<Model>::start()?;
     app.action(Action::Save)?;

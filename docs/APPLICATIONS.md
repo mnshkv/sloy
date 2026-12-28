@@ -83,21 +83,27 @@ mod tests {
 
     #[test]
     fn remember_preference() -> AppResult {
-        let mut app = TestApp::<Model>::start()?;
+        let mut app = TestApp::<Model>::with_storage(vec![], Environment::default())?;
         app.toggle(Action::Reminders, true)?;
         assert!(app.model().reminders);
         assert!(!app.frame().changes.is_empty());
-        let restored = TestApp::<Model>::launch(
-            vec![("reminders".into(), true)],
-            Environment::default(),
-        )?;
-        assert!(restored.model().reminders);
+        app.restart()?;
+        assert!(app.model().reminders);
+        app.toggle(Action::Reminders, false)?;
+        app.restart()?;
+        assert!(!app.model().reminders);
         Ok(())
     }
 }
 ```
 
 Запустите `npm ci`, `npm test` и `npm run dev`. Включите переключатель и перезагрузите страницу. У этого примера нет фоновой доставки уведомлений. Хранится только настройка. Для сравнения тем поменяйте `data-sl-theme="material3"` в `index.html` на `data-sl-theme="hig"`. [Настройки компонентов и цветов](THEMING.md) доступны и из Rust.
+
+### Перезапуск в тестах
+
+`TestApp::with_storage(rows, environment)` хранит в памяти теста записи, выданные реальной моделью через `cx.records`. Команда `app.restart()?` заново создаёт модель и восстанавливает начальный индекс. Старые таймеры и запросы при этом сбрасываются. Содержимое отдельной коллекции получите через `app.records("items")?`. Ответ на её загрузку по-прежнему отправляет сам тест через `app.loaded("items", rows)?`.
+
+Режимы `TestApp::start` и `TestApp::launch` подходят для сценариев, где тест сам задаёт ответы хранилища. Для проверки реальной транзакции IndexedDB и поведения после закрытия откройте собранное приложение в браузере.
 
 ## События и состояние
 

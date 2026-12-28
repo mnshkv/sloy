@@ -1,12 +1,77 @@
 //! Drive the real update loop with deterministic HTTP responses and timers.
 //! No network, browser, database, sleeping or task IDs in app tests.
 use super::*;
+use crate::store::Change;
+
+const STORAGE_REQUIRED: &str = "Start the test with TestApp::with_storage to retain records";
+
+/// Keep owned copies of records without requiring Clone on the app's record type.
+/// The original Changes stay in the frame so tests can still inspect the outbox.
+#[derive(Default)]
+struct Storage {
+    collections: BTreeMap<String, BTreeMap<String, Vec<u8>>>,
+}
+
+impl Storage {
+    fn commit<R: Serialize>(&mut self, changes: &Changes<R>) -> AppResult {
+        // Encode the entire batch before writing anything. One invalid record
+        // must not leave earlier puts, removals or clears committed.
+        let writes = changes.writes();
+        let mut batch = Vec::with_capacity(writes.len());
+        for change in writes {
+            let bytes = match change {
+                Change::Put(_, _, record) => {
+                    serde_json::to_vec(record).map_err(|e| e.to_string())?
+                }
+                _ => Vec::new(),
+            };
+            batch.push((change, bytes));
+        }
+        for (change, bytes) in batch {
+            match change {
+                Change::Put(name, key, _) => {
+                    self.collections
+                        .entry(name.clone())
+                        .or_default()
+                        .insert(key.clone(), bytes);
+                }
+                Change::Remove(name, key) => {
+                    if let Some(rows) = self.collections.get_mut(name) {
+                        rows.remove(key);
+                        if rows.is_empty() {
+                            self.collections.remove(name);
+                        }
+                    }
+                }
+                Change::Clear(name) => {
+                    self.collections.remove(name);
+                }
+                Change::KeepFiles(..) => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn read<R: DeserializeOwned>(&self, name: &str) -> Result<Records<R>, String> {
+        self.collections
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|(key, bytes)| {
+                serde_json::from_slice(bytes)
+                    .map(|value| (key.clone(), value))
+                    .map_err(|e| e.to_string())
+            })
+            .collect()
+    }
+}
 
 pub struct TestApp<A: Application> {
     runtime: Runtime<A>,
     last: Frame<A::Action, A::Record>,
     // Keep just pending requests and timers, not a history of model snapshots.
     pending: BTreeMap<u32, Command>,
+    storage: Option<Box<Storage>>,
 }
 
 impl<A: Application> TestApp<A> {
@@ -17,12 +82,59 @@ impl<A: Application> TestApp<A> {
             runtime,
             last,
             pending: BTreeMap::new(),
+            storage: None,
         };
         app.collect();
         Ok(app)
     }
     pub fn start() -> Result<Self, String> {
         Self::launch(vec![], Environment::default())
+    }
+    /// Launch with an in-memory index and retain writes from every successful
+    /// frame, including startup. Record values round-trip through JSON. Files,
+    /// search results and automatic load delivery are outside this harness.
+    /// Use [`Self::restart`] to test restoration and [`Self::records`] to answer loads.
+    /// [`Self::start`] and [`Self::launch`] keep no storage or serialized copies.
+    pub fn with_storage(
+        rows: Records<A::Record>,
+        environment: Environment,
+    ) -> Result<Self, String> {
+        let mut storage = Box::<Storage>::default();
+        let mut seed = Changes::default();
+        for (key, value) in rows {
+            seed.put(key, value);
+        }
+        storage.commit(&seed)?;
+        drop(seed);
+        let mut app = Self::restore(&mut storage, environment)?;
+        app.storage = Some(storage);
+        Ok(app)
+    }
+    fn restore(storage: &mut Storage, environment: Environment) -> Result<Self, String> {
+        let app = Self::launch(storage.read("")?, environment)?;
+        storage.commit(&app.last.changes)?;
+        Ok(app)
+    }
+    /// Recreate the model from the saved index in the current environment.
+    /// Pending tasks are discarded and only the new launch commands run.
+    /// A failed launch leaves the previous model, tasks and records available.
+    /// Requires [`Self::with_storage`].
+    pub fn restart(&mut self) -> AppResult {
+        let storage = self.storage.as_mut().ok_or(STORAGE_REQUIRED)?;
+        let mut next = Self::restore(storage, self.runtime.context.environment())?;
+        next.storage = self.storage.take();
+        *self = next;
+        Ok(())
+    }
+    /// Read a copy of a saved collection, or the startup index with `""`.
+    /// Submitting a response remains explicit so tests control its timing:
+    /// `app.loaded("notes", app.records("notes")?)?;`
+    /// Requires [`Self::with_storage`].
+    pub fn records(&self, collection: &str) -> Result<Records<A::Record>, String> {
+        self.storage
+            .as_ref()
+            .ok_or(STORAGE_REQUIRED)?
+            .read(collection)
     }
     pub fn model(&self) -> &A {
         &self.runtime.model
@@ -102,6 +214,9 @@ impl<A: Application> TestApp<A> {
     fn send(&mut self, message: Message<A::Action, A::Record>) -> AppResult {
         self.last = self.runtime.update(message)?;
         self.collect();
+        if let Some(storage) = &mut self.storage {
+            storage.commit(&self.last.changes)?;
+        }
         Ok(())
     }
     pub fn action(&mut self, action: A::Action) -> AppResult {
