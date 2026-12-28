@@ -1,4 +1,4 @@
-/* global build */
+/* global build, retryModule */
 // Only cache known local application assets. Never cache user documents or requests to other origins.
 const base = self.registration.scope
 const prefix = 'sloy-' + new URL(base).pathname + '-'
@@ -14,6 +14,19 @@ const assets = new Map(
 const request = url =>
   new Request(url, { cache: 'reload', mode: 'same-origin', integrity: assets.get(url) })
 const index = new URL('index.html', base).href
+const recoveryScript = new URL('.sloy-retry.js', base).href
+// The app's styles and fonts may be unavailable along with index.html.
+const recoveryPage = `<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Загрузка приложения</title>
+<style>
+body{font:1rem/1.5 system-ui,sans-serif;margin:0 auto;padding:12vh 24px 24px;max-width:25rem;overflow-wrap:anywhere}
+h1{font-size:1.65rem;line-height:1.2;letter-spacing:-.025em}
+a{display:inline-block;font-weight:600;background:CanvasText;color:Canvas;border:1px solid CanvasText;border-radius:2rem;padding:11px 22px;text-decoration:none}
+a:focus-visible{outline:3px solid Highlight;outline-offset:4px}
+</style><body><main><h1>Не удалось загрузить приложение</h1>
+<p>Проверьте соединение и попробуйте ещё раз.</p><a id="retry" href="">Повторить</a>
+</main><script type="module" src="./.sloy-retry.js"></script></body></html>`
 self.addEventListener('install', event => {
   event.waitUntil(
     (async () => {
@@ -56,6 +69,22 @@ self.addEventListener('activate', event => {
 })
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return
+  // A first-party module works even with a script-src 'self' policy.
+  // The link still reloads the page if scripting is unavailable.
+  if (event.request.destination === 'script' && event.request.url === recoveryScript) {
+    const bind = `
+      const link = document.getElementById('retry')
+      link?.addEventListener('click', event => {
+        event.preventDefault()
+        retryLaunch(link)
+      })`
+    event.respondWith(
+      new Response(retryModule + '\n' + bind, {
+        headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
+      }),
+    )
+    return
+  }
   const url = new URL(event.request.url)
   url.search = ''
   url.hash = ''
@@ -75,18 +104,13 @@ self.addEventListener('fetch', event => {
         // The entry document may itself have been evicted. Allow manual
         // recovery without clearing the origin's saved application data.
         const navigation = path === index && event.request.mode === 'navigate'
-        return new Response(
-          navigation
-            ? '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Загрузка приложения</title><body><h1>Не удалось загрузить приложение</h1><p>Проверьте соединение и попробуйте ещё раз.</p><a href="">Повторить</a></body></html>'
-            : 'Sloy build unavailable',
-          {
-            status: 503,
-            headers: {
-              'Content-Type': (navigation ? 'text/html' : 'text/plain') + '; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
+        return new Response(navigation ? recoveryPage : 'Sloy build unavailable', {
+          status: 503,
+          headers: {
+            'Content-Type': (navigation ? 'text/html' : 'text/plain') + '; charset=utf-8',
+            'Cache-Control': 'no-store',
           },
-        )
+        })
       }
       if (cache && response.ok) {
         // If the browser denies cache writes, keep serving the verified

@@ -287,14 +287,25 @@ async function checkBrowser(engine, url, template, directory, compact) {
       await page.reload()
       await page.getByRole('alert').filter({ hasText: 'Не удалось открыть приложение' }).waitFor()
       assert.doesNotMatch(await page.locator('#app').innerText(), /\.wasm|127\.0\.0\.1/)
+      let expectedVersion = hash
+      if (template === 'tabs') {
+        // A newer, valid module went live during the outage. The old
+        // shell correctly rejects its bytes. Retry must escape that shell.
+        const wasm = join(directory, 'app.wasm')
+        writeFileSync(wasm, Buffer.concat([readFileSync(wasm), Buffer.from([0, 2, 0, 1])]))
+        expectedVersion = buildOffline(directory).hash
+        assert.notEqual(expectedVersion, hash)
+      }
       await page.context().setOffline(false)
       await Promise.all([
         page.waitForEvent('load'),
         page.getByRole('button', { name: 'Повторить', exact: true }).tap(),
       ])
+      assert.equal(await version(), expectedVersion)
       await checkSaved()
       await page.context().setOffline(true)
       await page.reload()
+      assert.equal(await version(), expectedVersion)
       await checkSaved()
     }
     if (template === 'stack' && compact) {

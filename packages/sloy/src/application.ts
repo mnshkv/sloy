@@ -6,7 +6,8 @@ import { bindAppearance } from './style.js'
 import { reserve } from './session.js'
 import { storageNotice } from './storage-notice.js'
 import { toast } from './surfaces.js'
-import { requireStandalone, watchReleases } from './pwa.js'
+import { retryLaunch } from './pwa-retry.js'
+import { buildId, requireStandalone, watchReleases } from './pwa.js'
 
 type Host = {
   dispose(): void | Promise<void>
@@ -139,9 +140,18 @@ export async function launchApp(
             ? error instanceof Error
               ? error.message
               : String(error)
-            : 'Проверьте соединение и попробуйте ещё раз.',
+            : 'При повторной попытке приложение проверит, есть ли обновление.',
         ),
-        h('button', { type: 'button', class: 'sl-button', onclick: () => location.reload() }, 'Повторить'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'sl-button',
+            onclick: (event: MouseEvent) =>
+              buildId() ? retryLaunch(event.currentTarget as HTMLButtonElement) : location.reload(),
+          },
+          'Повторить',
+        ),
       ),
     )
     onStartError?.(error)

@@ -83,6 +83,7 @@ export const uiFiles = [
   'themes.css',
   'offline.mjs',
   'offline.d.mts',
+  'pwa-retry.js',
   'worker.js',
 ]
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }

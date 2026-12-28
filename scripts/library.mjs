@@ -7,7 +7,8 @@ const root = resolve('packages/sloy'),
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 rmSync(dest, { recursive: true, force: true })
 execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', root], { stdio: 'inherit' })
-for (const file of readdirSync(join(root, 'src')).filter(f => f.endsWith('.css')))
+// Keep the worker's recovery module byte-identical in source and SDK builds.
+for (const file of readdirSync(join(root, 'src')).filter(f => f.endsWith('.css') || f === 'pwa-retry.js'))
   cpSync(join(root, 'src', file), join(dest, file))
 for (const file of ['offline.mjs', 'offline.d.mts', 'worker.js', 'README.md'])
   cpSync(join(root, file), join(dest, file))

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -23,7 +23,18 @@ function offlinePlan(directory) {
     fingerprint.update(JSON.stringify([name, data.length])).update(data)
     return name === 'index.html' ? null : digest(data)
   })
-  const template = readFileSync(new URL('worker.js', import.meta.url), 'utf8')
+  // Include the same self-contained retry module in the worker so even an
+  // evicted entry document can update. Its bytes are part of the build ID.
+  const module = new URL('pwa-retry.js', import.meta.url)
+  const retry = readFileSync(
+    existsSync(module) ? module : new URL('src/pwa-retry.js', import.meta.url),
+    'utf8',
+  )
+  const template =
+    'const retryModule=' +
+    JSON.stringify(retry) +
+    '\n' +
+    readFileSync(new URL('worker.js', import.meta.url), 'utf8')
   const hash = fingerprint.update(template).digest('hex').slice(0, 16)
   // Hash the final HTML for installation, including the build marker. The
   // marker itself uses the unmarked HTML to keep repeat builds identical.

@@ -54,7 +54,7 @@ async function exercise(engine) {
   await withBuild(fixture, async url => {
     const browser = await engine.launch()
     try {
-      const page = await browser.newPage()
+      const page = await browser.newPage({ viewport: { width: 320, height: 540 }, colorScheme: 'dark' })
       page.setDefaultTimeout(9000)
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
@@ -149,10 +149,35 @@ async function exercise(engine) {
       assert.equal((await page.reload()).status(), 503)
       const retry = page.getByRole('link', { name: 'Повторить' })
       await retry.waitFor()
+      assert((await retry.boundingBox()).height >= 44)
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       await page.context().setOffline(false)
       await Promise.all([page.waitForEvent('load'), retry.click()])
       await assertBuild(second, 2)
       await reloadOffline(second, 2)
+      assert.equal(await page.evaluate(() => localStorage.getItem('draft')), 'draft kept')
+      // The server can publish a new build while the entry document is
+      // missing. Only a complete new install is safe to launch in this case.
+      await page.context().setOffline(true)
+      assert(
+        await page.evaluate(
+          async hash => (await caches.open('sloy-/-' + hash)).delete('./index.html'),
+          second.hash,
+        ),
+      )
+      assert.equal((await page.goto(url + '?item=42#detail')).status(), 503)
+      const third = publish(3)
+      put('app.wasm', moduleBytes(2))
+      await page.context().setOffline(false)
+      await Promise.all([page.waitForEvent('load'), retry.click()])
+      await retry.waitFor()
+      assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting), false)
+      assert.equal(await page.evaluate(() => localStorage.getItem('draft')), 'draft kept')
+      put('app.wasm', moduleBytes(3))
+      await Promise.all([page.waitForEvent('load'), retry.click()])
+      await assertBuild(third, 3)
+      assert.equal(page.url(), url + '?item=42#detail')
+      await reloadOffline(third, 3)
       assert.equal(await page.evaluate(() => localStorage.getItem('draft')), 'draft kept')
       // Unlisted API calls must always go to the server, even on the same origin.
       put('api.json', '{"private":true}')
@@ -162,7 +187,7 @@ async function exercise(engine) {
       assert.deepEqual(errors, [])
       console.log(
         engine.name(),
-        'partial Wasm and HTML rejected, offline restart, verified cache repair and neighboring scopes checked',
+        'partial Wasm and HTML rejected, offline restart, retry after eviction, new build and neighboring scopes checked',
       )
     } finally {
       await browser.close()
