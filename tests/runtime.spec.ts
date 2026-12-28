@@ -504,6 +504,65 @@ test('a fresh frame with a new action per row causes no DOM churn and dispatches
   ])
 })
 
+test('rebound controls keep direct events and composition local to each field', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: unknown[] = []
+    const view = createView<string | number | null>(root, event => events.push(event))
+    const show = (id: string) =>
+      view.update({
+        kind: 'column',
+        children: [
+          { kind: 'field', value: '', label: 'Имя', on: 'name' + id, submit: 0 },
+          { kind: 'textEditor', value: '', label: 'Описание', on: 'details' + id },
+          { kind: 'switch', checked: false, label: 'Звук', on: 'sound' + id },
+          { kind: 'datePicker', mode: 'date', label: 'День', value: '', on: 'day' + id },
+          { kind: 'stepper', label: 'Номер', min: 0, max: 2, value: 0, on: 'number' + id },
+          { kind: 'navigationLink', text: 'Открыть', on: id ? null : 'old' },
+        ],
+      })
+    show('')
+    const name = root.querySelector<HTMLInputElement>('input[type=text]')!
+    const details = root.querySelector('textarea')!
+    const sound = root.querySelector<HTMLInputElement>('[role=switch]')!
+    const date = root.querySelector<HTMLInputElement>('input[type=date]')!
+    const enter = () => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    name.dispatchEvent(new CompositionEvent('compositionstart'))
+    name.value = '文字'
+    show('2')
+    const during = enter()
+    details.value = '機'
+    details.dispatchEvent(new Event('input'))
+    name.dispatchEvent(new CompositionEvent('compositionend'))
+    await Promise.resolve()
+    const after = enter()
+    sound.checked = true
+    sound.dispatchEvent(new Event('change'))
+    date.value = '2026-12-27'
+    date.dispatchEvent(new Event('input'))
+    root.querySelectorAll<HTMLButtonElement>('.sl-stepper button').forEach(button => button.click())
+    root.querySelector<HTMLButtonElement>('.sl-link')!.click()
+    show('3')
+    view.dispose()
+    return { events, during, after, restored: [name.value, details.value, sound.checked, date.value] }
+  }, './index.js')
+  expect(result).toEqual({
+    events: [
+      { input: ['details2', '機'] },
+      { input: ['name2', '文字'] },
+      { action: 0 },
+      { toggle: ['sound2', true] },
+      { input: ['day2', '2026-12-27'] },
+      { input: ['number2', '1'] },
+      { action: null },
+    ],
+    during: true,
+    after: false,
+    restored: ['', '', false, ''],
+  })
+})
+
 test('keyed and positional children retain independent identity across edits and native composition', async ({
   page,
 }) => {

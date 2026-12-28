@@ -109,6 +109,8 @@ type Mounted<M> = {
   el: HTMLElement
   key?: string
   interacted?: boolean
+  wasRetained?: boolean
+  input?: HTMLInputElement | HTMLSelectElement
   style?: StyleState
   children?: Mounted<M>[]
   text?: string
@@ -120,7 +122,7 @@ type Mounted<M> = {
   chips?: (items: readonly FilterChip<M>[]) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
-const composing = new WeakSet<HTMLInputElement | HTMLTextAreaElement>()
+const composing = new WeakSet<TextControl>()
 const applied = new WeakMap<HTMLElement, NodeView<unknown>>()
 // A native input can change before the model accepts or rejects the edit.
 // Revisit only component boundaries on the control's ancestor path.
@@ -190,6 +192,19 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   }
 }
 
+type TextControl = HTMLInputElement | HTMLTextAreaElement
+function beginComposition(event: Event) {
+  composing.add(event.currentTarget as TextControl)
+}
+function endComposition(event: Event) {
+  const field = event.currentTarget as TextControl
+  composing.delete(field)
+  // Some keyboards send a final input before compositionend, others after.
+  queueMicrotask(() => {
+    if (field.isConnected) field.dispatchEvent(new Event('input'))
+  })
+}
+
 function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLElement {
   switch (kind) {
     case 'spacer':
@@ -223,14 +238,8 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
         kind === 'field'
           ? h('input', { class: 'sl-field', type: 'text', autocomplete: 'off' })
           : h('textarea', { class: 'sl-field sl-editor', rows: 4 })
-      input.addEventListener('compositionstart', () => composing.add(input))
-      input.addEventListener('compositionend', () => {
-        composing.delete(input)
-        // Some keyboards send a final input before compositionend, others after.
-        queueMicrotask(() => {
-          if (input.isConnected) input.dispatchEvent(new Event('input'))
-        })
-      })
+      input.addEventListener('compositionstart', beginComposition)
+      input.addEventListener('compositionend', endComposition)
       return input
     }
     case 'picker':
@@ -250,8 +259,66 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
   }
 }
 
-// Bind once per control. Always dispatch the latest action and model value,
-// including when Rust changes the action without changing the visible label.
+// The mounted control is also its listener. All instances share handleEvent
+// and a recycled control always reads its current binding.
+class MountedControl<M> implements EventListenerObject {
+  on?: M
+  text?: string
+  selected?: boolean
+  submit?: M | null
+  value?: string
+  options?: Mounted<M>['options']
+  declare input?: HTMLInputElement | HTMLSelectElement
+
+  constructor(
+    readonly kind: Mounted<M>['kind'],
+    public key: string | undefined,
+    readonly el: HTMLElement,
+    readonly sink: Sink<M>,
+  ) {}
+
+  handleEvent(event: Event) {
+    const { kind, sink, el, on } = this
+    switch (kind) {
+      case 'destination':
+      case 'button':
+      case 'navigationLink':
+        return sink({ action: on! })
+      case 'stepper': {
+        const button = event.target
+        if (button instanceof HTMLButtonElement && !button.disabled) sink({ input: [on!, button.value] })
+        return
+      }
+      case 'field':
+      case 'textEditor': {
+        const field = el as TextControl
+        if (composing.has(field)) return
+        if (event.type === 'keydown') {
+          const key = event as KeyboardEvent
+          if (key.key === 'Enter' && !key.isComposing && this.submit != null) {
+            key.preventDefault()
+            sink({ action: this.submit })
+          }
+          return
+        }
+        if (field.value === this.value) return
+        break
+      }
+      case 'slider':
+        syncSlider(event.currentTarget as HTMLInputElement)
+        break
+      case 'switch':
+      case 'toggle':
+        nativeEdit(el)
+        sink({ toggle: [on!, (event.currentTarget as HTMLInputElement).checked] })
+        return
+    }
+    const input = event.currentTarget as TextControl | HTMLSelectElement
+    nativeEdit(el)
+    sink({ input: [on!, input.value] })
+  }
+}
+
 function mountNode<M>(
   kind: Mounted<M>['kind'],
   key: string | undefined,
@@ -259,77 +326,48 @@ function mountNode<M>(
   extensions?: Extensions,
 ): Mounted<M> {
   const el = create(kind, extensions)
-  const node: Mounted<M> = { kind, key, el }
   if (key !== undefined) el.setAttribute('data-key', key)
   switch (kind) {
     case 'destination':
     case 'button':
     case 'navigationLink':
-      el.onclick = () => sink({ action: node.on! })
-      break
+    case 'stepper': {
+      const control = new MountedControl(kind, key, el, sink)
+      el.addEventListener('click', control)
+      return control
+    }
+    case 'field':
+    case 'textEditor': {
+      const control = new MountedControl(kind, key, el, sink)
+      if (kind === 'field') el.addEventListener('keydown', control)
+      el.addEventListener('input', control)
+      return control
+    }
+    case 'switch':
+    case 'picker':
+    case 'toggle':
+    case 'slider':
+    case 'datePicker': {
+      const control = new MountedControl(kind, key, el, sink)
+      const input = (kind === 'toggle' ? el.firstElementChild : el.lastElementChild) as
+        HTMLInputElement | HTMLSelectElement
+      control.input = input
+      input.addEventListener(kind === 'slider' || kind === 'datePicker' ? 'input' : 'change', control)
+      return control
+    }
     case 'filterChips':
     case 'emptyState':
     case 'notice':
     case 'segmented':
     case 'disclosure':
-    case 'colorPicker':
+    case 'colorPicker': {
+      const node = { kind, key, el }
       extensions!.bind(node, sink)
-      break
-    case 'stepper':
-      el.onclick = e => {
-        if (e.target instanceof HTMLButtonElement && !e.target.disabled)
-          sink({ input: [node.on!, e.target.value] })
-      }
-      break
-    case 'datePicker':
-    case 'slider': {
-      const input = el.lastElementChild as HTMLInputElement
-      input.oninput = () => {
-        if (kind === 'slider') syncSlider(input)
-        nativeEdit(el)
-        sink({ input: [node.on!, input.value] })
-      }
-      break
+      return node
     }
-    case 'field':
-    case 'textEditor': {
-      const field = el as HTMLInputElement | HTMLTextAreaElement
-      field.oninput = () => {
-        if (composing.has(field)) return
-        const value = field.value
-        if (value !== node.value) {
-          nativeEdit(el)
-          sink({ input: [node.on!, value] })
-        }
-      }
-      if (kind === 'field')
-        field.onkeydown = (e: KeyboardEvent) => {
-          if (e.key === 'Enter' && !e.isComposing && !composing.has(field) && node.submit != null) {
-            e.preventDefault()
-            sink({ action: node.submit })
-          }
-        }
-      break
-    }
-    case 'picker': {
-      const picker = el.lastElementChild as HTMLSelectElement
-      picker.onchange = () => {
-        nativeEdit(el)
-        sink({ input: [node.on!, picker.value] })
-      }
-      break
-    }
-    case 'toggle':
-    case 'switch': {
-      const box = (kind === 'switch' ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
-      box.onchange = () => {
-        nativeEdit(el)
-        sink({ toggle: [node.on!, box.checked] })
-      }
-      break
-    }
+    default:
+      return { kind, key, el, text: undefined }
   }
-  return node
 }
 
 function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
@@ -474,7 +512,9 @@ function patch<M>(
   if (element.kind === 'styled') node.style = patchStyle(el, node.style, element.style)
   else if (node.style) node.style = patchStyle(el, node.style)
   const retained = wireParts.has(view)
-  const last = previous && applied.get(el)
+  // Only retained boundaries can have an entry. Native edits remove it
+  // from the map, so the hint alone never authorizes skipping a patch.
+  const last = node.wasRetained ? applied.get(el) : undefined
   if (retained && last === view) return node
   if (last) applied.delete(el)
   if ('on' in view) node.on = view.on
@@ -559,7 +599,7 @@ function patch<M>(
       break
     case 'field':
     case 'textEditor': {
-      const field = el as HTMLInputElement | HTMLTextAreaElement
+      const field = el as TextControl
       if (node.text !== view.label) {
         field.placeholder = node.text = view.label
         field.setAttribute('aria-label', view.label)
@@ -571,7 +611,7 @@ function patch<M>(
       break
     }
     case 'picker': {
-      const picker = el.lastElementChild as HTMLSelectElement
+      const picker = node.input as HTMLSelectElement
       if (node.text !== view.label) {
         el.firstElementChild!.textContent = node.text = view.label
         picker.setAttribute('aria-label', view.label)
@@ -604,7 +644,7 @@ function patch<M>(
     case 'switch':
     case 'toggle': {
       const setting = view.kind === 'switch'
-      const box = (setting ? el.lastElementChild : el.firstElementChild) as HTMLInputElement
+      const box = node.input as HTMLInputElement
       if (box.checked !== view.checked) box.checked = view.checked
       if (node.text !== view.label) {
         const caption = setting ? el.firstElementChild : el.lastElementChild
@@ -616,7 +656,10 @@ function patch<M>(
       // An extended node can only have been created by this same host.
       host.extensions!.patch(node, view, sink, host)
   }
-  if (retained) applied.set(el, view)
+  if (retained) {
+    node.wasRetained = true
+    applied.set(el, view)
+  }
   return node
 }
 
