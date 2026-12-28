@@ -18,12 +18,12 @@ export function bindSearch(
   let composing = false
   let last = input.value
   const send = () => {
-    if (signal.aborted || composing || last === input.value) return
+    if (signal.aborted || input.disabled || composing || last === input.value) return
     last = input.value
     actions.change(last)
   }
   const clear = () => {
-    if (signal.aborted) return
+    if (signal.aborted || input.disabled) return
     composing = false
     input.value = ''
     send()
@@ -54,7 +54,7 @@ export function bindSearch(
   input.addEventListener(
     'keydown',
     event => {
-      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      if (input.disabled || (event.key !== 'Enter' && event.key !== 'Escape')) return
       event.stopPropagation()
       if (event.isComposing || composing || event.keyCode === 229) return
       event.preventDefault()
@@ -72,6 +72,7 @@ export function bindSearch(
   return {
     clear,
     update(value: string) {
+      if (input.disabled) composing = false
       if (signal.aborted || composing) return
       last = value
       if (input.value !== value) input.value = value
@@ -84,23 +85,28 @@ export function bindSearch(
 
 export type Search<M> = { label: string; value: string; on: M; submit?: M | null }
 
-/** The input is a sibling of the keyed results tree, so filtering down to an
- * empty list never unmounts the keyboard target. */
-export function pageSearch<M>(sink: (event: UiEvent<M>) => void, clearLabel: string) {
+/** The sticky page bar and inline fields share a controlled keyboard binding.
+ * A deferred compositionend can outlive the view that owned the query. */
+export function pageSearch<M>(
+  sink: (event: UiEvent<M>) => void,
+  clearLabel: string,
+  placement: 'page' | 'inline' = 'page',
+) {
   const input = h('input')
   let model: Search<M> | undefined
   const binding = bindSearch(input, {
     change: value => {
-      if (model) sink({ input: [model.on, value] })
+      if (input.isConnected && model) sink({ input: [model.on, value] })
     },
     submit: () => {
-      if (model?.submit != null) sink({ action: model.submit })
+      if (input.isConnected && !input.disabled && model?.submit != null) sink({ action: model.submit })
     },
   })
   const clear = button(clearLabel, h('span', { 'aria-hidden': 'true' }, '×'), binding.clear)
+  clear.addEventListener('mousedown', event => event.preventDefault())
   const el = h(
     'div',
-    { class: 'sl-search', role: 'search' },
+    { class: placement === 'page' ? 'sl-search' : 'sl-inline-search', role: 'search' },
     h(
       'div',
       'sl-search-field',
@@ -112,9 +118,10 @@ export function pageSearch<M>(sink: (event: UiEvent<M>) => void, clearLabel: str
   el.hidden = true
   return {
     el,
-    update(next?: Search<M>) {
+    update(next?: Search<M>, disabled = false) {
       model = next
       if (el.hidden !== !next) el.hidden = !next
+      if (input.disabled !== disabled) input.disabled = clear.disabled = disabled
       if (!next) return
       if (input.placeholder !== next.label) {
         input.placeholder = next.label

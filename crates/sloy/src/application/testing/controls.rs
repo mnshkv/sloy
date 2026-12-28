@@ -401,6 +401,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             Field {
                 label, on, submit, ..
             } => self.field(label, on, submit),
+            SearchField(search) => self.field(&search.label, &search.on, &search.submit),
             TextEditor { label, on, .. } => self.candidate(
                 label,
                 Binding::Field {

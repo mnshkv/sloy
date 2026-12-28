@@ -264,6 +264,7 @@ const panel:Page.View<string>={kind:'styled',style:{disabled:false,testId:'panel
 const extended:Stack.View<string>={kind:'overlay',anchor:'center',body:panel,layer:{kind:'icon',symbol:'+'}}
 const row:Images.View<string>={kind:'adaptiveStack',breakpoint:440,children:[image,panel]}
 const responsive:Page.View<string>={kind:'adaptiveStack',breakpoint:440,children:[
+  {kind:'searchField',label:'Поиск',value:'',on:'type',submit:'go'},
   {kind:'styled',style:{layout:{alignSelf:'end',italic:true,underline:true,monospacedDigits:true,strikethrough:false}},body:{kind:'text',text:'42'}}]}
 // @ts-expect-error compact profiles cannot nest full controls in responsive groups
 const adaptive:Stack.View<string>={kind:'adaptiveStack',breakpoint:440,children:[{kind:'icon',symbol:'+'}]}

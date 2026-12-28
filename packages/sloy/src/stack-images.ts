@@ -34,7 +34,11 @@ function stackHost<M>(root: HTMLElement, sink: (event: UiEvent<M>) => void, opti
 export function createView<M>(
   target: HTMLElement,
   sink: (event: UiEvent<M>) => void,
-  options: Assets & { scrollRoot?: HTMLElement; recycleRowButtons?: boolean } = {},
+  options: Assets & {
+    scrollRoot?: HTMLElement
+    recycleRowButtons?: boolean
+    clearSearchLabel?: string
+  } = {},
 ): { update(view: View<M>): void; dispose(): void } {
   return viewHost(target, sink, options)
 }

@@ -15,6 +15,7 @@
 | Toggle | `View::toggle(label, checked, on)` | `Toggle(on, bool)` от флажка |
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
+| SearchField | `View::search_field(label, query, edit).on_submit(find)` | Встроенный поиск с очисткой и отдельной командой по Enter. Все профили Alpha 5 |
 | FormField | `FormField::new(label, value, edit).submit(save).into()` | Поле с постоянной подписью, настройкой клавиатуры и ошибкой. Полный профиль |
 | DatePicker | `View::date_picker(label, value, on).date_range(min, max)` | `Input(on, "YYYY-MM-DD")`. Дата календаря без пересчёта в UTC |
 | TimePicker | `View::time_picker(label, value, on)` | Локальное время в `Input(on, "HH:MM")`. Для даты и времени вместе используйте `date_input(DateMode::DatetimeLocal, …)` |
@@ -132,6 +133,24 @@ let page = if self.can_undo {
 Слой доступен в Page, Stack и полной сборке. При обновлении подключите соответствующие стили SDK. В TypeScript у страницы появилось необязательное поле `overlay?: View<M>`. В Rust при создании структуры напрямую добавьте `overlay: None`. Вызов `Page::new` остаётся прежним.
 
 В стеке с вертикальной панелью Duo прокручиваемая часть и слой движутся вместе. Если задать их дочернему элементу `position: fixed`, его границы отсчитываются от области содержимого даже после завершения перехода. Для элемента поверх всей сцены, включая панель, используйте отдельный диалог или меню. У пользовательских панелей `navigationContent` без `.sl-page` сохраняется прежняя раскладка.
+
+## Поиск внутри компонента
+
+В Alpha 5 поместите `View::search_field` в карточку, форму или боковую панель. Для закреплённой строки всей страницы используйте `Page::searchable`. Оба поиска могут работать одновременно. Храните их запросы отдельно и обновляйте список результатов в модели.
+
+```rust
+use sloy::View;
+
+fn city_filter(query: &str) -> View<&'static str> {
+    View::search_field("Город", query, "edit")
+        .test_id("city-filter")
+        .on_submit("find")
+}
+```
+
+Действие `Input("edit", текст)` приходит после подтверждения варианта ввода. Крестик и Escape очищают запрос, повторный Escape снимает фокус. Enter завершает ввод и вызывает `Action("find")`, если действие задано. Подпись кнопки очистки меняется через `clearSearchLabel` в параметрах хоста.
+
+`.on_submit(action)` также работает на `View::field` и преобразованном в `View` поле `FormField`. Последний вызов заменяет команду. Модификатор проходит через обёртки одного поля и действует на основной элемент под `overlay`. Он не выбирает поле среди нескольких и не перехватывает перенос строки в многострочном редакторе.
 
 ## Поле с проверкой ввода
 

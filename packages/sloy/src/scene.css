@@ -383,6 +383,13 @@
 .sl-page-title:has(+ .sl-search:not([hidden])) {
   padding-bottom: 10px;
 }
+.sl-inline-search {
+  width: 100%;
+  min-width: 0;
+}
+.sl-inline-search .sl-search-field:has(input:disabled) {
+  opacity: 0.5;
+}
 .sl-search-field {
   display: flex;
   align-items: center;

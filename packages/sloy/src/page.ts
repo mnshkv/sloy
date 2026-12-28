@@ -43,7 +43,7 @@ export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) 
 export function createView<M>(
   target: HTMLElement,
   sink: (event: UiEvent<M>) => void,
-  options: { scrollRoot?: HTMLElement; recycleRowButtons?: boolean } = {},
+  options: { scrollRoot?: HTMLElement; recycleRowButtons?: boolean; clearSearchLabel?: string } = {},
 ): { update(view: View<M>): void; dispose(): void } {
   return createViewHost(target, sink, options)
 }

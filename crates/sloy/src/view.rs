@@ -254,6 +254,7 @@ pub enum View<M> {
         on: M,
         submit: Option<M>,
     },
+    SearchField(Box<Search<M>>),
     #[cfg(feature = "extended-ui")]
     FormField(Box<crate::FormField<M>>),
     #[cfg(feature = "extended-ui")]
@@ -551,6 +552,23 @@ impl<M> View<M> {
             submit: None,
         }
     }
+    /// Inline search with a clear action. For a sticky query associated with
+    /// an entire page, use Page::searchable instead.
+    pub fn search_field(label: impl Into<String>, value: impl Into<String>, on: M) -> Self {
+        Self::SearchField(Box::new(Search::new(label, value, on)))
+    }
+    /// Replace the Return action of a single-line field, inline search or
+    /// FormField. Other views, including multiline editors, are unchanged.
+    pub fn on_submit(mut self, action: M) -> Self {
+        match self.control_mut() {
+            Some(Self::Field { submit, .. }) => *submit = Some(action),
+            Some(Self::SearchField(search)) => search.submit = Some(action),
+            #[cfg(feature = "extended-ui")]
+            Some(Self::FormField(field)) => field.submit = Some(action),
+            _ => {}
+        }
+        self
+    }
     pub fn submit_field(
         label: impl Into<String>,
         value: impl Into<String>,
@@ -740,14 +758,14 @@ impl<M> View<M> {
     }
     // Decorations preserve the primary control as the modifier target.
     // A frame is a single-child stack. Avoid guessing in a stack of peers.
-    #[cfg(feature = "extended-ui")]
     pub(crate) fn control_mut(&mut self) -> Option<&mut Self> {
         match self {
             Self::Keyed { body, .. }
             | Self::Styled { body, .. }
             | Self::Padding { body, .. }
-            | Self::Overlay { body, .. }
-            | Self::Transition { body, .. } => body.control_mut(),
+            | Self::Overlay { body, .. } => body.control_mut(),
+            #[cfg(feature = "extended-ui")]
+            Self::Transition { body, .. } => body.control_mut(),
             Self::ZStack { children, .. } => match children.as_mut_slice() {
                 [base] => base.control_mut(),
                 _ => None,
@@ -1113,8 +1131,8 @@ impl<M> ToolbarItem<M> {
     }
 }
 
-/// A bound search query belongs to a page, independently of its filtered
-/// children. The model decides how to filter and what Return should do.
+/// A search binding for a page or an inline search field. The model decides
+/// how to filter and what Return should do.
 #[derive(Debug, Serialize)]
 pub struct Search<M> {
     pub label: String,

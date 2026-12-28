@@ -3,6 +3,17 @@ use crate::ToolbarItem;
 use crate::view::RowTuple;
 use crate::{Page, Search, UiEvent, View};
 
+impl<M> Search<M> {
+    fn map_with<N>(self, f: &mut impl FnMut(M) -> N) -> Search<N> {
+        Search {
+            label: self.label,
+            value: self.value,
+            on: f(self.on),
+            submit: self.submit.map(f),
+        }
+    }
+}
+
 impl<M> Page<M> {
     /// Lift all actions from a reusable screen, including its overlay, toolbar,
     /// search bindings and appearance hook, into the application's enum.
@@ -31,14 +42,7 @@ impl<M> Page<M> {
                     destructive: t.destructive,
                 })
                 .collect(),
-            search: self.search.map(|search| {
-                Box::new(Search {
-                    label: search.label,
-                    value: search.value,
-                    on: f(search.on),
-                    submit: search.submit.map(&mut f),
-                })
-            }),
+            search: self.search.map(|search| Box::new(search.map_with(&mut f))),
             on_appear: self.on_appear.map(|m| Box::new(f(*m))),
         }
     }
@@ -201,6 +205,7 @@ impl<M> View<M> {
                 selected,
                 on: f(on),
             },
+            SearchField(search) => SearchField(Box::new(search.map_with(f))),
             Field {
                 label,
                 value,
@@ -495,6 +500,34 @@ mod tests {
     use crate::Transition;
     use crate::{Page, Scene, Search, View as V};
     use serde_json::json;
+
+    #[test]
+    fn return_targets_the_decorated_field_and_leaves_other_bindings_alone() {
+        let view = V::search_field("Filter", "abc", "type")
+            .on_submit("old")
+            .key("filter")
+            .padding(6)
+            .overlay(
+                crate::Anchor::End,
+                V::field("Other", "", "edit").on_submit("other"),
+            )
+            .on_submit("go");
+        let node = serde_json::to_value(view.map(|msg| (42, msg))).unwrap();
+        assert_eq!(node["key"], "filter");
+        assert_eq!(
+            node["body"]["body"]["body"],
+            json!({
+                "kind":"searchField", "label":"Filter", "value":"abc",
+                "on":[42,"type"], "submit":[42,"go"]
+            })
+        );
+        assert_eq!(node["body"]["layer"]["submit"], json!([42, "other"]));
+
+        let group = V::row([V::field("A", "", "a"), V::field("B", "", "b")]).on_submit("ambiguous");
+        let group = serde_json::to_value(group).unwrap();
+        assert!(group["children"][0]["submit"].is_null());
+        assert!(group["children"][1]["submit"].is_null());
+    }
 
     #[test]
     fn page_actions_and_search_are_mapped_in_every_profile() {

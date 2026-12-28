@@ -1,5 +1,6 @@
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
+import { pageSearch, type Search } from './search.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
@@ -76,6 +77,7 @@ type Primitive<M, P extends Profile = 'full'> =
   | { kind: 'button'; text: string; pressed?: boolean; on: M }
   | { kind: 'navigationLink'; text: string; selected?: boolean; on: M }
   | { kind: 'field'; label: string; value: string; on: M; submit?: M | null }
+  | ({ kind: 'searchField' } & Search<M>)
   | { kind: 'textEditor'; label: string; value: string; on: M }
   | { kind: 'picker'; label: string; value: string; options: readonly (readonly [string, string])[]; on: M }
   | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
@@ -144,6 +146,7 @@ type Mounted<M> = {
   on?: M
   submit?: M | null
   value?: string
+  search?: ReturnType<typeof pageSearch<M>>
   menu?: (view: MenuView<M>, disabled?: boolean) => void
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
@@ -261,7 +264,10 @@ function endComposition(event: Event) {
   })
 }
 
-function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLElement {
+function create(
+  kind: Exclude<Mounted<unknown>['kind'], 'searchField'>,
+  extensions?: Extensions,
+): HTMLElement {
   switch (kind) {
     case 'spacer':
       return h('div', { class: 'sl-spacer', 'aria-hidden': 'true' })
@@ -398,8 +404,21 @@ function mountNode<M>(
   kind: Mounted<M>['kind'],
   key: string | undefined,
   sink: Sink<M>,
-  extensions?: Extensions,
+  host: ViewHost<M>,
 ): Mounted<M> {
+  if (kind === 'searchField') {
+    const search = pageSearch<M>(
+      event => {
+        if ('input' in event) nativeEdit(search.el)
+        sink(event)
+      },
+      host.options?.clearSearchLabel ?? 'Очистить поиск',
+      'inline',
+    )
+    if (key !== undefined) search.el.setAttribute('data-key', key)
+    return { kind, key, el: search.el, search }
+  }
+  const { extensions } = host
   const el = create(kind, extensions)
   if (key !== undefined) el.setAttribute('data-key', key)
   switch (kind) {
@@ -598,7 +617,7 @@ function patch<M>(
     previous?.kind === kind &&
     previous.key === key &&
     (view.kind !== 'scroll' || previous.value === view.axis)
-  const node = reuse ? previous : mountNode(kind, key, sink, host.extensions)
+  const node = reuse ? previous : mountNode(kind, key, sink, host)
   const el = node.el
   // A style outside a retained builder may change even while the inner
   // controls are unchanged. Apply it directly to the existing DOM element.
@@ -637,6 +656,9 @@ function patch<M>(
       patchValue(el, view, disabled)
       break
     case 'spacer':
+      break
+    case 'searchField':
+      node.search!.update(view, disabled)
       break
     case 'divider':
       if (node.value !== view.axis) el.setAttribute('aria-orientation', (node.value = view.axis))
@@ -953,6 +975,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
 
 type ViewOptions = {
   scrollRoot?: HTMLElement
+  clearSearchLabel?: string
   editor?: EditorFactory
   images?: ImageAssets
   /** Rebind unstyled buttons that leave a fixed-height window during filtering. */
@@ -978,7 +1001,7 @@ export function createViewHost<M>(
   const { recycleRowButtons } = options
   // Assets also belong to recycled rows. Lists and document editors have
   // separate lifetimes and remain owned by the enclosing view.
-  const rowHost = { images: options.images, extensions }
+  const rowHost = { images: options.images, extensions, options }
   // Once a press has started, keep that button bound to its original
   // key. WebKit can synthesize a click after a filter has already run.
   function protect(this: HTMLElement) {

@@ -38,6 +38,16 @@ const entries = {
     'FormField::new|TextFormField|форма|валидация|email',
     'Input',
   ],
+  search_field: [
+    'View::search_field("Фильтр", "", "query".into()).on_submit("find".into())',
+    'SearchBar|SearchView|SearchField|поисковая строка|поиск внутри экрана',
+    'Input,Action',
+  ],
+  on_submit: [
+    'View::field("Город", "", "edit".into()).on_submit("send".into())',
+    'onSubmitted|keyboardActions|отправить по enter',
+    'Input,Action',
+  ],
   toggle: ['View::toggle("Выполнено", false, "check".into())', 'Checkbox|флажок', 'Toggle'],
   switch: ['View::switch("Уведомления", true, "notify".into())', 'переключатель', 'Toggle'],
   text_editor: [
@@ -234,6 +244,8 @@ const entries = {
 // The interaction targets the label and stable option key in this exact
 // expression. Only offer it when the vendored TestApp exposes the method.
 const interactions = {
+  search_field: 'app.fill("Фильтр", "Чай")?;',
+  on_submit: 'app.submit("Город")?;',
   action_row: 'app.tap("Обновить")?;',
   navigation_row: 'app.tap("Оформление")?;',
   switch_row: 'app.set_checked("Синхронизация", true)?;',

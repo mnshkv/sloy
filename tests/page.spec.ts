@@ -413,3 +413,141 @@ test('a toggle button exposes both pressed states and clears them on reuse', asy
     await model.evaluate(m => m.dispose())
   }
 })
+
+for (const compact of [true, false]) {
+  test(
+    (compact ? 'Page' : 'Full') + ' keeps an inline search independent of the sticky query',
+    async ({ page }) => {
+      const entry = await loadProfile(page, compact)
+      const model = await page.evaluateHandle(async entry => {
+        const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+        const events: import('@sloy/ui').UiEvent<string>[] = []
+        const root = document.querySelector('main')!
+        root.dir = 'rtl'
+        let query = ''
+        let changed = false
+        let disabled = false
+        const host = createScene<string>(
+          root,
+          event => {
+            events.push(event)
+            if ('input' in event) {
+              query = event.input[1]
+              render()
+            }
+          },
+          { clearSearchLabel: 'Reset' },
+        )
+        function render() {
+          host.update({
+            kind: 'page',
+            title: 'Города',
+            search: { label: 'Везде', value: 'Область', on: 'global' },
+            body: {
+              kind: 'styled',
+              style: { disabled },
+              body: {
+                kind: 'card',
+                children: [
+                  {
+                    kind: 'keyed',
+                    key: 'city',
+                    body: {
+                      kind: 'searchField',
+                      label: changed ? 'Город' : 'Фильтр',
+                      value: query,
+                      on: changed ? 'filter2' : 'filter',
+                      submit: changed ? 'find2' : 'find',
+                    },
+                  },
+                ],
+              },
+            },
+          })
+        }
+        render()
+        const input = root.querySelector<HTMLInputElement>('[data-key="city"] input')!
+        return {
+          input,
+          events,
+          host,
+          rebind() {
+            changed = true
+            render()
+          },
+          disable() {
+            disabled = true
+            render()
+          },
+          enable() {
+            disabled = false
+            render()
+          },
+        }
+      }, entry)
+      const global = page.getByRole('searchbox', { name: 'Везде' })
+      const local = page.locator('[data-key="city"]')
+      const input = local.getByRole('searchbox')
+      const clear = local.getByRole('button', { name: 'Reset' })
+      await expect(local).toHaveCSS('position', 'static')
+      await expect(local).toHaveAccessibleName('Фильтр')
+      await expect(clear).toBeHidden()
+      await input.fill('Рим')
+      await model.evaluate(m => m.rebind())
+      await expect(input).toHaveAccessibleName('Город')
+      await expect(input).toBeFocused()
+      await input.press('Enter')
+      await expect(input).not.toBeFocused()
+      await clear.click()
+      await expect(input).toHaveValue('')
+      await expect(input).toBeFocused()
+      await input.fill('Киото')
+      await input.press('Escape')
+      await expect(input).toBeFocused()
+      await input.press('Escape')
+      await expect(input).not.toBeFocused()
+      await input.focus()
+      await model.evaluate(m => {
+        m.input.dispatchEvent(new CompositionEvent('compositionstart'))
+        m.input.value = '京'
+        m.input.dispatchEvent(new InputEvent('input', { isComposing: true }))
+        m.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        m.rebind()
+        m.input.value = '京都'
+        m.input.dispatchEvent(new CompositionEvent('compositionend'))
+        m.input.dispatchEvent(new InputEvent('input'))
+      })
+      await expect(input).toHaveValue('京都')
+      await expect(input).toBeFocused()
+      await model.evaluate(m => {
+        m.input.dispatchEvent(new CompositionEvent('compositionstart'))
+        m.input.value = 'late'
+        m.disable()
+        m.input.dispatchEvent(new CompositionEvent('compositionend'))
+        m.input.dispatchEvent(new InputEvent('input'))
+        m.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+      })
+      await expect(input).toHaveValue('京都')
+      await expect(input).toBeDisabled()
+      await expect(clear).toBeDisabled()
+      await expect(global).toBeEnabled()
+      await expect(global).toHaveValue('Область')
+      expect(await local.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await model.evaluate(m => {
+        m.enable()
+        m.input.dispatchEvent(new CompositionEvent('compositionstart'))
+        m.input.value = 'stale'
+        m.input.dispatchEvent(new CompositionEvent('compositionend'))
+        m.host.dispose()
+      })
+      expect(await model.evaluate(m => m.events)).toEqual([
+        { input: ['filter', 'Рим'] },
+        { action: 'find2' },
+        { input: ['filter2', ''] },
+        { input: ['filter2', 'Киото'] },
+        { input: ['filter2', ''] },
+        { input: ['filter2', '京都'] },
+      ])
+    },
+  )
+}
