@@ -28,7 +28,11 @@
      line width. Flex wraps before laying out each full-width child. There is
      no measurement, DOM move, alternate tree or viewport media query. */
   column-gap: 101%;
-  column-gap: max(var(--sl-adaptive-gap), 101% * sign(var(--sl-adaptive-at) - 100%));
+}
+@supports (column-gap: max(0px, 101% * sign(1px - 100%))) {
+  .sl-adaptive {
+    column-gap: max(var(--sl-adaptive-gap), 101% * sign(var(--sl-adaptive-at) - 100%));
+  }
 }
 .sl-adaptive > * {
   min-width: 0;
