@@ -79,6 +79,10 @@ export async function verify(browser, server, id, directory, capture) {
           return list && getComputedStyle(list).isolation
         })
         assert.equal(isolation, 'isolate', id + ' list stacking context in ' + mode)
+        if (id !== 'react' && mode === 'eager') {
+          const group = page.locator('#atlas [data-sl-style="atlas"] > .sl-column:last-child')
+          assert.equal(await group.evaluate(el => getComputedStyle(el).isolation), 'isolate', id + ' rows')
+        }
       }
       if (mode === 'editor') {
         await focusField(page)

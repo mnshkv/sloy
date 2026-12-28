@@ -156,7 +156,9 @@ impl UiApp for Atlas {
         let list = retained.selection("list", self.list_version, self.selected_index());
         let row = |i, selected| self.row(i, selected);
         let rows = if self.mode == Mode::Eager {
-            list.column(count, row)
+            // Keep the large, already mounted column in its own stacking
+            // context when a sibling moves or the preview opens.
+            list.column(count, row).isolation(true)
         } else {
             list.lazy_list("", 56, count, self.range, Action::Range, row)
         };
