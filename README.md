@@ -127,9 +127,9 @@ Page::new("Мой проект", counter).into()
 
 [Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
 
-В [сравнении Alpha 2 с React](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/alpha-2-performance) облегчённый Sloy Page загружает **154,3 КБ**, React с TypeScript — **164,8 КБ**, полный Sloy — **177,9 КБ**. Учтены все файлы после gzip, в том числе одинаковый шрифт. На локальном стенде при выборе из 1 000 отрисованных строк у Page время от щелчка до обновления статуса составило 0,18 мс в WebKit и 0,25 мс в Chromium. У React — 0,44 и 0,84 мс соответственно. При измерении от начала ввода до проверки после кадра React опережал Page по медиане в 14 из 16 случаев. [Методика и ограничения](https://github.com/mnshkv/sloy/tree/next/benchmarks/web#sloy-page-и-react-на-одном-экране).
+В [сравнении с React](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/alpha-2-stack) размер Atlas после gzip составил **148,4 КБ с Page, 159,6 КБ со Stack и 164,8 КБ с React и TypeScript**. Полный Sloy занимает 176,7 КБ. Во всех сборках учтён один и тот же шрифт. На Mac с Apple M3 Page быстрее запускался с видимой частью списка в обоих движках. В WebKit и Chromium медиана времени от события до обновления DOM у Page меньше, чем у React, в 12 из 16 сравнений. От начала нажатия до проверки после кадра Page опередил React в 7 из 16. [Методика и ограничения](https://github.com/mnshkv/sloy/tree/next/benchmarks/web#sloy-page-stack-и-react).
 
-Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для вкладок, навигации между экранами и редактора документов используйте полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
+Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для переходов между экранами и панели команд подойдёт `--stack --compact`. Для вкладок и редактора документов нужен полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
 
 ## Сборка и тесты
 
