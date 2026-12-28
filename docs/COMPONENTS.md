@@ -14,6 +14,7 @@
 | Toggle | `View::toggle(label, checked, on)` | `Toggle(on, bool)` от флажка |
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
+| FormField | `FormField::new(label, value, edit).submit(save).into()` | Поле с постоянной подписью, настройкой клавиатуры и ошибкой. Полный профиль |
 | DatePicker | `View::date_picker(label, value, on).date_range(min, max)` | `Input(on, "YYYY-MM-DD")`. Дата календаря без пересчёта в UTC |
 | TimePicker | `View::time_picker(label, value, on)` | Локальное время в `Input(on, "HH:MM")`. Для даты и времени вместе используйте `date_input(DateMode::DatetimeLocal, …)` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
@@ -86,6 +87,30 @@ let page = if self.can_undo {
 Слой доступен в Page, Stack и полной сборке. При обновлении подключите соответствующие стили SDK. В TypeScript у страницы появилось необязательное поле `overlay?: View<M>`. В Rust при создании структуры напрямую добавьте `overlay: None`. Вызов `Page::new` остаётся прежним.
 
 В стеке с вертикальной панелью Duo прокручиваемая часть и слой движутся вместе. Если задать их дочернему элементу `position: fixed`, его границы отсчитываются от области содержимого даже после завершения перехода. Для элемента поверх всей сцены, включая панель, используйте отдельный диалог или меню. У пользовательских панелей `navigationContent` без `.sl-page` сохраняется прежняя раскладка.
+
+## Поле с проверкой ввода
+
+В полном профиле Alpha 4 используйте `FormField`, если подпись должна оставаться видимой при вводе. На странице и в модальном окне модель задаёт одно и то же правило проверки для кнопки и Enter.
+
+```rust
+use sloy::{FieldPurpose, FormField, View};
+
+fn seat(number: &str, submitted: bool) -> View<&'static str> {
+    let valid = number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit());
+    FormField::new("Номер места", number, "change")
+        .purpose(FieldPurpose::Number)
+        .placeholder("007")
+        .hint("Номер указан на билете")
+        .required(true)
+        .error(if submitted && !valid { "Введите три цифры" } else { "" })
+        .submit("save")
+        .into()
+}
+```
+
+Значение передаётся строкой в `UiEvent::Input`. `FieldPurpose` задаёт браузеру подсказку для клавиатуры и автозаполнения. Доступны `Text`, `Name`, `Email`, `Phone`, `Url`, `Number`, `Decimal`, `Username`, `Password`, `NewPassword` и `OneTimeCode`. У числовых полей остаются ведущие нули. В режиме пароля введённые символы скрыты на экране. Не записывайте пароли в хранилище модели, примеры или журналы событий.
+
+`required(true)` добавляет видимую отметку и `aria-required`. Решение о сохранении принимает модель. Непустое сообщение `error` заменяет подсказку и выставляет `aria-invalid`. Подпись связана с полем через `label`, а пояснение через `aria-describedby`. Для временной блокировки используйте `.disabled(true)`. Если список полей меняется, задайте ключ каждому полю. В облегчённых Page и Stack используйте `View::field` либо `View::submit_field`.
 
 ## Переходы, формы и команды
 

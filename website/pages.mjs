@@ -46,7 +46,7 @@ export function home(p, ref) {
    .join('')}</div>
  </div></section>
  <section class="more-links container">
-  <a href="${p}catalog/index.html">${icon('layers', 24)}<div><h3>Каталог компонентов</h3><p>45 интерактивных примеров с кодом на Rust</p></div>${icon('arrow', 20)}</a>
+  <a href="${p}catalog/index.html">${icon('layers', 24)}<div><h3>Каталог компонентов</h3><p>46 интерактивных примеров с кодом на Rust</p></div>${icon('arrow', 20)}</a>
   <a href="${p}catalog/themes.html">${icon('palette', 24)}<div><h3>Редактор тем</h3><p>Палитры HIG и Material 3, цвета и стили кнопок</p></div>${icon('arrow', 20)}</a>
  </section>`
 }

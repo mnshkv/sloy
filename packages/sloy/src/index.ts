@@ -2,6 +2,7 @@ export * from './surfaces.js'
 export * from './tool-surface.js'
 export * from './gestures.js'
 export * from './dom.js'
+export type { FieldPurpose, FormField } from './form-field.js'
 export {
   createView,
   render,

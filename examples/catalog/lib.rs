@@ -24,6 +24,7 @@ pub enum Example {
     Progress,
     Disclosure,
     Field,
+    FormField,
     TextEditor,
     DocumentEditor,
     Toggle,
@@ -96,6 +97,7 @@ const INDEX: &[Entry] = &[
     entry!(DatePicker, 0, "◫", "Дата в календаре"),
     entry!(TimePicker, 0, "◷", "Выбор времени"),
     entry!(Field, 1, "T", "Строка с подтверждением"),
+    entry!(FormField, 1, "T", "Подпись, подсказка и ошибка ввода"),
     entry!(TextEditor, 1, "¶", "Многострочный текст"),
     entry!(DocumentEditor, 1, "¶", "Форматирование и чек-листы"),
     entry!(Slider, 1, "⊶", "Ползунок"),
@@ -197,6 +199,7 @@ struct Values {
     language: State<String>,
     value: State<i32>,
     text: State<String>,
+    submitted: State<Option<String>>,
     document: sloy::Document,
     session: State<()>,
     checked: State<bool>,
@@ -216,6 +219,7 @@ impl Default for Values {
             language: State::new("rust".into()),
             value: State::new(4),
             text: State::default(),
+            submitted: State::default(),
             document: sloy::Document::new([
                 sloy::Block::new(1, sloy::BlockStyle::Heading, "Встреча"),
                 sloy::Block::check(2, "Проверить макет", true),
@@ -282,6 +286,7 @@ impl Catalog {
                             }
                             Example::EmptyState => "contentunavailableview placeholder empty state",
                             Example::FilterChips => "filterchip choicechip chipgroup",
+                            Example::FormField => "textfield textformfield outlinedtextfield поле форма валидация клавиатура",
                             Example::Image => "asyncimage image.network фото картинка",
                             Example::Avatar => "circleavatar monogram аватар",
                             Example::MeshGradient => "shader glsl webgl шейдер фон",
@@ -412,6 +417,7 @@ impl Catalog {
                 Input::Text,
                 Input::Submit
             )),
+            FormField => preview!(file "form"),
             DocumentEditor => preview!(file "document"),
             TextEditor => preview!(View::text_editor(
                 "Описание",
@@ -625,7 +631,12 @@ impl UiApp for Catalog {
             UiEvent::Action(Edit(Input::Increment)) => {
                 self.values.counter.update(|n| *n = n.saturating_add(1))
             }
-            UiEvent::Action(Edit(Input::Submit | Input::Command | Input::Choose(_))) => {}
+            UiEvent::Action(Edit(Input::Submit)) => {
+                self.values
+                    .submitted
+                    .set(Some(self.values.text.get().clone()));
+            }
+            UiEvent::Action(Edit(Input::Command | Input::Choose(_))) => {}
             UiEvent::Action(Edit(Input::Open)) => self.select(Example::Stepper),
             UiEvent::Action(Edit(Input::Present)) => {
                 self.modal = Some(self.values.text.get().clone())

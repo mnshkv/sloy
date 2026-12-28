@@ -49,16 +49,16 @@ sloy::app!(Model);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sloy::testing::TestApp;
+    use sloy::testing::{Target, TestApp};
 
     #[test]
     fn opens_each_screen_and_returns_home() -> AppResult {
         let mut app = TestApp::<Model>::start()?;
         assert_eq!(app.model().path.current(), &Route::Home);
         for &route in Route::ALL.iter().skip(1) {
-            app.action(Action::Open(route))?;
+            app.tap(Target::within(route.id(), route.title()))?;
             assert_eq!(*app.model().path.current(), route);
-            app.action(Action::Back)?;
+            app.tap("Назад")?;
             assert_eq!(*app.model().path.current(), Route::Home);
         }
         Ok(())

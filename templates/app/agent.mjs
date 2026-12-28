@@ -104,6 +104,7 @@ function projectContext(directory, config, sdk) {
     'src/settings.rs': 'Настройки.',
     'src/library.rs': 'Операции над документами.',
     'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
+    'docs/forms.md': 'Проверка формы по подписям, показ ошибки и сохранение через FormField и TestApp.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
     'main.ts': 'Подключение хоста, Wasm и ключа данных.',
@@ -221,6 +222,15 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         /records|changes|application::start|restart|with_storage/i.test(query)
       )
         result.example = 'docs/records.md'
+      if (
+        context.files?.['docs/forms.md'] &&
+        context.project.profile === 'full' &&
+        total &&
+        /FormField|FieldPurpose|(?:^|::|\.)(?:tap|fill|submit|field_error|set_checked|within)\b/i.test(
+          query,
+        )
+      )
+        result.example = 'docs/forms.md'
       if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
     }
     if (command === 'check') {

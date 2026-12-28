@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 const features = new Map([
@@ -87,6 +87,9 @@ function scan(root, profile) {
   ]
   if (flags.includes('stack')) files.push('icon', 'application', 'application/testing', 'store', 'routes')
   if (profile === 'full') files.push('document', 'application/platform')
+  // Earlier SDKs have no form module. An external CLI must reflect the
+  // actual vendored sources, even when its own SDK is newer.
+  if (profile === 'full' && existsSync(join(root, 'form.rs'))) files.push('form')
   const available = symbol =>
     (profile === 'full' || !extended.has(symbol)) &&
     (profile !== 'page' || !stack.has(symbol)) &&

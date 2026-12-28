@@ -19,6 +19,9 @@
     width: 23px;
     height: 23px;
   }
+  .sl-destination[data-sl-style='FormField'] {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8' d='M3 4h9M4 8h16q2 0 2 2v8q0 2-2 2H4q-2 0-2-2v-8q0-2 2-2ZM6 12v4m7-2 2 2 4-4'/%3E%3C/svg%3E");
+  }
   .sl-destination[data-sl-style='DatePicker'] {
     --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8' d='M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM7 3v4M17 3v4M3 10h18M8 14h.1M12 14h.1M16 14h.1M8 17.5h.1M12 17.5h.1'/%3E%3C/svg%3E");
   }

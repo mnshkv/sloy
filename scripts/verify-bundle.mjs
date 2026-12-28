@@ -60,6 +60,11 @@ function checkSDK(dir) {
     'AGENTS.md',
     'templates/app/agent-guide.md',
     'templates/app/records.md',
+    'templates/app/forms.md',
+    'crates/sloy/src/form.rs',
+    'crates/sloy/src/application/testing/controls.rs',
+    'packages/sloy/lib/form-field.js',
+    'packages/sloy/lib/form-field.d.ts',
     'templates/app/agent-api.mjs',
     'templates/app/agent-check.mjs',
     'docs/MINIAPPS.md',
@@ -334,7 +339,10 @@ function checkAgent(dir) {
   assert(source?.includes('.restart()?'))
   mkdirSync(join(dir, 'tests'), { recursive: true })
   writeFileSync(join(dir, 'tests/saved.rs'), source)
-  console.log('Agent diagnostics and recovery verified. Running the saved records example in cargo test.')
+  const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  assert(form?.includes('app.field_error('))
+  writeFileSync(join(dir, 'tests/profile.rs'), form)
+  console.log('Agent diagnostics and recovery verified. Testing records and form examples.')
 }
 async function testStarter(dir, template) {
   checkStarter(dir)
@@ -342,7 +350,7 @@ async function testStarter(dir, template) {
   checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
-    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md)$/.test(path), path)
+    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md)$/.test(path), path)
   if (template === 'app') checkAgent(dir)
   const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')
@@ -565,7 +573,7 @@ async function checkCatalog(directory) {
       await page.goto(url)
       await page.getByRole('radio', { name: 'Неделя' }).click()
       assert(await page.getByRole('radio', { name: 'Неделя' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 45)
+      assert.equal(await page.locator('.sl-destination').count(), 46)
       await page.locator('[data-column=detail]').getByRole('button', { name: 'Оформление' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('radio', { name: 'Material 3' }).click()
@@ -585,7 +593,7 @@ async function checkCatalog(directory) {
       await page.goto(pathToFileURL(portable).href)
       await page.getByRole('radio', { name: 'Месяц' }).click()
       assert(await page.getByRole('radio', { name: 'Месяц' }).isChecked())
-      assert.equal(await page.locator('.sl-destination').count(), 45)
+      assert.equal(await page.locator('.sl-destination').count(), 46)
       await page.goto(pathToFileURL(join(sdk, 'themes.html')).href)
       await page.getByRole('button', { name: 'Material 3' }).click()
       await page.getByRole('combobox', { name: 'Стиль кнопки' }).selectOption('bordered')

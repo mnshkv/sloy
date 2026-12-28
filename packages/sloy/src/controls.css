@@ -546,3 +546,41 @@
   line-height: 1;
   letter-spacing: -0.025em;
 }
+.sl-form-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-row > .sl-form-field {
+  flex: 1 1 164px;
+}
+.sl-form-field > label {
+  font-size: 0.94rem;
+  line-height: 1.35;
+  font-weight: 550;
+}
+.sl-form-field > input {
+  min-width: 0;
+}
+.sl-form-field > input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sl-field-detail {
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: var(--sl-muted);
+}
+.sl-field-detail:empty {
+  display: none;
+}
+.sl-form-field > label > [aria-hidden],
+.sl-field[aria-invalid='true'] + .sl-field-detail {
+  color: var(--sl-critical, var(--sl-danger));
+}
+.sl-form-field > input.sl-field[aria-invalid='true'] {
+  border-color: var(--sl-critical, var(--sl-danger));
+  outline-color: var(--sl-critical, var(--sl-danger));
+}

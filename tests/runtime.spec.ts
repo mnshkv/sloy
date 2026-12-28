@@ -4126,3 +4126,195 @@ test('pictures reserve layout, use safe host assets and keep initials when a rec
   await expect(page.getByRole('img', { name: 'Обложка меню' })).toHaveText('Обложка меню')
   expect(await page.locator('.sl-image').first().boundingBox()).toEqual(position)
 })
+
+test('a form keeps its accessible name, active binding and selection while validation changes', async ({
+  page,
+}) => {
+  const m = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: unknown[] = []
+    const view = ui.createScene<string>(document.querySelector('main')!, e => events.push(e))
+    const show = (error: string, disabled = false) => {
+      view.update({
+        kind: 'page',
+        title: 'Контакты',
+        body: {
+          kind: 'column',
+          children: [
+            {
+              kind: 'formField',
+              label: 'Почта',
+              purpose: 'email',
+              value: 'abc',
+              hint: 'Для чека',
+              placeholder: 'name@example.org',
+              required: true,
+              error,
+              disabled,
+              on: error ? 'editB' : 'editA',
+              submit: error ? 'sendB' : 'sendA',
+            },
+            {
+              kind: 'formField',
+              label: 'Код',
+              purpose: 'oneTimeCode',
+              value: '007',
+              hint: 'Сохраните нули',
+              on: 'code',
+            },
+          ],
+        },
+      })
+    }
+    show('')
+    return { events, show }
+  }, './index.js')
+  const email = page.getByRole('textbox', { name: 'Почта', exact: true })
+  const code = page.getByRole('textbox', { name: 'Код', exact: true })
+  await expect(email).toHaveAccessibleDescription('Для чека')
+  await expect(email).toHaveAttribute('aria-required', 'true')
+  await expect(email).toHaveAttribute('inputmode', 'email')
+  await expect(email).toHaveAttribute('autocomplete', 'email')
+  await expect(email).toHaveAttribute('enterkeyhint', 'done')
+  await expect(code).toHaveAttribute('inputmode', 'numeric')
+  await expect(code).toHaveAttribute('autocomplete', 'one-time-code')
+  await expect(code).toHaveValue('007')
+  await expect(code).toHaveAccessibleDescription('Сохраните нули')
+  await email.focus()
+  await email.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 2))
+  const node = await email.elementHandle()
+  const error = 'Адрес <b>неверный</b>'
+  await m.evaluate((m, error) => m.show(error), error)
+  await expect(email).toBeFocused()
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
+  await expect(email).toHaveAccessibleDescription(error)
+  await expect(page.locator('.sl-field-detail b')).toHaveCount(0)
+  expect(
+    await node!.evaluate(el => [
+      el === document.activeElement,
+      (el as HTMLInputElement).selectionStart,
+      (el as HTMLInputElement).selectionEnd,
+    ]),
+  ).toEqual([true, 1, 2])
+  await email.press('Enter')
+  await email.fill('vera@x.ru')
+  expect(await m.evaluate(m => m.events)).toEqual([{ action: 'sendB' }, { input: ['editB', 'vera@x.ru'] }])
+  await m.evaluate(m => m.show('', true))
+  await expect(email).toBeDisabled()
+  await expect(email).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(email).toHaveAccessibleDescription('Для чека')
+  await email.dispatchEvent('keydown', { key: 'Enter' })
+  await email.dispatchEvent('input')
+  expect(await m.evaluate(m => m.events.length)).toBe(2)
+})
+
+test('form field IME, purpose changes and repeated renders preserve native editing', async ({ page }) => {
+  const output = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const events: unknown[] = []
+    const root = document.querySelector('main')!
+    const view = ui.createView<string>(root, e => events.push(e))
+    const field: import('@sloy/ui').FormField<string> = {
+      kind: 'formField',
+      purpose: 'password',
+      label: 'Пароль',
+      value: '',
+      on: 'type',
+      submit: 'done',
+    }
+    view.update(field)
+    const input = root.querySelector('input')!
+    const secret = [input.type, input.autocomplete]
+    const observer = new MutationObserver(() => {})
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true })
+    view.update({ ...field })
+    const edits = observer.takeRecords().length
+    observer.disconnect()
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = 'private'
+    view.update({ kind: 'formField', label: 'Имя', on: 'name', value: '', submit: 'send' })
+    const natural = [
+      input.type,
+      input.value,
+      input.autocomplete,
+      input.getAttribute('spellcheck'),
+      input.getAttribute('autocorrect'),
+    ]
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = '北'
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    view.update({
+      kind: 'formField',
+      label: 'Имя',
+      on: 'updated',
+      value: '',
+      submit: 'send',
+      error: 'Подсказка',
+    })
+    const retained = input.value
+    input.value = '北京'
+    input.dispatchEvent(new CompositionEvent('compositionend'))
+    input.dispatchEvent(new Event('input'))
+    await Promise.resolve()
+    return { secret, edits, natural, retained, events }
+  }, './index.js')
+  expect(output).toEqual({
+    secret: ['password', 'current-password'],
+    edits: 0,
+    natural: ['text', '', 'off', null, null],
+    retained: '北',
+    events: [{ input: ['updated', '北京'] }],
+  })
+})
+
+test('a form field in a sheet sends exactly one Return action and leaves validation to the model', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: unknown[] = []
+    const host = ui.createScene<string>(document.querySelector('main')!, event => events.push(event))
+    const show = (submit?: string, disabled = false) => {
+      host.update({
+        kind: 'presented',
+        base: { kind: 'page', title: 'Контакты', body: { kind: 'text', text: 'Список' } },
+        sheet: {
+          id: 'room',
+          title: 'Пригласить',
+          confirmLabel: 'Добавить',
+          confirm: 'sheet',
+          cancel: 'cancel',
+          disabled,
+          body: {
+            kind: 'formField',
+            label: 'Адрес',
+            purpose: 'email',
+            on: 'input',
+            value: '',
+            required: true,
+            submit,
+            error: 'Проверьте адрес ' + 'x'.repeat(100),
+          },
+        },
+      })
+    }
+    show('validate')
+    return { events, show }
+  }, './index.js')
+  const sheet = page.getByRole('dialog')
+  const field = sheet.getByRole('textbox', { name: 'Адрес', exact: true })
+  await expect(field).toBeVisible()
+  expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await field.press('Enter')
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'validate' }])
+  await model.evaluate(m => m.show())
+  await expect(field).not.toHaveAttribute('enterkeyhint', 'done')
+  await field.press('Enter')
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'validate' }, { action: 'sheet' }])
+  await model.evaluate(m => m.show(undefined, true))
+  await expect(sheet.getByRole('button', { name: 'Добавить' })).toBeDisabled()
+  await field.press('Enter')
+  expect(await model.evaluate(m => m.events.length)).toBe(2)
+})

@@ -183,6 +183,8 @@ impl<M> View<M> {
                 on: f(on),
                 submit: submit.map(f),
             },
+            #[cfg(feature = "extended-ui")]
+            FormField(field) => field.map(f).into(),
             TextEditor { label, value, on } => TextEditor {
                 label,
                 value,
@@ -449,6 +451,35 @@ mod tests {
         let rows = &screen["body"]["children"];
         assert_eq!(rows[0]["body"]["submit"], json!([42, "submit"]));
         assert_eq!(rows[1]["on"], json!([42, "pin"]));
+    }
+
+    #[cfg(feature = "extended-ui")]
+    #[test]
+    fn form_fields_map_both_bindings_and_preserve_string_values() {
+        use crate::{FieldPurpose, FormField};
+        let plain: V<_> = FormField::new("Name", "", "type").into();
+        assert_eq!(
+            serde_json::to_value(plain).unwrap(),
+            json!({"kind":"formField","label":"Name","value":"","on":"type","purpose":"text"})
+        );
+        let field: V<_> = FormField::new("Code", "007", "type")
+            .purpose(FieldPurpose::OneTimeCode)
+            .placeholder("000")
+            .hint("From your email")
+            .required(true)
+            .error("Expired")
+            .disabled(true)
+            .submit("verify")
+            .into();
+        assert_eq!(
+            serde_json::to_value(field.map(|msg| (42, msg))).unwrap(),
+            json!({
+                "kind": "formField", "label": "Code", "value": "007",
+                "on": [42, "type"], "submit": [42, "verify"], "purpose": "oneTimeCode",
+                "placeholder": "000", "hint": "From your email", "error": "Expired",
+                "required": true, "disabled": true
+            })
+        );
     }
 
     #[cfg(feature = "extended-ui")]

@@ -32,7 +32,7 @@ test('the reference runs every Rust preview, including keyboard controls and chi
   const routes = await content
     .locator('.sl-destination')
     .evaluateAll(rows => rows.map(row => row.getAttribute('aria-label')!))
-  expect(routes).toHaveLength(45)
+  expect(routes).toHaveLength(46)
   expect(
     await content
       .locator('.sl-destination')
@@ -52,6 +52,22 @@ test('the reference runs every Rust preview, including keyboard controls and chi
     await expect(source).toContainText('View::')
     await expect(content.locator('[aria-current=page]')).toHaveCount(1)
   }
+  await open('FormField')
+  const seat = detail.getByRole('textbox', { name: 'Номер места', exact: true })
+  await expect(source).toContainText('FormField::new')
+  await expect(seat).toHaveAttribute('inputmode', 'numeric')
+  await expect(seat).toHaveAccessibleDescription('Номер указан на билете')
+  await seat.fill('9')
+  await action(detail, 'Выбрать место').click()
+  await expect(seat).toHaveAttribute('aria-invalid', 'true')
+  await expect(seat).toHaveAccessibleDescription('Введите три цифры')
+  await seat.fill('007')
+  await expect(seat).not.toHaveAttribute('aria-invalid', 'true')
+  await seat.press('Enter')
+  await expect(seat).toBeFocused()
+  await expect(seat).toHaveValue('007')
+  await expect(seat).toHaveAccessibleDescription('Выбрано место 007')
+  await expect(log).toContainText('Edit(Submit)')
   await open('Segmented')
   const day = detail.getByRole('radio', { name: 'День' })
   const week = detail.getByRole('radio', { name: 'Неделя' })
@@ -124,7 +140,7 @@ test('search, composition, sibling identity and modal lifecycle run through real
   await action(page.locator('[data-column=sidebar]'), 'Навигация').click()
   await expect(content.locator('.sl-destination')).toHaveCount(4)
   await action(page.locator('[data-column=sidebar]'), 'Все компоненты').click()
-  await expect(content.locator('.sl-destination')).toHaveCount(45)
+  await expect(content.locator('.sl-destination')).toHaveCount(46)
 })
 
 test('a 1,000-row observed preview keeps its scroll position and produces no redundant DOM edits', async ({
@@ -410,7 +426,7 @@ test('the portable catalog loads the same Rust model from a single file without 
   })
   await page.context().setOffline(true)
   await page.goto(file)
-  await expect(page.locator('.sl-destination')).toHaveCount(45)
+  await expect(page.locator('.sl-destination')).toHaveCount(46)
   const { detail, log, open } = catalog(page)
   await open('Button')
   await action(detail, 'Нажатий · 0').click()

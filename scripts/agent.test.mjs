@@ -106,6 +106,14 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
+    assert.equal(guide.includes('docs/forms.md'), mount === 'mountApplication')
+    assert.equal(existsSync(join(app, 'docs/forms.md')), mount === 'mountApplication')
+    const field = run(app, ['agent.mjs', 'api', 'FormField::new'])
+    assert.equal(field.total > 0, profile === 'full')
+    assert.equal(field.example, mount === 'mountApplication' ? 'docs/forms.md' : undefined)
+    if (mount === 'mountApplication') {
+      assert.equal(run(app, ['agent.mjs', 'api', 'app.tap']).example, 'docs/forms.md')
+    }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])
     assert.deepEqual(context, run(app, [cli, 'agent', 'context']))

@@ -1,0 +1,237 @@
+use super::{Target, TestApp};
+use crate::prelude::*;
+
+#[derive(Default)]
+struct Demo {
+    saved: String,
+    name: String,
+    events: Vec<String>,
+    selected: bool,
+    page: String,
+}
+impl Application for Demo {
+    type Action = String;
+    type Record = String;
+
+    fn start(&mut self, rows: Records<String>, _: &mut Context<Self>) -> AppResult {
+        self.saved = rows
+            .into_iter()
+            .find(|(k, _)| k == "name")
+            .map(|(_, v)| v)
+            .unwrap_or_default();
+        Ok(())
+    }
+    fn update(&mut self, event: UiEvent<String>, cx: &mut Context<Self>) -> AppResult {
+        match event {
+            UiEvent::Action(action) => {
+                if action == "save" {
+                    self.saved.clone_from(&self.name);
+                    cx.records.put("name", self.name.clone());
+                }
+                self.page.clone_from(&action);
+                self.events.push(action);
+            }
+            UiEvent::Input(action, value) => {
+                self.events.push(action);
+                self.name = value;
+            }
+            UiEvent::Toggle(action, value) => {
+                self.events.push(action);
+                self.selected = value;
+            }
+        }
+        Ok(())
+    }
+    fn view(&self) -> Scene<String> {
+        let row = |key: &str| {
+            View::column([View::button("Open", key.to_owned()).style("primary")])
+                .padding(4)
+                .key(key)
+        };
+        let home = Page::new(
+            "Home",
+            View::list([
+                row("first"),
+                row("second"),
+                View::submit_field("Name", &self.name, "edit".to_owned(), "save".to_owned()),
+                View::toggle("Visible", self.selected, "toggle".to_owned()),
+                View::text_editor("Description", "", "body".to_owned()),
+            ]),
+        )
+        .searchable(Search::new("Query", "", "query".to_owned()).submit("search".to_owned()))
+        .overlay(View::button("Help", "help".to_owned()));
+        #[cfg(feature = "extended-ui")]
+        if self.page == "tabs" {
+            return Tabs::new(
+                "home",
+                [
+                    Tab::new("home", "Home", Icon::Star, "tabs".to_owned()),
+                    Tab::new("split", "Browse", Icon::Star, "split".to_owned()),
+                ],
+                Stack::new("home", home, "back".to_owned()),
+            )
+            .into();
+        }
+        #[cfg(feature = "extended-ui")]
+        if self.page == "split" {
+            return Scene::Split(Box::new(Split {
+                sidebar: home,
+                content: Page::new("Results", View::button("Open", "result".to_owned())),
+                detail: Page::new("Item", View::button("Open", "detail".to_owned())),
+                current: Column::Content,
+                show_sidebar: false,
+                back: "tabs".to_owned(),
+                dismiss: "dismiss".to_owned(),
+            }));
+        }
+        #[cfg(feature = "stack")]
+        if self.page == "first" {
+            return Stack::new("home", home, "back".to_owned())
+                .push(
+                    "first",
+                    Page::new("First", View::button("Open", "details".to_owned())).toolbar([
+                        ToolbarItem::new(
+                            Placement::Primary,
+                            "Lock",
+                            Icon::Star,
+                            "locked".to_owned(),
+                        )
+                        .disabled(true),
+                    ]),
+                )
+                .into();
+        }
+        #[cfg(feature = "extended-ui")]
+        if self.page == "help" || self.page == "alert" {
+            let sheet = Sheet::new(
+                "help",
+                "Help",
+                View::column([
+                    FormField::new("Name", &self.name, "draft".to_owned())
+                        .hint("As it appears on your ticket")
+                        .error(if self.name.is_empty() { "Required" } else { "" })
+                        .submit("save".to_owned())
+                        .into(),
+                    FormField::new("Blocked", "private", "no".to_owned())
+                        .disabled(true)
+                        .into(),
+                    View::button("Ask", "alert".to_owned()),
+                    View::disclosure(
+                        "More",
+                        self.selected,
+                        "expand".to_owned(),
+                        [View::button("Nested", "nested".to_owned())],
+                    ),
+                ]),
+                "cancel".to_owned(),
+                "save".to_owned(),
+            )
+            .labels("Close", "Save")
+            .disabled(self.name.is_empty());
+            let scene = Scene::from(home).sheet(sheet);
+            return if self.page == "alert" {
+                scene
+                    .alert(
+                        Alert::new("ask", "Ask", "Sure?", "help".to_owned())
+                            .confirm("Continue", "confirm".to_owned()),
+                    )
+                    .theme("hig")
+            } else {
+                scene
+            };
+        }
+        Scene::from(home).theme("material3")
+    }
+}
+
+#[test]
+fn interactions_require_a_unique_active_binding_and_never_guess() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    assert!(app.tap("Open").unwrap_err().contains("Ambiguous"));
+    assert!(app.tap("Name").unwrap_err().contains("Open"));
+    assert!(app.fill("Open", "ignored").is_err());
+    assert!(app.submit("Description").is_err());
+    assert!(app.tap(Target::within("third", "Open")).is_err());
+    assert!(app.model().events.is_empty());
+    app.tap(Target::within("second", "Open"))?;
+    app.fill("Query", "text")?;
+    app.submit("Query")?;
+    app.fill("Description", "detail")?;
+    app.set_checked("Visible", true)?;
+    app.set_checked("Visible", true)?;
+    app.set_checked("Visible", false)?;
+    assert_eq!(
+        app.model().events,
+        ["second", "query", "search", "body", "toggle", "toggle"]
+    );
+    Ok(())
+}
+
+#[test]
+fn bound_input_and_submit_are_restored_after_restart() -> AppResult {
+    let mut app = TestApp::<Demo>::with_storage(vec![], Environment::default())?;
+    app.fill("Name", "Вера")?;
+    app.submit("Name")?;
+    app.restart()?;
+    assert_eq!(app.model().saved, "Вера");
+    Ok(())
+}
+
+#[cfg(feature = "stack")]
+#[test]
+fn only_the_top_page_receives_events_and_back_needs_a_parent() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    assert!(app.tap("Назад").is_err());
+    app.tap(Target::within("first", "Open"))?;
+    assert!(app.tap("Help").is_err());
+    assert!(app.fill("Name", "hidden").is_err());
+    assert!(app.tap("Lock").unwrap_err().contains("Disabled"));
+    app.tap("Назад")?;
+    app.fill("Name", "visible")?;
+    assert_eq!(app.model().events, ["first", "back", "edit"]);
+    Ok(())
+}
+
+#[cfg(feature = "extended-ui")]
+#[test]
+fn tabs_allow_switching_and_only_the_current_split_column_is_active() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("tabs".to_owned())?;
+    app.fill("Name", "Visible")?;
+    app.tap("Browse")?;
+    assert!(app.tap("Browse").is_err());
+    assert!(app.fill("Name", "Hidden").is_err());
+    app.tap("Open")?;
+    assert_eq!(app.model().name, "Visible");
+    assert_eq!(app.model().events, ["tabs", "edit", "split", "result"]);
+    Ok(())
+}
+
+#[cfg(feature = "extended-ui")]
+#[test]
+fn dialogs_mask_lower_layers_and_form_state_is_observable() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.tap("Help")?;
+    assert_eq!(app.field_error("Name")?, Some("Required"));
+    assert!(app.tap("Save").unwrap_err().contains("Disabled"));
+    assert!(
+        !app.fill("Blocked", "ignored")
+            .unwrap_err()
+            .contains("private")
+    );
+    assert!(app.tap("Nested").is_err());
+    app.set_checked("More", true)?;
+    app.tap("Ask")?;
+    assert!(app.fill("Name", "hidden").is_err());
+    assert!(app.tap("Close").is_err());
+    app.tap("Отмена")?;
+    app.fill("Name", "Анна")?;
+    assert_eq!(app.field_error("Name")?, None);
+    app.tap("Save")?;
+    assert_eq!(app.model().saved, "Анна");
+    assert_eq!(
+        app.model().events,
+        ["help", "expand", "alert", "help", "draft", "save"]
+    );
+    Ok(())
+}

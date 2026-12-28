@@ -2,6 +2,10 @@
 //! No network, browser, database, sleeping or task IDs in app tests.
 use super::*;
 use crate::store::Change;
+mod controls;
+use controls::{Binding, Kind};
+#[cfg(test)]
+mod tests;
 
 const STORAGE_REQUIRED: &str = "Start the test with TestApp::with_storage to retain records";
 
@@ -278,5 +282,98 @@ impl<A: Application> TestApp<A> {
         }
         self.pending.remove(&id);
         self.send(Message::Resolve(id, result))
+    }
+}
+
+/// Match one control by its exact label. A key limits the search to a
+/// specific view or subtree, for example a row with a repeated button.
+#[derive(Clone, Copy, Debug)]
+pub struct Target<'a> {
+    label: &'a str,
+    key: Option<&'a str>,
+}
+
+impl<'a> Target<'a> {
+    pub fn within(key: &'a str, label: &'a str) -> Self {
+        Self {
+            label,
+            key: Some(key),
+        }
+    }
+}
+impl<'a> From<&'a str> for Target<'a> {
+    fn from(label: &'a str) -> Self {
+        Self { label, key: None }
+    }
+}
+impl<'a> From<&'a String> for Target<'a> {
+    fn from(label: &'a String) -> Self {
+        label.as_str().into()
+    }
+}
+
+fn decode<M: Serialize + DeserializeOwned>(action: &M) -> Result<M, String> {
+    // Follow the same JSON contract as an event crossing the host boundary.
+    // This also works for actions with non-Clone network response variants.
+    let bytes = serde_json::to_vec(action).map_err(|e| e.to_string())?;
+    crate::wire::from_slice(&bytes)
+}
+
+impl<A: Application> TestApp<A> {
+    fn binding(&self, kind: Kind, target: Target<'_>) -> Result<Binding<'_, A::Action>, String> {
+        let scene = self.last.scene.as_ref().ok_or("No active scene")?;
+        controls::find(scene, kind, target)
+    }
+
+    /// Send the action bound to a visible button, link or navigation item.
+    /// Missing, disabled or ambiguous controls fail without sending an event.
+    /// The projection uses the active page or modal, without browser layout.
+    pub fn tap<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
+        let binding = self.binding(Kind::Button, target.into())?;
+        self.action(decode(binding.action())?)
+    }
+
+    /// Edit a text field, editor or page search by its label.
+    pub fn fill<'a>(
+        &mut self,
+        target: impl Into<Target<'a>>,
+        value: impl Into<String>,
+    ) -> AppResult {
+        let binding = self.binding(Kind::Field, target.into())?;
+        self.input(decode(binding.action())?, value)
+    }
+
+    /// Deliver the explicit Return action of a field or page search.
+    pub fn submit<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
+        let target = target.into();
+        match self.binding(Kind::Field, target)? {
+            Binding::Field {
+                submit: Some(action),
+                ..
+            } => self.action(decode(action)?),
+            _ => Err(format!("No submit binding for {:?}", target.label)),
+        }
+    }
+
+    /// Set a checkbox, switch, filter chip or disclosure. Like a browser,
+    /// skip the change event if it is already in the requested state.
+    pub fn set_checked<'a>(&mut self, target: impl Into<Target<'a>>, checked: bool) -> AppResult {
+        let binding = self.binding(Kind::Check, target.into())?;
+        if matches!(binding, Binding::Check(_, value) if value == checked) {
+            return Ok(());
+        }
+        self.toggle(decode(binding.action())?, checked)
+    }
+
+    /// Read the current inline error without reading a field's value.
+    #[cfg(feature = "extended-ui")]
+    pub fn field_error<'a>(&self, target: impl Into<Target<'a>>) -> Result<Option<&str>, String> {
+        let target = target.into();
+        match self.binding(Kind::Field, target)? {
+            Binding::Field {
+                error: Some(error), ..
+            } => Ok((!error.is_empty()).then_some(error)),
+            _ => Err(format!("No inline validation for {:?}", target.label)),
+        }
     }
 }

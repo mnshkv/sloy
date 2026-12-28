@@ -233,6 +233,8 @@ pub enum View<M> {
         on: M,
         submit: Option<M>,
     },
+    #[cfg(feature = "extended-ui")]
+    FormField(Box<crate::FormField<M>>),
     TextEditor {
         label: String,
         value: String,
@@ -1093,6 +1095,13 @@ pub struct Stack<M> {
 }
 
 impl<M> Stack<M> {
+    /// The top page of this nonempty navigation stack.
+    pub fn current(&self) -> &Page<M> {
+        &self.pages.last().expect("Stack always has a root").page
+    }
+    pub fn can_go_back(&self) -> bool {
+        self.pages.len() > 1
+    }
     pub fn new(id: impl ToString, root: Page<M>, back: M) -> Self {
         Self {
             pages: vec![StackPage {

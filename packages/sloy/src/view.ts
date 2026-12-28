@@ -2,6 +2,7 @@ import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from '.
 import { h } from './dom.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
+import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 export type { MenuAction } from './action-menu.js'
 import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
 import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.js'
@@ -71,6 +72,7 @@ export type PageView<M> = Tree<Primitive<M, 'page'>>
 export type ImageView<M> = Tree<Primitive<M, 'images'> | Extract<Picture, { kind: 'image' }>>
 type ExtendedView<M> =
   | Control<M>
+  | FormField<M>
   | Picture
   | MenuView<M>
   | DocumentView<M>
@@ -162,6 +164,8 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'formField':
+      return formFieldElement()
     case 'documentEditor':
       return h('div', 'sl-document-host')
     case 'transition':
@@ -265,8 +269,6 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
         kind === 'field'
           ? h('input', { class: 'sl-field', type: 'text', autocomplete: 'off' })
           : h('textarea', { class: 'sl-field sl-editor', rows: 4 })
-      input.addEventListener('compositionstart', beginComposition)
-      input.addEventListener('compositionend', endComposition)
       return input
     }
     case 'picker':
@@ -317,9 +319,10 @@ class MountedControl<M> implements EventListenerObject {
         return
       }
       case 'field':
+      case 'formField':
       case 'textEditor': {
-        const field = el as TextControl
-        if (composing.has(field)) return
+        const field = event.currentTarget as TextControl
+        if (field.disabled || composing.has(field)) return
         if (event.type === 'keydown') {
           const key = event as KeyboardEvent
           if (key.key === 'Enter' && !key.isComposing && this.submit != null) {
@@ -371,10 +374,14 @@ function mountNode<M>(
       return control
     }
     case 'field':
+    case 'formField':
     case 'textEditor': {
       const control = new MountedControl(kind, key, el, sink)
-      if (kind === 'field') el.addEventListener('keydown', control)
-      el.addEventListener('input', control)
+      const input = kind === 'formField' ? (control.input = el.querySelector('input')!) : el
+      input.addEventListener('compositionstart', beginComposition)
+      input.addEventListener('compositionend', endComposition)
+      if (kind !== 'textEditor') input.addEventListener('keydown', control)
+      input.addEventListener('input', control)
       return control
     }
     case 'switch':
@@ -727,6 +734,16 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'formField': {
+      const input = node.input as HTMLInputElement
+      const previousType = input.type
+      patchFormField(input, view)
+      if (previousType !== input.type) composing.delete(input)
+      node.submit = view.submit
+      node.value = view.value
+      if (!composing.has(input) && input.value !== view.value) input.value = view.value
+      break
+    }
     case 'avatar':
     case 'image':
       patchPicture(el, view, host.images)

@@ -86,6 +86,8 @@ pub mod prelude {
         Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
         UiEvent, View, app,
     };
+    #[cfg(feature = "extended-ui")]
+    pub use crate::{FieldPurpose, FormField};
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
 }
@@ -125,6 +127,8 @@ macro_rules! wire_enum {
 
 pub mod colors;
 mod document;
+#[cfg(feature = "extended-ui")]
+mod form;
 mod icon;
 mod layout;
 mod lazy;
@@ -165,6 +169,8 @@ pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,
 };
+#[cfg(feature = "extended-ui")]
+pub use form::{FieldPurpose, FormField};
 pub use icon::{Icon, Symbol};
 pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};

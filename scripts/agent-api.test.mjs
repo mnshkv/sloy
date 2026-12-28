@@ -24,6 +24,10 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['Context::share', 'Context::share', 'application/platform.rs', 'pub fn share('],
     ['Context.records', 'Context.records', 'application.rs', 'pub records:'],
     ['TestApp', 'testing::TestApp', 'application/testing.rs', 'pub struct TestApp<'],
+    ['FormField::new', 'FormField::new', 'form.rs', 'pub fn new('],
+    ['FieldPurpose::Email', 'FieldPurpose::Email', 'form.rs', 'Email,'],
+    ['app.tap', 'testing::TestApp::tap', 'application/testing.rs', 'pub fn tap<'],
+    ['Target::within', 'testing::Target::within', 'application/testing.rs', 'pub fn within('],
     [
       'sloy::application::testing::TestApp::reply_json',
       'testing::TestApp::reply_json',
@@ -102,7 +106,10 @@ test('records leads from the context field to real write methods within the defa
 
 test('app calls and TestApp paths use current test helper declarations', () => {
   const lines = readFileSync(join(root, 'application/testing.rs'), 'utf8').split('\n')
+  let inTestApp = false
   const methods = lines.flatMap((line, index) => {
+    if (/^impl/.test(line)) inTestApp = / TestApp<A> \{/.test(line)
+    if (!inTestApp) return []
     const name = /^    pub fn (\w+)/.exec(line)?.[1]
     return name ? [[name, index + 1]] : []
   })
@@ -113,7 +120,16 @@ test('app calls and TestApp paths use current test helper declarations', () => {
   )
   assert.ok(symbols('TestApp').includes('testing::TestApp::with_storage'))
   assert.ok(symbols('TestApp').includes('testing::TestApp::restart'))
-  for (const method of ['action', 'restart', 'records', 'reply_json']) {
+  for (const method of [
+    'action',
+    'restart',
+    'records',
+    'reply_json',
+    'tap',
+    'submit',
+    'fill',
+    'set_checked',
+  ]) {
     const canonical = find('testing::TestApp::' + method)
     assert.equal(canonical.items[0].symbol, 'testing::TestApp::' + method)
     assert.deepEqual(find('app.' + method + '()'), canonical)
@@ -167,11 +183,18 @@ test('profile filtering follows method and impl cfg plus capabilities of the sel
       'Context::after',
       'Changes::put_in',
       'testing::TestApp::reply_json',
+      'testing::TestApp::fill',
+      'testing::TestApp::tap',
+      'testing::Target::within',
     )
     check(picture, 'ImageFit::Contain', 'View::image')
     check(
       full,
       'Tabs::new',
+      'FormField::new',
+      'FormField::error',
+      'FieldPurpose::Email',
+      'testing::TestApp::field_error',
       'Tab::new',
       'Split',
       'Scene::Split',

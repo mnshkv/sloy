@@ -37,6 +37,8 @@ export const uiFiles = [
   'back.d.ts',
   'storage-notice.js',
   'storage-notice.d.ts',
+  'form-field.js',
+  'form-field.d.ts',
   'base.css',
   'scenes.css',
   'dialogs.css',
@@ -265,9 +267,12 @@ export function createApp(directory, options) {
     const launch = targetGuides[target]
     const modelGuide = modelGuides[template]
     const application = host === 'mountApplication'
-    if (application) copy('templates/app/records.md', 'docs/records.md')
+    if (application) {
+      copy('templates/app/records.md', 'docs/records.md')
+      copy('templates/app/forms.md', 'docs/forms.md')
+    }
     const storage = application
-      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть готовый пример `cx.records` и тест перезапуска через `TestApp::with_storage`.'
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, проверка ввода и сценарий по подписям через `app.fill`, `app.tap` и `app.submit`.'
       : host === 'mountRecords'
         ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
         : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'

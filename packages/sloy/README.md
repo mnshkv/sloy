@@ -15,6 +15,8 @@ const scene = await mountScene(document.querySelector('main')!, './app.wasm', 'S
 
 Если приложению нужны только компоненты `Scene`, вместо `@sloy/ui/base.css` можно подключить `@sloy/ui/scenes.css`. Останутся вкладки, разделённые колонки, панели команд, диалоги, `textEditor` для обычного текста и экран установки PWA. Импорты JavaScript и палитр те же. Для `documentEditor()` и отдельного окна `toolSurface()` используйте `base.css`.
 
+В полном профиле `FormField<M>` с `kind: 'formField'` поддерживает постоянную подпись `label`, назначение ввода `purpose`, подсказку `hint`, ошибку `error`, `placeholder`, `disabled` и `required`. Текст приходит через `input`, Enter вызывает заданное действие `submit`. Перед сохранением проверьте строку в модели.
+
 - `watchDisplay(settings => …)` сообщает о настройках темы, контраста, движения, экономии трафика и состоянии модуля градиентов. Вызовите возвращённую функцию для отписки. В Rust используйте `cx.watch_display` и `cx.cancel`.
 - `mountApplication` обрабатывает `cx.pick_photo` из Rust. Для предпросмотра передайте временный URL в `View::image`. При удалении фото вызовите `cx.release_photo` с тем же ключом. После закрытия приложения URL становится недоступен.
 - Компоненты `image` и `avatar` принимают URL, а `images` в параметрах хоста позволяет связать имя из Rust с файлом сборщика. Для анимации `meshGradient` подключите `enableMeshGradients()` из `@sloy/ui/shaders` и вызовите `dispose()` при завершении. [Системные команды и ограничения графики](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/PLATFORM.md).
