@@ -2,6 +2,8 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
+В ветке `next` идёт разработка **0.2 · Alpha 6**. Ссылки для скачивания ведут на опубликованную Alpha 5.
+
 В **[Sloy 0.2 · Alpha 5](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.5)** [адаптивная группа](docs/COMPONENTS.md#строка-или-колонка-по-ширине-панели) подстраивается под ширину панели. Для форм добавлены [строки настроек](docs/COMPONENTS.md#строки-настроек), [встроенный поиск](docs/COMPONENTS.md#поиск-внутри-компонента) и [перевод фокуса](docs/COMPONENTS.md#перевод-фокуса). Один [идентификатор элемента](docs/APPLICATIONS.md#одна-цель-в-rust-и-браузере) работает в тесте Rust и в браузере. [Переход с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
 
 [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.5/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.5/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.5/docs/releases/v0.2.0-alpha.5.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
