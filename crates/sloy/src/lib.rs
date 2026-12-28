@@ -228,13 +228,44 @@ impl<A: App> Bridge<A> {
     }
 }
 
+// serde_json writes quotes, commas and delimiters as separate fragments.
+// With size-optimized Wasm a Vec writer can do a bulk memory copy for every
+// single byte. Specialize those calls while sharing the Vec growth path.
+struct ReplyWriter<'a>(&'a mut Vec<u8>);
+
+impl std::io::Write for ReplyWriter<'_> {
+    #[inline(always)]
+    fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        #[inline(never)]
+        fn push(output: &mut Vec<u8>, byte: u8) {
+            output.push(byte);
+        }
+        if let [byte] = bytes {
+            push(self.0, *byte);
+        } else {
+            self.0.extend_from_slice(bytes);
+        }
+        Ok(())
+    }
+
+    #[inline(always)]
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.write_all(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> *const u8 {
     let answer = match result {
         Ok(frame) => Response::Ok(frame),
         Err(reason) => Response::Error(reason),
     };
     output.clear();
-    if serde_json::to_writer(&mut *output, &answer).is_err() {
+    if serde_json::to_writer(ReplyWriter(output), &answer).is_err() {
         *output = br#"{"error":"Frame serialization failed"}"#.to_vec();
     }
     output.as_ptr()
@@ -302,6 +333,33 @@ macro_rules! export {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reply_writer_matches_serde_across_buffer_growth_and_reuse() {
+        use std::io::Write;
+        let mut output = Vec::new();
+        let mut writer = ReplyWriter(&mut output);
+        for part in [b"a".as_slice(), b"", "☀️".as_bytes(), &[0, 255]] {
+            assert_eq!(writer.write(part).unwrap(), part.len());
+        }
+        writer.flush().unwrap();
+        assert_eq!(output, b"a\xe2\x98\x80\xef\xb8\x8f\x00\xff");
+
+        for text in ["a", "", "Я\n🪿\t\0\"\\", &"長".repeat(70000), "z"] {
+            let value = (text, [Some(42), None], true, vec!["", "🙂"]);
+            write_reply(&mut output, Ok(value.clone()));
+            assert_eq!(output, serde_json::to_vec(&Response::Ok(value)).unwrap());
+        }
+        write_reply(&mut output, Err::<(), _>("\0".into()));
+        assert_eq!(output, br#"{"error":"\u0000"}"#);
+        write_reply(
+            &mut output,
+            Ok(std::collections::BTreeMap::from([((1, 2), true)])),
+        );
+        assert_eq!(output, br#"{"error":"Frame serialization failed"}"#);
+        write_reply(&mut output, Ok(0));
+        assert_eq!(output, br#"{"ok":0}"#);
+    }
 
     #[test]
     fn unit_enums_keep_camel_case_for_fields_keys_and_round_trips() {
