@@ -46,7 +46,11 @@ export type WindowRows<T, K> = ReturnType<typeof createWindowRows<T, K>>
 
 /** Mount just the visible rows and overscan. Each section owns its index,
  * observers and pending request. Keep a focused control even outside the range. */
-export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
+export function createWindowRows<T, K>(
+  root: HTMLElement,
+  cells: HTMLElement,
+  recycle?: (item: T, node: HTMLElement) => (() => void) | undefined,
+) {
   let slots = new Map<K, Slot>()
   let currentSlice: WindowSlice | undefined
   let pending: { start: number; end: number; focus?: number } | undefined
@@ -235,6 +239,12 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
   function onScroll() {
     if (started) paint(false)
   }
+  function activeControl() {
+    // Document.activeElement is the host when the list lives in a shadow
+    // tree. A detached fragment may have no focus API at all.
+    const active = (cells.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement
+    return active && cells.contains(active) ? active : null
+  }
   // Request contiguous batches well beyond the visible range. A microtask
   // runs before the next paint, after the current scene is acknowledged.
   function requestRange(from: number, to: number) {
@@ -249,8 +259,8 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
     const size = Math.min(512, Math.max(32, to - from + overscanRows * 4))
     const start = Math.max(0, Math.min(slice.count - size, from - overscanRows * 2))
     const next = { start, end: Math.min(slice.count, start + size), focus: undefined as number | undefined }
-    const active = document.activeElement
-    if (active && cells.contains(active)) {
+    const active = activeControl()
+    if (active) {
       for (const slot of slots.values())
         if (slot.el.contains(active)) {
           if (slot.index < next.start || slot.index >= next.end) next.focus = slot.index
@@ -298,7 +308,7 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
       const index = indexByKey.get(key)
       if (index !== undefined && index !== slot.index && !renderer.canReparent?.(slot.node)) return
     }
-    return slots.values()
+    return slots.entries()
   }
   function paint(update = true) {
     const previousRows = appliedRows
@@ -344,9 +354,9 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
     // A renderer can throw while creating a new range. Its coordinates
     // belong to the new slot map and must be published with that map.
     stableSlots = false
-    const active = document.activeElement
-    const inList = !!active && cells.contains(active)
-    const boxes = update && sameRange && canReuse && !pinned && !inList ? fixedBoxes(from, to) : undefined
+    const active = activeControl()
+    const boxes = update && sameRange && canReuse && !pinned && !active ? fixedBoxes(from, to) : undefined
+    let recycled: (() => void)[] | undefined
     let replacements: Slot[] | undefined
     const next = new Map<K, Slot>()
     const nodes: HTMLElement[] = []
@@ -364,10 +374,15 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
       // A box belongs to a position. The control and its action belong to
       // the key, even if the box currently holds a different control.
       const previous = slots.get(key)
-      let slot = boxes?.next().value ?? previous
+      const box = boxes?.next().value
+      let slot = box?.[1] ?? previous
       const stamp = !slot || update ? renderer.version?.(item) : slot.stamp
       if (!slot || (update && !matches(slot.stamp, stamp))) {
-        const node = renderer.cell(item, previous?.node)
+        // A disappearing key may donate its control, but never at the
+        // expense of a key that survives elsewhere in the new slice.
+        const reuse = recycle && box && !previous && !indexByKey.has(box[0]) && recycle(item, box[1].node)
+        if (reuse) (recycled ??= []).push(reuse)
+        const node = reuse ? box[1].node : renderer.cell(item, previous?.node)
         if (node === slot?.node) slot.stamp = stamp
         else {
           const wrapper = slot
@@ -383,30 +398,34 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
         }
       }
       const el = slot.el
-      if (el.style.width && (!measured || (index >= from && index < to))) el.style.removeProperty('width')
-      const height = measured ? '' : stride + 'px'
-      if (measured || slot.index !== index || el.style.height !== height) {
-        const y = rowOffset(index) + 'px'
-        if (el.style.top !== y) el.style.top = y
-        if (el.style.height !== height) el.style.height = height
-        if (slot.index !== index) {
-          el.setAttribute('aria-posinset', String(index + 1))
-          if (rowObserver) {
-            rowObserver.unobserve(el)
-            rowObserver.observe(el, { box: 'border-box' })
+      // A covered box already has the right position, width and stride.
+      // A mere range match isn't enough after a resize or a rejected frame.
+      if (!boxes || !covered) {
+        if (el.style.width && (!measured || (index >= from && index < to))) el.style.removeProperty('width')
+        const height = measured ? '' : stride + 'px'
+        if (measured || slot.index !== index || el.style.height !== height) {
+          const y = rowOffset(index) + 'px'
+          if (el.style.top !== y) el.style.top = y
+          if (el.style.height !== height) el.style.height = height
+          if (slot.index !== index) {
+            el.setAttribute('aria-posinset', String(index + 1))
+            if (rowObserver) {
+              rowObserver.unobserve(el)
+              rowObserver.observe(el, { box: 'border-box' })
+            }
+            slot.index = index
           }
-          slot.index = index
         }
       }
       if (el.getAttribute('aria-setsize') !== String(count)) el.setAttribute('aria-setsize', String(count))
       if (slot.release) canReuse = false
       next.set(key, slot)
-      nodes.push(el)
+      if (!boxes) nodes.push(el)
     }
     // Keep the focused control mounted even after scrolling several screens
     // away. Never fill the entire gap between it and the visible rows.
     let focused: number | undefined
-    if (inList) {
+    if (active) {
       for (const [key, slot] of slots)
         if (slot.el.contains(active)) {
           focused = indexByKey.get(key)
@@ -433,8 +452,9 @@ export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
     if (focused !== undefined && focused >= to) add(focused)
     // A later row may reject the frame. Until all renderers succeed the
     // previous map must still point at the controls inside its wrappers.
+    if (recycled) for (const apply of recycled) apply()
     if (replacements) for (const slot of replacements) slot.el.replaceChildren(slot.node)
-    reconcileChildren(cells, nodes)
+    if (!boxes) reconcileChildren(cells, nodes)
     const previous = slots
     slots = next
     firstRow = from

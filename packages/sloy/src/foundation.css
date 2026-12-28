@@ -235,8 +235,8 @@ svg {
   position: absolute;
   inset-inline: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  /* A fixed row has exactly one cell and both dimensions are known. */
+  grid-template: 100% / 100%;
 }
 .sl-window.sl-measured > .sl-window-row {
   grid-template-rows: auto;

@@ -82,13 +82,15 @@ export type SceneOptions = {
   overflowLabel?: string
   dismissLabel?: string
   clearSearchLabel?: string
+  /** Allow removed, untouched plain buttons to serve new fixed-height rows. */
+  recycleRowButtons?: boolean
   onChange?: (traits: SceneTraits) => void
 }
 type Sink<M> = (event: UiEvent<M>) => void
 
 function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions) {
   const content = h('div', 'sl-sheet-content')
-  const tree = createView(content, sink, { editor: options.editor, images: options.images })
+  const tree = createView(content, sink, options)
   let model = initial,
     disposing = false
   const dialog = sheetForm(initial.title, [content], {
@@ -207,12 +209,14 @@ function pageTools<M>(
         )
       })
     if (rebuild) {
-      const ids = new Set<string>()
+      // Index once. A consumed ID also detects duplicates in the new toolbar.
+      const available = new Map<string, Control | null>()
+      for (const old of controls) available.set(old.placement + '-' + old.label, old)
       controls = tools.map(tool => {
         const id = tool.placement + '-' + tool.label
-        if (ids.has(id)) throw new Error('Duplicate toolbar action: ' + tool.label)
-        ids.add(id)
-        const old = controls.find(c => c.placement === tool.placement && c.label === tool.label)
+        const old = available.get(id)
+        if (old === null) throw new Error('Duplicate toolbar action: ' + tool.label)
+        available.set(id, null)
         const control = old ?? controlFor(tool)
         control.group = tool.group
         control.priority = tool.priority
@@ -236,7 +240,7 @@ function pageTools<M>(
     }
   }
   const updateEditing = () => {
-    const active = document.activeElement
+    const active = (el.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement ?? null
     // Tab and a pointer down may move focus to a command before its click.
     // Keep the same slots under the finger until the action runs.
     if (editing && (bar.el.contains(active) || bar.menuOpen)) return
@@ -264,6 +268,8 @@ function pageTools<M>(
   }
   el.addEventListener('focusin', focusIn)
   el.addEventListener('focusout', focusOut)
+  // A single page can gain its first toolbar while a field is focused.
+  if (el.isConnected) updateEditing()
   return {
     el: bar.el,
     axis(axis: BarAxis, stacked: boolean) {
@@ -276,7 +282,7 @@ function pageTools<M>(
     update(next: Tool<M>[]) {
       items = next
       editingTools = items.some(t => t.whenEditing !== undefined)
-      updateBar()
+      if (items.length || controls.length) updateBar()
     },
     dispose() {
       el.removeEventListener('focusin', focusIn)
@@ -290,17 +296,19 @@ function pageTools<M>(
 
 const fullPage = { createView, pageTools }
 
-function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage) {
+function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage, moving = true) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
   const tree = features
-    ? features.createView<M>(content, sink, { editor: options.editor, images: options.images })
-    : createViewHost<M>(content, sink)
+    ? features.createView<M>(content, sink, options)
+    : createViewHost<M>(content, sink, options)
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
-  const bar = features?.pageTools<M>(el, tree, sink, options)
-  // Compact pages have no navigation layers to move independently of a toolbar.
+  // Only routes and panes need clipping layers for independent motion.
+  // A standalone page keeps its scrollport, focus and caret even when its
+  // first command arrives after the initial render.
+  let bar = moving ? features?.pageTools<M>(el, tree, sink, options) : undefined
   if (bar) el.append(bar.el, navigationContent(scroll))
   else el.append(scroll)
   let title: string | undefined
@@ -328,6 +336,12 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         heading.textContent = title = page.title
         el.setAttribute('aria-label', title)
         bar?.el.setAttribute('aria-label', title)
+      }
+      if (!bar && features && page.toolbar?.length) {
+        bar = features.pageTools(el, tree, sink, options)
+        bar.el.setAttribute('aria-label', title)
+        el.prepend(bar.el)
+        bar.axis(el.dataset.bar === 'vertical' ? 'vertical' : 'horizontal', true)
       }
       bar?.update(page.toolbar ?? [])
       if (page.search && !search) {
@@ -618,7 +632,7 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
       if (!single && !stack) root.classList.add('sl-scene')
       if (scene.kind === 'page') {
         if (!single) {
-          single = pageHost(sink, options, stackPage)
+          single = pageHost(sink, options, stackPage, false)
           viewport = showPage(root, single, options, changes)
         }
         single.update(scene)
@@ -721,7 +735,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       current = scene
       if (scene.kind === 'page') {
         if (!single) {
-          single = pageHost(sink, options, fullPage)
+          single = pageHost(sink, options, fullPage, false)
           viewport = showPage(root, single, options, changes)
         }
         single.update(scene)

@@ -23,8 +23,9 @@ export function reconcileChildren(parent: HTMLElement, wanted: readonly Node[]) 
       parent.replaceChildren()
       return
     }
-    if (end === first + 1 && cursor && cursor.nextSibling === after) {
-      parent.replaceChild(wanted[first], cursor)
+    if (cursor && cursor.nextSibling === after && end <= first + 1) {
+      if (end === first) parent.removeChild(cursor)
+      else parent.replaceChild(wanted[first], cursor)
       return
     }
     // Remove only nodes that left this parent. A filter must not detach
@@ -58,7 +59,7 @@ export function reconcileChildren(parent: HTMLElement, wanted: readonly Node[]) 
         parent.insertBefore(sibling, anchor)
         sibling = next
       }
-    } else if (!node.parentNode && i + 1 < end && !wanted[i + 1].parentNode) {
+    } else if (!node.parentNode && i + 1 < end && !wanted[i + 1].parentNode && parent.isConnected) {
       const fragment = document.createDocumentFragment()
       fragment.appendChild(node)
       while (i + 1 < end && !wanted[i + 1].parentNode) fragment.appendChild(wanted[++i])

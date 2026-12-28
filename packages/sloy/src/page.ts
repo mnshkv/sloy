@@ -19,7 +19,7 @@ type Screen<M> = { kind: 'page' } & Page<M>
 export type Scene<M> = Screen<M> | { kind: 'themed'; theme: Theme; base: Screen<M> }
 export type SceneOptions = Pick<
   FullOptions,
-  'axis' | 'splitAt' | 'columnsAt' | 'clearSearchLabel' | 'onChange'
+  'axis' | 'splitAt' | 'columnsAt' | 'clearSearchLabel' | 'onChange' | 'recycleRowButtons'
 >
 export type LocalSceneOptions = SceneOptions & Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError'>
 
@@ -30,7 +30,7 @@ export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) 
 export function createView<M>(
   target: HTMLElement,
   sink: (event: UiEvent<M>) => void,
-  options: { scrollRoot?: HTMLElement } = {},
+  options: { scrollRoot?: HTMLElement; recycleRowButtons?: boolean } = {},
 ): { update(view: View<M>): void; dispose(): void } {
   return createViewHost(target, sink, options)
 }

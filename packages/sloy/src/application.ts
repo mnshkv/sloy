@@ -19,6 +19,7 @@ type Mount = (
     key: string
     images?: ImageAssets
     editor?: EditorFactory
+    recycleRowButtons?: boolean
     onStorageError(error: unknown, operation?: StorageOperation): void
   },
 ) => Promise<Host>
@@ -31,6 +32,7 @@ export async function launchApp(
     key,
     images,
     editor,
+    recycleRowButtons,
     development = false,
     source = './app.wasm',
     initial = 'Start',
@@ -40,6 +42,8 @@ export async function launchApp(
     images?: ImageAssets
     /** Opt into document editing with mountLocal or mountScene. */
     editor?: EditorFactory
+    /** Reuse untouched plain buttons removed from a fixed-height list. */
+    recycleRowButtons?: boolean
     development?: boolean
     source?: string
     initial?: string
@@ -54,6 +58,7 @@ export async function launchApp(
       key,
       images,
       editor,
+      recycleRowButtons,
       onStorageError(error, operation = 'write') {
         console.error(error)
         const retry = app?.retry

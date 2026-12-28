@@ -390,3 +390,58 @@ test.describe('measured lists', () => {
     expect(data.sections[2]).toBe(0)
   })
 })
+
+test.describe('fixed lists', () => {
+  test.use({ ...duo, reducedMotion: 'reduce' })
+  test.beforeEach(openRuntime)
+  test('a single cell fills the row on narrow screens and keeps the full tap target', async ({ page }) => {
+    const samples = await page.evaluate(async entry => {
+      const { createView }: UI = await import(entry)
+      const root = document.querySelector('main')!
+      root.style.cssText = 'overflow:auto;height:230px'
+      const host = createView<number>(root, () => {}, { recycleRowButtons: true })
+      const samples = []
+      for (const dir of ['ltr', 'rtl']) {
+        root.dir = dir
+        for (const width of [224, 319.5, 366]) {
+          root.style.width = width + 'px'
+          host.update({
+            kind: 'lazyList',
+            title: '',
+            rowHeight: 57,
+            start: 0,
+            count: 12,
+            on: -1,
+            children: Array.from({ length: 12 }, (_, i) => ({
+              kind: 'keyed' as const,
+              key: dir + width + '/' + i,
+              body: {
+                kind: 'button' as const,
+                text: 'Очень длинное название без сокращения '.repeat(6),
+                on: i,
+              },
+            })),
+          })
+          const row = root.querySelectorAll<HTMLElement>('.sl-window-row')[1]
+          const button = row.querySelector('button')!
+          const { top, left, bottom, right } = button.getBoundingClientRect()
+          const parent = row.getBoundingClientRect()
+          const styles = getComputedStyle(row)
+          const expectedWidth =
+            parent.width - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight)
+          samples.push([
+            Math.abs(expectedWidth - (right - left)) < 0.1,
+            bottom - top === 57 - parseFloat(styles.borderTopWidth),
+            root.scrollWidth === root.clientWidth,
+            button.scrollWidth > button.clientWidth,
+            document.elementFromPoint(left + 3, top + 3) === button,
+            document.elementFromPoint(right - 3, bottom - 3) === button,
+          ])
+        }
+      }
+      host.dispose()
+      return samples
+    }, './index.js')
+    expect(samples).toEqual(Array.from({ length: 6 }, () => Array(6).fill(true)))
+  })
+})

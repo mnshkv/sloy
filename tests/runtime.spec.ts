@@ -1162,6 +1162,195 @@ test('replacing lazy search results reuses only row boxes and keeps overlapping 
   })
 })
 
+test('opt-in row recycling preserves surviving keys, presses, focus and rejected frames', async ({
+  page,
+}) => {
+  const report = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    type View = import('@sloy/ui').View<string>
+    const root = document.querySelector('main')!
+    root.style.cssText = 'height:280px;overflow:auto'
+    const calls: string[] = []
+    const options = { recycleRowButtons: true }
+    const host = createView<string>(
+      root,
+      event => {
+        if ('action' in event) calls.push(event.action)
+      },
+      options,
+    )
+    // Reusing a configuration object can't split press and recycling policy.
+    options.recycleRowButtons = false
+    const list = (keys: string, count: number): View => ({
+      kind: 'lazyList',
+      title: '',
+      rowHeight: 56,
+      start: 0,
+      count,
+      on: 'range',
+      // Fill the visible range and all six overscan positions.
+      children: [...(keys && keys + '123456')].map(key => ({
+        kind: 'keyed',
+        key,
+        body: {
+          kind: 'button',
+          text: 'Row ' + key,
+          on: key + count,
+          pressed: key === 'a' ? true : key === 'x' ? undefined : false,
+        },
+      })),
+    })
+    const buttons = () => [...root.querySelectorAll('button')]
+    host.update(list('abcde', 30))
+    const [a, b, , d, e] = buttons()
+    const invalid = list('pqrst', 30)
+    if (invalid.kind !== 'lazyList') throw new Error()
+    invalid.children[4] = list('', 0)
+    let rejected = false
+    try {
+      host.update(invalid)
+    } catch (error) {
+      if (!String(error).includes('Lazy lists require')) throw error
+      rejected = true
+    }
+    const rollback = [a.dataset.key, a.textContent, a.getAttribute('aria-pressed')]
+    a.click()
+    b.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }))
+    host.update(list('xydfg', 20))
+    const next = buttons().slice(0, 5)
+    const recycled = a === next[0] && e === next[4]
+    const protectedPress = !b.isConnected && d === next[2] && buttons().length === 11
+    const states = next.map(el => [
+      el.dataset.key,
+      el.textContent,
+      el.getAttribute('aria-pressed'),
+      el.parentElement!.getAttribute('aria-posinset'),
+      el.parentElement!.getAttribute('aria-setsize'),
+    ])
+    for (const el of next) el.click()
+    d.focus({ preventScroll: true })
+    host.update(list('uvwdo', 18))
+    const focus = d === document.activeElement && buttons()[3] === d && !a.isConnected
+    d.click()
+    host.dispose()
+    return { rejected, rollback, recycled, protectedPress, states, focus, calls }
+  }, './index.js')
+  expect(report).toEqual({
+    rejected: true,
+    rollback: ['a', 'Row a', 'true'],
+    recycled: true,
+    protectedPress: true,
+    states: [...'xydfg'].map((key, i) => [
+      key,
+      'Row ' + key,
+      i === 0 ? null : 'false',
+      String(i + 1),
+      '20',
+    ]),
+    focus: true,
+    calls: ['a30', 'x20', 'y20', 'd20', 'f20', 'g20', 'd18'],
+  })
+})
+
+test('a focused button in a shadow tree never takes on a different row key', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const shadow = document.querySelector('main')!.attachShadow({ mode: 'open' })
+    const root = document.createElement('div')
+    root.style.height = '180px'
+    shadow.append(root)
+    const host = createView<string>(root, () => {}, { recycleRowButtons: true })
+    const show = (keys: string) =>
+      host.update({
+        kind: 'section',
+        title: '',
+        rowHeight: 56,
+        children: [...keys].map(key => ({
+          kind: 'keyed',
+          key,
+          body: { kind: 'button', text: key, on: key },
+        })),
+      })
+    show('abc')
+    const original = root.querySelector('button')!
+    original.focus()
+    show('bac')
+    const moved =
+      original === shadow.activeElement &&
+      original.dataset.key === 'a' &&
+      original.parentElement!.getAttribute('aria-posinset') === '2'
+    show('def')
+    const released = !original.isConnected && original.dataset.key === 'a' && shadow.activeElement === null
+    host.dispose()
+    return { moved, released }
+  }, './index.js')
+  expect(result).toEqual({ moved: true, released: true })
+})
+
+test('SectionList leaves application-specific renderer properties alone', async ({ page }) => {
+  const values = await page.evaluate(async entry => {
+    const { SectionList, h }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.height = '200px'
+    const list = new SectionList<number>(root)
+    const renderer = {
+      key: (n: number) => n,
+      header: () => h('h2'),
+      cell: (n: number) => h('button', '', String(n)),
+      empty: () => h('p'),
+      window: { rowHeight: 56, minimum: 1 },
+      recycle: true,
+    }
+    for (const items of [
+      [0, 1, 2],
+      [3, 4, 5],
+    ])
+      list.update([{ title: '', items }], renderer)
+    const result = [...root.querySelectorAll('[role="listitem"] button')].map(x => x.textContent)
+    list.clear()
+    return result
+  }, './index.js')
+  expect(values).toEqual(['3', '4', '5'])
+})
+
+test('recycling excludes measured, styled and stateful controls', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    type View = import('@sloy/ui').View<number>
+    const root = document.querySelector('main')!
+    const host = createView(root, () => {}, { recycleRowButtons: true })
+    const update = (key: string, measureRows = false) => {
+      const button = { kind: 'button' as const, text: key, on: 1 }
+      const styled = { kind: 'styled' as const, style: { buttonStyle: 'plain' as const }, body: button }
+      const bodies: Exclude<View, { kind: 'keyed' }>[] = [
+        key === 'a' ? styled : button,
+        key === 'b' ? styled : button,
+        { kind: 'field', label: 'Filter', value: key, on: 1 },
+        button,
+      ]
+      host.update({
+        kind: 'section',
+        title: '',
+        rowHeight: 56,
+        measureRows,
+        children: bodies.map((body, i) => ({ kind: 'keyed', key: key + i, body })),
+      })
+    }
+    const nodes = () => [...root.querySelectorAll('button,input')]
+    update('a')
+    const initial = nodes()
+    update('b')
+    const kept = initial.map(el => el.isConnected)
+    update('c', true)
+    const dynamic = nodes()
+    update('d', true)
+    const measured = dynamic.map(el => el.isConnected)
+    host.dispose()
+    return { kept, measured }
+  }, './index.js')
+  expect(result).toEqual({ kept: [false, false, false, true], measured: [false, false, false, false] })
+})
+
 test('filtering fixed rows leaves boxes in place and reuses controls by key', async ({ page }) => {
   const report = await page.evaluate(async entry => {
     const { createView }: UI = await import(entry)
@@ -1799,83 +1988,95 @@ test('retained lists coalesce geometry checks but immediately undo rejected edit
     })
 })
 
-test('a covered lazy filter changes visible rows synchronously and rechecks moved bounds', async ({
-  page,
-}) => {
-  const result = await page.evaluate(async entry => {
-    const { createView }: UI = await import(entry)
-    const { wireRows } = await import('./' + 'window.js')
-    const root = document.querySelector('main')!
-    root.style.cssText = 'display:block;width:320px;height:224px;overflow:auto;overflow-anchor:none'
-    const wait = () => new Promise(r => requestAnimationFrame(r))
-    const events: string[] = []
-    const host = createView<string>(root, e => {
-      if ('action' in e) events.push(e.action)
+for (const recycleRowButtons of [false, true])
+  test(`a covered lazy filter changes visible rows synchronously and rechecks moved bounds (recycling ${recycleRowButtons})`, async ({
+    page,
+  }) => {
+    const result = await page.evaluate(
+      async ({ entry, recycleRowButtons }) => {
+        const { createView }: UI = await import(entry)
+        const { wireRows } = await import('./' + 'window.js')
+        const root = document.querySelector('main')!
+        root.style.cssText = 'display:block;width:320px;height:224px;overflow:auto;overflow-anchor:none'
+        const wait = () => new Promise(r => requestAnimationFrame(r))
+        const events: string[] = []
+        const host = createView<string>(
+          root,
+          e => {
+            if ('action' in e) events.push(e.action)
+          },
+          { recycleRowButtons },
+        )
+        const show = (count: number, name: string) => {
+          const children = Array.from({ length: Math.min(count, 32) }, (_, i) => ({
+            kind: 'keyed' as const,
+            key: name + i,
+            body: { kind: 'button' as const, text: name + i, on: name + i },
+          }))
+          wireRows.add(children)
+          host.update({
+            kind: 'column',
+            children: [
+              { kind: 'text', text: name },
+              { kind: 'lazyList', title: '', rowHeight: 56, count, start: 0, on: 'range', children },
+            ],
+          })
+        }
+        show(1000, 'A')
+        await wait()
+        await wait()
+        const cells = root.querySelector<HTMLElement>('.sl-window')!
+        const rect = cells.getBoundingClientRect.bind(cells)
+        let reads = 0
+        cells.getBoundingClientRect = () => {
+          reads++
+          return rect()
+        }
+        const original = cells.querySelector('button')!
+        show(1000, 'B')
+        show(1000, 'C')
+        const now = reads
+        cells.querySelector('button')!.click()
+        await wait()
+        const batched = reads
+        // Changing the height can also trigger a real ResizeObserver delivery.
+        // The new count and buttons must already be usable before either callback.
+        show(300, 'F')
+        show(20, 'S')
+        const filtered = reads
+        const current = cells.querySelector('button')!
+        const button = [original === current, current.dataset.key, current.textContent]
+        const size = cells.firstElementChild!.getAttribute('aria-setsize')
+        cells.querySelector('button')!.click()
+        show(1, 'D')
+        const one = cells.childElementCount
+        show(1000, 'E')
+        const expanded = cells.childElementCount
+        root.querySelector<HTMLElement>('.sl-text')!.style.height = '1000px'
+        show(20, 'F')
+        await wait()
+        const empty = !cells.childElementCount
+        root.querySelector<HTMLElement>('.sl-text')!.style.height = ''
+        show(100, 'G')
+        cells.querySelector('button')!.click()
+        host.dispose()
+        return { button, now, batched, filtered, size, one, expanded, empty, events }
+      },
+      { entry: './index.js', recycleRowButtons },
+    )
+    expect(result).toEqual({
+      button: [recycleRowButtons, 'S0', 'S0'],
+      now: 0,
+      batched: 1,
+      filtered: 1,
+      size: '20',
+      one: 1,
+      expanded: expect.any(Number),
+      empty: true,
+      events: ['C0', 'S0', 'G0'],
     })
-    const show = (count: number, name: string) => {
-      const children = Array.from({ length: Math.min(count, 32) }, (_, i) => ({
-        kind: 'keyed' as const,
-        key: name + i,
-        body: { kind: 'button' as const, text: name + i, on: name + i },
-      }))
-      wireRows.add(children)
-      host.update({
-        kind: 'column',
-        children: [
-          { kind: 'text', text: name },
-          { kind: 'lazyList', title: '', rowHeight: 56, count, start: 0, on: 'range', children },
-        ],
-      })
-    }
-    show(1000, 'A')
-    await wait()
-    await wait()
-    const cells = root.querySelector<HTMLElement>('.sl-window')!
-    const rect = cells.getBoundingClientRect.bind(cells)
-    let reads = 0
-    cells.getBoundingClientRect = () => {
-      reads++
-      return rect()
-    }
-    show(1000, 'B')
-    show(1000, 'C')
-    const now = reads
-    cells.querySelector('button')!.click()
-    await wait()
-    const batched = reads
-    // Changing the height can also trigger a real ResizeObserver delivery.
-    // The new count and buttons must already be usable before either callback.
-    show(300, 'F')
-    show(20, 'S')
-    const filtered = reads
-    const size = cells.firstElementChild!.getAttribute('aria-setsize')
-    cells.querySelector('button')!.click()
-    show(1, 'D')
-    const one = cells.childElementCount
-    show(1000, 'E')
-    const expanded = cells.childElementCount
-    root.querySelector<HTMLElement>('.sl-text')!.style.height = '1000px'
-    show(20, 'F')
-    await wait()
-    const empty = !cells.childElementCount
-    root.querySelector<HTMLElement>('.sl-text')!.style.height = ''
-    show(100, 'G')
-    cells.querySelector('button')!.click()
-    host.dispose()
-    return { now, batched, filtered, size, one, expanded, empty, events }
-  }, './index.js')
-  expect(result).toEqual({
-    now: 0,
-    batched: 1,
-    filtered: 1,
-    size: '20',
-    one: 1,
-    expanded: expect.any(Number),
-    empty: true,
-    events: ['C0', 'S0', 'G0'],
+    expect(result.expanded).toBeGreaterThan(1)
   })
-  expect(result.expanded).toBeGreaterThan(1)
-})
 
 test('segmented keyboard selection, range limits and disclosures keep focus and follow the model', async ({
   page,

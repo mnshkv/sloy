@@ -108,6 +108,7 @@ type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
   el: HTMLElement
   key?: string
+  interacted?: boolean
   style?: StyleState
   children?: Mounted<M>[]
   text?: string
@@ -429,16 +430,20 @@ function patchChildren<M>(
     }
     return
   }
-  const seen = new Set<string>()
+  let seen: Set<string> | undefined
   for (const child of children) {
     if (child.kind !== 'keyed') continue
+    seen ??= new Set()
     if (seen.has(child.key)) throw new Error('Duplicate sibling key: ' + child.key)
     seen.add(child.key)
   }
-  const keyed = new Map<string, Mounted<M>>()
-  if (old && seen.size) for (const child of old) if (child.key !== undefined) keyed.set(child.key, child)
+  let keyed: Map<string, Mounted<M>> | undefined
+  if (old && seen) {
+    keyed = new Map()
+    for (const child of old) if (child.key !== undefined) keyed.set(child.key, child)
+  }
   const next = children.map((child, i) => {
-    const previous = child.kind === 'keyed' ? keyed.get(child.key) : old?.[i]
+    const previous = child.kind === 'keyed' ? keyed?.get(child.key) : old?.[i]
     return patch(child, sink, previous, host)
   })
   reconcileChildren(
@@ -747,7 +752,13 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
   }
 }
 
-type ViewOptions = { scrollRoot?: HTMLElement; editor?: EditorFactory; images?: ImageAssets }
+type ViewOptions = {
+  scrollRoot?: HTMLElement
+  editor?: EditorFactory
+  images?: ImageAssets
+  /** Rebind unstyled buttons that leave a fixed-height window during filtering. */
+  recycleRowButtons?: boolean
+}
 
 /** A retained tree. A new frame updates text and event handlers in place.
  * Identity is local to a parent, as in a keyed ForEach. */
@@ -765,15 +776,42 @@ export function createViewHost<M>(
   let last: View<M> | undefined
   let lists: Map<HTMLElement, WindowRows<View<M>, string | number>> | undefined
   const controls = new WeakMap<HTMLElement, Mounted<M>>()
+  const { recycleRowButtons } = options
   // Assets also belong to recycled rows. Lists and document editors have
   // separate lifetimes and remain owned by the enclosing view.
   const rowHost = { images: options.images, extensions }
+  // Once a press has started, keep that button bound to its original
+  // key. WebKit can synthesize a click after a filter has already run.
+  function protect(this: HTMLElement) {
+    controls.get(this)!.interacted = true
+  }
+  function recycle(item: View<M>, el: HTMLElement) {
+    const node = controls.get(el)
+    if (
+      node?.kind !== 'button' ||
+      node.key === undefined ||
+      node.interacted ||
+      node.style ||
+      item.kind !== 'keyed' ||
+      item.body.kind !== 'button'
+    )
+      return
+    // Do not change a key until the other row renderers have succeeded.
+    return () => {
+      el.setAttribute('data-key', (node.key = item.key))
+      patch(item, sink, node, rowHost)
+    }
+  }
   const renderRow = {
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
     canReparent: (el: HTMLElement) => controls.get(el)?.kind === 'button',
     cell: (item: View<M>, previous?: HTMLElement) => {
       const row = patch(item, sink, previous && controls.get(previous), rowHost)
-      if (previous !== row.el) controls.set(row.el, row)
+      if (previous !== row.el) {
+        controls.set(row.el, row)
+        if (recycleRowButtons && row.kind === 'button')
+          row.el.addEventListener('pointerdown', protect, { capture: true, once: true })
+      }
       return row.el
     },
   }
@@ -783,7 +821,7 @@ export function createViewHost<M>(
     if (!list) {
       const scroller =
         options.scrollRoot ?? target.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? target
-      list = createWindowRows(scroller, cells)
+      list = createWindowRows(scroller, cells, recycleRowButtons ? recycle : undefined)
       lists.set(cells, list)
     }
     list.set(children, renderRow, height, 6, slice, measureRows, previousRows)

@@ -167,3 +167,91 @@ test('unsupported stack frames from Wasm point to the full renderer', async ({ p
     ),
   )
 })
+
+for (const entry of ['./stack.js', './index.js']) {
+  test(
+    'a single page creates its first toolbar without replacing a focused scrollport in ' + entry,
+    async ({ page }) => {
+      if (entry === './stack.js') {
+        await page.locator('link[rel=stylesheet]').evaluate(link => link.remove())
+        await page.addStyleTag({ url: './stack.css' })
+      }
+      const seen = await page.evaluate(async entry => {
+        const { createScene }: typeof import('@sloy/ui/stack') = await import(entry)
+        const root = document.querySelector('main')!
+        const calls: string[] = []
+        const app = createScene<string>(
+          root,
+          event => {
+            if ('action' in event) calls.push(event.action)
+          },
+          { axis: () => 'vertical' },
+        )
+        const page: Page<string> = {
+          title: 'Проект',
+          body: {
+            kind: 'column',
+            children: [
+              { kind: 'field', label: 'Имя', value: 'Новая папка', on: 'input' },
+              ...Array.from({ length: 64 }, (_, i) => ({ kind: 'text' as const, text: 'Строка ' + i })),
+            ],
+          },
+        }
+        const show = () => app.update({ kind: 'page', ...page })
+        show()
+        const clean = !root.querySelector('.sl-toolbar,.sl-motion-body,.sl-motion-clip')
+        const scroll = root.querySelector<HTMLElement>('.sl-page-scroll')!
+        const field = root.querySelector('input')!
+        field.focus({ preventScroll: true })
+        field.setSelectionRange(1, 4)
+        scroll.scrollTop = 180
+        const mark = root.querySelectorAll<HTMLElement>('.sl-text')[6]
+        // On Duo the title uses container units. When its height changes,
+        // scroll anchoring may adjust scrollTop to keep the same line in view.
+        const before = mark.getBoundingClientRect().top
+        page.toolbar = [
+          { placement: 'primary', label: 'Готово', symbol: '✓', on: 'done', whenEditing: true },
+          { placement: 'primary', label: 'Правка', symbol: '+', on: 'edit', whenEditing: false },
+        ]
+        show()
+        const bar = root.querySelector<HTMLElement>('.sl-toolbar')!
+        const state = [bar.getAttribute('aria-label'), bar.getAttribute('aria-orientation')]
+        const done = bar.querySelector<HTMLButtonElement>('button[aria-label=Готово]')!
+        done.click()
+        const stable =
+          document.activeElement === field &&
+          root.querySelector('.sl-page-scroll') === scroll &&
+          field.selectionStart === 1 &&
+          field.selectionEnd === 4 &&
+          before > 0 &&
+          Math.abs(mark.getBoundingClientRect().top - before) < 1
+        page.toolbar = undefined
+        show()
+        const cleared = bar.hidden
+        field.blur()
+        await new Promise(requestAnimationFrame)
+        page.title = 'Документы'
+        page.toolbar = [
+          { placement: 'primary', label: 'Правка', symbol: '+', on: 'change', whenEditing: false },
+        ]
+        show()
+        bar.querySelector<HTMLButtonElement>('button[aria-label=Правка]')!.click()
+        const ready =
+          !bar.hidden &&
+          root.querySelectorAll('.sl-toolbar').length === 1 &&
+          bar.getAttribute('aria-label') === page.title
+        app.dispose()
+        return { clean, stable, state, cleared, ready, calls, disposed: !root.childNodes.length }
+      }, entry)
+      expect(seen).toEqual({
+        clean: true,
+        stable: true,
+        state: ['Проект', 'vertical'],
+        cleared: true,
+        ready: true,
+        calls: ['done', 'change'],
+        disposed: true,
+      })
+    },
+  )
+}
