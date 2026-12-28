@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { webkit, chromium } from '@playwright/test'
-import { buildOffline } from '../packages/sloy/offline.mjs'
+import { buildOffline, verifyOffline } from '../packages/sloy/offline.mjs'
 import { withBuild } from './test-server.mjs'
 
 const fixture = mkdtempSync(join(tmpdir(), 'Sloy partial update '))
@@ -18,6 +18,7 @@ function publish(version) {
   put('app.wasm', moduleBytes(version))
   put('Тема #1.txt', 'Версия ' + version)
   const build = buildOffline(fixture)
+  assert.deepEqual(verifyOffline(fixture), build)
   assert.deepEqual(buildOffline(fixture), build, 'a completed build should be reproducible')
   return build
 }
@@ -91,15 +92,18 @@ async function exercise(engine) {
       const second = publish(2)
       assert.notEqual(second.hash, first.hash)
       put('app.wasm', moduleBytes(1))
+      assert.throws(() => verifyOffline(fixture), /mismatch/)
       assert.equal(await update(page), 'redundant', 'mixed Wasm and HTML accepted')
       assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting), false)
       await reloadOffline(first, 1)
       put('app.wasm', moduleBytes(2))
       const index = readFileSync(file('index.html'))
       put('index.html', html(1))
+      assert.throws(() => verifyOffline(fixture), /mismatch/)
       assert.equal(await update(page), 'redundant', 'stale HTML accepted')
       await assertBuild(first, 1)
       put('index.html', index)
+      assert.deepEqual(verifyOffline(fixture), second)
       assert.equal(await update(page), 'installed')
       await page.evaluate(async () => {
         const registration = await navigator.serviceWorker.ready

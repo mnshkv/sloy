@@ -22,6 +22,7 @@ test('agent handoff follows all 48 project choices and uses the local toolchain'
           'npm ci',
           'node agent.mjs check --json',
           'node agent.mjs test --json',
+          'node agent.mjs verify --json',
           'npm test',
           'npm run build',
           'vendor/',

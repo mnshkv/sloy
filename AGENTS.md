@@ -16,4 +16,5 @@
 - `node scripts/sloy.mjs agent api View::button --json` ищет в установленной версии Rust. Добавь `--profile page`, если выбираешь компактный Page.
 - `docs/APPLICATIONS.md` описывает модель, эффекты и тесты. `docs/MINIAPPS.md` описывает сеансы, Back и хранение данных.
 - В существующем приложении используй `node agent.mjs check --json`, `npm test` и `npm run build`. Не выдавай успешную компиляцию за проверку интерфейса на устройстве.
+- Если в `commands.verify` есть команда `node agent.mjs verify --json`, она объединяет проверку компиляторов, тесты Rust, `npm run build` и проверку файлов в `dist/`. Дополнительные сценарии `npm test` запускай отдельно.
 - При изменении самого фреймворка в исходном репозитории проверяй переносимость новых файлов в `scripts/bundle.mjs`. Для функциональной проверки есть `node scripts/ci.mjs all --functional`.

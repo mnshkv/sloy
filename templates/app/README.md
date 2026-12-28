@@ -51,6 +51,10 @@ node agent.mjs api View::button --json
 
 ## Проверка и сборка
 
+После `npm ci` запустите `node agent.mjs verify --json`. Команда выполняет проверку Rust и TypeScript, тесты модели и `npm run build`. Затем сверяет файлы `dist/`, функции Wasm и, для PWA, манифест и офлайн-кэш. Для настроенного вручную `npm test` запустите его дополнительно. Интерфейс проверяйте отдельно.
+
+Каждый этап можно запустить вручную.
+
 ```sh
 node agent.mjs check --json
 node agent.mjs test --json

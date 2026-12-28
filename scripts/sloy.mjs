@@ -24,6 +24,7 @@ const usage = `Sloy ${version}
   sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
   sloy agent check [--json]
   sloy agent test [фильтр] [--json]
+  sloy agent verify [--json]
   sloy dev | build | test | serve
   sloy size [--json] [--max-gzip BYTES]
   sloy --version
@@ -157,7 +158,7 @@ function run() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || ['-h', '--help', 'help'].includes(command)) return console.log(usage)
   if (['-v', '--version', 'version'].includes(command)) return console.log(version)
-  if (command === 'agent') return runAgent(args, { root, version, themes })
+  if (command === 'agent') return runAgent(args, { root, version, themes, npmCommand })
   if (command === 'new') return create(args, 'app')
   if (command === 'upgrade') return import('./upgrade.mjs').then(({ upgrade }) => upgrade(args))
   if (command === 'add') return console.log(add(args))

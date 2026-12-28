@@ -85,6 +85,7 @@ function checkSDK(dir) {
     'templates/app/agent-check.mjs',
     'templates/app/sdk-version.mjs',
     'templates/app/agent-test.mjs',
+    'templates/app/agent-verify.mjs',
     'docs/MINIAPPS.md',
     'examples/mini-host/README.md',
     'examples/mini-host/diagnostics/probe.js',
@@ -339,7 +340,7 @@ Page.mountApplication
   for (const file of ['contract.ts', ...examples]) rmSync(join(dir, file))
 }
 // Run the local, project-side CLI from a disposable starter outside the repository.
-function checkAgent(dir) {
+async function checkAgent(dir) {
   const runAgent = (success, command = 'check', ...args) => {
     const proc = spawnSync(process.execPath, ['agent.mjs', command, ...args, '--json'], {
       cwd: dir,
@@ -353,7 +354,11 @@ function checkAgent(dir) {
     assert.equal(data.ok, success)
     assert.deepEqual(
       data.checks.map(check => check.name),
-      command === 'check' ? ['cargo', 'tsc'] : ['cargo'],
+      command === 'verify'
+        ? ['cargo', 'tsc', 'test', 'build', 'dist']
+        : command === 'check'
+          ? ['cargo', 'tsc']
+          : ['cargo'],
     )
     return data
   }
@@ -430,6 +435,39 @@ function checkAgent(dir) {
   assert.equal(fixed.tests.passed, 1)
   assert.equal(fixed.tests.failed, 0)
   assert(fixed.tests.filteredOut >= 2)
+  const verified = runAgent(true, 'verify')
+  assert(verified.tests.passed >= 4)
+  assert.equal(verified.artifacts.target, 'pwa')
+  assert.equal(verified.artifacts.buildId, JSON.parse(read(join(dir, 'dist/release.json'))).hash)
+  assert(verified.artifacts.offline)
+  const { inspectBuild } = await import(pathToFileURL(join(dir, 'agent-verify.mjs')).href)
+  assert.equal((await inspectBuild(dir, 'web')).code, 'SLOY_UNEXPECTED_WORKER')
+  for (const [file, corrupt, code] of [
+    [
+      'manifest.webmanifest',
+      original => ({ ...JSON.parse(original), start_url: 'https://other.invalid/' }),
+      'SLOY_PWA_MANIFEST',
+    ],
+    ['index.html', original => original.replace('rel="manifest"', 'rel="alternate"'), 'SLOY_PWA_MANIFEST'],
+    ['release.json', () => ({ hash: 'obsolete' }), 'SLOY_OFFLINE_MISMATCH'],
+    ['sw.js', original => original + '\nthrow Error("do not execute")', 'SLOY_OFFLINE_MISMATCH'],
+    ['app.wasm', () => Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]), 'SLOY_WASM_EXPORTS'],
+  ]) {
+    const path = join(dir, 'dist', file)
+    const original = readFileSync(path)
+    const broken = corrupt(original.toString('utf8'))
+    try {
+      writeFileSync(
+        path,
+        typeof broken === 'string' || Buffer.isBuffer(broken) ? broken : JSON.stringify(broken),
+      )
+      assert.equal((await inspectBuild(dir, 'pwa')).code, code, file)
+    } finally {
+      writeFileSync(path, original)
+    }
+  }
+  assert.deepEqual((await inspectBuild(dir, 'pwa')).artifacts, verified.artifacts)
+  console.log('Generated SDK project passed agent verify including its Wasm and offline files.')
   console.log('Agent compiler diagnostics, broken UI binding, form recovery and test report verified.')
 }
 async function testStarter(dir, template) {
@@ -439,7 +477,7 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md)$/.test(path), path)
-  if (template === 'app') checkAgent(dir)
+  if (template === 'app') await checkAgent(dir)
   const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')
   await withBuild(join(dir, 'dist'), async url => {

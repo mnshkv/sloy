@@ -49,6 +49,8 @@ function compare(zip, options) {
     'agent-ui.mjs',
     'agent-check.mjs',
     'agent-test.mjs',
+    'agent-verify.mjs',
+    'agent-npm.mjs',
   ])
     assert(files[name + '/' + path]?.length, 'Missing agent file ' + path)
   for (const path of paths) {

@@ -422,3 +422,84 @@ test('a TestApp error returned through ? points to the call site and keeps label
     },
   ])
 })
+
+const verifier = new URL('../templates/app/agent-verify.mjs', import.meta.url).href
+const passing = `console.log('running 1 test\\ntest submit ... ok\\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s')`
+function verifyFixture(dir, env = {}) {
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import {verifyProject} from ${JSON.stringify(verifier)}
+     console.log(JSON.stringify(await verifyProject(process.cwd(),'web',()=>[process.execPath,'bundle.mjs'])))`,
+    ],
+    { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: join(dir, 'bin'), ...env } },
+  )
+  assert.equal(output.trim().split('\n').length, 1)
+  assert.doesNotMatch(output, /sensitive|private draft/)
+  return JSON.parse(output)
+}
+
+test('verify stops before a build on compiler and test failure, including empty suites', t => {
+  const { dir, write } = fixture(t, 'process.exitCode=11', '')
+  write('bundle.mjs', 'process.exitCode=7')
+  const compiled = verifyFixture(dir)
+  assert.equal(compiled.ok, false)
+  assert.deepEqual(
+    compiled.checks.map(c => c.name),
+    ['cargo', 'tsc'],
+  )
+  write('check', '')
+  write(
+    'test',
+    "console.log('running 0 tests\\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s')",
+  )
+  const tested = verifyFixture(dir)
+  assert.equal(tested.ok, false)
+  assert.equal(tested.checks.at(-1).name, 'test')
+  assert.equal(tested.diagnostics.at(-1).code, 'NO_TESTS_RUN')
+  assert.equal(tested.tests.passed, 0)
+  assert.equal(tested.artifacts, undefined)
+  assert.equal(verifyFixture(dir, { SLOY_AGENT_VERIFY: '1' }).diagnostics[0].code, 'SLOY_RECURSIVE_VERIFY')
+})
+
+test('verify separates build failures from invalid app files and never forwards package logs', t => {
+  const { dir, write } = fixture(t, '', '')
+  write('test', passing)
+  write(
+    'bundle.mjs',
+    `
+    console.log('sensitive')
+    console.error('private draft')
+    process.exitCode=process.argv.slice(2).join('/')==='run/build'?18:2
+  `,
+  )
+  const failed = verifyFixture(dir)
+  assert.equal(failed.ok, false)
+  assert.equal(failed.tests.passed, 1)
+  assert.deepEqual(failed.checks.at(-1), { name: 'build', ok: false, exitCode: 18 })
+  assert.equal(failed.diagnostics.at(-1).code, 'SLOY_BUILD_FAILED')
+  write('bundle.mjs', "console.log('sensitive')")
+  const code = () => verifyFixture(dir).diagnostics.at(-1).code
+  assert.equal(code(), 'SLOY_DIST_MISSING')
+  mkdirSync(join(dir, 'dist'))
+  assert.equal(code(), 'SLOY_ENTRY_MISSING')
+  write('dist/index.html', '<script src="./app.js"></script>')
+  assert.equal(code(), 'SLOY_STALE_BUILD')
+  write(
+    'bundle.mjs',
+    `import {writeFileSync} from 'node:fs'
+    writeFileSync('dist/index.html','<script type="module" src="./app.js"></script>')`,
+  )
+  assert.equal(code(), 'SLOY_ENTRY_SCRIPT')
+  write('dist/app.js', '// OK')
+  assert.equal(code(), 'SLOY_WASM_MISSING')
+  write('dist/app.wasm', 'private draft')
+  assert.equal(code(), 'SLOY_WASM_INVALID')
+  write('dist/app.wasm', Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))
+  assert.equal(code(), 'SLOY_WASM_EXPORTS')
+  mkdirSync(join(dir, 'public'))
+  symlinkSync(join(dir, 'dist/app.wasm'), join(dir, 'public/app.wasm'), 'file')
+  assert.equal(code(), 'SLOY_OUTPUT_LINK')
+})

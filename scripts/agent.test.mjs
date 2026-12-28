@@ -76,10 +76,13 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
     ['ui', '--limit', '2'],
     ['ui', 'a', '--limit', '0'],
     ['ui', 'a', '--profile', 'missing'],
+    ['verify', 'filter'],
+    ['verify', '--profile', 'page'],
   ])
     run(dir, [cli, 'agent', ...args], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'agent', 'check'], 'NOT_SLOY_PROJECT')
   run(dir, [cli, 'agent', 'test'], 'NOT_SLOY_PROJECT')
+  run(dir, [cli, 'agent', 'verify'], 'NOT_SLOY_PROJECT')
   run(dir, [cli, 'new', 'Dry', '--compact', '--tabs', '--dry-run'], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'new', 'Dry', '--target', 'bad'], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'new', 'Dry', '--target', 'web', '--target', 'web'], 'INVALID_ARGUMENTS')
@@ -152,6 +155,8 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     const context = run(app, ['agent.mjs', 'context'])
     assert.deepEqual(context, run(app, [cli, 'agent', 'context']))
     assert.deepEqual(context.commands.testJson, ['node', 'agent.mjs', 'test', '--json'])
+    assert.deepEqual(context.commands.verify, ['node', 'agent.mjs', 'verify', '--json'])
+    assert(existsSync(join(app, 'agent-npm.mjs')))
     assert.equal(context.version, version)
     assert.equal(context.scope, 'project')
     assert.deepEqual(
@@ -296,7 +301,10 @@ test('the SDK can guide an existing app without writing tools into the project',
   const root = join(dir, 'Existing')
   rmSync(join(root, 'agent-test.mjs'))
   rmSync(join(root, 'agent-ui.mjs'))
+  rmSync(join(root, 'agent-verify.mjs'))
   const older = run(root, [cli, 'agent', 'context']).commands
+  assert.equal(older.verify, undefined)
+  run(root, [cli, 'agent', 'verify'], 'SLOY_VERIFY_UNAVAILABLE')
   assert.deepEqual(older.ui, ['node', cli, 'agent', 'ui', '--json'])
   assert(run(root, older.ui.slice(1, -1)).views.includes('View::card'))
   assert.deepEqual(older.testJson, ['node', cli, 'agent', 'test', '--json'])

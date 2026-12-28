@@ -74,6 +74,7 @@ try {
     'templates/app/agent-check.mjs',
     'templates/app/sdk-version.mjs',
     'templates/app/agent-test.mjs',
+    'templates/app/agent-verify.mjs',
     'templates/app/agent-guide.md',
     'templates/app/add.mjs',
     'templates/app/records.md',

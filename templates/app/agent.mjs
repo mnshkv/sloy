@@ -23,7 +23,7 @@ export const launchModes = {
   pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
 }
 const usage =
-  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр]. Добавьте --json для автоматизации.'
+  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр] | agent verify. Добавьте --json для автоматизации.'
 
 export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
 export function printFailure(command, error, json) {
@@ -168,6 +168,7 @@ function projectContext(directory, config, sdk) {
       check: [...agent, 'check', '--json'],
       test: ['npm', 'test'],
       testJson: [...runner, 'test', '--json'],
+      ...(existsSync(join(directory, 'agent-verify.mjs')) && { verify: [...agent, 'verify', '--json'] }),
       build: ['npm', 'run', 'build'],
       dev: ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'],
     },
@@ -196,7 +197,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
     })
     command = positionals[0] ?? 'context'
     if (
-      !['context', 'api', 'ui', 'check', 'test'].includes(command) ||
+      !['context', 'api', 'ui', 'check', 'test', 'verify'].includes(command) ||
       (values.kind !== undefined && (command !== 'ui' || !['view', 'modifier'].includes(values.kind))) ||
       (command === 'api' || command === 'ui'
         ? positionals.length > 2 ||
@@ -207,7 +208,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
     )
       throw failure('INVALID_ARGUMENTS', usage)
     const config = projectConfig(directory)
-    if (!config && (!sdk || command === 'check' || command === 'test'))
+    const projectCheck = ['check', 'test', 'verify'].includes(command)
+    if (!config && (!sdk || projectCheck))
       throw failure('NOT_SLOY_PROJECT', 'Запустите команду из каталога приложения Sloy.')
     const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
     let result = { schemaVersion: 1, ok: true, command, version: context.version, scope: context.scope }
@@ -314,8 +316,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
     }
-    if (command === 'check' || command === 'test') {
-      const { checkProject } = await import('./agent-check.mjs')
+    if (projectCheck) {
       const testFilter = command === 'test' ? (positionals[1]?.trim() ?? '') : undefined
       if (
         testFilter !== undefined &&
@@ -323,7 +324,19 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         (!testFilter || testFilter.length > 160 || /^-|[\x00-\x1f]/.test(testFilter))
       )
         throw failure('INVALID_ARGUMENTS', 'Укажите часть имени теста длиной до 160 символов.')
-      result = { ...result, ...(await checkProject(directory, { testFilter })) }
+      if (command === 'verify') {
+        if (!context.commands.verify)
+          throw failure(
+            'SLOY_VERIFY_UNAVAILABLE',
+            'Обновите приложение из SDK или выполните check, test и npm run build отдельно.',
+          )
+        const { verifyProject } = await import('./agent-verify.mjs')
+        const npmCommand = sdk?.npmCommand ?? (await import('./agent-npm.mjs')).npmCommand
+        result = { ...result, ...(await verifyProject(directory, context.project.target, npmCommand)) }
+      } else {
+        const { checkProject } = await import('./agent-check.mjs')
+        result = { ...result, ...(await checkProject(directory, { testFilter })) }
+      }
       if (result.diagnostics.some(d => d.code === 'E0599')) {
         const { suggestUi } = await import('./agent-ui.mjs')
         try {
@@ -358,8 +371,18 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
       if (result.example) console.log('Пример проекта · ' + result.example)
       if (result.hint) console.log(result.hint)
-    } else if (command === 'check' || command === 'test') {
+    } else if (projectCheck) {
       for (const check of result.checks) console.log((check.ok ? '✓ ' : '× ') + check.name)
+      if (result.artifacts)
+        console.log(
+          'Сборка ' +
+            result.artifacts.target +
+            ' · ' +
+            result.artifacts.entry +
+            ' · ' +
+            result.artifacts.wasm +
+            (result.artifacts.buildId ? ' · ' + result.artifacts.buildId : ''),
+        )
       if (result.tests) {
         const { passed, failed, ignored, filteredOut } = result.tests
         console.log(`Прошли ${passed}, упали ${failed}, пропущены ${ignored}, вне фильтра ${filteredOut}.`)

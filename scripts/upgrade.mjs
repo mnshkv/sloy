@@ -280,5 +280,9 @@ export function upgrade(args) {
   for (const path of report.preserved) console.log('Сохранён пользовательский файл ' + path)
   if (report.applied && !report.rollback) console.log('Для отката используйте ту же команду с --rollback.')
   if (report.applied)
-    console.log('В папке приложения проверьте node agent.mjs check --json, npm test и npm run build.')
+    console.log(
+      report.rollback
+        ? 'В папке приложения проверьте node agent.mjs check --json, npm test и npm run build.'
+        : 'В папке приложения выполните node agent.mjs verify --json и проверьте основной сценарий в браузере.',
+    )
 }

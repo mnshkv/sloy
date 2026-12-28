@@ -82,6 +82,8 @@ export const uiFiles = [
   'install.css',
   'themes.css',
   'offline.mjs',
+  'offline.d.mts',
+  'worker.js',
 ]
 const colors = { hig: '#f2f2f7', material3: '#fef7ff' }
 export const themes = Object.keys(colors)
@@ -198,12 +200,14 @@ export function createApp(directory, options) {
     const id = createHash('sha256').update(basename(out)).digest('hex').slice(0, 12)
     const crate = 'sloy_' + template + '_' + id
     copy('templates/app/gitignore', '.gitignore')
+    copy('scripts/npm.mjs', 'agent-npm.mjs')
     for (const file of [
       'agent.mjs',
       'agent-api.mjs',
       'agent-ui.mjs',
       'agent-check.mjs',
       'agent-test.mjs',
+      'agent-verify.mjs',
       'sdk-version.mjs',
       'build.mjs',
       'size.mjs',
