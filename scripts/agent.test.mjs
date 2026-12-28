@@ -132,14 +132,16 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
-    assert.equal(guide.includes('docs/forms.md'), mount === 'mountApplication')
-    assert.equal(existsSync(join(app, 'docs/forms.md')), mount === 'mountApplication')
-    assert.equal(guide.includes('docs/actions.md'), mount === 'mountApplication')
-    assert.equal(existsSync(join(app, 'docs/actions.md')), mount === 'mountApplication')
-    assert.equal(guide.includes('docs/refresh.md'), mount === 'mountApplication')
-    assert.equal(existsSync(join(app, 'docs/refresh.md')), mount === 'mountApplication')
-    assert.equal(guide.includes('docs/selection.md'), mount === 'mountApplication')
-    assert.equal(existsSync(join(app, 'docs/selection.md')), mount === 'mountApplication')
+    for (const name of ['forms', 'actions', 'refresh', 'selection', 'migration']) {
+      const file = 'docs/' + name + '.md'
+      assert.equal(guide.includes(file), mount === 'mountApplication', file)
+      assert.equal(existsSync(join(app, file)), mount === 'mountApplication', file)
+    }
+    for (const query of ['StorageSnapshot::put', 'StorageSnapshot::open', 'app.snapshot']) {
+      const { total, example } = run(app, ['agent.mjs', 'api', query])
+      assert.equal(total > 0, profile !== 'page', query)
+      assert.equal(example, mount === 'mountApplication' ? 'docs/migration.md' : undefined, query)
+    }
     const field = run(app, ['agent.mjs', 'api', 'FormField::new'])
     assert.equal(field.total > 0, profile === 'full')
     assert.equal(field.example, mount === 'mountApplication' ? 'docs/forms.md' : undefined)

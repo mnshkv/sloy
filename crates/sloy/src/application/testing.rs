@@ -9,14 +9,39 @@ mod tests;
 
 const STORAGE_REQUIRED: &str = "Start the test with TestApp::with_storage to retain records";
 
-/// Keep owned copies of records without requiring Clone on the app's record type.
-/// The original Changes stay in the frame so tests can still inspect the outbox.
-#[derive(Default)]
-struct Storage {
+/// In-memory copies of serialized records for migration and restart tests.
+/// Seed this fixture with an earlier record type, or borrow one from
+/// [TestApp::snapshot]. It never opens a browser database or stores files.
+/// Opening a snapshot does not mutate it, even if startup writes new rows.
+#[derive(Default, Clone)]
+pub struct StorageSnapshot {
     collections: BTreeMap<String, BTreeMap<String, Vec<u8>>>,
 }
 
-impl Storage {
+impl StorageSnapshot {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Seed a record in the startup index (empty collection name) or a
+    /// named collection. The source type need only implement Serialize.
+    pub fn put<R: Serialize>(
+        &mut self,
+        collection: impl Into<String>,
+        key: impl ToString,
+        value: R,
+    ) -> AppResult {
+        let mut changes = Changes::default();
+        changes.put_in(collection, key, value);
+        self.commit(&changes)
+    }
+
+    /// Start a fresh model with its own copy, decoding the index as A::Record.
+    /// A named collection is decoded only when the test calls TestApp::records.
+    pub fn open<A: Application>(&self, environment: Environment) -> Result<TestApp<A>, String> {
+        TestApp::from_storage(Box::new(self.clone()), environment)
+    }
+
     fn commit<R: Serialize>(&mut self, changes: &Changes<R>) -> AppResult {
         // Encode the entire batch before writing anything. One invalid record
         // must not leave earlier puts, removals or clears committed.
@@ -61,11 +86,7 @@ impl Storage {
             .get(name)
             .into_iter()
             .flatten()
-            .map(|(key, bytes)| {
-                serde_json::from_slice(bytes)
-                    .map(|value| (key.clone(), value))
-                    .map_err(|e| e.to_string())
-            })
+            .map(|(key, bytes)| crate::wire::from_slice(bytes).map(|value| (key.clone(), value)))
             .collect()
     }
 }
@@ -75,7 +96,7 @@ pub struct TestApp<A: Application> {
     last: Frame<A::Action, A::Record>,
     // Keep just pending requests and timers, not a history of model snapshots.
     pending: BTreeMap<u32, Command>,
-    storage: Option<Box<Storage>>,
+    storage: Option<Box<StorageSnapshot>>,
 }
 
 impl<A: Application> TestApp<A> {
@@ -103,18 +124,23 @@ impl<A: Application> TestApp<A> {
         rows: Records<A::Record>,
         environment: Environment,
     ) -> Result<Self, String> {
-        let mut storage = Box::<Storage>::default();
+        let mut storage = Box::<StorageSnapshot>::default();
         let mut seed = Changes::default();
         for (key, value) in rows {
             seed.put(key, value);
         }
         storage.commit(&seed)?;
-        drop(seed);
+        Self::from_storage(storage, environment)
+    }
+    fn from_storage(
+        mut storage: Box<StorageSnapshot>,
+        environment: Environment,
+    ) -> Result<Self, String> {
         let mut app = Self::restore(&mut storage, environment)?;
         app.storage = Some(storage);
         Ok(app)
     }
-    fn restore(storage: &mut Storage, environment: Environment) -> Result<Self, String> {
+    fn restore(storage: &mut StorageSnapshot, environment: Environment) -> Result<Self, String> {
         let app = Self::launch(storage.read("")?, environment)?;
         storage.commit(&app.last.changes)?;
         Ok(app)
@@ -130,15 +156,20 @@ impl<A: Application> TestApp<A> {
         *self = next;
         Ok(())
     }
+    /// Borrow all committed collections together. Use `.clone()` to keep an
+    /// independent point in time or `.open::<OtherApp>(environment)` to test
+    /// a different model on the same data. No pending commands are copied.
+    pub fn snapshot(&self) -> Result<&StorageSnapshot, String> {
+        self.storage
+            .as_deref()
+            .ok_or_else(|| STORAGE_REQUIRED.into())
+    }
     /// Read a copy of a saved collection, or the startup index with `""`.
     /// Submitting a response remains explicit so tests control its timing:
     /// `app.loaded("notes", app.records("notes")?)?;`
     /// Requires [`Self::with_storage`].
     pub fn records(&self, collection: &str) -> Result<Records<A::Record>, String> {
-        self.storage
-            .as_ref()
-            .ok_or(STORAGE_REQUIRED)?
-            .read(collection)
+        self.snapshot()?.read(collection)
     }
     pub fn model(&self) -> &A {
         &self.runtime.model

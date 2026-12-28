@@ -67,6 +67,7 @@ function checkSDK(dir) {
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/migration.md',
     'crates/sloy/src/actions.rs',
     'crates/sloy/src/row.rs',
     'crates/sloy/src/multi_selection.rs',
@@ -391,29 +392,27 @@ async function checkAgent(dir) {
     writeFileSync(entry, originalTS)
   }
   runAgent(true)
-  const source = read(join(dir, 'docs/records.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
-  assert(source?.includes('.restart()?'))
+  const example = name => {
+    const code = read(join(dir, 'docs', name + '.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+    assert(code, name + '.md must have a Rust example')
+    return code
+  }
   mkdirSync(join(dir, 'tests'), { recursive: true })
-  writeFileSync(join(dir, 'tests/saved.rs'), source)
-  const actions = read(join(dir, 'docs/actions.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
-  assert(actions?.includes('Target::action_in(') && actions.includes('SwipeEdge::Trailing'))
-  writeFileSync(join(dir, 'tests/actions.rs'), actions)
-  const trip = runAgent(true, 'test', 'route_actions')
-  assert.equal(trip.tests.passed, 1)
-  assert.equal(trip.tests.failed, 0)
-  const refresh = read(join(dir, 'docs/refresh.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
-  assert(refresh?.includes('.refreshable(') && refresh.includes('app.fail('))
-  writeFileSync(join(dir, 'tests/refresh.rs'), refresh)
-  const feed = runAgent(true, 'test', 'refresh_feed')
-  assert.equal(feed.tests.passed, 1)
-  assert.equal(feed.tests.failed, 0)
-  const selection = read(join(dir, 'docs/selection.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
-  assert(selection?.includes('MultiSelection') && selection.includes('indeterminate'))
-  writeFileSync(join(dir, 'tests/selection.rs'), selection)
-  const selected = runAgent(true, 'test', 'select_messages')
-  assert.equal(selected.tests.passed, 1)
-  assert.equal(selected.tests.failed, 0)
-  const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  for (const [name, test, ...symbols] of [
+    ['records', 'restores_only_saved_items', '.restart()?'],
+    ['actions', 'route_actions', 'Target::action_in(', 'SwipeEdge::Trailing'],
+    ['refresh', 'refresh_feed', '.refreshable(', 'app.fail('],
+    ['selection', 'select_messages', 'MultiSelection', 'indeterminate'],
+    ['migration', 'migrate_cards', 'StorageSnapshot', 'snapshot()?.open'],
+  ]) {
+    const code = example(name)
+    for (const symbol of symbols) assert(code.includes(symbol), name + ' ' + symbol)
+    writeFileSync(join(dir, 'tests', name + '.rs'), code)
+    const result = runAgent(true, 'test', test)
+    assert.equal(result.tests.passed, 1, test)
+    assert.equal(result.tests.failed, 0, test)
+  }
+  const form = example('forms')
   assert(form?.includes('app.field_error('))
   assert(form.includes('Target::id(') && form.includes('View::adaptive_stack('))
   assert(form.includes('app.choose(') && form.includes('app.control('))
@@ -444,7 +443,7 @@ async function checkAgent(dir) {
   assert.equal(fixed.tests.failed, 0)
   assert(fixed.tests.filteredOut >= 2)
   const verified = runAgent(true, 'verify')
-  assert(verified.tests.passed >= 5)
+  assert(verified.tests.passed >= 6)
   assert.equal(verified.artifacts.target, 'pwa')
   assert.equal(verified.artifacts.buildId, JSON.parse(read(join(dir, 'dist/release.json'))).hash)
   assert(verified.artifacts.offline)
@@ -485,7 +484,9 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(
-      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md)$/.test(path),
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|migration\.md)$/.test(
+        path,
+      ),
       path,
     )
   if (template === 'app') await checkAgent(dir)

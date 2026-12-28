@@ -111,6 +111,7 @@ function projectContext(directory, config, sdk) {
     'src/settings.rs': 'Настройки.',
     'src/library.rs': 'Операции над документами.',
     'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
+    'docs/migration.md': 'Проверка чтения прежних данных через StorageSnapshot и TestApp::snapshot.',
     'docs/forms.md': 'Адаптивная форма, фокус после ошибки и проверка по подписям и test_id через TestApp.',
     'docs/actions.md':
       'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
@@ -291,6 +292,12 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           /records|changes|application::start|restart|with_storage/i.test(query)
         )
           result.example = 'docs/records.md'
+        if (
+          context.files?.['docs/migration.md'] &&
+          total &&
+          /StorageSnapshot|(?:^|::|\.)snapshot\b/i.test(query)
+        )
+          result.example = 'docs/migration.md'
         if (
           context.files?.['docs/forms.md'] &&
           context.project.profile === 'full' &&

@@ -408,6 +408,7 @@ test('app calls and TestApp paths use current test helper declarations', () => {
   for (const method of [
     'action',
     'restart',
+    'snapshot',
     'records',
     'reply_json',
     'tap',
@@ -435,6 +436,9 @@ test('profile filtering follows method and impl cfg plus capabilities of the sel
       'cx.after',
       'app.action',
       'app.restart',
+      'app.snapshot',
+      'StorageSnapshot::open',
+      'StorageSnapshot::put',
       'TestApp::with_storage',
     ]) {
       assert.equal(find(query, { profile }).total > 0, data, profile + ' ' + query)

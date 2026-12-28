@@ -539,8 +539,7 @@ async function checkFormGuide(cwd) {
   })
 }
 
-// Verify the guide end-to-end, including the real Rust event codec and
-// toolbar lifecycle when a confirmed action removes its row.
+// Run the exact guide from the generated project through Rust and the browser host.
 async function checkInteractionGuide(cwd, file, model, exercise) {
   const guide = readFileSync(join(cwd, 'docs', file), 'utf8')
   const example = guide.split('```rust\n')[1]?.split('\n```')[0]
@@ -548,7 +547,7 @@ async function checkInteractionGuide(cwd, file, model, exercise) {
   writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(' + model + ');\n')
   for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
   await withBuild(join(cwd, 'dist'), async url => {
-    for (const engine of [webkit, chromium]) await exercise(engine, url)
+    for (const engine of [webkit, chromium]) await exercise(engine, url, cwd)
   })
 }
 
@@ -744,6 +743,73 @@ async function exerciseSelection(engine, url) {
     }
     assert.deepEqual(errors, [])
     console.log(engine.name(), 'generated keyed selection, filter, mixed state and batch action verified')
+  } finally {
+    await browser.close()
+  }
+}
+
+// The test page shares the app's origin, with its own connection through
+// the installed record API. No fixtures or test code enter the app bundle.
+async function exerciseMigration(engine, url, cwd) {
+  const key = readFileSync(join(cwd, 'main.ts'), 'utf8').match(/key:\s*['"]([^'"]+)['"]/)?.[1]
+  assert(key)
+  const browser = await engine.launch()
+  try {
+    const context = await browser.newContext({ serviceWorkers: 'block' })
+    context.setDefaultTimeout(7000)
+    const fixture = await context.newPage()
+    await fixture.route(url + 'fixture', route =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    for (const file of ['record-db.js', 'dom.js'])
+      await fixture.route(url + file, route => route.fulfill({ path: join(cwd, 'vendor/ui', file) }))
+    await fixture.goto(url + 'fixture')
+    await fixture.evaluate(async key => {
+      const { openRecordStore } = await import('./record-db.js')
+      window.records = async row => {
+        const store = await openRecordStore(key)
+        try {
+          if (row) store.enqueue([{ put: ['', 'card', row] }])
+          return store.initial
+        } finally {
+          await store.close()
+        }
+      }
+    }, key)
+    const read = () => fixture.evaluate(() => window.records())
+    const write = row => fixture.evaluate(row => window.records(row), row)
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    const title = 'Билеты'
+    await write({ title })
+    const previous = await read()
+    await page.goto(url)
+    const pin = page.getByRole('switch', { name: 'Закрепить' })
+    await page.getByText(title, { exact: true }).waitFor()
+    assert.equal(await pin.isChecked(), false)
+    await fixture.waitForFunction(async () => (await window.records()).rows[0][1].schema === 1)
+    const migrated = await read()
+    assert.deepEqual(migrated.rows, [['card', { title, schema: 1, pinned: false }]])
+    assert.equal(migrated.revision, previous.revision + 1)
+    await pin.click()
+    await fixture.waitForFunction(async () => (await window.records()).rows[0][1].pinned)
+    await page.reload()
+    await page.getByText(title, { exact: true }).waitFor()
+    assert(await pin.isChecked())
+    await page.goto('about:blank')
+    assert.equal((await read()).revision, migrated.revision + 1)
+    await write({ title, schema: 2, pinned: true, extra: 'must survive' })
+    const future = await read()
+    await page.goto(url)
+    await page.getByRole('alert').filter({ hasText: 'Не удалось открыть приложение' }).waitFor()
+    assert.equal(await pin.count(), 0)
+    await page.getByRole('button', { name: 'Повторить' }).click()
+    await page.getByRole('alert').filter({ hasText: 'Не удалось открыть приложение' }).waitFor()
+    assert.deepEqual(await read(), future)
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), 'migrated a legacy record once, preserved pin and protected future data')
   } finally {
     await browser.close()
   }
@@ -1334,6 +1400,7 @@ async function smoke() {
       await checkInteractionGuide(cwd, 'actions.md', 'Trips', exerciseActions)
       await checkInteractionGuide(cwd, 'refresh.md', 'Feed', exerciseRefresh)
       await checkInteractionGuide(cwd, 'selection.md', 'Inbox', exerciseSelection)
+      await checkInteractionGuide(cwd, 'migration.md', 'Cards', exerciseMigration)
     }
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)

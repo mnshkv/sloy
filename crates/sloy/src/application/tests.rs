@@ -210,6 +210,57 @@ impl Application for Notebook {
 }
 
 #[test]
+fn storage_snapshots_open_independent_models_and_keep_named_rows_lazy() -> AppResult {
+    let env = Environment::default();
+    let mut seed = testing::StorageSnapshot::new();
+    seed.put("", "id", json!({"Number":3}))?;
+    seed.put("notes", 42, json!({"Number":9}))?;
+    assert!(seed.put("notes", 42, Row::Unwritable).is_err());
+    let mut editor = seed.open::<Notebook>(env)?;
+    assert_eq!(editor.model().index, [("id".into(), Row::Number(3))]);
+    let before = editor.snapshot()?.clone();
+    editor.action(Edit::Delete)?;
+    assert!(editor.records("")?.is_empty());
+    let mut second = before.open::<Notebook>(env)?;
+    second.loaded("notes", second.records("notes")?)?;
+    assert_eq!(second.model().loaded, [("42".into(), Row::Number(9))]);
+    assert!(second.snapshot()?.open::<Model>(env).is_err());
+    assert_eq!(second.records("")?, [("id".into(), Row::Number(3))]);
+    assert_eq!(
+        seed.open::<Notebook>(env)?.model().index,
+        second.model().index
+    );
+    seed.put("notes", 42, "old format")?;
+    let old = seed.open::<Notebook>(env)?;
+    assert!(old.records("notes").is_err());
+    assert_eq!(old.model().index, second.model().index);
+    assert!(TestApp::<Notebook>::start()?.snapshot().is_err());
+    Ok(())
+}
+
+#[test]
+fn snapshots_use_the_bridge_decoder_and_only_new_startup_commands() -> AppResult {
+    let env = Environment {
+        online: false,
+        visible: true,
+    };
+    let mut seed = testing::StorageSnapshot::new();
+    seed.put("", "n", 37_u32)?;
+    let app = seed.open::<Model>(Environment::default())?;
+    assert!(app.delay("work").is_some());
+    let reopened = app.snapshot()?.open::<Model>(env)?;
+    assert_eq!(reopened.model().number, 37);
+    assert!(reopened.delay("work").is_none());
+    seed.put("", "n", "wrong record type")?;
+    let error = seed.open::<Model>(env).err().unwrap();
+    assert_eq!(
+        error,
+        crate::wire::from_slice::<u32>(br#""wrong record type""#).unwrap_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn storage_replays_startup_writes_and_keeps_collection_reads_explicit() -> AppResult {
     use Row::Number;
     let mut app = TestApp::<Notebook>::with_storage(vec![], Environment::default())?;

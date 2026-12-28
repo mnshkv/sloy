@@ -350,6 +350,7 @@ try {
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/migration.md',
     'crates/sloy/src/form.rs',
     'crates/sloy/src/row.rs',
     'crates/sloy/src/multi_selection.rs',
