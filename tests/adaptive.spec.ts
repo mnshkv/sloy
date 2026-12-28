@@ -12,7 +12,7 @@ test('the pane alone chooses the axis, including the exact threshold, weights an
     const root = document.querySelector('main')!
     const events: UiEvent<string>[] = []
     const host = createView<string>(root, event => events.push(event))
-    const render = (at: number, gap?: number) => {
+    const render = (at: number, gap?: number, wrap?: boolean) => {
       const stack: View<string> = {
         kind: 'adaptiveStack',
         breakpoint: at,
@@ -29,7 +29,9 @@ test('the pane alone chooses the axis, including the exact threshold, weights an
           { kind: 'button', text: 'Подтвердить', on: 'save' },
         ],
       }
-      host.update(gap === undefined ? stack : { kind: 'styled', style: { layout: { gap } }, body: stack })
+      host.update(
+        gap === undefined ? stack : { kind: 'styled', style: { layout: { gap, wrap } }, body: stack },
+      )
     }
     render(460, 10)
     const input = root.querySelector('input')!
@@ -81,6 +83,8 @@ test('the pane alone chooses the axis, including the exact threshold, weights an
     preserved: true,
   })
   expect((await at(459.75)).gap).toBe(10)
+  await model.evaluate(m => m.render(460, 10, false))
+  expect(await at(320)).toMatchObject({ gap: 10, overflow: false, preserved: true })
   const rtl = await model.evaluate(m => m.size(460, true))
   expect(rtl.x).toBeGreaterThan(rtl.other)
   expect(rtl.preserved).toBe(true)
@@ -94,6 +98,43 @@ test('the pane alone chooses the axis, including the exact threshold, weights an
   expect((await at(320)).gap).toBeGreaterThan(0)
   await page.keyboard.type('A')
   expect(await model.evaluate(m => m.events)).toEqual([{ input: ['edit', 'МAя'] }])
+})
+
+test('a short field only grows to the height of its neighbor with explicit stretch', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '580px'
+    const host = createView<string>(root, () => {})
+    const show = (stretch: boolean) => {
+      host.update({
+        kind: 'styled',
+        style: { layout: { align: stretch ? 'stretch' : undefined } },
+        body: {
+          kind: 'adaptiveStack',
+          breakpoint: 500,
+          children: [
+            { kind: 'formField', label: 'Имя', value: '', on: 'name' },
+            {
+              kind: 'styled',
+              style: { layout: { height: 200 } },
+              body: { kind: 'text', text: 'Описание' },
+            },
+          ],
+        },
+      })
+      const [first, second] = Array.from(root.querySelector('.sl-adaptive')!.children, el =>
+        el.getBoundingClientRect(),
+      )
+      return { height: first.height, aligned: first.top === second.top }
+    }
+    return { show }
+  }, './index.js')
+  const initial = await model.evaluate(m => m.show(false))
+  expect(initial.aligned).toBe(true)
+  expect(initial.height).toBeLessThan(200)
+  expect(await model.evaluate(m => m.show(true))).toEqual({ height: 200, aligned: true })
+  expect(await model.evaluate(m => m.show(false))).toEqual(initial)
 })
 
 test('nested stacks and independent type modifiers update without stale declarations', async ({ page }) => {

@@ -95,7 +95,8 @@ function role(el: HTMLElement, attribute: string, value?: string) {
 }
 
 export function layoutBinding(el: HTMLElement) {
-  const gapProperty = el.classList.contains('sl-adaptive') ? '--sl-adaptive-gap' : 'gap'
+  const adaptive = el.classList.contains('sl-adaptive')
+  const gapProperty = adaptive ? '--sl-adaptive-gap' : 'gap'
   // A form control may have user-resized dimensions or app-authored inline
   // styles. Restore only declarations this binding has taken over.
   const owned = new Map<string, { value: string; original: string; priority: string }>()
@@ -130,7 +131,9 @@ export function layoutBinding(el: HTMLElement) {
       'justify-content',
       justify && Object.hasOwn(distribution, justify) ? distribution[justify] : undefined,
     )
-    apply('flex-wrap', wrap === undefined ? undefined : wrap ? 'wrap' : 'nowrap')
+    // Adaptive groups own wrapping. Forcing nowrap would expose the
+    // over-width column gap that moves a narrow group onto separate lines.
+    apply('flex-wrap', adaptive || wrap === undefined ? undefined : wrap ? 'wrap' : 'nowrap')
     apply(
       'flex',
       weight != null && Number.isFinite(weight)

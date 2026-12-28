@@ -462,6 +462,12 @@ async function checkFormGuide(cwd) {
         const team = page.getByRole('radio', { name: 'Команда' })
         const alerts = page.getByRole('switch', { name: 'Уведомления' })
         const fields = page.locator('.sl-adaptive')
+        // The visual viewport publishes its dimensions on an animation
+        // frame. Wait for the page width, then independently check the axis.
+        async function resize(width, height) {
+          await page.setViewportSize({ width, height })
+          await page.waitForFunction(w => document.querySelector('.sl-page')?.clientWidth === w, width)
+        }
         const horizontal = () =>
           fields.evaluate(el => {
             const [first, second] = Array.from(el.children, child => child.getBoundingClientRect())
@@ -476,15 +482,17 @@ async function checkFormGuide(cwd) {
         const input = page.getByTestId('profile.name').locator('input')
         assert(await input.evaluate(el => el === document.activeElement))
         await name.fill('  Вера ')
+        const fieldHeight = await input.evaluate(el => el.clientHeight)
         await input.evaluate(el => el.setSelectionRange(2, 6))
-        await page.setViewportSize({ width: 900, height: 650 })
+        await resize(900, 650)
         assert(await horizontal())
+        assert.equal(await input.evaluate(el => el.clientHeight), fieldHeight)
         assert(
           await input.evaluate(
             el => el === document.activeElement && el.selectionStart === 2 && el.selectionEnd === 6,
           ),
         )
-        await page.setViewportSize({ width: 320, height: 640 })
+        await resize(320, 640)
         assert.equal(await horizontal(), false)
         assert(await save.isEnabled())
         assert(await page.getByRole('radio', { name: 'Все' }).isDisabled())
