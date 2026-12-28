@@ -39,16 +39,28 @@ cd ../Trips
 
 ```sh
 node agent.mjs context --json
+node agent.mjs ui --kind modifier --json
+node agent.mjs ui ScrollView --json
+node agent.mjs ui "цвет текста" --json
 node agent.mjs api View::button --limit 3 --json
 node agent.mjs api cx.records.put --json
 node add.mjs screen trip --title "Поездка" --dry-run --json
 node add.mjs screen trip --title "Поездка" --json
 node add.mjs component trip_card --json
+node add.mjs modifier subtitle --dry-run --json
 ```
 
 Генерация экранов и компонентов доступна в `app`. В ответе `changes` указаны новый файл и изменяемый модуль, `example` показывает вызов в Rust. Команда отказывается перезаписать существующий модуль. Для `app` и `tabs` пример в `docs/records.md` внутри проекта показывает сохранение и перезапуск через `TestApp::with_storage`.
 
-Поиск возвращает `total` и до восьми `items` с именем, сигнатурой, файлом и строкой. Доступен `--limit` от 1 до 20. Поиск читает локальные исходники Sloy, учитывает профиль UI из статического импорта в `main.ts` и видит методы, типы и поля Rust. Он не раскрывает макросы, не анализирует зависимости других библиотек и не проверяет типы. Не все возможности профиля подключены к конкретной модели. При изменённой точке входа сверьте `Cargo.toml`, `main.ts` и `package.json`. До создания проекта можно запросить `node scripts/sloy.mjs agent api View::image --profile stack-images --json`.
+В шаблоне `app` команда `node add.mjs modifier subtitle` создаёт `src/components/subtitle.rs` и регистрирует модуль рядом с компонентами. Для применения вызовите `View::text("Уточнение").modifier(crate::components::subtitle::Subtitle)`. У компонента и модификатора общее пространство имён. Пробный запуск сохраняет файлы без изменений.
+
+### Подобрать представление и модификаторы
+
+`node agent.mjs ui --json` перечисляет `views` и `modifiers` из установленной библиотеки. Для одной группы задайте `--kind view` или `--kind modifier`. Запросы принимают имя Rust, русское описание или знакомое название из SwiftUI, Compose и Flutter. Например, `HStack` находит `View::row`, `LazyColumn` — `View::lazy_list`, `maxLines` — `View::line_limit`. Совпадение по названию помогает выбрать API. Семантику сверяйте с Rust.
+
+В результате поиска `items[].example` — выражение для `View<String>` после `use sloy::prelude::*;`. Замените действия-строки вариантами своего перечисления. Поле `events` указывает виды событий. Если точное совпадение недоступно, `unavailable` перечисляет подходящие профили. При наличии близкого варианта в текущем профиле он приходит в `alternative`. Для проверки до создания проекта выполните `node scripts/sloy.mjs agent ui RadioButton --profile page --json`.
+
+Поиск `api` возвращает `total` и до восьми `items` с именем, сигнатурой, файлом и строкой. Доступен `--limit` от 1 до 20. Поиск читает локальные исходники Sloy, учитывает профиль UI из статического импорта в `main.ts` и видит методы, типы и поля Rust. Он не раскрывает макросы, не анализирует зависимости других библиотек и не проверяет типы. Не все возможности профиля подключены к конкретной модели. При изменённой точке входа сверьте `Cargo.toml`, `main.ts` и `package.json`. До создания проекта можно запросить `node scripts/sloy.mjs agent api View::image --profile stack-images --json`.
 
 ### Получить диагностику
 
@@ -58,6 +70,8 @@ node agent.mjs check --json
 npm test
 npm run build
 ```
+
+При ошибке Rust `E0599` для `View` поле `diagnostics[].ui` может содержать подсказку с доступным символом, примером и ссылкой на локальное определение. Проверьте сигнатуру и смысл замены. Агент получает исходную ошибку компилятора в том же ответе.
 
 Команда `check` проверяет Rust для `wasm32-unknown-unknown` с `--locked` и локальный TypeScript через `tsc --noEmit`. Обе группы диагностик поступают за один вызов. Команда не устанавливает пакеты. Cargo использует обычные настройки проекта и может загрузить недостающие зависимости. Тесты модели и сборка идут отдельно. Для проверки пользовательского пути в разработке используйте `npm run dev` или `npm run dev:mock` в `embedded`.
 

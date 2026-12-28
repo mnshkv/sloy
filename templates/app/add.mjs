@@ -8,7 +8,7 @@ const keywords = new Set(
     ' ',
   ),
 )
-const usage = 'sloy add screen <имя> [--title "Заголовок"] или sloy add component <имя>'
+const usage = 'sloy add screen <имя> [--title "Заголовок"] или sloy add component|modifier <имя>'
 
 /** Add to the neutral app scaffold only. Keep developer-owned files intact
  * when the module structure has been customized or the name already exists. */
@@ -20,8 +20,9 @@ export function add(args, directory = process.cwd()) {
   args = filtered
   const [kind, name, option, title] = args
   const screen = kind === 'screen'
+  const modifier = kind === 'modifier'
   if (
-    !(screen || kind === 'component') ||
+    !(screen || modifier || kind === 'component') ||
     !name ||
     !(args.length === 2 || (screen && args.length === 4 && option === '--title'))
   )
@@ -37,6 +38,11 @@ export function add(args, directory = process.cwd()) {
       'UNSUPPORTED_TEMPLATE',
       'Запустите команду в проекте, созданном через sloy new с шаблоном app.',
     )
+  if (modifier) {
+    const style = join(directory, 'vendor/sloy/src/style.rs')
+    if (!existsSync(style) || !/^pub trait ViewModifier</m.test(readFileSync(style, 'utf8')))
+      throw failure('UNSUPPORTED_API', 'В локальной библиотеке проекта нет ViewModifier.')
+  }
   const group = screen ? 'screens' : 'components'
   const folder = join(directory, 'src', group)
   const index = join(folder, 'mod.rs')
@@ -77,7 +83,18 @@ pub fn view(_model: &Model) -> Page<Action> {
     Page::new(TITLE, View::column([]))
 }
 `
-    : `use sloy::prelude::*;
+    : modifier
+      ? `pub struct ${variant};
+
+impl<M> sloy::ViewModifier<M> for ${variant} {
+    fn body(self, content: sloy::View<M>) -> sloy::View<M> {
+        content
+            .text_style(sloy::TextStyle::Caption)
+            .foreground(sloy::ColorRole::Muted)
+    }
+}
+`
+      : `use sloy::prelude::*;
 
 pub fn view<M>(text: impl Into<String>) -> View<M> {
     View::text(text).text_style(TextStyle::Headline)
@@ -86,7 +103,9 @@ pub fn view<M>(text: impl Into<String>) -> View<M> {
   const path = 'src/' + group + '/' + name + '.rs'
   const example = screen
     ? 'Action::Open(Route::' + variant + ')'
-    : 'components::' + name + '::view("Заголовок")'
+    : modifier
+      ? 'View::text("Подпись").modifier(components::' + name + '::' + variant + ')'
+      : 'components::' + name + '::view("Заголовок")'
   const changes = [
     { operation: 'create', path },
     { operation: 'update', path: 'src/' + group + '/mod.rs' },

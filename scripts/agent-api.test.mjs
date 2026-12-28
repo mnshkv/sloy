@@ -1,13 +1,106 @@
 import { test } from 'node:test'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { lookupApi } from '../templates/app/agent-api.mjs'
+import { lookupUi, suggestUi } from '../templates/app/agent-ui.mjs'
 
 const root = resolve(import.meta.dirname, '../crates/sloy/src')
 const find = (query, options) => lookupApi({ root, query, ...options })
 const symbols = (query, options) => find(query, options).items.map(item => item.symbol)
+
+test('UI suggestions respect method receivers, the renderer and exact aliases', () => {
+  const issues = [
+    'no method named `maxLines` found for enum `sloy::View<M>` in the current scope',
+    'no variant or associated item named `RadioButton` found for enum `View<M>` in the current scope',
+    'no method named `padding` found for struct `String` in the current scope',
+    'no method named `vstack` found for enum `View<M>` in the current scope',
+    'no method named `fore` found for enum `View<M>` in the current scope',
+  ].map(message => ({ tool: 'cargo', code: 'E0599', message }))
+  suggestUi(root, 'stack', issues)
+  assert.equal(issues[0].ui.symbol, 'View::line_limit')
+  assert.equal(issues[1].ui.unavailable, 'View::radio_group')
+  assert.equal(issues[1].ui.symbol, 'View::picker')
+  assert(issues.slice(2).every(issue => !issue.ui))
+})
+
+test('UI discovery uses real declarations, distinct views and modifiers, and profile-safe alternatives', t => {
+  for (const [query, symbol] of [
+    ['SwiftUI.HStack', 'View::row'],
+    ['Compose.LazyColumn', 'View::lazy_list'],
+    ['Flutter.SingleChildScrollView', 'View::scroll'],
+    ['.lineLimit()', 'View::line_limit'],
+    ['карточка', 'View::card'],
+    ['радиокнопки', 'View::radio_group'],
+    ['FormField::new', 'FormField::new'],
+  ])
+    assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
+  const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
+  assert.equal(page.total, 0)
+  assert.equal(page.alternative.symbol, 'View::picker')
+  assert.deepEqual(page.unavailable.profiles, ['full'])
+  assert.deepEqual(lookupUi({ root, profile: 'stack', query: 'image' }).unavailable.profiles, [
+    'full',
+    'stack-images',
+  ])
+  assert.equal(lookupUi({ root, query: 'divider', kind: 'modifier' }).total, 0)
+  assert.equal(lookupUi({ root, query: 'does_not_exist' }).items.length, 0)
+  const tmp = mkdtempSync(join(tmpdir(), 'sloy available ui '))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  cpSync(root, tmp, { recursive: true })
+  const file = join(tmp, 'layout.rs')
+  writeFileSync(file, readFileSync(file, 'utf8').replace('pub fn card(', 'pub fn custom_card('))
+  const current = lookupUi({ root: tmp })
+  assert(!current.views.includes('View::card'))
+  assert(current.views.includes('View::custom_card'))
+  assert.equal(lookupUi({ root: tmp, query: 'карточка' }).total, 0)
+})
+
+test('every agent UI example type-checks with only the selected Cargo features', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Sloy UI examples '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const template = resolve(root, '../../../templates/app')
+  const manifest = readFileSync(join(template, 'Cargo.toml'), 'utf8')
+  cpSync(join(template, 'Cargo.lock'), join(dir, 'Cargo.lock'))
+  const source = join(dir, 'src')
+  cpSync(resolve(root, '..'), join(dir, 'vendor/sloy'), { recursive: true })
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    const features =
+      profile === 'full'
+        ? ''
+        : ', default-features = false, features = ' + JSON.stringify(profile === 'page' ? [] : [profile])
+    writeFileSync(
+      join(dir, 'Cargo.toml'),
+      manifest.replace('path = "vendor/sloy"', 'path = "vendor/sloy"' + features),
+    )
+    const { views, modifiers } = lookupUi({ root, profile })
+    assert(views.includes('View::card') && modifiers.includes('View::modifier'))
+    const examples = ['use sloy::prelude::*;', 'pub fn check() {']
+    for (const symbol of [...views, ...modifiers]) {
+      const item = lookupUi({ root, profile, query: symbol }).items[0]
+      assert.equal(item?.symbol, symbol)
+      assert.equal(item.kind, views.includes(symbol) ? 'view' : 'modifier')
+      assert(item.example, symbol + ' has no example')
+      examples.push('// ' + symbol, 'let _: View<String> = ' + item.example + ';')
+    }
+    examples.push('}')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'lib.rs'), examples.join('\n'))
+    execFileSync(
+      process.execPath,
+      [
+        resolve(root, '../../../scripts/rust.mjs'),
+        'check',
+        '--locked',
+        '--manifest-path',
+        join(dir, 'Cargo.toml'),
+      ],
+      { stdio: 'inherit' },
+    )
+  }
+})
 
 test('the first result is an exact Rust symbol, with a one-based link to its declaration', () => {
   for (const [query, symbol, file, source] of [

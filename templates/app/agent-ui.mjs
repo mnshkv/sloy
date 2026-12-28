@@ -1,0 +1,321 @@
+// Short Rust expressions, checked against the actual crate in every profile.
+// Each expression is valid after "use sloy::prelude::*;" as a View<String>.
+// Search names are analogies, not extra methods or compatibility guarantees.
+import { scan } from './agent-api.mjs'
+
+const title = 'View::text("Заголовок")'
+const row = 'View::row([View::text("A"), View::text("B")])'
+const button = 'View::button("Готово", "done".into())'
+const box = 'View::column([View::text("A"), View::text("B")])'
+const date = 'View::date_picker("Дата", "2027-01-01", "date".into())'
+const document = 'View::document_editor("pages", "Текст", &sloy::Document::default(), "patch".into())'
+const options = '"Период", "day", [("day", "День"), ("week", "Неделя")], "period".into()'
+const copy = '["Копировать", "Готово", "Выделено"]'
+const entries = {
+  // [expression, search aliases, event variants]
+  column: [box, 'VStack|Column|вертикальная группа|колонка'],
+  row: [row, 'HStack|строка|горизонтальная группа'],
+  list: ['View::list([View::text("Запись")])', 'ListView|список'],
+  windowed_list: ['View::windowed_list("Строки", 52, [View::text("Первая").key(1)])', 'виртуальный список'],
+  section: ['View::section("Раздел", [View::text("Описание")])', 'секция|раздел|Form'],
+  text: [title, 'текст|TextView'],
+  heading: ['View::heading("Профиль")', 'заголовок|Headline'],
+  button: [button, 'кнопка|FilledButton|ElevatedButton|TextButton', 'Action'],
+  toggle_button: ['View::toggle_button("Важное", true, "pin".into())', 'выбор кнопкой', 'Action'],
+  navigation_link: [
+    'View::navigation_link("Настройки", false, "settings".into())',
+    'навигация|ссылка',
+    'Action',
+  ],
+  field: ['View::field("Имя", "", "name".into())', 'TextField|OutlinedTextField|поле ввода', 'Input'],
+  submit_field: [
+    'View::submit_field("Запрос", "", "edit".into(), "send".into())',
+    'ввод с подтверждением|onSubmit',
+    'Input,Action',
+  ],
+  form_field: [
+    'FormField::new("Почта", "", "edit".into()).purpose(FieldPurpose::Email).required(true).into()',
+    'FormField::new|TextFormField|форма|валидация|email',
+    'Input',
+  ],
+  toggle: ['View::toggle("Выполнено", false, "check".into())', 'Checkbox|флажок', 'Toggle'],
+  switch: ['View::switch("Уведомления", true, "notify".into())', 'SwitchListTile|переключатель', 'Toggle'],
+  text_editor: [
+    'View::text_editor("Описание", "", "details".into())',
+    'многострочный текст|textarea',
+    'Input',
+  ],
+  color_picker: ['View::color_picker("Цвет", 0x0088ff, "color".into())', 'цвет', 'Input'],
+  picker: ['View::picker(' + options + ')', 'DropdownButton|DropdownMenu|выпадающий список|выбор', 'Input'],
+  segmented: [
+    'View::segmented(' + options + ')',
+    'SegmentedButton|SegmentedControl|сегменты|выбор',
+    'Input',
+  ],
+  radio_group: [
+    'View::radio_group("Доставка", "local", [RadioOption::new("local", "Самовывоз").detail("Сегодня"), RadioOption::new("mail", "Почта").disabled(true)], "delivery".into())',
+    'RadioButton|RadioListTile|радиокнопки|выбор',
+    'Input',
+  ],
+  icon: ['View::icon(Icon::Star)', 'значок|иконка'],
+  icon_button: [
+    'View::icon_button("Поделиться", Icon::Share, "share".into())',
+    'кнопка со значком|кнопка с иконкой',
+    'Action',
+  ],
+  toggle_icon_button: [
+    'View::toggle_icon_button("Избранное", Icon::Heart, false, "like".into())',
+    'IconToggleButton|избранное',
+    'Action',
+  ],
+  label: ['View::label("Профиль", Icon::Person)', 'подпись со значком'],
+  badge: ['View::badge(3)', 'счётчик|метка'],
+  activity_indicator: [
+    'View::activity_indicator("Загрузка")',
+    'CircularProgressIndicator|spinner|загрузка',
+  ],
+  date_picker: [date, 'календарь|дата', 'Input'],
+  time_picker: ['View::time_picker("Начало", "09:30", "time".into())', 'время', 'Input'],
+  date_input: [
+    'View::date_input(DateMode::DatetimeLocal, "Начало", "2027-01-01T09:30", "start".into())',
+    'дата и время',
+    'Input',
+  ],
+  date_range: [date + '.date_range("2027-01-01", "2027-12-31")', 'диапазон дат'],
+  filter_chips: [
+    'View::filter_chips("Фильтр", [FilterChip::new("hot", "Горячее", false, "filter".into())])',
+    'FilterChip|чипы|фильтр',
+    'Toggle',
+  ],
+  empty_state: [
+    'View::empty_state("Пусто", "Создайте запись", Icon::Folder, Some(("Добавить", "add".into())))',
+    'ContentUnavailableView|пустое состояние',
+    'Action',
+  ],
+  notice: [
+    'View::notice("Ошибка", Icon::Refresh, Some(("Повторить", "retry".into())))',
+    'Banner|сообщение|ошибка',
+    'Action',
+  ],
+  menu: [
+    'View::menu("Ещё", [MenuAction::new("Сохранить", "save".into())])',
+    'PopupMenuButton|меню',
+    'Action',
+  ],
+  labeled: ['View::labeled("Количество", 3)', 'LabeledContent|значение'],
+  image: ['View::image("/cover.jpg", "Обложка", 180, ImageFit::Cover)', 'AsyncImage|изображение|фото'],
+  avatar: ['View::avatar("Анна Иванова", 48)', 'CircleAvatar|аватар'],
+  avatar_image: ['View::avatar_image("Анна Иванова", "/avatar.jpg", 48)', 'аватар с фото'],
+  mesh_gradient: ['View::mesh_gradient(160, [0x23184f, 0x15448b, 0xeb647e, 0xffbf84], false)', 'градиент'],
+  progress: ['View::progress("Загрузка", 3, 10)', 'ProgressView|LinearProgressIndicator|прогресс'],
+  stepper: ['View::stepper("Количество", 1, 0..=10, "count".into())', 'шаговый ввод', 'Input'],
+  slider: ['View::slider("Громкость", 5, 0..=10, "volume".into())', 'ползунок', 'Input'],
+  copyable_text: ['View::copyable_text("Текст", ' + copy + ')', 'копировать текст'],
+  code: ['View::code("let x = 1;")', 'код'],
+  copyable_code: ['View::copyable_code("let x = 1;", ' + copy + ')', 'копировать код'],
+  destination: [
+    'View::destination("Профиль", "Настройки", Icon::Person, false, "open".into())',
+    'ListTile|пункт меню',
+    'Action',
+  ],
+  disclosure: [
+    'View::disclosure("Подробнее", false, "expand".into(), [View::text("Детали")])',
+    'DisclosureGroup|ExpansionTile|аккордеон',
+    'Toggle',
+  ],
+  transition: [title + '.transition(Transition::Fade, 1)', 'анимация'],
+  key: [button + '.key("save")', 'identity|идентификатор|ключ'],
+  card: [
+    'View::card([View::heading("Профиль"), View::divider(), View::text("Описание")])',
+    'GroupBox|карточка',
+  ],
+  flow: ['View::flow([View::text("Метки"), View::text("Темы")]).gap(8)', 'FlowRow|WrapLayout|перенос'],
+  divider: ['View::divider()', 'HorizontalDivider|разделитель'],
+  vertical_divider: ['View::vertical_divider()', 'вертикальный разделитель'],
+  scroll: [
+    'View::scroll("Последние", Axis::Vertical, [View::text("Строка")]).max_height(180)',
+    'ScrollView|SingleChildScrollView|verticalScroll|horizontalScroll|прокрутка',
+  ],
+  zstack: ['View::zstack(Anchor::TopEnd, [View::text("Слой"), View::text("Поверх")])', 'Box|Stack|слои'],
+  grid: ['View::grid(140, [View::text("A"),View::text("B")])', 'GridView|LazyVGrid|сетка'],
+  spacer: ['View::spacer()', 'расширитель'],
+  padding: [title + '.padding(Insets::symmetric(16, 8))', 'отступы|отступ'],
+  frame: [title + '.frame(140, 56)', 'SizedBox|размер'],
+  layout: [box + '.layout(Layout { gap: Some(8), ..Layout::default() })', 'компоновка'],
+  gap: [box + '.gap(12)', 'spacing|расстояние'],
+  align: [row + '.align(Align::Center)', 'crossAxisAlignment|выравнивание'],
+  justify: [row + '.justify(Justify::SpaceBetween)', 'mainAxisAlignment|Arrangement|распределение'],
+  wrap: [row + '.wrap(true)', 'перенос'],
+  weight: [title + '.weight(1)', 'Expanded|layoutWeight|вес'],
+  width: [title + '.width(160)', 'ширина'],
+  height: [box + '.height(120)', 'высота'],
+  fill_width: [title + '.fill_width()', 'fillMaxWidth|на всю ширину'],
+  fill_height: [box + '.fill_height()', 'fillMaxHeight|на всю высоту'],
+  min_width: [title + '.min_width(80)', 'минимальная ширина'],
+  max_width: [title + '.max_width(280)', 'максимальная ширина'],
+  min_height: [box + '.min_height(56)', 'минимальная высота'],
+  max_height: [box + '.max_height(280)', 'максимальная высота'],
+  corner_radius: [box + '.surface(Surface::Panel).corner_radius(14)', 'borderRadius|скругление'],
+  surface: [box + '.surface(Surface::Tint)', 'background|фон'],
+  isolation: [box + '.isolation(true)', 'изоляция'],
+  text_style: [title + '.text_style(TextStyle::Headline)', 'font|стиль текста'],
+  text_align: [title + '.text_align(TextAlign::End)', 'multilineTextAlignment|выравнивание текста'],
+  font_weight: [title + '.font_weight(FontWeight::Semibold)', 'bold|начертание|жирность'],
+  line_limit: [title + '.line_limit(2)', 'maxLines|строки|обрезка текста'],
+  foreground: [title + '.foreground(ColorRole::Muted)', 'foregroundStyle|foregroundColor|цвет текста'],
+  border: [box + '.border(1, ColorRole::Outline)', 'обводка|рамка'],
+  shadow: [box + '.shadow(Shadow::Small)', 'elevation|тень'],
+  opacity: [box + '.opacity(0.65)', 'alpha|прозрачность'],
+  clipped: [box + '.clipped(true)', 'clip|clipToBounds|обрезка'],
+  modifier: [
+    title + '.modifier(|v: View<String>| v.font_weight(FontWeight::Medium))',
+    'ViewModifier|модификатор',
+  ],
+  when: [title + '.when(true, |v| v.padding(8))', 'условие'],
+  when_some: [title + '.when_some(Some(2), View::line_limit)', 'ifLet|условие'],
+  style: [title + '.style("subtitle")', 'css|стиль'],
+  theme: [box + '.theme(Theme::material3())', 'тема'],
+  button_style: [button + '.button_style(ButtonStyle::Tinted)', 'стиль кнопки'],
+  map: ['View::button("Сохранить", 1).map(|id| id.to_string())', 'события'],
+  lazy_list: [
+    'View::lazy_list("Строки", 56, 100, ListRange::default(), "range".into(), |i| View::text(i.to_string()).key(i))',
+    'LazyColumn|LazyVStack|ListView.builder|ленивый список',
+    'Input',
+  ],
+  component: ['View::component("title", || View::text("Заголовок"))', 'компонент'],
+  component_with: ['View::component_with("detail", 1, || View::text("Детали"))', 'компонент с версией'],
+  document_editor: [document, 'документ|редактор', 'Input'],
+  focus_editor: [document + '.focus_editor()', 'фокус редактора'],
+  read_only_editor: [document + '.read_only_editor(true)', 'только чтение'],
+}
+
+// Profiles are determined from the installed declarations, including when
+// invoked from a newer SDK next to an older generated project.
+const replacements = {
+  radio_group: 'picker',
+  segmented: 'picker',
+  icon_button: 'button',
+  toggle_icon_button: 'toggle_button',
+  form_field: 'field',
+  document_editor: 'text_editor',
+  destination: 'navigation_link',
+  activity_indicator: 'progress',
+  notice: 'text',
+  label: 'text',
+  date_picker: 'field',
+  time_picker: 'field',
+  avatar_image: 'image',
+}
+
+function normalize(text) {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:swiftui|flutter|compose|jetpack compose|sloy)(?:[.:]+|\s+)/u, '')
+    .replace(/^(?:prelude::)?view[.:]+/, '')
+    .replace(/ё/g, 'е')
+    .replace(/[\s._:()-]+/gu, '')
+}
+function rank(name, aliases, term) {
+  const id = normalize(name)
+  if (id === term) return 0
+  const tags = aliases.split('|').filter(Boolean).map(normalize)
+  if (tags.includes(term)) return 1
+  if (id.startsWith(term)) return 2
+  if (tags.some(tag => tag.startsWith(term))) return 3
+  if (id.includes(term) || tags.some(tag => tag.includes(term))) return 4
+  return Infinity
+}
+function members(root, profile, kind) {
+  const result = new Map()
+  for (const item of scan(root, profile)) {
+    if (!item.symbol.startsWith('View::') && item.symbol !== 'FormField::new') continue
+    const type = /\((?:mut )?self[,)]/.test(item.signature) ? 'modifier' : 'view'
+    if (kind && type !== kind) continue
+    const name = item.symbol === 'FormField::new' ? 'form_field' : item.symbol.slice('View::'.length)
+    const [example, aliases = '', events] = Object.hasOwn(entries, name) ? entries[name] : []
+    result.set(name, {
+      aliases,
+      item: {
+        ...item,
+        kind: type,
+        ...(example && { example }),
+        ...(events && { events: events.split(',') }),
+      },
+    })
+  }
+  return result
+}
+
+// Preserve rustc's diagnostic and only attach exact API/alias matches.
+// In particular "layout" is not evidence for an arbitrary "layout_*" call.
+export function suggestUi(root, profile, diagnostics) {
+  let available, all
+  for (const issue of diagnostics) {
+    if (issue.tool !== 'cargo' || issue.code !== 'E0599') continue
+    const match =
+      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?View(?:<[^\x60]*>)?\x60/.exec(
+        issue.message,
+      )
+    if (!match) continue
+    const type = match[1] === 'method' ? 'modifier' : 'view'
+    const term = normalize(match[2])
+    available ??= members(root, profile)
+    all ??= profile === 'full' ? available : members(root, 'full')
+    const hits = [...all].filter(
+      ([name, { aliases, item }]) => item.kind === type && rank(name, aliases, term) <= 1,
+    )
+    if (hits.length !== 1) continue
+    const [name, { item }] = hits[0]
+    const candidate = available.get(name) ?? available.get(replacements[name])
+    if (!candidate || !candidate.item.example) continue
+    const { symbol, example, file, line } = candidate.item
+    issue.ui = {
+      profile,
+      symbol,
+      example,
+      file: 'vendor/sloy/src/' + file,
+      line,
+      ...(!available.has(name) && { unavailable: item.symbol }),
+    }
+  }
+}
+
+export function lookupUi({ root, profile = 'full', query = '', kind, limit }) {
+  const available = members(root, profile, kind)
+  if (!query) {
+    const list = type =>
+      [...available.values()]
+        .map(({ item }) => item)
+        .filter(item => item.kind === type)
+        .map(item => item.symbol)
+        .sort()
+    return { total: available.size, views: list('view'), modifiers: list('modifier') }
+  }
+  const term = normalize(query)
+  const result = { total: 0, items: [] }
+  if (!term) return result
+  const matches = []
+  for (const [name, { aliases, item }] of available) {
+    const score = rank(name, aliases, term)
+    if (Number.isFinite(score)) matches.push({ score, item })
+  }
+  matches.sort((a, b) => a.score - b.score || a.item.symbol.localeCompare(b.item.symbol, 'en'))
+  result.total = matches.length
+  result.items = matches.slice(0, limit ?? 8).map(match => match.item)
+  if (profile !== 'full' && (!matches.length || matches[0].score > 1)) {
+    const missing = [...members(root, 'full', kind)].find(
+      ([name, { aliases }]) => !available.has(name) && rank(name, aliases, term) <= 1,
+    )
+    if (missing) {
+      const [name, { item }] = missing
+      const profiles = ['full']
+      if (profile !== 'stack-images' && members(root, 'stack-images', kind).has(name))
+        profiles.push('stack-images')
+      result.unavailable = { symbol: item.symbol, profiles }
+      const fallback = available.get(replacements[name])
+      if (fallback) result.alternative = fallback.item
+    }
+  }
+  return result
+}

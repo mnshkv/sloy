@@ -23,7 +23,7 @@ export const launchModes = {
   pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
 }
 const usage =
-  'agent context | agent api <символ> [--limit 8] | agent check | agent test [фильтр]. Добавьте --json для автоматизации.'
+  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр]. Добавьте --json для автоматизации.'
 
 export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
 export function printFailure(command, error, json) {
@@ -50,7 +50,11 @@ function sdkContext({ version, themes }) {
     })),
     targets: launchModes,
     themes,
-    constraints: ['--compact несовместим с --shaders.', 'add screen и add component доступны в app.'],
+    commands: { ui: ['node', 'scripts/sloy.mjs', 'agent', 'ui', '--json'] },
+    constraints: [
+      '--compact несовместим с --shaders.',
+      'add screen, add component и add modifier доступны в app.',
+    ],
     example: ['node', 'scripts/sloy.mjs', 'new', 'MyApp', '--target', 'web', '--json'],
     next: 'В созданном проекте прочитайте AGENTS.md и выполните node agent.mjs context --json.',
   }
@@ -132,6 +136,10 @@ function projectContext(directory, config, sdk) {
     sdk && !existsSync(join(directory, 'agent-test.mjs'))
       ? ['node', join(sdk.root, 'scripts/sloy.mjs'), 'agent']
       : agent
+  const uiRunner =
+    sdk && !existsSync(join(directory, 'agent-ui.mjs'))
+      ? ['node', join(sdk.root, 'scripts/sloy.mjs'), 'agent']
+      : agent
   const generator = external ? ['node', cli, 'add'] : ['node', 'add.mjs']
   return {
     scope: 'project',
@@ -143,9 +151,13 @@ function projectContext(directory, config, sdk) {
     commands: {
       setup: ['npm', 'ci'],
       api: [...agent, 'api', 'View::button', '--json'],
+      ui: [...uiRunner, 'ui', '--json'],
       ...(add && {
         screen: [...generator, 'screen', 'profile', '--dry-run', '--json'],
         component: [...generator, 'component', 'profile_card', '--dry-run', '--json'],
+        ...(existsSync(join(directory, 'agent-ui.mjs')) && {
+          modifier: [...generator, 'modifier', 'subtitle', '--dry-run', '--json'],
+        }),
       }),
       check: [...agent, 'check', '--json'],
       test: ['npm', 'test'],
@@ -172,14 +184,17 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       options: {
         json: { type: 'boolean' },
         profile: { type: 'string' },
+        kind: { type: 'string' },
         limit: { type: 'string' },
       },
     })
     command = positionals[0] ?? 'context'
     if (
-      !['context', 'api', 'check', 'test'].includes(command) ||
-      (command === 'api'
-        ? positionals.length !== 2
+      !['context', 'api', 'ui', 'check', 'test'].includes(command) ||
+      (values.kind !== undefined && (command !== 'ui' || !['view', 'modifier'].includes(values.kind))) ||
+      (command === 'api' || command === 'ui'
+        ? positionals.length > 2 ||
+          (positionals.length < 2 && (command === 'api' || values.limit !== undefined))
         : positionals.length > (command === 'test' ? 2 : 1) ||
           values.profile !== undefined ||
           values.limit !== undefined)
@@ -191,11 +206,11 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
     const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
     let result = { schemaVersion: 1, ok: true, command, version: context.version, scope: context.scope }
     if (command === 'context') result = { ...result, ...context }
-    if (command === 'api') {
-      const query = positionals[1].trim()
+    if (command === 'api' || command === 'ui') {
+      const query = positionals[1]?.trim() ?? ''
       const profile = values.profile ?? context.project?.profile ?? 'full'
       if (
-        !query ||
+        (positionals.length === 2 && !query) ||
         query.length > 100 ||
         /[\x00-\x1f]/.test(query) ||
         !/^(?:[1-9]|1\d|20)$/.test(values.limit ?? '8') ||
@@ -215,30 +230,47 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       const root = join(dir, base)
       if (!existsSync(join(root, 'lib.rs')))
         throw failure('API_SOURCE_MISSING', 'Нет исходников ' + base + '.')
-      const { lookupApi } = await import('./agent-api.mjs')
-      const { total, items } = lookupApi({ root, query, profile, limit: Number(values.limit ?? 8) })
-      result = {
-        ...result,
-        profile,
-        query,
-        total,
-        items: items.map(item => ({ ...item, file: base + '/' + item.file })),
-      }
-      if (
-        context.files?.['docs/records.md'] &&
-        /records|changes|application::start|restart|with_storage/i.test(query)
-      )
-        result.example = 'docs/records.md'
-      if (
-        context.files?.['docs/forms.md'] &&
-        context.project.profile === 'full' &&
-        total &&
-        /FormField|FieldPurpose|(?:^|::|\.)(?:tap|fill|submit|field_error|set_checked|within)\b/i.test(
-          query,
+      const limit = Number(values.limit ?? 8)
+      const locate = item => ({ ...item, file: base + '/' + item.file })
+      if (command === 'ui') {
+        const { lookupUi } = await import('./agent-ui.mjs')
+        const matches = lookupUi({ root, profile, query, limit, kind: values.kind })
+        result = { ...result, profile, query, kind: values.kind, ...matches }
+        if (matches.items) {
+          result.items = matches.items.map(locate)
+          if (matches.alternative) result.alternative = locate(matches.alternative)
+          if (result.items.length || matches.alternative) {
+            result.exampleContext = { imports: 'use sloy::prelude::*;', type: 'View<String>' }
+          }
+          if (matches.unavailable) {
+            result.hint =
+              matches.unavailable.symbol +
+              ' доступен в профилях ' +
+              matches.unavailable.profiles.join(', ') +
+              '.'
+          } else if (!matches.total)
+            result.hint = 'Проверьте имя через agent ui без запроса или используйте agent api.'
+        }
+      } else {
+        const { lookupApi } = await import('./agent-api.mjs')
+        const { total, items } = lookupApi({ root, query, profile, limit })
+        result = { ...result, profile, query, total, items: items.map(locate) }
+        if (
+          context.files?.['docs/records.md'] &&
+          /records|changes|application::start|restart|with_storage/i.test(query)
         )
-      )
-        result.example = 'docs/forms.md'
-      if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
+          result.example = 'docs/records.md'
+        if (
+          context.files?.['docs/forms.md'] &&
+          context.project.profile === 'full' &&
+          total &&
+          /FormField|FieldPurpose|(?:^|::|\.)(?:tap|fill|submit|choose|field_error|set_checked|within)\b/i.test(
+            query,
+          )
+        )
+          result.example = 'docs/forms.md'
+        if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
+      }
     }
     if (command === 'check' || command === 'test') {
       const { checkProject } = await import('./agent-check.mjs')
@@ -250,10 +282,33 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       )
         throw failure('INVALID_ARGUMENTS', 'Укажите часть имени теста длиной до 160 символов.')
       result = { ...result, ...(await checkProject(directory, { testFilter })) }
+      if (result.diagnostics.some(d => d.code === 'E0599')) {
+        const { suggestUi } = await import('./agent-ui.mjs')
+        try {
+          suggestUi(join(directory, 'vendor/sloy/src'), context.project.profile, result.diagnostics)
+        } catch (error) {
+          // A partial or older vendor tree must not mask the compiler error.
+          if (!['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) throw error
+        }
+      }
     }
     if (!result.ok) process.exitCode = 1
     if (json) console.log(JSON.stringify(result))
-    else if (command === 'api') {
+    else if (command === 'ui') {
+      if (!result.query) {
+        console.log('Профиль ' + result.profile)
+        if (result.views.length) console.log('Представления\n' + result.views.join(', '))
+        if (result.modifiers.length) console.log('Модификаторы\n' + result.modifiers.join(', '))
+      }
+      if (result.hint) console.log(result.hint)
+      const show = item => {
+        console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
+        if (item.example) console.log('let view: View<String> = ' + item.example + ';')
+      }
+      if (result.exampleContext) console.log(result.exampleContext.imports)
+      if (result.alternative) show(result.alternative)
+      for (const item of result.items ?? []) show(item)
+    } else if (command === 'api') {
       for (const item of result.items)
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
       if (result.hint) console.log(result.hint)
@@ -271,7 +326,17 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
             diag.code +
             ' ' +
             diag.message +
-            (diag.hint ? '\n' + diag.hint : ''),
+            (diag.hint ? '\n' + diag.hint : '') +
+            (diag.ui
+              ? '\nSloy · ' +
+                diag.ui.symbol +
+                ' · ' +
+                diag.ui.file +
+                ':' +
+                diag.ui.line +
+                '\n' +
+                diag.ui.example
+              : ''),
         )
     } else console.log(JSON.stringify(result, null, 2))
   } catch (error) {

@@ -915,6 +915,7 @@ async function smoke() {
       run(temp, 'new', cwd, '--name', title, '--theme', theme)
       run(cwd, 'add', 'screen', 'user_profile', '--title', 'Профиль «Я»')
       execFileSync(process.execPath, ['add.mjs', 'component', 'profile_card'], { cwd, env })
+      execFileSync(process.execPath, ['add.mjs', 'modifier', 'subtitle'], { cwd, env })
       const screen = join(cwd, 'src/screens/user_profile.rs')
       const source = readFileSync(screen, 'utf8')
       assert.throws(() => run(cwd, 'add', 'screen', 'user_profile'), /уже существует/)
@@ -925,7 +926,10 @@ async function smoke() {
       assert.equal(readFileSync(screen, 'utf8'), source)
       writeFileSync(
         screen,
-        source.replace('View::column([])', 'crate::components::profile_card::view("Элемент интерфейса")'),
+        source.replace(
+          'View::column([])',
+          'crate::components::profile_card::view("Элемент интерфейса").modifier(crate::components::subtitle::Subtitle)',
+        ),
       )
       assert(!readFileSync(join(cwd, 'main.ts'), 'utf8').includes('mountRecords'))
     } else if (compact) {

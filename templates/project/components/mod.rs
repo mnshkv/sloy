@@ -1,1 +1,1 @@
-//! Shared app components. Add a module with `npm run add -- component name`.
+//! Shared app components and modifiers. Try `node add.mjs component name` or `node add.mjs modifier subtitle`.

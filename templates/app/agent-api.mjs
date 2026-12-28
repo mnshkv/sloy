@@ -68,7 +68,7 @@ function signature(lines, i) {
   return text.replace(/ \{$|[,;]$/, '')
 }
 
-function scan(root, profile) {
+export function scan(root, profile) {
   const flags = features.get(profile)
   // An inherent impl may live in a different module from its type.
   const files = [

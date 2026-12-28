@@ -56,6 +56,20 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
   assert.equal(api.items.length, 1)
   assert.match(api.items[0].file, /^crates\/sloy\/src\//)
   assert.equal(run(dir, [cli, 'agent', 'api', 'View::image', '--profile', 'page']).total, 0)
+  const ui = run(dir, [cli, 'agent', 'ui', 'ScrollView', '--profile', 'page', '--limit', '1'])
+  assert.equal(ui.items[0].symbol, 'View::scroll')
+  assert.match(ui.items[0].file, /^crates\/sloy\/src\//)
+  assert.match(ui.items[0].example, /Axis::Vertical/)
+  assert.equal(ui.exampleContext.type, 'View<String>')
+  for (const args of [
+    ['ui', '--kind', 'event'],
+    ['api', 'View', '--kind', 'view'],
+    ['ui', 'a', 'b'],
+    ['ui', '--limit', '2'],
+    ['ui', 'a', '--limit', '0'],
+    ['ui', 'a', '--profile', 'missing'],
+  ])
+    run(dir, [cli, 'agent', ...args], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'agent', 'check'], 'NOT_SLOY_PROJECT')
   run(dir, [cli, 'agent', 'test'], 'NOT_SLOY_PROJECT')
   run(dir, [cli, 'new', 'Dry', '--compact', '--tabs', '--dry-run'], 'INVALID_ARGUMENTS')
@@ -131,6 +145,23 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.deepEqual(context.commands.dev, ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'])
     for (const file of Object.keys(context.files)) assert(existsSync(join(app, file)), file)
     assert(!existsSync(join(app, 'node_modules')))
+    const ui = run(app, context.commands.ui.slice(1, -1))
+    assert.equal(ui.profile, profile)
+    assert(ui.views.includes('View::scroll'))
+    assert(ui.modifiers.includes('View::foreground'))
+    assert.equal(ui.views.includes('View::radio_group'), profile === 'full')
+    const choices = run(app, ['agent.mjs', 'ui', 'RadioButton'])
+    if (profile === 'full') {
+      assert.deepEqual(choices.items[0].events, ['Input'])
+      assert.match(choices.items[0].example, /RadioOption::new/)
+    } else {
+      assert.equal(choices.alternative.symbol, 'View::picker')
+      assert.match(choices.alternative.file, /^vendor\/sloy\/src\//)
+      run(app, ['agent.mjs', 'ui', 'RadioButton', '--profile', 'full'], 'PROFILE_MISMATCH')
+    }
+    const modifiers = run(app, ['agent.mjs', 'ui', '--kind', 'modifier'])
+    assert.deepEqual(modifiers.views, [])
+    assert.deepEqual(modifiers.modifiers, ui.modifiers)
     const lookup = run(app, context.commands.api.slice(1, -1))
     assert.equal(lookup.items[0].symbol, 'View::button')
     assert.match(lookup.items[0].file, /^vendor\/sloy\/src\//)
@@ -143,17 +174,18 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
   }
 })
 
-test('screen and component dry runs predict the write set, refuse collisions and keep edits', t => {
+test('screen, component and modifier dry runs predict the write set, refuse collisions and keep edits', t => {
   const dir = folder(t)
   run(dir, [cli, 'new', 'App', '--target', 'web'])
   const root = join(dir, 'App')
   run(dir, [cli, 'new', 'App', '--dry-run'], 'PATH_EXISTS')
   const initial = run(root, ['agent.mjs'])
-  for (const kind of ['screen', 'component']) {
+  for (const kind of ['screen', 'component', 'modifier']) {
     const args = initial.commands[kind].slice(1, -2)
     const [, , name] = args
-    const index = 'src/' + kind + 's/mod.rs'
-    const path = 'src/' + kind + 's/' + name + '.rs'
+    const base = kind === 'screen' ? 'src/screens/' : 'src/components/'
+    const index = base + 'mod.rs'
+    const path = base + name + '.rs'
     const file = join(root, index)
     const before = readFileSync(file, 'utf8')
     const dry = run(root, [...args, '--dry-run'])
@@ -167,6 +199,11 @@ test('screen and component dry runs predict the write set, refuse collisions and
     assert.deepEqual(result, { ...dry, dryRun: false })
     const updated = readFileSync(file, 'utf8')
     assert.notEqual(updated, before)
+    if (kind === 'modifier') {
+      assert.match(result.example, /components::subtitle::Subtitle/)
+      assert.match(readFileSync(join(root, path), 'utf8'), /sloy::ViewModifier<M> for Subtitle/)
+      run(root, ['add.mjs', 'component', name], 'MODULE_EXISTS')
+    }
     writeFileSync(join(root, path), '// developer edit\n')
     run(root, [...args, '--dry-run'], 'MODULE_EXISTS')
     run(root, args, 'MODULE_EXISTS')
@@ -216,7 +253,10 @@ test('the SDK can guide an existing app without writing tools into the project',
   run(dir, [cli, 'new', 'Existing'])
   const root = join(dir, 'Existing')
   rmSync(join(root, 'agent-test.mjs'))
+  rmSync(join(root, 'agent-ui.mjs'))
   const older = run(root, [cli, 'agent', 'context']).commands
+  assert.deepEqual(older.ui, ['node', cli, 'agent', 'ui', '--json'])
+  assert(run(root, older.ui.slice(1, -1)).views.includes('View::card'))
   assert.deepEqual(older.testJson, ['node', cli, 'agent', 'test', '--json'])
   assert.deepEqual(older.check, ['node', 'agent.mjs', 'check', '--json'])
   for (const name of ['agent.mjs', 'agent-api.mjs', 'agent-check.mjs', 'AGENTS.md'])

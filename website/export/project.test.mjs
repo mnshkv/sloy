@@ -46,6 +46,7 @@ function compare(zip, options) {
     'AGENTS.md',
     'agent.mjs',
     'agent-api.mjs',
+    'agent-ui.mjs',
     'agent-check.mjs',
     'agent-test.mjs',
   ])

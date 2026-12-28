@@ -66,6 +66,9 @@ function checkSDK(dir) {
     'packages/sloy/lib/form-field.js',
     'packages/sloy/lib/form-field.d.ts',
     'templates/app/agent-api.mjs',
+    'templates/app/agent-ui.mjs',
+    'packages/sloy/lib/roles.js',
+    'packages/sloy/lib/roles.d.ts',
     'templates/app/agent-check.mjs',
     'templates/app/agent-test.mjs',
     'docs/MINIAPPS.md',
@@ -321,7 +324,10 @@ function checkAgent(dir) {
   const original = read(rust),
     originalTS = read(entry)
   try {
-    writeFileSync(rust, original + '\nconst INVALID: bool = 1;\n')
+    writeFileSync(
+      rust,
+      original + '\nconst INVALID: bool = 1;\nfn wrong_view() { let _ = sloy::View::<()>::vstack([]); }\n',
+    )
     writeFileSync(entry, originalTS + '\nconst broken: boolean = 1;\n')
     const { diagnostics } = runAgent(false)
     for (const [code, file] of [
@@ -332,6 +338,9 @@ function checkAgent(dir) {
       assert.equal(error?.file, file, JSON.stringify(diagnostics))
       assert(error.line > 0 && error.column > 0)
     }
+    const view = diagnostics.find(d => d.code === 'E0599')
+    assert.equal(view?.ui?.symbol, 'View::column', JSON.stringify(view))
+    assert.equal(view.ui.file, 'vendor/sloy/src/view.rs')
   } finally {
     writeFileSync(rust, original)
     writeFileSync(entry, originalTS)

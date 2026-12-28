@@ -11,6 +11,7 @@
 
 ## Ориентиры
 
+- `node scripts/sloy.mjs agent ui --json` перечисляет представления и модификаторы. Запрос `node scripts/sloy.mjs agent ui HStack --json` показывает пример Rust. В созданном проекте используй `node agent.mjs ui`, чтобы учесть местную версию и профиль.
 - `node scripts/sloy.mjs agent api View::button --json` ищет в установленной версии Rust. Добавь `--profile page`, если выбираешь компактный Page.
 - `docs/APPLICATIONS.md` описывает модель, эффекты и тесты. `docs/MINIAPPS.md` описывает сеансы, Back и хранение данных.
 - В существующем приложении используй `node agent.mjs check --json`, `npm test` и `npm run build`. Не выдавай успешную компиляцию за проверку интерфейса на устройстве.

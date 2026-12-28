@@ -15,9 +15,11 @@ const usage = `Sloy ${version}
   sloy create <каталог> [--target pwa|web|embedded] --compact [--stack] [--name "Название"] [--theme hig|material3]
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
+  sloy add modifier <имя>
   sloy create <каталог> [--target pwa|web|embedded] [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
   sloy agent context [--json]
+  sloy agent ui [поиск] [--kind view|modifier] [--profile full|page|stack|stack-images] [--limit 8] [--json]
   sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
   sloy agent check [--json]
   sloy agent test [фильтр] [--json]

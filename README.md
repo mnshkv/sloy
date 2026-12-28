@@ -50,6 +50,10 @@ npm run dev
 
 [Мини-каталог](examples/mini-catalog/README.md) показывает работу с постраничным HTTP API, поиском, карточками и локальным избранным на 10 000 позиций. Из исходников выполните `npm run miniapps:build` и `npm run miniapps:serve`. Для проверки используйте `npm run test:mini-catalog`. Воспроизводимые замеры с исходными значениями запускаются командой `npm run bench:miniapps`.
 
+## Выбрать компонент через агента
+
+В созданном проекте выполните `node agent.mjs ui --json` для списка доступных представлений и модификаторов. Попробуйте `node agent.mjs ui ScrollView --json` и `node agent.mjs ui "цвет текста" --json`. Ответ включает пример на Rust и путь к определению в установленной библиотеке. До создания приложения используйте `node scripts/sloy.mjs agent ui --profile page --json`. [Команды и диагностика](docs/SDK.md#подобрать-представление-и-модификаторы).
+
 ## Настроить внешний вид
 
 В разделе «Компоновка» откройте `Card`. В одном примере можно сравнить перенос карточки из SwiftUI, Jetpack Compose и Flutter в Rust. [Таблица соответствий и порядок модификаторов](docs/COMPONENTS.md#компоновка-и-перенос-компонентов).
@@ -68,6 +72,7 @@ cd ../MyApp
 npm ci
 npm run add -- screen user_profile --title "Профиль"
 npm run add -- component profile_card
+npm run add -- modifier subtitle
 npm test
 npm run dev
 ```
