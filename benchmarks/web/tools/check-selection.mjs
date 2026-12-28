@@ -35,6 +35,14 @@ function checkProfile(id, actual, expected) {
     assert.deepEqual({ ...actual, toolbar: [] }, expected)
   } else assert.deepEqual(actual, expected)
 }
+// The same layout modifier must wrap both a complete list and a retained
+// acknowledgement. Keep it outside the keyed rows and the delta protocol.
+function listGroup(frame) {
+  const group = frame.body.body.children[2]
+  assert.equal(group.kind, 'styled')
+  assert.deepEqual(group.style, { layout: { isolation: true } })
+  return group.body
+}
 const bytes = value => Buffer.byteLength(JSON.stringify(value))
 let views = {}
 let events = 0
@@ -43,9 +51,13 @@ function send(event) {
   const frame = full.send(event)
   if (before) {
     const expected = before.send(event)
+    // The earlier Atlas had no explicit stacking context on its list.
+    const children = expected.body.body.children
+    if (children[2].kind !== 'styled')
+      children[2] = { kind: 'styled', body: children[2], style: { layout: { isolation: true } } }
     // Older builds had an extra style wrapper for each row. Verify its
     // exact meaning, including agreement with aria-pressed when present.
-    for (const row of expected.body.body.children[2].children) {
+    for (const row of listGroup(expected).children) {
       if (row.body.kind !== 'styled') continue
       const { body, style } = row.body
       assert(body.kind === 'button' || body.kind === 'text')
@@ -57,7 +69,7 @@ function send(event) {
   }
   const tree = resolved.update(event, () => {})
   assert.deepEqual(tree, frame)
-  const rows = tree.body.body.children[2]
+  const rows = listGroup(tree)
   const raw = wire.send(event, { views, rowChanges: true })
   const sizes = {}
   for (const profile of profiles) {
@@ -72,7 +84,7 @@ function send(event) {
     checkProfile(profile.id, reply, raw)
     sizes[profile.id] = { full: bytes(screen), wire: bytes(reply) }
   }
-  const list = raw.body.body.children[2]
+  const list = listGroup(raw)
   assert.equal(list.name, 'list')
   if (rows.kind === 'column' && list.body?.kind === 'rowChanges' && list.body.changes.length) {
     const delta = columnChanges.get(rows.children)?.get(previousRows)

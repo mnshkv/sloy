@@ -160,7 +160,8 @@ impl UiApp for Atlas {
         } else {
             list.lazy_list("", 56, count, self.range, Action::Range, row)
         };
-        let mut children = vec![head, rail, rows];
+        // Keep the list in its own stacking context below the preview card.
+        let mut children = vec![head, rail, rows.isolation(true)];
         if self.open {
             let label = self
                 .records

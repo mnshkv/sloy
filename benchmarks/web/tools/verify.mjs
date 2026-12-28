@@ -73,6 +73,15 @@ export async function verify(browser, server, id, directory, capture) {
     await visit(browser, server, { mode }, async (page, startup, requests) => {
       const renderer = runtime(id, requests)
       await check(page, mode)
+      if (['sloy', 'sloy-page', 'sloy-stack', 'react'].includes(id)) {
+        const isolation = await page.evaluate(() => {
+          const list =
+            document.querySelector('.atlas .list') ??
+            document.querySelector('#atlas [data-sl-style="atlas"]')?.children[2]
+          return list && getComputedStyle(list).isolation
+        })
+        assert.equal(isolation, 'isolate', id + ' list stacking context in ' + mode)
+      }
       if (mode === 'editor') {
         await focusField(page)
         await key(page, 'a', editStatus('a'))

@@ -51,7 +51,7 @@ const List = memo(function List({ entries, selected, select }: ListProps) {
   const end = eager ? entries.length : Math.min(entries.length, range.end)
   const rows = eager ? entries : entries.slice(start, end)
   return (
-    <div className="list" ref={ref}>
+    <div className="list" ref={ref} style={{ isolation: 'isolate' }}>
       {!eager && <div style={{ height: start * stride }} />}
       {rows.map(entry => (
         <Row key={entry.id} entry={entry} active={selected === entry.id} select={select} />
