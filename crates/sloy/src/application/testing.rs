@@ -359,6 +359,12 @@ pub struct ControlInfo<'a> {
     pub test_id: Option<&'a str>,
     pub enabled: bool,
     pub can_submit: bool,
+    /// True for a selectable field that rejects edits.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
+    /// Native editing limit in UTF-16 code units, if specified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<u16>,
 }
 
 /// The current state of one control in the active scene. Inspection neither
@@ -374,6 +380,10 @@ pub struct ControlState<'a> {
     pub pressed: Option<bool>,
     /// Bound option key for a picker, segmented control or radio group.
     pub selection: Option<&'a str>,
+    /// True for a selectable field that rejects edits.
+    pub read_only: bool,
+    /// Native editing limit in UTF-16 code units, if specified.
+    pub max_length: Option<u16>,
 }
 
 impl<A: Application> TestApp<A> {
@@ -427,12 +437,21 @@ impl<A: Application> TestApp<A> {
             checked: None,
             pressed: None,
             selection: None,
+            read_only: false,
+            max_length: None,
         };
         match binding {
             Binding::Tap(_, pressed) => state.pressed = pressed,
             Binding::Check(_, checked) => state.checked = Some(checked),
             Binding::Choice { value, .. } => state.selection = Some(value),
-            Binding::Field { .. } => {}
+            Binding::Field {
+                read_only,
+                max_length,
+                ..
+            } => {
+                state.read_only = read_only;
+                state.max_length = max_length;
+            }
         }
         Ok(state)
     }
@@ -446,15 +465,39 @@ impl<A: Application> TestApp<A> {
         self.action(decode(binding.action())?)
     }
 
-    /// Edit a text field, editor or page search by its label.
+    /// Replace the contents of a text field, editor or search. Reject a
+    /// read-only or oversized edit without truncating or logging its contents.
     #[track_caller]
     pub fn fill<'a>(
         &mut self,
         target: impl Into<Target<'a>>,
         value: impl Into<String>,
     ) -> AppResult {
-        let binding = self.binding(ControlKind::Field, target.into())?;
-        self.input(decode(binding.action())?, value)
+        let target = target.into();
+        let binding = self.binding(ControlKind::Field, target)?;
+        let Binding::Field {
+            on,
+            read_only,
+            max_length,
+            ..
+        } = binding
+        else {
+            unreachable!()
+        };
+        let at = std::panic::Location::caller();
+        if read_only {
+            return Err(format!("{at}: Read-only field {:?}", target.label));
+        }
+        let value = value.into();
+        if let Some(limit) = max_length
+            && value.encode_utf16().nth(usize::from(limit)).is_some()
+        {
+            return Err(format!(
+                "{at}: Field {:?} exceeds {limit} UTF-16 code units",
+                target.label
+            ));
+        }
+        self.input(decode(on)?, value)
     }
 
     /// Choose a stable option value in a picker, segmented control or radio

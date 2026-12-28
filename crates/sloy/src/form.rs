@@ -59,6 +59,31 @@ pub enum FieldPurpose {
     OneTimeCode,
 }
 
+wire_enum! {
+    /// Hint for the virtual Return key. Use submit to bind an action.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SubmitLabel {
+        Enter,
+        Done,
+        Go,
+        Next,
+        Previous,
+        Search,
+        Send,
+    }
+}
+
+wire_enum! {
+    /// Soft-keyboard capitalization for Text and Name. Never rewrites a value.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TextCapitalization {
+        None,
+        Sentences,
+        Words,
+        Characters,
+    }
+}
+
 /// A persistent label, optional hint and inline validation message.
 /// Use a stable key when fields can move. Hints and errors are plain text.
 ///
@@ -80,6 +105,16 @@ pub struct FormField<M> {
     pub on: M,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submit: Option<M>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submit_label: Option<SubmitLabel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capitalization: Option<TextCapitalization>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub autocorrect: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<u16>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
     pub purpose: FieldPurpose,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placeholder: String,
@@ -100,6 +135,11 @@ impl<M> FormField<M> {
             value: value.into(),
             on,
             submit: None,
+            submit_label: None,
+            capitalization: None,
+            autocorrect: None,
+            max_length: None,
+            read_only: false,
             purpose: FieldPurpose::Text,
             placeholder: String::new(),
             hint: String::new(),
@@ -110,6 +150,32 @@ impl<M> FormField<M> {
     }
     pub fn purpose(mut self, purpose: FieldPurpose) -> Self {
         self.purpose = purpose;
+        self
+    }
+    /// Suggest a Return key label. This does not add an action or move focus.
+    pub fn submit_label(mut self, label: SubmitLabel) -> Self {
+        self.submit_label = Some(label);
+        self
+    }
+    /// Suggest capitalization for plain text and names only.
+    pub fn capitalization(mut self, mode: TextCapitalization) -> Self {
+        self.capitalization = Some(mode);
+        self
+    }
+    /// Let the keyboard correct text or names. Other purposes always opt out.
+    pub fn autocorrect(mut self, enabled: bool) -> Self {
+        self.autocorrect = Some(enabled);
+        self
+    }
+    /// Native input limit in UTF-16 code units, including zero. Does not
+    /// truncate values supplied by the model. Validate incoming data in Rust.
+    pub fn max_length(mut self, units: u16) -> Self {
+        self.max_length = Some(units);
+        self
+    }
+    /// Keep focus, selection and the Return action while preventing edits.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -146,6 +212,11 @@ impl<M> FormField<M> {
             value: self.value,
             on: f(self.on),
             submit: self.submit.map(f),
+            submit_label: self.submit_label,
+            capitalization: self.capitalization,
+            autocorrect: self.autocorrect,
+            max_length: self.max_length,
+            read_only: self.read_only,
             purpose: self.purpose,
             placeholder: self.placeholder,
             hint: self.hint,

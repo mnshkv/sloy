@@ -59,6 +59,8 @@ pub(super) enum Binding<'a, M> {
     Field {
         on: &'a M,
         submit: Option<&'a M>,
+        read_only: bool,
+        max_length: Option<u16>,
         #[cfg(feature = "extended-ui")]
         error: Option<&'a str>,
     },
@@ -185,11 +187,21 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             return;
         }
         let enabled = !(self.disabled || disabled);
+        let (read_only, max_length) = match &binding {
+            Binding::Field {
+                read_only,
+                max_length,
+                ..
+            } => (*read_only, *max_length),
+            _ => (false, None),
+        };
         let info = ControlInfo {
             kind: binding.kind(),
             label,
             test_id: self.test_id,
             enabled,
+            read_only,
+            max_length,
             can_submit: enabled
                 && matches!(
                     binding,
@@ -211,12 +223,14 @@ impl<'a, M> Walk<'a, '_, '_, M> {
     fn tap(&mut self, label: &'a str, on: &'a M) {
         self.candidate(label, Binding::Tap(on, None), false);
     }
-    fn field(&mut self, label: &'a str, on: &'a M, submit: &'a Option<M>) {
+    fn field(&mut self, label: &'a str, on: &'a M, submit: Option<&'a M>) {
         self.candidate(
             label,
             Binding::Field {
                 on,
-                submit: submit.as_ref(),
+                submit,
+                read_only: false,
+                max_length: None,
                 #[cfg(feature = "extended-ui")]
                 error: None,
             },
@@ -279,7 +293,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
     }
     fn page(&mut self, page: &'a Page<M>) {
         if let Some(search) = &page.search {
-            self.field(&search.label, &search.on, &search.submit);
+            self.field(&search.label, &search.on, search.submit.as_ref());
         }
         #[cfg(feature = "stack")]
         for item in &page.toolbar {
@@ -400,18 +414,9 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             ),
             Field {
                 label, on, submit, ..
-            } => self.field(label, on, submit),
-            SearchField(search) => self.field(&search.label, &search.on, &search.submit),
-            TextEditor { label, on, .. } => self.candidate(
-                label,
-                Binding::Field {
-                    on,
-                    submit: None,
-                    #[cfg(feature = "extended-ui")]
-                    error: None,
-                },
-                false,
-            ),
+            } => self.field(label, on, submit.as_ref()),
+            SearchField(search) => self.field(&search.label, &search.on, search.submit.as_ref()),
+            TextEditor { label, on, .. } => self.field(label, on, None),
             Toggle { label, on, checked } | Switch { label, on, checked } => {
                 self.candidate(label, Binding::Check(on, *checked), false)
             }
@@ -427,6 +432,8 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 Binding::Field {
                     on: &field.on,
                     submit: field.submit.as_ref(),
+                    read_only: field.read_only,
+                    max_length: field.max_length,
                     error: Some(field.error.as_str()),
                 },
                 field.disabled,

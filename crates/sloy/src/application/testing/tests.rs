@@ -208,6 +208,13 @@ impl Application for Demo {
                     FormField::new("Blocked", "private", "no".to_owned())
                         .disabled(true)
                         .into(),
+                    FormField::new("Alias", &self.name, "nickname".to_owned())
+                        .max_length(3)
+                        .into(),
+                    FormField::new("Reference", "private", "no".to_owned())
+                        .read_only(true)
+                        .submit("open".to_owned())
+                        .into(),
                     View::button("Ask", "alert".to_owned()),
                     View::disclosure(
                         "More",
@@ -446,6 +453,30 @@ fn tabs_allow_switching_and_only_the_current_split_column_is_active() -> AppResu
     app.tap("Open")?;
     assert_eq!(app.model().name, "Visible");
     assert_eq!(app.model().events, ["tabs", "edit", "split", "result"]);
+    Ok(())
+}
+
+#[cfg(feature = "extended-ui")]
+#[test]
+fn field_limits_match_native_utf16_and_read_only_keeps_return() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.tap("Help")?;
+    let alias = app.control("Alias")?;
+    assert_eq!(alias.max_length, Some(3));
+    assert!(!alias.read_only);
+    let info = app.controls()?;
+    let reference = info.iter().find(|item| item.label == "Reference").unwrap();
+    assert!(reference.enabled && reference.read_only && reference.can_submit);
+    assert!(!serde_json::to_string(&info).unwrap().contains("private"));
+    app.fill("Alias", "A😀")?;
+    let failure = app.fill("Alias", "A😀B").unwrap_err();
+    assert!(failure.contains("3 UTF-16") && failure.contains("tests.rs:"));
+    assert!(!failure.contains("A😀B"));
+    let failure = app.fill("Reference", "private edit").unwrap_err();
+    assert!(failure.contains("Read-only") && !failure.contains("private"));
+    assert_eq!(app.model().name, "A😀");
+    app.submit("Reference")?;
+    assert_eq!(app.model().events, ["help", "nickname", "open"]);
     Ok(())
 }
 

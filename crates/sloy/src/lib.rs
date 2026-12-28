@@ -87,7 +87,9 @@ pub mod prelude {
         TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
     };
     #[cfg(feature = "extended-ui")]
-    pub use crate::{FieldPurpose, FormField, RadioOption, RowLabel};
+    pub use crate::{
+        FieldPurpose, FormField, RadioOption, RowLabel, SubmitLabel, TextCapitalization,
+    };
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
 }
@@ -172,7 +174,7 @@ pub use document::{
     Span,
 };
 #[cfg(feature = "extended-ui")]
-pub use form::{FieldPurpose, FormField, RadioOption};
+pub use form::{FieldPurpose, FormField, RadioOption, SubmitLabel, TextCapitalization};
 pub use icon::{Icon, Symbol};
 pub use layout::{
     Align, Anchor, Axis, Border, FontWeight, Insets, Justify, Layout, Length, Opacity, Shadow,

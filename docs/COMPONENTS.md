@@ -154,16 +154,18 @@ fn city_filter(query: &str) -> View<&'static str> {
 
 ## Поле с проверкой ввода
 
-В полном профиле Alpha 4 используйте `FormField`, если подпись должна оставаться видимой при вводе. На странице и в модальном окне модель задаёт одно и то же правило проверки для кнопки и Enter.
+В полном профиле используйте `FormField`, если подпись должна оставаться видимой при вводе. На странице и в модальном окне модель задаёт одно и то же правило проверки для кнопки и Enter.
 
 ```rust
-use sloy::{FieldPurpose, FormField, View};
+use sloy::{FieldPurpose, FormField, SubmitLabel, View};
 
 fn seat(number: &str, submitted: bool) -> View<&'static str> {
     let valid = number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit());
     FormField::new("Номер места", number, "change")
         .purpose(FieldPurpose::Number)
         .placeholder("007")
+        .max_length(3)
+        .submit_label(SubmitLabel::Done)
         .hint("Номер указан на билете")
         .required(true)
         .error(if submitted && !valid { "Введите три цифры" } else { "" })
@@ -175,6 +177,28 @@ fn seat(number: &str, submitted: bool) -> View<&'static str> {
 Значение передаётся строкой в `UiEvent::Input`. `FieldPurpose` задаёт браузеру подсказку для клавиатуры и автозаполнения. Доступны `Text`, `Name`, `Email`, `Phone`, `Url`, `Number`, `Decimal`, `Username`, `Password`, `NewPassword` и `OneTimeCode`. У числовых полей остаются ведущие нули. В режиме пароля введённые символы скрыты на экране. Не записывайте пароли в хранилище модели, примеры или журналы событий.
 
 `required(true)` добавляет видимую отметку и `aria-required`. Решение о сохранении принимает модель. Непустое сообщение `error` заменяет подсказку и выставляет `aria-invalid`. Подпись связана с полем через `label`, а пояснение через `aria-describedby`. Для временной блокировки используйте `.disabled(true)`. Если список полей меняется, задайте ключ каждому полю. В облегчённых Page и Stack используйте `View::field` либо `View::submit_field`.
+
+### Клавиатура и ограничения в Alpha 5
+
+```rust
+use sloy::prelude::*;
+
+fn recipient(name: &str, confirmed: bool) -> View<&'static str> {
+    FormField::new("Получатель", name, "edit")
+        .purpose(FieldPurpose::Name)
+        .capitalization(TextCapitalization::Words)
+        .autocorrect(false)
+        .read_only(confirmed)
+        .submit_label(SubmitLabel::Next)
+        .submit("next")
+        .into()
+}
+```
+
+- `submit_label` предлагает клавиатуре подпись Enter, Done, Go, Next, Previous, Search или Send. Решение о виде клавиши принимает система. Привяжите команду через `.submit(action)`. Перевод фокуса и переход к следующему шагу требуют отдельного действия.
+- `capitalization` принимает `None`, `Sentences`, `Words` и `Characters`. Для `Text` и `Name` можно задать автокоррекцию. Для остальных назначений обе подсказки отключены. Модель получает введённый текст без преобразований со стороны Sloy.
+- `max_length(n)` ограничивает новый ввод в единицах UTF-16. Например, `A😀` занимает три единицы. Значение из модели сохраняется целиком, даже когда лимит уменьшился. Проверяйте данные также в Rust. В `TestApp` попытка `fill` со слишком длинной строкой вернёт ошибку без текста ввода.
+- `read_only(true)` разрешает фокус, выделение и команду по Enter. Правка недоступна. `disabled(true)` запрещает и редактирование, и отправку. Состояние доступно через `app.control(...)?` и `app.controls()?`.
 
 ## Переходы, формы и команды
 

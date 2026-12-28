@@ -16,12 +16,20 @@ const purposes = {
   oneTimeCode: ['numeric', 'one-time-code'],
 } as const
 export type FieldPurpose = keyof typeof purposes
+export type SubmitLabel = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send'
+export type TextCapitalization = 'none' | 'sentences' | 'words' | 'characters'
 export type FormField<M> = {
   kind: 'formField'
   label: string
   value: string
   on: M
   submit?: M | null
+  submitLabel?: SubmitLabel
+  capitalization?: TextCapitalization
+  autocorrect?: boolean
+  /** Native editing limit in UTF-16 code units. The model string stays intact. */
+  maxLength?: number
+  readOnly?: boolean
   purpose?: FieldPurpose
   placeholder?: string
   hint?: string
@@ -66,6 +74,7 @@ export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>, d
   if (star.hidden !== !view.required) star.hidden = !view.required
   const blocked = disabled || !!view.disabled
   if (input.disabled !== blocked) input.disabled = blocked
+  if (input.readOnly !== !!view.readOnly) input.readOnly = !!view.readOnly
   if (input.type !== type) {
     // A reused input must never reveal an uncommitted password, even
     // when the model changes its purpose during an IME composition.
@@ -74,10 +83,18 @@ export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>, d
   }
   attr(input, 'inputmode', mode)
   attr(input, 'autocomplete', autocomplete)
-  attr(input, 'autocapitalize', natural ? (purpose === 'name' ? 'words' : null) : 'none')
-  attr(input, 'autocorrect', natural ? null : 'off')
+  const capitalization = view.capitalization ?? (purpose === 'name' ? 'words' : null)
+  attr(input, 'autocapitalize', natural ? capitalization : 'none')
+  const autocorrect = view.autocorrect == null ? null : view.autocorrect ? 'on' : 'off'
+  attr(input, 'autocorrect', natural ? autocorrect : 'off')
   attr(input, 'spellcheck', natural ? null : 'false')
-  attr(input, 'enterkeyhint', view.submit == null ? null : 'done')
+  attr(input, 'enterkeyhint', view.submitLabel ?? (view.submit == null ? null : 'done'))
+  const max = view.maxLength
+  attr(
+    input,
+    'maxlength',
+    max != null && Number.isInteger(max) && max >= 0 && max <= 65535 ? String(max) : null,
+  )
   attr(input, 'placeholder', view.placeholder || null)
   attr(input, 'aria-required', view.required ? 'true' : null)
   attr(input, 'aria-invalid', view.error ? 'true' : null)

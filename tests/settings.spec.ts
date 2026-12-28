@@ -125,3 +125,79 @@ for (const theme of ['hig', 'material3'] as const) {
     },
   )
 }
+
+test('field keyboard hints reset in place and read-only preserves focus and submission', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(document.querySelector('main')!, event => events.push(event))
+    const render = (props: Partial<import('@sloy/ui').FormField<string>> = {}) =>
+      host.update({ kind: 'formField', label: 'Код', value: '', on: 'edit', ...props })
+    render({
+      capitalization: 'characters',
+      autocorrect: false,
+      submitLabel: 'next',
+      maxLength: 3,
+      submit: 'old',
+    })
+    const input = document.querySelector('input')!
+    return { render, input, events }
+  }, './index.js')
+  const field = page.getByLabel('Код')
+  await expect(field).toHaveAttribute('enterkeyhint', 'next')
+  await expect(field).toHaveAttribute('autocapitalize', 'characters')
+  await expect(field).toHaveAttribute('autocorrect', 'off')
+  await expect(field).toHaveAttribute('maxlength', '3')
+  await field.fill('A😀')
+  await page.keyboard.type('B')
+  await expect(field).toHaveValue('A😀')
+  await model.evaluate(({ input, render }) => {
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = 'pending'
+    render({ value: 'longer than the limit', maxLength: 0, readOnly: true, submit: 'go' })
+    input.dispatchEvent(new CompositionEvent('compositionend'))
+    input.dispatchEvent(new InputEvent('input'))
+  })
+  await expect(field).toBeEnabled()
+  await expect(field).not.toBeEditable()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('longer than the limit')
+  await expect(field).toHaveAttribute('maxlength', '0')
+  await expect(field).toHaveAttribute('enterkeyhint', 'done')
+  await expect(field).not.toHaveAttribute('autocapitalize', /.*/)
+  await expect(field).not.toHaveAttribute('autocorrect', /.*/)
+  await field.press('Enter')
+  await model.evaluate(m => m.render({ purpose: 'name', autocorrect: true, submitLabel: 'search' }))
+  await expect(field).toBeEditable()
+  await expect(field).toHaveAttribute('autocapitalize', 'words')
+  await expect(field).toHaveAttribute('autocorrect', 'on')
+  await expect(field).not.toHaveAttribute('maxlength', /.*/)
+  await field.press('Enter')
+  expect(await model.evaluate(m => m.events)).toEqual([{ input: ['edit', 'A😀'] }, { action: 'go' }])
+  expect(
+    await model.evaluate(m => {
+      const result = []
+      for (const purpose of [
+        'password',
+        'newPassword',
+        'oneTimeCode',
+        'email',
+        'username',
+        'decimal',
+      ] as const) {
+        m.render({ purpose, autocorrect: true, capitalization: 'words' })
+        const field = document.querySelector('input')!
+        result.push([
+          field === m.input,
+          field.getAttribute('autocorrect'),
+          field.getAttribute('autocapitalize'),
+          field.getAttribute('spellcheck'),
+          field.getAttribute('enterkeyhint'),
+        ])
+      }
+      return result
+    }),
+  ).toEqual(Array(6).fill([true, 'off', 'none', 'false', null]))
+})

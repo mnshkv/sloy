@@ -368,12 +368,13 @@ class MountedControl<M> implements EventListenerObject {
         if (field.disabled || composing.has(field)) return
         if (event.type === 'keydown') {
           const key = event as KeyboardEvent
-          if (key.key === 'Enter' && !key.isComposing && this.submit != null) {
+          if (key.key === 'Enter' && !key.isComposing && key.keyCode !== 229 && this.submit != null) {
             key.preventDefault()
             sink({ action: this.submit })
           }
           return
         }
+        if (field.readOnly || (event as InputEvent).isComposing) return
         const value = field.value
         if (value !== this.value) {
           // The final native input and the IME fallback can arrive in either
@@ -860,7 +861,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       const input = node.input as HTMLInputElement
       const previousType = input.type
       patchFormField(input, view, node.disabled)
-      if (previousType !== input.type) composing.delete(input)
+      if (previousType !== input.type || input.readOnly || input.disabled) composing.delete(input)
       node.submit = view.submit
       node.value = view.value
       if (!composing.has(input) && input.value !== view.value) input.value = view.value

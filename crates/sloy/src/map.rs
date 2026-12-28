@@ -573,6 +573,11 @@ mod tests {
             .placeholder("000")
             .hint("From your email")
             .required(true)
+            .max_length(6)
+            .read_only(true)
+            .submit_label(crate::SubmitLabel::Go)
+            .autocorrect(false)
+            .capitalization(crate::TextCapitalization::None)
             .error("Expired")
             .disabled(true)
             .submit("verify")
@@ -583,6 +588,8 @@ mod tests {
                 "kind": "formField", "label": "Code", "value": "007",
                 "on": [42, "type"], "submit": [42, "verify"], "purpose": "oneTimeCode",
                 "placeholder": "000", "hint": "From your email", "error": "Expired",
+                "maxLength": 6, "readOnly": true, "submitLabel": "go",
+                "autocorrect": false, "capitalization": "none",
                 "required": true, "disabled": true
             })
         );
