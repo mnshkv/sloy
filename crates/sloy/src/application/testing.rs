@@ -345,6 +345,18 @@ pub enum ControlKind {
     Field,
     Toggle,
     Choice,
+    Slider,
+    Stepper,
+}
+
+/// Reachable integer bounds after applying View::step. The actual selection
+/// is available only by explicitly inspecting a control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ControlRange {
+    pub min: i32,
+    pub max: i32,
+    pub step: u32,
 }
 
 /// A read-only inventory entry. No input contents, action payloads or
@@ -365,6 +377,8 @@ pub struct ControlInfo<'a> {
     /// Native editing limit in UTF-16 code units, if specified.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<ControlRange>,
 }
 
 /// The current state of one control in the active scene. Inspection neither
@@ -384,6 +398,9 @@ pub struct ControlState<'a> {
     pub read_only: bool,
     /// Native editing limit in UTF-16 code units, if specified.
     pub max_length: Option<u16>,
+    /// Value displayed by a slider or stepper, on its configured step.
+    pub number: Option<i32>,
+    pub range: Option<ControlRange>,
 }
 
 impl<A: Application> TestApp<A> {
@@ -426,7 +443,7 @@ impl<A: Application> TestApp<A> {
         Ok(controls::list(scene))
     }
 
-    /// Read a control that tap, fill, set_checked or choose can address.
+    /// Read an active control by label, key or test ID.
     /// Disabled controls can be inspected. An ambiguous label requires
     /// Target::within, including matches across different control kinds.
     #[track_caller]
@@ -439,11 +456,17 @@ impl<A: Application> TestApp<A> {
             selection: None,
             read_only: false,
             max_length: None,
+            number: None,
+            range: None,
         };
         match binding {
             Binding::Tap(_, pressed) => state.pressed = pressed,
             Binding::Check(_, checked) => state.checked = Some(checked),
             Binding::Choice { value, .. } => state.selection = Some(value),
+            Binding::Number { value, range, .. } => {
+                state.number = Some(value);
+                state.range = Some(range);
+            }
             Binding::Field {
                 read_only,
                 max_length,
@@ -498,6 +521,79 @@ impl<A: Application> TestApp<A> {
             ));
         }
         self.input(decode(on)?, value)
+    }
+
+    /// Move a slider to an exact reachable value. An unchanged value sends
+    /// no event. Out-of-range or off-step values fail before model dispatch.
+    #[track_caller]
+    pub fn set_slider<'a>(&mut self, target: impl Into<Target<'a>>, value: i32) -> AppResult {
+        let target = target.into();
+        let Binding::Number {
+            on,
+            value: current,
+            range,
+            ..
+        } = self.binding(ControlKind::Slider, target)?
+        else {
+            unreachable!()
+        };
+        if value < range.min
+            || value > range.max
+            || !range.min.abs_diff(value).is_multiple_of(range.step)
+        {
+            return Err(format!(
+                "{}: Slider {:?} expects {}..={} with step {}",
+                std::panic::Location::caller(),
+                target.label,
+                range.min,
+                range.max,
+                range.step
+            ));
+        }
+        if value == current {
+            return Ok(());
+        }
+        self.input(decode(on)?, value.to_string())
+    }
+
+    /// Press the stepper's plus button once. A disabled button is an error.
+    #[track_caller]
+    pub fn increment<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
+        self.adjust_stepper(target.into(), true)
+    }
+
+    /// Press the stepper's minus button once. A disabled button is an error.
+    #[track_caller]
+    pub fn decrement<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
+        self.adjust_stepper(target.into(), false)
+    }
+
+    #[track_caller]
+    fn adjust_stepper(&mut self, target: Target<'_>, increment: bool) -> AppResult {
+        let Binding::Number {
+            on, value, range, ..
+        } = self.binding(ControlKind::Stepper, target)?
+        else {
+            unreachable!()
+        };
+        let next = if increment {
+            value
+                .checked_add_unsigned(range.step)
+                .filter(|n| *n <= range.max)
+        } else {
+            value
+                .checked_sub_unsigned(range.step)
+                .filter(|n| *n >= range.min)
+        };
+        let next = next.ok_or_else(|| {
+            format!(
+                "{}: Disabled stepper {} for {:?}",
+                std::panic::Location::caller(),
+                if increment { "increment" } else { "decrement" },
+                target.label
+            )
+        })?;
+        self.input(decode(on)?, next.to_string())
     }
 
     /// Choose a stable option value in a picker, segmented control or radio

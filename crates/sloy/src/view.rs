@@ -401,6 +401,8 @@ pub enum View<M> {
         value: i32,
         min: i32,
         max: i32,
+        #[serde(skip_serializing_if = "unit_step")]
+        step: u32,
         on: M,
     },
     Slider {
@@ -408,6 +410,8 @@ pub enum View<M> {
         value: i32,
         min: i32,
         max: i32,
+        #[serde(skip_serializing_if = "unit_step")]
+        step: u32,
         on: M,
     },
     #[cfg(feature = "extended-ui")]
@@ -901,6 +905,7 @@ impl<M> View<M> {
             value: value.clamp(min, max),
             min,
             max,
+            step: 1,
             on,
         }
     }
@@ -911,8 +916,18 @@ impl<M> View<M> {
             value: value.clamp(min, max),
             min,
             max,
+            step: 1,
             on,
         }
+    }
+    /// Use integer increments from the lower bound of a slider or stepper.
+    /// Zero restores unit steps. Display the closest reachable value, rounding
+    /// ties up. Reapplying the modifier always starts from the model value.
+    pub fn step(mut self, amount: u32) -> Self {
+        if let Some(Self::Stepper { step, .. } | Self::Slider { step, .. }) = self.control_mut() {
+            *step = amount.max(1);
+        }
+        self
     }
     /// A selectable, wrapping message. The copy, success and selection
     /// labels follow the same order as [Self::copyable_code].
@@ -1010,6 +1025,10 @@ impl<M> View<M> {
             _ => return Self::Keyed { key, body },
         })
     }
+}
+
+fn unit_step(step: &u32) -> bool {
+    *step <= 1
 }
 
 fn bounds(range: RangeInclusive<i32>) -> (i32, i32) {

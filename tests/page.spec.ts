@@ -551,3 +551,75 @@ for (const compact of [true, false]) {
     },
   )
 }
+
+test('sliders and steppers use the same reachable range, keyboard increments and button labels', async ({
+  page,
+}) => {
+  for (const compact of [true, false]) {
+    const entry = await loadProfile(page, compact)
+    const model = await page.evaluateHandle(async entry => {
+      const { createView }: typeof import('@sloy/ui/page') = await import(entry)
+      const events: [string, string][] = []
+      const host = createView<string>(document.querySelector('main')!, event => {
+        if ('input' in event) {
+          events.push(event.input)
+          show(Number(event.input[1]), 6)
+        }
+      })
+      const show = (value: number, step?: number, disabled = false) => {
+        const range = { min: -5, max: 10, value, step }
+        host.update({
+          kind: 'styled',
+          style: { disabled },
+          body: {
+            kind: 'card',
+            children: [
+              { kind: 'slider', label: 'Громкость', on: 'volume', ...range },
+              { kind: 'stepper', label: 'Количество', on: 'qty', ...range },
+            ],
+          },
+        })
+      }
+      show(-2, 6)
+      return { host, show, events }
+    }, entry)
+    const slider = page.getByRole('slider', { name: 'Громкость' })
+    const plus = action(page, 'Количество +6')
+    const minus = action(page, 'Количество −6')
+    await expect(slider).toHaveValue('1')
+    await expect(slider).toHaveAttribute('step', '6')
+    await expect(slider).toHaveAttribute('max', '7')
+    await expect(page.locator('output')).toHaveText('1')
+    await plus.click()
+    await expect(plus).toBeDisabled()
+    await expect(slider).toHaveValue('7')
+    await slider.press('ArrowLeft')
+    await expect(slider).toBeFocused()
+    await expect(page.locator('output')).toHaveText('1')
+    await minus.click()
+    await expect(minus).toBeDisabled()
+    await expect(slider).toHaveValue('-5')
+    await model.evaluate(m => m.show(10, 50))
+    await expect(slider).toBeDisabled()
+    await expect(action(page, 'Количество +50')).toBeDisabled()
+    await model.evaluate(m => m.show(1, 6, true))
+    await expect(plus).toBeDisabled()
+    await expect(minus).toBeDisabled()
+    await expect(slider).toBeDisabled()
+    await model.evaluate(m => m.show(4))
+    await expect(slider).toHaveAttribute('step', '1')
+    await expect(slider).toHaveValue('4')
+    await expect(slider).toBeEnabled()
+    await expect(action(page, 'Количество +1')).toBeEnabled()
+    expect(
+      await model.evaluate(m => {
+        m.host.dispose()
+        return m.events
+      }),
+    ).toEqual([
+      ['qty', '7'],
+      ['volume', '1'],
+      ['qty', '-5'],
+    ])
+  }
+})

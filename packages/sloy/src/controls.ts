@@ -9,7 +9,15 @@ type StatusAction<M> = readonly [label: string, on: M]
 export type ValueControl<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
-  | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
+  | {
+      kind: 'stepper' | 'slider'
+      label: string
+      value: number
+      min: number
+      max: number
+      step?: number
+      on: M
+    }
 export type Control<M> =
   | { kind: 'icon'; symbol: SymbolContent }
   | { kind: 'iconButton'; label: string; symbol: SymbolContent; pressed?: boolean; on: M }
@@ -121,14 +129,19 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>, disabled =
     case 'slider':
     case 'stepper': {
       const min = Math.ceil(view.min)
-      const max = Math.max(min, Math.floor(view.max))
-      const n = Math.min(max, Math.max(min, Math.round(view.value)))
+      const amount = view.step ?? 1
+      const step = Number.isInteger(amount) && amount > 0 && amount <= 0xffffffff ? amount : 1
+      // Keep the range track and the +/- buttons on the same lattice, even
+      // when the upper bound is not itself reachable from the lower bound.
+      const max = min + Math.max(0, Math.floor((view.max - min) / step)) * step
+      const n = Math.min(max, min + Math.max(0, Math.round((view.value - min) / step)) * step)
       text(first, view.label)
       if (view.kind === 'slider') {
         const input = last as HTMLInputElement
         attr(input, 'aria-label', view.label)
         attr(input, 'min', String(min))
         attr(input, 'max', String(max))
+        attr(input, 'step', String(step))
         if (input.disabled !== (disabled || min === max)) input.disabled = disabled || min === max
         if (input.value !== String(n)) input.value = String(n)
         syncSlider(input)
@@ -137,14 +150,14 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>, disabled =
         text(first.nextElementSibling!, String(n))
         const minus = last.firstElementChild as HTMLButtonElement,
           plus = last.lastElementChild as HTMLButtonElement
-        attr(minus, 'aria-label', view.label + ' −1')
-        attr(plus, 'aria-label', view.label + ' +1')
+        attr(minus, 'aria-label', view.label + ' −' + step)
+        attr(plus, 'aria-label', view.label + ' +' + step)
         const atStart = disabled || n <= min,
           atEnd = disabled || n >= max
         if (minus.disabled !== atStart) minus.disabled = atStart
         if (plus.disabled !== atEnd) plus.disabled = atEnd
-        attr(minus, 'value', String(Math.max(min, n - 1)))
-        attr(plus, 'value', String(Math.min(max, n + 1)))
+        attr(minus, 'value', String(Math.max(min, n - step)))
+        attr(plus, 'value', String(Math.min(max, n + step)))
       }
       break
     }

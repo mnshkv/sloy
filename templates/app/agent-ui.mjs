@@ -179,6 +179,11 @@ const entries = {
   mesh_gradient: ['View::mesh_gradient(160, [0x23184f, 0x15448b, 0xeb647e, 0xffbf84], false)', 'градиент'],
   progress: ['View::progress("Загрузка", 3, 10)', 'ProgressView|LinearProgressIndicator|прогресс'],
   stepper: ['View::stepper("Количество", 1, 0..=10, "count".into())', 'шаговый ввод', 'Input'],
+  step: [
+    'View::stepper("Интервал", 10, 0..=60, "minutes".into()).step(5)',
+    'stepSize|шаг значения',
+    'Input',
+  ],
   slider: ['View::slider("Громкость", 5, 0..=10, "volume".into())', 'ползунок', 'Input'],
   copyable_text: ['View::copyable_text("Текст", ' + copy + ')', 'копировать текст'],
   code: ['View::code("let x = 1;")', 'код'],
@@ -287,6 +292,9 @@ const entries = {
 const interactions = {
   search_field: 'app.fill("Фильтр", "Чай")?;',
   on_submit: 'app.submit("Город")?;',
+  stepper: 'app.increment("Количество")?;',
+  slider: 'app.set_slider("Громкость", 7)?;',
+  step: 'app.decrement("Интервал")?;',
   action_row: 'app.tap("Обновить")?;',
   navigation_row: 'app.tap("Оформление")?;',
   switch_row: 'app.set_checked("Синхронизация", true)?;',

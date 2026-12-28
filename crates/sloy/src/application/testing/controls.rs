@@ -1,6 +1,6 @@
 //! Resolve the active model projection without starting a browser or
 //! serializing a whole scene. Only the selected binding crosses the codec.
-use super::{ControlInfo, ControlKind as Kind, Selector, Target};
+use super::{ControlInfo, ControlKind as Kind, ControlRange, Selector, Target};
 use crate::{Page, Scene, View};
 
 impl Kind {
@@ -10,7 +10,31 @@ impl Kind {
             Self::Field => "field",
             Self::Toggle => "toggle",
             Self::Choice => "choice",
+            Self::Slider => "slider",
+            Self::Stepper => "stepper",
         }
+    }
+}
+
+impl ControlRange {
+    /// Mirror the browser's reachable upper bound. Work in i64 so the
+    /// difference and the rounding offset fit even for i32::MIN..=i32::MAX.
+    fn project(min: i32, max: i32, step: u32, value: i32) -> (Self, i32) {
+        let step = step.max(1);
+        let start = i64::from(min);
+        let stride = i64::from(step);
+        let count = (i64::from(max.max(min)) - start) / stride;
+        let last = (start + count * stride) as i32;
+        let offset = i64::from(value.clamp(min, last)) - start;
+        let nearest = (start + (offset + stride / 2) / stride * stride) as i32;
+        (
+            Self {
+                min,
+                max: last,
+                step,
+            },
+            nearest,
+        )
     }
 }
 
@@ -65,6 +89,12 @@ pub(super) enum Binding<'a, M> {
         error: Option<&'a str>,
     },
     Check(&'a M, bool),
+    Number {
+        kind: Kind,
+        on: &'a M,
+        value: i32,
+        range: ControlRange,
+    },
     Choice {
         on: &'a M,
         value: &'a str,
@@ -76,6 +106,7 @@ impl<M> Binding<'_, M> {
         match self {
             Self::Tap(on, _)
             | Self::Check(on, _)
+            | Self::Number { on, .. }
             | Self::Field { on, .. }
             | Self::Choice { on, .. } => on,
         }
@@ -85,6 +116,7 @@ impl<M> Binding<'_, M> {
             Self::Tap(..) => Kind::Button,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Toggle,
+            Self::Number { kind, .. } => *kind,
             Self::Choice { .. } => Kind::Choice,
         }
     }
@@ -202,6 +234,10 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             enabled,
             read_only,
             max_length,
+            range: match &binding {
+                Binding::Number { range, .. } => Some(*range),
+                _ => None,
+            },
             can_submit: enabled
                 && matches!(
                     binding,
@@ -417,6 +453,39 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             } => self.field(label, on, submit.as_ref()),
             SearchField(search) => self.field(&search.label, &search.on, search.submit.as_ref()),
             TextEditor { label, on, .. } => self.field(label, on, None),
+            Slider {
+                label,
+                on,
+                value,
+                min,
+                max,
+                step,
+            }
+            | Stepper {
+                label,
+                on,
+                value,
+                min,
+                max,
+                step,
+            } => {
+                let kind = if matches!(view, Slider { .. }) {
+                    Kind::Slider
+                } else {
+                    Kind::Stepper
+                };
+                let (range, value) = ControlRange::project(*min, *max, *step, *value);
+                self.candidate(
+                    label,
+                    Binding::Number {
+                        kind,
+                        on,
+                        range,
+                        value,
+                    },
+                    range.min == range.max,
+                );
+            }
             Toggle { label, on, checked } | Switch { label, on, checked } => {
                 self.candidate(label, Binding::Check(on, *checked), false)
             }

@@ -43,6 +43,31 @@ impl Application for Demo {
         Ok(())
     }
     fn view(&self) -> Scene<String> {
+        if self.page == "numbers" {
+            let n = self.name.parse().unwrap_or(-2);
+            return Page::new(
+                "Controls",
+                View::column([
+                    View::slider("Volume", n, -5..=10, "volume".into())
+                        .step(6)
+                        .test_id("level"),
+                    View::stepper("Quantity", n, -5..=10, "quantity".into())
+                        .key("count")
+                        .padding(4)
+                        .step(6),
+                    View::stepper("Single", 1, 1..=4, "one".into()).step(5),
+                    View::slider("Blocked", 0, 0..=10, "blocked".into()).disabled(true),
+                    View::stepper(
+                        "Extreme",
+                        self.name.parse().unwrap_or(i32::MIN),
+                        i32::MIN..=i32::MAX,
+                        "extreme".into(),
+                    )
+                    .step(u32::MAX),
+                ]),
+            )
+            .into();
+        }
         if self.page == "ids" {
             let name = if self.selected {
                 "Название"
@@ -242,6 +267,48 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+fn numeric_controls_share_limits_and_dispatch_one_decimal_input_per_change() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("numbers".into())?;
+    let slider = Target::id("level");
+    let stepper = Target::within("count", "Quantity");
+    let items = app.controls()?;
+    assert_eq!(items[0].kind, super::ControlKind::Slider);
+    assert_eq!(items[1].kind, super::ControlKind::Stepper);
+    let range = items[0].range.unwrap();
+    assert_eq!((range.min, range.max, range.step), (-5, 7, 6));
+    assert!(!serde_json::to_string(&items).unwrap().contains("number"));
+    assert_eq!(app.control(slider)?.number, Some(1));
+    assert_eq!(app.control(stepper)?.range, Some(range));
+    assert!(!app.control("Single")?.enabled);
+    assert!(app.increment("Single").is_err());
+    assert!(app.increment(slider).is_err());
+    assert!(app.set_slider("Blocked", 1).is_err());
+    assert!(app.set_slider(slider, 4).unwrap_err().contains("step 6"));
+    assert!(app.set_slider(slider, 10).is_err());
+    app.set_slider(slider, 1)?;
+    assert_eq!(app.model().events, ["numbers"]);
+    app.increment(stepper)?;
+    assert_eq!(app.model().name, "7");
+    assert!(app.increment(stepper).is_err());
+    app.decrement(stepper)?;
+    app.set_slider(slider, -5)?;
+    assert_eq!(app.model().name, "-5");
+    assert!(app.decrement(stepper).is_err());
+    assert_eq!(
+        app.model().events,
+        ["numbers", "quantity", "quantity", "volume"]
+    );
+    app.increment("Extreme")?;
+    assert_eq!(app.control("Extreme")?.number, Some(i32::MAX));
+    assert!(app.increment("Extreme").is_err());
+    app.decrement("Extreme")?;
+    assert_eq!(app.control("Extreme")?.number, Some(i32::MIN));
+    assert!(app.decrement("Extreme").is_err());
+    Ok(())
 }
 
 #[test]

@@ -399,12 +399,14 @@ impl<M> View<M> {
                 value,
                 min,
                 max,
+                step,
                 on,
             } => Stepper {
                 label,
                 value,
                 min,
                 max,
+                step,
                 on: f(on),
             },
             Slider {
@@ -412,12 +414,14 @@ impl<M> View<M> {
                 value,
                 min,
                 max,
+                step,
                 on,
             } => Slider {
                 label,
                 value,
                 min,
                 max,
+                step,
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]
@@ -500,6 +504,25 @@ mod tests {
     use crate::Transition;
     use crate::{Page, Scene, Search, View as V};
     use serde_json::json;
+
+    #[test]
+    fn steps_survive_decoration_and_mapping_and_default_to_the_original_wire() {
+        let controls = V::row([
+            V::slider("Volume", 4, -2..=10, "volume")
+                .padding(4)
+                .step(3)
+                .step(5),
+            V::stepper("Amount", 8, 1..=10, "amount").step(3),
+            V::slider("Unit", 4, 0..=8, "unit").step(5).step(0),
+        ]);
+        let wire = serde_json::to_value(controls.map(|action| (1, action))).unwrap();
+        let items = &wire["children"];
+        assert_eq!(items[0]["body"]["step"], 5);
+        assert_eq!(items[0]["body"]["value"], 4);
+        assert_eq!(items[1]["step"], 3);
+        assert_eq!(items[1]["on"], json!([1, "amount"]));
+        assert!(items[2].get("step").is_none());
+    }
 
     #[test]
     fn return_targets_the_decorated_field_and_leaves_other_bindings_alone() {

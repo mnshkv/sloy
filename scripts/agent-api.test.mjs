@@ -137,6 +137,9 @@ ${items
       submit: 'Action',
       choose: 'Input',
       fill: 'Input',
+      increment: 'Input',
+      decrement: 'Input',
+      set_slider: 'Input',
       set_checked: 'Toggle',
     }[method]
     if (method !== 'control') assert(events.includes(event), symbol)
