@@ -35,7 +35,7 @@ export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
         danger: item.destructive,
         action: () => {
           const current = model.items[index]
-          if (visible() && current && !current.disabled) send(current.on)
+          if (visible() && !el.disabled && current && !current.disabled) send(current.on)
         },
       }
     })
@@ -60,10 +60,11 @@ export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
     const items = open?.el.querySelectorAll<HTMLButtonElement>('button:enabled')
     if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0].focus()
   }
-  return (next: MenuView<M>) => {
+  return (next: MenuView<M>, blocked = false) => {
     if (
       open &&
-      (model.label !== next.label ||
+      (blocked ||
+        model.label !== next.label ||
         model.items.length !== next.items.length ||
         model.items.some((old, i) => {
           const item = next.items[i]
@@ -79,7 +80,7 @@ export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
       open.close()
     model = next
     if (el.textContent !== next.label) el.textContent = next.label
-    const disabled = !next.items.some(item => !item.disabled)
+    const disabled = blocked || !next.items.some(item => !item.disabled)
     if (el.disabled !== disabled) el.disabled = disabled
   }
 }

@@ -49,7 +49,7 @@ export type WindowRows<T, K> = ReturnType<typeof createWindowRows<T, K>>
 export function createWindowRows<T, K>(
   root: HTMLElement,
   cells: HTMLElement,
-  recycle?: (item: T, node: HTMLElement) => (() => void) | undefined,
+  recycle?: (item: T, node: HTMLElement, cell: Render<T, K>['cell']) => (() => void) | undefined,
 ) {
   let slots = new Map<K, Slot>()
   let currentSlice: WindowSlice | undefined
@@ -380,7 +380,12 @@ export function createWindowRows<T, K>(
       if (!slot || (update && !matches(slot.stamp, stamp))) {
         // A disappearing key may donate its control, but never at the
         // expense of a key that survives elsewhere in the new slice.
-        const reuse = recycle && box && !previous && !indexByKey.has(box[0]) && recycle(item, box[1].node)
+        const reuse =
+          recycle &&
+          box &&
+          !previous &&
+          !indexByKey.has(box[0]) &&
+          recycle(item, box[1].node, renderer.cell)
         if (reuse) (recycled ??= []).push(reuse)
         const node = reuse ? box[1].node : renderer.cell(item, previous?.node)
         if (node === slot?.node) slot.stamp = stamp

@@ -327,3 +327,185 @@ test('icon buttons keep names, bindings and focus when the glyph and pressed sta
   expect(await model.evaluate(m => m.events)).toEqual([{ action: 'add' }, { action: 'remove' }])
   await model.evaluate(m => m.dispose())
 })
+
+test('disabling a group covers current and future controls but preserves local restrictions', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const { wireParts }: typeof import('../packages/sloy/src/retained') = await import(
+      './retained.js' as string
+    )
+    const events: UiEvent<string>[] = []
+    const host = ui.createView<string>(document.querySelector('main')!, e => events.push(e), {
+      recycleRowButtons: true,
+    })
+    const body: View<string> = {
+      kind: 'column',
+      children: [
+        {
+          kind: 'styled',
+          style: { disabled: false },
+          body: { kind: 'button', text: 'Сохранить', on: 'save' },
+        },
+        {
+          kind: 'styled',
+          style: { disabled: true },
+          body: { kind: 'button', text: 'Удалить', on: 'delete' },
+        },
+        { kind: 'formField', label: 'Пароль', value: '', purpose: 'password', on: 'pwd', disabled: true },
+        { kind: 'field', label: 'Имя', value: 'Ирина', on: 'name' },
+        { kind: 'toggle', label: 'Запомнить', checked: true, on: 'remember' },
+        { kind: 'iconButton', label: 'Обновить', symbol: { icon: 'refresh' }, on: 'refresh' },
+        {
+          kind: 'filterChips',
+          label: 'Дни',
+          items: [{ id: 'tu', label: 'Вт', on: 'tuesday', selected: false }],
+        },
+        { kind: 'picker', label: 'Период', value: 'today', options: [['today', 'Сегодня']], on: 'period' },
+        {
+          kind: 'radioGroup',
+          label: 'Тема',
+          value: 'day',
+          options: [
+            { value: 'day', label: 'День' },
+            { value: 'night', label: 'Ночь', disabled: true },
+          ],
+          on: 'theme',
+        },
+        {
+          kind: 'segmented',
+          label: 'Вид',
+          value: 'list',
+          options: [
+            ['list', 'Список'],
+            ['grid', 'Сетка'],
+          ],
+          on: 'display',
+        },
+        { kind: 'stepper', label: 'Шаг', value: 1, min: 1, max: 3, on: 'n' },
+        { kind: 'slider', label: 'Скорость', value: 2, min: 2, max: 2, on: 'speed' },
+        { kind: 'datePicker', label: 'Дата', mode: 'date', value: '2027-01-01', on: 'date' },
+        { kind: 'colorPicker', label: 'Цвет', value: 0x112233, on: 'color' },
+        { kind: 'copyableText', text: 'Текст', copy: ['Копировать', 'Готово', 'Выделено'] },
+        { kind: 'notice', text: 'Ошибка', symbol: '!', action: ['Ещё раз', 'retry'] },
+        { kind: 'menu', label: 'Меню', items: [{ label: 'Вставить', on: 'paste' }] },
+        {
+          kind: 'disclosure',
+          label: 'Детали',
+          expanded: true,
+          on: 'more',
+          children: [{ kind: 'switch', label: 'Показывать', checked: false, on: 'show' }],
+        },
+        {
+          kind: 'styled',
+          style: { layout: { height: 160 } },
+          body: {
+            kind: 'scroll',
+            axis: 'vertical',
+            label: 'Строки',
+            children: [
+              {
+                kind: 'section',
+                rowHeight: 52,
+                title: '',
+                children: Array.from({ length: 50 }, (_, i) => ({
+                  kind: 'keyed',
+                  key: String(i),
+                  body: { kind: 'button', text: 'Пункт ' + i, on: 'row' },
+                })),
+              },
+            ],
+          },
+        },
+      ],
+    }
+    wireParts.add(body)
+    const update = (disabled: boolean) =>
+      host.update({
+        kind: 'card',
+        children: [
+          { kind: 'styled', style: { disabled }, body },
+          { kind: 'button', text: 'Назад', on: 'back' },
+        ],
+      })
+    update(false)
+    return { update, events, dispose: host.dispose }
+  }, './index.js')
+  const save = action(page, 'Сохранить')
+  const name = page.getByRole('textbox', { name: 'Имя' })
+  await expect(save).toBeEnabled()
+  const original = await name.elementHandle()
+  await action(page, 'Меню').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await model.evaluate(m => m.update(true))
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  const group = page.locator('main > .sl-card > .sl-column')
+  await expect(group.locator('button:enabled,input:enabled,textarea:enabled,select:enabled')).toHaveCount(0)
+  await expect(action(page, 'Назад')).toBeEnabled()
+  await save.evaluate(el => (el as HTMLButtonElement).click())
+  const region = group.getByRole('region', { name: 'Строки' })
+  await expect(region).toBeVisible()
+  await region.evaluate(el => (el.scrollTop = el.scrollHeight))
+  const end = action(group, 'Пункт 49')
+  await expect(end).toBeDisabled()
+  await expect(name).toBeDisabled()
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await model.evaluate(m => m.update(false))
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true)
+  await expect(name).toHaveValue('Ирина')
+  await expect(name).toBeEnabled()
+  await expect(group.locator(':disabled')).toHaveCount(5)
+  await expect(page.getByLabel('Пароль')).toBeDisabled()
+  await expect(action(page, 'Удалить')).toBeDisabled()
+  await expect(page.getByRole('radio', { name: 'Ночь' })).toBeDisabled()
+  await expect(page.getByRole('slider')).toBeDisabled()
+  await expect(action(page, 'Шаг −1')).toBeDisabled()
+  await expect(end).toBeEnabled()
+  await save.click()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'save' }])
+  await model.evaluate(m => m.dispose())
+})
+
+test('a reused window button follows the new key, action and availability together', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, e => events.push(e), { recycleRowButtons: true })
+    const show = (filter: string, disabled: boolean) =>
+      host.update({
+        kind: 'styled',
+        style: { disabled, layout: { height: 140 } },
+        body: {
+          kind: 'scroll',
+          axis: 'vertical',
+          label: 'Фильтр',
+          children: [
+            {
+              kind: 'section',
+              title: '',
+              rowHeight: 52,
+              children: Array.from({ length: 80 }, (_, i) => ({
+                kind: 'keyed',
+                key: filter + i,
+                body: { kind: 'button', text: filter + i, on: filter + i },
+              })),
+            },
+          ],
+        },
+      })
+    show('a', false)
+    const first = root.querySelector('button')!
+    show('b', true)
+    const blocked = first.disabled && first.dataset.key === 'b0'
+    first.click()
+    show('c', false)
+    const enabled = !first.disabled && first.dataset.key === 'c0'
+    first.click()
+    const same = root.querySelector('button') === first
+    host.dispose()
+    return { same, blocked, enabled, events }
+  }, './index.js')
+  expect(result).toEqual({ same: true, blocked: true, enabled: true, events: [{ action: 'c0' }] })
+})

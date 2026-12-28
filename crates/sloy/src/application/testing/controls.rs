@@ -101,6 +101,7 @@ struct Find<'a, 'q, M> {
     kind: Kind,
     matched: Option<(Binding<'a, M>, bool)>,
     ambiguous: bool,
+    disabled: bool,
     examples: Vec<&'a str>,
 }
 
@@ -114,6 +115,7 @@ pub(super) fn find<'a, M>(
         kind,
         matched: None,
         ambiguous: false,
+        disabled: false,
         examples: Vec::new(),
     };
     query.scene(scene);
@@ -147,7 +149,7 @@ impl<'a, M> Find<'a, '_, M> {
             if self.matched.is_some() {
                 self.ambiguous = true;
             } else {
-                self.matched = Some((binding, disabled));
+                self.matched = Some((binding, self.disabled || disabled));
             }
         } else if self.examples.len() < 6 && label.len() <= 128 {
             self.examples.push(label);
@@ -248,8 +250,13 @@ impl<'a, M> Find<'a, '_, M> {
                 self.view(body);
                 self.target.key = previous;
             }
-            Styled { body, .. }
-            | Padding { body, .. }
+            Styled { style, body } => {
+                let previous = self.disabled;
+                self.disabled |= style.disabled == Some(true);
+                self.view(body);
+                self.disabled = previous;
+            }
+            Padding { body, .. }
             | Retained {
                 body: Some(body), ..
             } => self.view(body),

@@ -36,7 +36,13 @@ export type Theme = {
   colors?: Partial<Record<ColorRole, ColorPair>>
 }
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
-export type ViewStyle = { name?: string; buttonStyle?: ButtonStyle; theme?: Theme; layout?: Layout }
+export type ViewStyle = {
+  name?: string
+  buttonStyle?: ButtonStyle
+  theme?: Theme
+  layout?: Layout
+  disabled?: boolean
+}
 
 const dimensions = [
   ['radius', '--sl-radius', 0, 48],

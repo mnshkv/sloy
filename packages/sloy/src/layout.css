@@ -40,6 +40,8 @@
   width: 1px;
 }
 .sl-scroll {
+  /* Windowed rows are absolutely positioned and have no intrinsic width. */
+  width: 100%;
   min-height: 0;
   overflow: hidden auto;
   scroll-padding: 3px;

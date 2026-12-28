@@ -52,7 +52,7 @@ function attr(el: Element, key: string, value: string | null) {
   else el.setAttribute(key, value)
 }
 
-export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>) {
+export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>, disabled = false) {
   const label = input.previousElementSibling!
   const text = label.firstElementChild!
   const star = label.lastElementChild as HTMLElement
@@ -64,7 +64,8 @@ export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>) {
   const message = view.error || view.hint || ''
   if (text.textContent !== view.label) text.textContent = view.label
   if (star.hidden !== !view.required) star.hidden = !view.required
-  if (input.disabled !== !!view.disabled) input.disabled = !!view.disabled
+  const blocked = disabled || !!view.disabled
+  if (input.disabled !== blocked) input.disabled = blocked
   if (input.type !== type) {
     // A reused input must never reveal an uncommitted password, even
     // when the model changes its purpose during an IME composition.

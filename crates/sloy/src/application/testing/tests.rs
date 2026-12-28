@@ -43,6 +43,25 @@ impl Application for Demo {
         Ok(())
     }
     fn view(&self) -> Scene<String> {
+        if self.page == "saving" {
+            return Page::new(
+                "Save",
+                View::column([
+                    View::card([
+                        View::submit_field("Name", "", "edit".into(), "send".into()),
+                        View::toggle("Draft", false, "draft".into()),
+                        View::picker("Option", "a", [("a", "A"), ("b", "B")], "pick".into()),
+                        View::button("Send", "send".into())
+                            .disabled(false)
+                            .key("submit"),
+                        View::button("Delete", "delete".into()).disabled(true),
+                    ])
+                    .disabled(!self.selected),
+                    View::switch("Ready", self.selected, "ready".into()),
+                ]),
+            )
+            .into();
+        }
         if self.page == "choices" {
             let mut content = vec![
                 View::picker(
@@ -180,6 +199,32 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+fn inherited_availability_applies_to_only_the_current_subtree() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("saving".into())?;
+    for result in [
+        app.fill("Name", "changed"),
+        app.submit("Name"),
+        app.tap(Target::within("submit", "Send")),
+        app.set_checked("Draft", true),
+        app.choose("Option", "b"),
+    ] {
+        assert!(result.unwrap_err().contains("Disabled"));
+    }
+    assert_eq!(app.model().events, ["saving"]);
+    app.set_checked("Ready", true)?;
+    assert!(app.tap("Delete").unwrap_err().contains("Disabled"));
+    app.fill("Name", "text")?;
+    app.choose("Option", "b")?;
+    app.tap("Send")?;
+    assert_eq!(
+        app.model().events,
+        ["saving", "ready", "edit", "pick", "send"]
+    );
+    Ok(())
 }
 
 #[test]

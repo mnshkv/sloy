@@ -126,6 +126,8 @@ pub struct ViewStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<Box<crate::Layout>>,
 }
 
@@ -207,6 +209,13 @@ impl<M> View<M> {
     /// Change a button's presentation without changing its action or key.
     pub fn button_style(self, value: ButtonStyle) -> Self {
         self.styled(|style| style.button_style = Some(value))
+    }
+
+    /// Disable controls in this view and its descendants without hiding them.
+    /// An enabled child cannot override a disabled ancestor. Local restrictions
+    /// such as a disabled option or the limit of a stepper still apply.
+    pub fn disabled(self, disabled: bool) -> Self {
+        self.styled(|style| style.disabled = Some(disabled))
     }
 }
 

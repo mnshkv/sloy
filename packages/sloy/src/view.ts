@@ -94,6 +94,7 @@ type WindowHost<M> = (
   cells: HTMLElement,
   children: View<M>[],
   rowHeight: number,
+  disabled: boolean,
   measureRows?: boolean,
   slice?: WindowSlice,
   previousRows?: readonly unknown[],
@@ -122,6 +123,7 @@ type Mounted<M> = {
   key?: string
   interacted?: boolean
   wasRetained?: boolean
+  disabled?: boolean
   input?: HTMLInputElement | HTMLSelectElement
   style?: StyleState
   children?: Mounted<M>[]
@@ -130,8 +132,8 @@ type Mounted<M> = {
   on?: M
   submit?: M | null
   value?: string
-  menu?: (view: MenuView<M>) => void
-  chips?: (items: readonly FilterChip<M>[]) => void
+  menu?: (view: MenuView<M>, disabled?: boolean) => void
+  chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
 const composing = new WeakSet<TextControl>()
@@ -303,6 +305,7 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
 // The mounted control is also its listener. All instances share handleEvent
 // and a recycled control always reads its current binding.
 class MountedControl<M> implements EventListenerObject {
+  declare disabled?: boolean
   on?: M
   text?: string
   selected?: boolean
@@ -319,6 +322,7 @@ class MountedControl<M> implements EventListenerObject {
   ) {}
 
   handleEvent(event: Event) {
+    if (this.disabled) return
     const { kind, sink, el, on } = this
     switch (kind) {
       case 'iconButton':
@@ -436,7 +440,7 @@ function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
     case 'notice': {
       const button = el.lastElementChild as HTMLButtonElement
       button.onclick = () => {
-        if (!button.hidden) sink({ action: node.on! })
+        if (!button.hidden && !button.disabled) sink({ action: node.on! })
       }
       break
     }
@@ -446,13 +450,16 @@ function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
       break
     case 'disclosure': {
       const header = el.firstElementChild as HTMLButtonElement
-      header.onclick = () => sink({ toggle: [node.on!, !node.selected] })
+      header.onclick = () => {
+        if (!node.disabled) sink({ toggle: [node.on!, !node.selected] })
+      }
       break
     }
     case 'colorPicker': {
       const swatch = el.children[1] as HTMLInputElement
       const hex = el.lastElementChild as HTMLInputElement
       const accept = (value: string) => {
+        if (node.disabled) return
         nativeEdit(el)
         sink({ input: [node.on!, value] })
       }
@@ -512,7 +519,7 @@ function patchChildren<M>(
       // Only immutable rows from a successfully applied Wasm frame can
       // share their identity. Native edits clear that frame up the tree.
       if (lastRows && lastRows[i] === children[i]) continue
-      const child = patch(children[i], sink, old[i], host)
+      const child = patch(children[i], sink, old[i], host, node.disabled)
       if (child !== old[i]) (replaced ??= old.slice())[i] = child
     }
     if (replaced) {
@@ -539,7 +546,7 @@ function patchChildren<M>(
   }
   const next = children.map((child, i) => {
     const previous = child.kind === 'keyed' ? keyed?.get(child.key) : old?.[i]
-    return patch(child, sink, previous, host)
+    return patch(child, sink, previous, host, node.disabled)
   })
   reconcileChildren(
     parent,
@@ -553,6 +560,7 @@ function patch<M>(
   sink: Sink<M>,
   previous: Mounted<M> | undefined,
   host: ViewHost<M>,
+  parentDisabled = false,
 ): Mounted<M> {
   const element = tree.kind === 'keyed' ? tree.body : tree
   const view = element.kind === 'styled' ? element.body : element
@@ -574,8 +582,26 @@ function patch<M>(
   if (element.kind === 'styled') node.style = patchStyle(el, node.style, element.style)
   else if (node.style) node.style = patchStyle(el, node.style)
   const retained = wireParts.has(view)
+  const disabled = parentDisabled || (element.kind === 'styled' && element.style.disabled === true)
+  const changed = disabled !== !!node.disabled
+  if (changed) {
+    node.disabled = disabled
+    // Native controls keep their semantics and leave the tab order. Compound
+    // controls combine this flag with their own restrictions in their patch.
+    const control = node.input ?? el
+    if (
+      'disabled' in control &&
+      view.kind !== 'formField' &&
+      view.kind !== 'slider' &&
+      view.kind !== 'menu'
+    )
+      control.toggleAttribute('disabled', disabled)
+  }
   // Only retained boundaries can have an entry. Native edits remove it
   // from the map, so the hint alone never authorizes skipping a patch.
+  // A change to inherited availability invalidates the entire child walk,
+  // including retained columns whose rows are otherwise identical.
+  if (changed && node.wasRetained) applied.delete(el)
   const last = node.wasRetained ? applied.get(el) : undefined
   if (retained && last === view) return node
   if (last) applied.delete(el)
@@ -585,7 +611,7 @@ function patch<M>(
     case 'progress':
     case 'stepper':
     case 'slider':
-      patchValue(el, view)
+      patchValue(el, view, disabled)
       break
     case 'spacer':
       break
@@ -617,6 +643,7 @@ function patch<M>(
         el.lastElementChild as HTMLElement,
         view.children,
         view.rowHeight,
+        disabled,
         view.measureRows,
         {
           start: view.start,
@@ -642,7 +669,7 @@ function patch<M>(
         el.firstElementChild!.textContent = node.text = view.title ?? ''
       const parent = section ? (el.lastElementChild as HTMLElement) : el
       if (section && host.windowed && view.rowHeight !== undefined)
-        host.windowed(parent, view.children, view.rowHeight, view.measureRows)
+        host.windowed(parent, view.children, view.rowHeight, disabled, view.measureRows)
       else
         patchChildren(
           parent,
@@ -776,7 +803,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'formField': {
       const input = node.input as HTMLInputElement
       const previousType = input.type
-      patchFormField(input, view)
+      patchFormField(input, view, node.disabled)
       if (previousType !== input.type) composing.delete(input)
       node.submit = view.submit
       node.value = view.value
@@ -809,20 +836,20 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
         handle = host.options.editor(el, value => sink({ input: [node.on!, value] }))
         editors.set(el, handle)
       }
-      handle.update(view)
+      handle.update(node.disabled ? { ...view, autofocus: false, readOnly: true } : view)
       break
     }
     case 'menu':
-      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view)
+      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view, node.disabled)
       break
     case 'filterChips':
-      node.chips!(view.items)
+      node.chips!(view.items, node.disabled)
       patchControl(el, view)
       break
     case 'emptyState':
     case 'notice':
       node.on = view.action?.[1]
-      patchControl(el, view)
+      patchControl(el, view, node.disabled)
       break
     case 'radioGroup':
     case 'icon':
@@ -835,10 +862,11 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'code':
     case 'segmented':
     case 'destination':
-      patchControl(el, view)
+      patchControl(el, view, node.disabled)
       break
     case 'disclosure': {
       const button = el.firstElementChild as HTMLButtonElement
+      if (button.disabled !== !!node.disabled) button.disabled = !!node.disabled
       const panel = el.lastElementChild as HTMLElement
       if (node.text !== view.label) button.textContent = node.text = view.label
       if (node.selected !== view.expanded) {
@@ -868,6 +896,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'colorPicker': {
       const swatch = el.children[1] as HTMLInputElement
       const hex = el.lastElementChild as HTMLInputElement
+      if (swatch.disabled !== !!node.disabled) swatch.disabled = hex.disabled = !!node.disabled
       const changed = node.text !== view.label
       if (changed) {
         el.firstElementChild!.textContent = node.text = view.label
@@ -921,7 +950,7 @@ export function createViewHost<M>(
   function protect(this: HTMLElement) {
     controls.get(this)!.interacted = true
   }
-  function recycle(item: View<M>, el: HTMLElement) {
+  function recycle(item: View<M>, el: HTMLElement, cell: (item: View<M>, el: HTMLElement) => HTMLElement) {
     const node = controls.get(el)
     if (
       node?.kind !== 'button' ||
@@ -935,14 +964,14 @@ export function createViewHost<M>(
     // Do not change a key until the other row renderers have succeeded.
     return () => {
       el.setAttribute('data-key', (node.key = item.key))
-      patch(item, sink, node, rowHost)
+      cell(item, el)
     }
   }
   const renderRow = {
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
     canReparent: (el: HTMLElement) => controls.get(el)?.kind === 'button',
-    cell: (item: View<M>, previous?: HTMLElement) => {
-      const row = patch(item, sink, previous && controls.get(previous), rowHost)
+    cell: (item: View<M>, previous?: HTMLElement, disabled = false) => {
+      const row = patch(item, sink, previous && controls.get(previous), rowHost, disabled)
       if (previous !== row.el) {
         controls.set(row.el, row)
         if (recycleRowButtons && row.kind === 'button')
@@ -951,7 +980,11 @@ export function createViewHost<M>(
       return row.el
     },
   }
-  const windowed: WindowHost<M> = (cells, children, height, measureRows, slice, previousRows) => {
+  const disabledRows = {
+    ...renderRow,
+    cell: (item: View<M>, previous?: HTMLElement) => renderRow.cell(item, previous, true),
+  }
+  const windowed: WindowHost<M> = (cells, children, height, disabled, measureRows, slice, previousRows) => {
     lists ??= new Map()
     let list = lists.get(cells)
     if (!list) {
@@ -963,7 +996,7 @@ export function createViewHost<M>(
       list = createWindowRows(scroller, cells, recycleRowButtons ? recycle : undefined)
       lists.set(cells, list)
     }
-    list.set(children, renderRow, height, 6, slice, measureRows, previousRows)
+    list.set(children, disabled ? disabledRows : renderRow, height, 6, slice, measureRows, previousRows)
   }
   const host: ViewHost<M> = {
     extensions,

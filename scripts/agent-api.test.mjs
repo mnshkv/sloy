@@ -65,7 +65,9 @@ test('every agent UI example type-checks with only the selected Cargo features',
   const manifest = readFileSync(join(template, 'Cargo.toml'), 'utf8')
   cpSync(join(template, 'Cargo.lock'), join(dir, 'Cargo.lock'))
   const source = join(dir, 'src')
-  cpSync(resolve(root, '..'), join(dir, 'vendor/sloy'), { recursive: true })
+  cpSync(root, join(dir, 'vendor/sloy/src'), { recursive: true })
+  cpSync(resolve(root, '../Cargo.toml'), join(dir, 'vendor/sloy/Cargo.toml'))
+  cpSync(resolve(root, '../../../LICENSE'), join(dir, 'LICENSE'))
   for (const profile of ['full', 'page', 'stack', 'stack-images']) {
     const features =
       profile === 'full'

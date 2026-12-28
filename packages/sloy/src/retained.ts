@@ -103,6 +103,9 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
             ? { ...part.style.layout, ...view.style.layout }
             : undefined
         view.style = { ...part.style, ...view.style }
+        // A retained component is a separate subtree. Keep its own disabled
+        // state even when a surrounding group has just become available.
+        if (part.style.disabled) view.style.disabled = true
         if (layout) view.style.layout = layout
         view.body = part.body
       } else view.body = part

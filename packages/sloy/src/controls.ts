@@ -93,7 +93,7 @@ export function valueElement(kind: ValueControl<never>['kind']): HTMLElement {
   }
 }
 
-export function patchValue<M>(el: HTMLElement, view: ValueControl<M>) {
+export function patchValue<M>(el: HTMLElement, view: ValueControl<M>, disabled = false) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
@@ -129,7 +129,7 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>) {
         attr(input, 'aria-label', view.label)
         attr(input, 'min', String(min))
         attr(input, 'max', String(max))
-        if (input.disabled !== (min === max)) input.disabled = min === max
+        if (input.disabled !== (disabled || min === max)) input.disabled = disabled || min === max
         if (input.value !== String(n)) input.value = String(n)
         syncSlider(input)
       } else {
@@ -139,8 +139,8 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>) {
           plus = last.lastElementChild as HTMLButtonElement
         attr(minus, 'aria-label', view.label + ' −1')
         attr(plus, 'aria-label', view.label + ' +1')
-        const atStart = n <= min,
-          atEnd = n >= max
+        const atStart = disabled || n <= min,
+          atEnd = disabled || n >= max
         if (minus.disabled !== atStart) minus.disabled = atStart
         if (plus.disabled !== atEnd) plus.disabled = atEnd
         attr(minus, 'value', String(Math.max(min, n - 1)))
@@ -215,7 +215,11 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
 
 type Option = { value: string; title: string; el: HTMLButtonElement }
 const segments = new WeakMap<HTMLElement, Option[]>()
-function radioChoices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'radioGroup' }>) {
+function radioChoices(
+  el: HTMLElement,
+  model: Extract<Control<unknown>, { kind: 'radioGroup' }>,
+  blocked: boolean,
+) {
   const seen = new Set<string>()
   for (const { value } of model.options) {
     if (seen.has(value)) throw new Error('Duplicate radio value: ' + value)
@@ -243,7 +247,7 @@ function radioChoices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 
     if (detail) attr(button, 'aria-describedby', description.id)
     else if (button.hasAttribute('aria-describedby')) button.removeAttribute('aria-describedby')
     attr(button, 'aria-checked', String(value === model.value))
-    if (button.disabled !== disabled) button.disabled = disabled
+    if (button.disabled !== (blocked || disabled)) button.disabled = blocked || disabled
     return { value, title: label, el: button }
   })
   // Keep the selected value visible even if it has become unavailable.
@@ -264,7 +268,11 @@ function radioChoices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 
   if (wasFocused && !enabled.some(item => item.el === active)) tab?.el.focus({ preventScroll: true })
 }
 
-function choices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'segmented' }>) {
+function choices(
+  el: HTMLElement,
+  model: Extract<Control<unknown>, { kind: 'segmented' }>,
+  disabled: boolean,
+) {
   const old = segments.get(el)
   const changed =
     !old ||
@@ -295,6 +303,7 @@ function choices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'segm
   el.toggleAttribute('data-empty', current < 0)
   variable(el, '--sl-choice', String(Math.max(current, 0)))
   for (const [i, option] of options!.entries()) {
+    if (option.el.disabled !== disabled) option.el.disabled = disabled
     attr(option.el, 'aria-checked', String(i === current))
     const tab = i === Math.max(current, 0) ? 0 : -1
     if (option.el.tabIndex !== tab) option.el.tabIndex = tab
@@ -311,9 +320,9 @@ export function bindChips<M>(el: HTMLElement, toggle: (on: M, checked: boolean) 
   el.onclick = event => {
     const target = event.target instanceof Element ? event.target.closest('button') : null
     const chip = target && models.get(target.value)
-    if (chip && !chip.disabled) toggle(chip.on, !chip.selected)
+    if (chip && !target.disabled && !chip.disabled) toggle(chip.on, !chip.selected)
   }
-  return (items: readonly FilterChip<M>[]) => {
+  return (items: readonly FilterChip<M>[], disabled = false) => {
     const next = new Map(items.map(item => [item.id, item]))
     if (next.size !== items.length || next.has('')) throw new Error('Expected unique filter ids')
     const focused = document.activeElement
@@ -324,7 +333,8 @@ export function bindChips<M>(el: HTMLElement, toggle: (on: M, checked: boolean) 
         buttons.set(item.id, button)
       }
       attr(button, 'aria-pressed', String(item.selected))
-      if (button.disabled !== !!item.disabled) button.disabled = !!item.disabled
+      const blocked = disabled || !!item.disabled
+      if (button.disabled !== blocked) button.disabled = blocked
       text(button.firstElementChild!, item.label)
       return button
     })
@@ -437,7 +447,7 @@ function patchCopyable(el: HTMLElement, view: Copyable) {
   }
 }
 
-export function patchControl<M>(el: HTMLElement, view: Control<M>) {
+export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = false) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
@@ -452,7 +462,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       setSymbol(first, view.symbol)
       break
     case 'radioGroup':
-      radioChoices(el, view)
+      radioChoices(el, view, disabled)
       break
     case 'filterChips':
       attr(el, 'aria-label', view.label)
@@ -464,6 +474,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       if (view.kind === 'emptyState') text(el.children[2], view.detail)
       text(last, view.action?.[0] ?? '')
       last.toggleAttribute('hidden', !view.action)
+      last.toggleAttribute('disabled', disabled)
       break
     case 'label':
       setSymbol(first, view.symbol)
@@ -489,6 +500,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
     case 'copyableText':
     case 'code':
       patchCopyable(el, view)
+      if (view.copy) el.lastElementChild!.toggleAttribute('disabled', disabled)
       break
     case 'destination':
       if (view.selected) attr(el, 'aria-current', 'page')
@@ -501,7 +513,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
       else if (el.hasAttribute('aria-description')) el.removeAttribute('aria-description')
       break
     case 'segmented':
-      choices(el, view)
+      choices(el, view, disabled)
       break
   }
 }
