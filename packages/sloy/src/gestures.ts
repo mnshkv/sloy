@@ -1,8 +1,11 @@
 import { backOwner } from './back.js'
 import type { Anchor } from './surfaces.js'
-const edge = 28
+export const edge = 28
+const panThreshold = 7
 type Pan = {
   start?: (touch: Touch) => boolean
+  /** Decline an unsupported edge before cancelling native scrolling. */
+  claim?: (distance: number) => boolean
   move: (distance: number) => void
   finish: (distance: number, velocity: number, cancelled: boolean) => void
   direction?: 'left' | 'right'
@@ -28,8 +31,11 @@ export function panX(node: HTMLElement, handlers: Pan) {
     if (width !== window.innerWidth) abortPan()
   }
   const end = (cancel: boolean) => {
+    if (!maybe) return
+    window.removeEventListener('touchstart', abortPan, true)
     window.removeEventListener('resize', resize)
     window.removeEventListener('pagehide', abortPan)
+    window.removeEventListener('blur', abortPan)
     const wasActive = active
     active = maybe = false
     if (!wasActive) return
@@ -46,8 +52,12 @@ export function panX(node: HTMLElement, handlers: Pan) {
       maybe = handlers.start?.(point) ?? true
       if (!maybe) return
       width = window.innerWidth
+      // A second touch can start and end on a different row. In that
+      // case the original element never receives a multi-touch event.
+      window.addEventListener('touchstart', abortPan, { passive: true, capture: true })
       window.addEventListener('resize', resize)
       window.addEventListener('pagehide', abortPan)
+      window.addEventListener('blur', abortPan)
       x = prev = point.clientX
       y = point.clientY
       time = performance.now()
@@ -67,11 +77,12 @@ export function panX(node: HTMLElement, handlers: Pan) {
         dx = p.clientX - x,
         dy = p.clientY - y
       if (!active) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < panThreshold) return
         if (
           Math.abs(dy) * 1.15 >= Math.abs(dx) ||
           (handlers.direction === 'right' && dx < 0) ||
-          (handlers.direction === 'left' && dx > 0)
+          (handlers.direction === 'left' && dx > 0) ||
+          (handlers.claim && (!e.cancelable || !handlers.claim(dx)))
         ) {
           end(true)
           return
@@ -121,6 +132,15 @@ let opened: (() => void) | null = null
 export function closeSwipe() {
   opened?.()
   opened = null
+}
+
+/** Share the open tray with imperative collections and edge navigation. */
+export function claimSwipe(reset: () => void) {
+  if (opened !== reset) closeSwipe()
+  opened = reset
+  return () => {
+    if (opened === reset) opened = null
+  }
 }
 
 /** An optional action tray is created once, only when horizontal dragging
@@ -265,14 +285,20 @@ export function backSwipe(
 /** Present one contextual command menu from touch, pen, mouse or a keyboard.
  * Do not claim a pan, text selection, a second finger or a cancelled touch.
  * Event listeners belong to the element, never to a per-row global listener. */
-export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void, delay = 470) {
+export function contextActions(
+  node: HTMLElement,
+  open: (anchor: Anchor) => void,
+  delay = 470,
+  accepts?: (target: EventTarget | null) => boolean,
+) {
   const controller = new AbortController(),
     { signal } = controller
   let timer: ReturnType<typeof setTimeout> | undefined,
-    hold: { id: number; x: number; y: number } | undefined
+    hold: { id: number; x: number; y: number; listeners: AbortController } | undefined
   let suppressUntil = 0
   const clear = () => {
     clearTimeout(timer)
+    hold?.listeners.abort()
     hold = undefined
   }
   const show = (anchor: Anchor) => {
@@ -291,7 +317,13 @@ export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void
     event => {
       clear()
       suppressUntil = 0
-      if (event.pointerType === 'mouse' || !event.isPrimary || event.button !== 0) return
+      if (
+        event.pointerType === 'mouse' ||
+        !event.isPrimary ||
+        event.button !== 0 ||
+        (accepts && !accepts(event.target))
+      )
+        return
       const x = event.clientX,
         y = event.clientY
       if (
@@ -299,7 +331,16 @@ export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void
         (event.target instanceof Element && event.target.closest('input,textarea,video,audio'))
       )
         return
-      hold = { x, y, id: event.pointerId }
+      // A second finger may land on a different row. Watch only for the
+      // lifetime of this particular hold, never once per mounted row.
+      const listeners = new AbortController()
+      const pending = { signal: listeners.signal, capture: true, passive: true }
+      hold = { x, y, id: event.pointerId, listeners }
+      document.addEventListener('pointerdown', clear, pending)
+      document.addEventListener('scroll', clear, pending)
+      window.addEventListener('pagehide', clear, pending)
+      window.addEventListener('blur', clear, { signal: listeners.signal })
+      window.addEventListener('resize', clear, pending)
       timer = setTimeout(() => show({ x, y }), delay)
     },
     { signal, passive: true },
@@ -309,7 +350,8 @@ export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void
     event => {
       if (
         hold &&
-        (hold.id !== event.pointerId || Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 9)
+        (hold.id !== event.pointerId ||
+          Math.hypot(event.clientX - hold.x, event.clientY - hold.y) >= panThreshold)
       )
         clear()
     },
@@ -321,6 +363,7 @@ export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void
   node.addEventListener(
     'contextmenu',
     event => {
+      if (event.defaultPrevented || (accepts && !accepts(event.target))) return
       event.preventDefault()
       if (performance.now() < suppressUntil) return
       show(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : node)
@@ -330,6 +373,7 @@ export function contextActions(node: HTMLElement, open: (anchor: Anchor) => void
   node.addEventListener(
     'keydown',
     event => {
+      if (event.defaultPrevented || event.isComposing || (accepts && !accepts(event.target))) return
       if (!event.repeat && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
         event.preventDefault()
         show(node)

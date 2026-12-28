@@ -3,6 +3,7 @@ import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
+import { bindActions, type ActionGroup } from './actions.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 import { listRowElement, patchListRow, type ListRow } from './list-row.js'
 export type { MenuAction } from './action-menu.js'
@@ -91,6 +92,7 @@ type ExtendedView<M> =
   | FormField<M>
   | Picture
   | MenuView<M>
+  | ({ kind: 'actions'; body: View<M> } & ActionGroup<M>)
   | DocumentView<M>
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
   | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
@@ -148,6 +150,7 @@ type Mounted<M> = {
   value?: string
   search?: ReturnType<typeof pageSearch<M>>
   menu?: (view: MenuView<M>, disabled?: boolean) => void
+  actions?: ReturnType<typeof bindActions<M>>
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
@@ -185,6 +188,8 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'actions':
+      return h('div', { class: 'sl-actions', role: 'group' })
     case 'actionRow':
     case 'switchRow':
     case 'infoRow':
@@ -852,6 +857,12 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'actions': {
+      const group = (node.actions ??= bindActions<M>(el, action => sink({ action })))
+      patchChildren(group.content, node, [view.body], sink, host)
+      group.update(view, !!node.children![0].disabled)
+      break
+    }
     case 'actionRow':
     case 'switchRow':
     case 'infoRow':

@@ -2,11 +2,13 @@ import { button, h } from './dom.js'
 import { visibleTrigger } from './back.js'
 import { reconcileChildren } from './reconcile.js'
 import { menu, type MenuItem } from './surfaces.js'
+import type { Shortcut } from './shortcuts.js'
 
 /** Placements express intent. The bar decides spacing and compression. */
 export type Placement = 'navigation' | 'confirmation' | 'primary' | 'secondary' | 'bottom' | 'compose'
 export type ToolbarItem = {
   button: HTMLButtonElement
+  shortcut?: Shortcut
   placement: Placement
   priority?: number
   /** Keep this action in the menu even when there is room on the bar. */
@@ -150,8 +152,11 @@ export class Toolbar {
     // the user saw and check the lifetime of the bar that owns them.
     const commands = this.overflow
     const available = () => visibleTrigger(this.el)
-    const extra = commands.map(({ button: b, overflow }): MenuItem => ({
+    const extra = commands.map(({ button: b, overflow, shortcut }): MenuItem => ({
       text: b.getAttribute('aria-label') || b.title,
+      actionId: b.dataset.slAction,
+      shortcut,
+      selected: b.hasAttribute('aria-pressed') ? b.getAttribute('aria-pressed') === 'true' : undefined,
       icon:
         b.querySelector('svg')?.cloneNode(true) ??
         (b.textContent && b.textContent.length <= 3

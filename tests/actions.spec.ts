@@ -1,0 +1,725 @@
+import { action, duo, expect, gesture, openRuntime, test } from './ui-fixtures'
+import type { ActionItem, Page as SloyPage, Scene, Tool, View } from '@sloy/ui'
+import type { Locator, Page } from '@playwright/test'
+
+type UI = typeof import('@sloy/ui')
+test.use({ ...duo, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+
+type Options = {
+  version?: number
+  reorder?: boolean
+  disabled?: boolean
+  blockPin?: boolean
+  rename?: boolean
+  noItems?: boolean
+  sheet?: boolean
+  stack?: boolean
+  noRows?: boolean
+  many?: boolean
+  duplicate?: boolean
+  windowed?: boolean
+  compactRow?: boolean
+  localized?: boolean
+  appearance?: 'hig' | 'material3'
+}
+async function inbox(page: Page) {
+  return page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const css = document.createElement('link')
+    css.rel = 'stylesheet'
+    css.href = 'themes.css'
+    await new Promise<void>(resolve => {
+      css.onload = () => resolve()
+      document.head.append(css)
+    })
+    const events: string[] = []
+    const scene = createScene<string>(
+      root,
+      e => {
+        if ('action' in e) events.push(e.action)
+      },
+      { externalBack: true },
+    )
+    const render = (options: Options = {}) => {
+      const { version = 1, appearance = 'hig' } = options
+      const label = options.rename ? 'Закрепить' : 'Pin'
+      const row = (id: string): View<string> => {
+        const items: ActionItem<string>[] = [
+          {
+            id: 'pin',
+            label,
+            on: 'pin.' + id + '.' + version,
+            symbol: { icon: 'pin' },
+            selected: true,
+            disabled: !!options.blockPin,
+            swipe: 'leading',
+            shortcut: { key: 'k', shift: true },
+          },
+          { id: 'move', label: 'Move', on: 'move.' + id, disabled: true, swipe: 'trailing' },
+          {
+            id: 'delete',
+            label: 'Delete',
+            on: 'delete.' + id + '.' + version,
+            symbol: { icon: 'trash' },
+            destructive: true,
+            swipe: 'trailing',
+          },
+          { id: 'share', label: 'Share', on: 'share.' + id, symbol: { icon: 'share' } },
+        ]
+        if (options.many) {
+          for (let n = 0; n < 5; n++)
+            items.push({ id: 'extra' + n, label: 'Extra ' + n, swipe: 'trailing', on: 'extra' + n })
+        }
+        if (options.duplicate)
+          items.push({ id: 'more', label: 'Conflict', on: 'bad', shortcut: { key: 'K', shift: true } })
+        if (options.localized) {
+          items.push(
+            { id: 'cyrillic', label: 'Личное', on: 'local', shortcut: { key: 'л', shift: true } },
+            { id: 'one', label: 'Первая', on: 'one', shortcut: { key: '1', shift: true } },
+          )
+        }
+        return {
+          kind: 'keyed',
+          key: id,
+          body: {
+            kind: 'actions',
+            label: 'Actions ' + id,
+            items: options.noItems ? [] : items,
+            body: options.compactRow
+              ? { kind: 'button', text: 'Open ' + id, on: 'open.' + id }
+              : { kind: 'actionRow', title: 'Open ' + id, subtitle: 'Private ' + id, on: 'open.' + id },
+          },
+        }
+      }
+      const body: View<string> = {
+        kind: 'styled',
+        style: { disabled: !!options.disabled },
+        body: options.windowed
+          ? {
+              kind: 'section',
+              title: '',
+              rowHeight: 80,
+              children: Array.from({ length: 120 }, (_, i) => row(String(i))),
+            }
+          : {
+              kind: 'list',
+              children: options.noRows ? [] : (options.reorder ? ['b', 'a'] : ['a', 'b']).map(row),
+            },
+      }
+      const tools: Tool<string>[] = [
+        {
+          id: 'global',
+          placement: 'primary',
+          label: options.rename ? 'Обновить' : 'Global',
+          symbol: { icon: 'refresh' },
+          on: 'global.' + version,
+          selected: !!options.rename,
+          shortcut: { key: 'k', shift: true },
+        },
+        {
+          id: 'archive',
+          placement: 'secondary',
+          label: 'Archive',
+          menuOnly: true,
+          symbol: { icon: 'folder' },
+          on: 'archive.' + version,
+          shortcut: { key: 'b', alt: true },
+          destructive: true,
+        },
+      ]
+      const list: SloyPage<string> = { title: 'Inbox', body, toolbar: tools }
+      const base: Scene<string> = options.stack
+        ? {
+            kind: 'stack',
+            back: 'back',
+            pages: [
+              { id: 'root', page: { title: 'Home', body: { kind: 'text', text: 'Hello' } } },
+              { id: 'list', page: list },
+            ],
+          }
+        : { kind: 'page', ...list }
+      const screen: Scene<string> = options.sheet
+        ? {
+            kind: 'presented',
+            base,
+            sheet: { id: 'editor', title: 'Edit', cancel: 'cancel', confirm: 'save', body: row('modal') },
+          }
+        : base
+      scene.update({ kind: 'themed', theme: { name: appearance }, base: screen })
+    }
+    render()
+    return { scene, render, events }
+  }, './index.js')
+}
+const group = (page: Page, id = 'a') => page.locator('.sl-actions[data-key="' + id + '"]')
+const tray = (row: Locator) => row.locator(':scope > .sl-action-tray')
+const pan = (row: Locator, distance: number) =>
+  gesture(row.locator('.sl-action-content'), distance, 0, 'touchend', 140)
+
+for (const appearance of ['hig', 'material3'] as const) {
+  test(
+    appearance + ' · context, More and keyboard share the latest action after a keyed reorder',
+    async ({ page }) => {
+      const model = await inbox(page)
+      await model.evaluate((m, appearance) => m.render({ appearance }), appearance)
+      const row = group(page)
+      const original = await row.elementHandle()
+      const more = action(row, 'Actions a')
+      const open = action(page, 'Open a')
+      await expect(more).toHaveAttribute('aria-haspopup', 'menu')
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      await expect(open).toHaveAccessibleDescription('Private a')
+      await expect(row.locator('button button')).toHaveCount(0)
+      await expect(tray(row)).toHaveCount(0)
+      await open.tap()
+      await open.click({ button: 'right' })
+      const menu = page.getByRole('menu', { name: 'Actions a' })
+      const pin = menu.getByRole('menuitemcheckbox', { name: 'Pin' })
+      await expect(pin).toBeChecked()
+      await expect(pin).toHaveAttribute('data-sl-action', 'pin')
+      await expect(pin).toHaveAttribute('aria-keyshortcuts', /^(Meta|Control)\+Shift\+K$/)
+      await expect(menu.getByRole('menuitem', { name: 'Move' })).toBeDisabled()
+      await expect(menu.getByRole('menuitem', { name: 'Delete' })).toHaveClass(/sl-danger/)
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      await model.evaluate(
+        (m, appearance) => m.render({ appearance, reorder: true, version: 2 }),
+        appearance,
+      )
+      expect(await original!.evaluate(el => el.isConnected)).toBe(true)
+      await pin.tap()
+      await expect(menu).toHaveCount(0)
+      await more.press('ArrowUp')
+      await expect(menu.getByRole('menuitem', { name: 'Share' })).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect(pin).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
+      await open.press('Shift+F10')
+      await expect(menu).toBeVisible()
+      await model.evaluate((m, appearance) => m.render({ appearance, rename: true }), appearance)
+      await expect(menu).toHaveCount(0)
+      await more.tap()
+      await menu.getByRole('menuitemcheckbox', { name: 'Закрепить' }).tap()
+      expect(await model.evaluate(m => m.events)).toEqual(['open.a', 'pin.a.2', 'pin.a.1'])
+      await model.evaluate(m => m.scene.dispose())
+    },
+  )
+
+  test(
+    appearance + ' · a swipe exposes logical actions, never auto-deletes and respects RTL',
+    async ({ page }) => {
+      const model = await inbox(page)
+      await model.evaluate((m, appearance) => m.render({ appearance }), appearance)
+      const row = group(page)
+      const open = action(page, 'Open a')
+      await pan(row, 100)
+      await expect(row).toHaveAttribute('data-revealed', 'leading')
+      const pin = action(tray(row), 'Pin')
+      await expect(pin).toHaveAttribute('aria-pressed', 'true')
+      await expect(pin).toHaveAttribute('data-sl-action', 'pin')
+      expect((await pin.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+      expect((await pin.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await pin.boundingBox())!.x).toBeLessThan((await open.boundingBox())!.x)
+      await model.evaluate((m, appearance) => m.render({ version: 2, appearance }), appearance)
+      await open.focus()
+      await pin.tap()
+      expect(await model.evaluate(m => m.events)).toEqual(['pin.a.2'])
+      await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+      await pan(row, -360)
+      await expect(row).toHaveAttribute('data-revealed', 'trailing')
+      await expect(action(tray(row), 'Move')).toBeDisabled()
+      const remove = action(tray(row), 'Delete')
+      await expect(remove).toHaveAttribute('data-destructive', '')
+      expect(await model.evaluate(m => m.events)).toEqual(['pin.a.2'])
+      await remove.tap()
+      expect(await model.evaluate(m => m.events)).toEqual(['pin.a.2', 'delete.a.2'])
+      await page.locator('main').evaluate(el => el.setAttribute('dir', 'rtl'))
+      await pan(row, -92)
+      await expect(row).toHaveAttribute('data-revealed', 'leading')
+      expect((await pin.boundingBox())!.x).toBeGreaterThan((await open.boundingBox())!.x)
+      await pin.tap()
+      await pan(row, 200)
+      await expect(row).toHaveAttribute('data-revealed', 'trailing')
+      await expect(remove).toBeVisible()
+      expect(await model.evaluate(m => m.events)).toEqual(['pin.a.2', 'delete.a.2', 'pin.a.2'])
+      await model.evaluate(m => m.scene.dispose())
+    },
+  )
+}
+
+test('horizontal intent, cancellation, exclusivity, outside presses and Back arbitrate with the stack', async ({
+  page,
+}) => {
+  const model = await inbox(page)
+  const row = group(page),
+    other = group(page, 'b')
+  await gesture(row, 10, 92, 'touchend', 120)
+  await expect(tray(row)).toHaveCount(0)
+  await gesture(row, 82, 2, 'touchcancel', 120)
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  expect(await model.evaluate(m => m.scene.canGoBack)).toBe(false)
+  await pan(row, 110)
+  expect(await model.evaluate(m => [m.scene.canGoBack, m.scene.handleBack(), m.scene.canGoBack])).toEqual([
+    true,
+    'handled',
+    false,
+  ])
+  await pan(row, 110)
+  await pan(other, -131)
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await expect(other).toHaveAttribute('data-revealed', 'trailing')
+  await page.keyboard.press('Escape')
+  await expect(other).not.toHaveAttribute('data-revealed', /.+/)
+  await pan(row, 110)
+  await action(row, 'Open a').tap()
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await pan(row, 110)
+  await action(other, 'Open b').tap()
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await model.evaluate(m => m.render({ stack: true }))
+  const front = row.locator('.sl-action-front')
+  await gesture(front, 232, 2, 'touchend', 4 - (await front.boundingBox())!.x)
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  expect(await model.evaluate(m => m.events)).toEqual(['open.b', 'back'])
+  await pan(row, 105)
+  expect(await model.evaluate(m => [m.scene.handleBack(), m.scene.handleBack(), m.events])).toEqual([
+    'handled',
+    'handled',
+    ['open.b', 'back', 'back'],
+  ])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('a removed, disabled or suspended row cannot dispatch from an old menu or tray', async ({ page }) => {
+  const model = await inbox(page)
+  const row = group(page)
+  await pan(row, 119)
+  const oldPin = await action(tray(row), 'Pin').elementHandle()
+  await model.evaluate(m => m.render({ blockPin: true }))
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await oldPin!.evaluate(b => (b as HTMLElement).click())
+  await pan(row, 119)
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  const more = action(row, 'Actions a')
+  await more.tap()
+  await expect(page.getByRole('menuitemcheckbox')).toBeDisabled()
+  const oldEntry = await page.getByRole('menuitem', { name: 'Share' }).elementHandle()
+  await model.evaluate(m => m.render({ disabled: true }))
+  await expect(more).toBeDisabled()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await oldEntry!.evaluate(b => (b as HTMLElement).click())
+  await model.evaluate(m => m.render({ noItems: true }))
+  await expect(more).toHaveCount(0)
+  await model.evaluate(m => m.render())
+  await pan(row, -152)
+  await model.evaluate(m => m.scene.setInputEnabled(false))
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await pan(row, -152)
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await model.evaluate(m => m.scene.setInputEnabled(true))
+  await more.click()
+  await expect(page.getByRole('menu')).toHaveCount(1)
+  expect(
+    await model.evaluate(m => {
+      m.render({ noRows: true })
+      return [m.scene.canGoBack, m.events]
+    }),
+  ).toEqual([false, []])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('a second finger landing on another row cancels the pan even if it lifts first', async ({ page }) => {
+  const model = await inbox(page)
+  const row = group(page)
+  await row.evaluate(first => {
+    const second = first.nextElementSibling!
+    const touch = (target: Element, type: string, ...positions: number[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'touches', {
+        value: positions.map(clientX => ({ target, clientX, clientY: 120 })),
+      })
+      target.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    touch(first, 'touchstart', 70)
+    if (!touch(first, 'touchmove', 160)) throw new Error('Pan did not start')
+    touch(second, 'touchstart', 160, 191)
+    touch(second, 'touchend', 160)
+    touch(first, 'touchend')
+  })
+  await expect(tray(row)).toHaveCount(0)
+  await expect(row).not.toHaveAttribute('data-swiping', '')
+  expect(await model.evaluate(m => [m.scene.canGoBack, m.events])).toEqual([false, []])
+  await pan(row, 110)
+  await action(tray(row), 'Pin').tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['pin.a.1'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+// Explicit modifiers let the same suite exercise Apple and non-Apple hosts.
+async function chord(
+  target: Locator,
+  init: Pick<
+    KeyboardEventInit,
+    'key' | 'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'isComposing' | 'repeat'
+  > = {},
+) {
+  return target.evaluate((el, init) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'K',
+      code: 'KeyK',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+    el.dispatchEvent(event)
+    return event.defaultPrevented
+  }, init)
+}
+
+test('keyboard chords follow the focused row and never fall through an unavailable local binding', async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true }),
+  )
+  const model = await inbox(page)
+  const row = group(page)
+  const focused = action(row, 'Open a')
+  await focused.focus()
+  await expect(row).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+K')
+  expect(await chord(focused)).toBe(true)
+  expect(await chord(focused, { key: 'Л' })).toBe(true)
+  for (const ignored of [
+    { ctrlKey: false, metaKey: true },
+    { metaKey: true },
+    { repeat: true },
+    { altKey: true },
+    { isComposing: true },
+    { shiftKey: false },
+    { key: 'J' },
+  ])
+    expect(await chord(focused, ignored)).toBe(false)
+  await model.evaluate(m => m.render({ blockPin: true }))
+  expect(await chord(focused)).toBe(false)
+  await model.evaluate(m => m.render({ duplicate: true }))
+  expect(await chord(focused)).toBe(false)
+  await model.evaluate(m => m.render({ version: 3 }))
+  expect(await chord(action(group(page, 'b'), 'Open b'))).toBe(true)
+  await focused.press('Shift+F10')
+  const pin = page.getByRole('menuitemcheckbox', { name: 'Pin' })
+  await expect(pin).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+K')
+  expect(await chord(pin)).toBe(true)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(await model.evaluate(m => m.events)).toEqual(['pin.a.1', 'pin.a.1', 'pin.b.3', 'pin.a.3'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('shortcuts prefer localized letters and recognize shifted digits', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Linux' }))
+  const model = await inbox(page)
+  const target = action(group(page), 'Open a')
+  await model.evaluate(m => m.render({ localized: true }))
+  expect(await chord(target, { key: 'Л', code: 'KeyK' })).toBe(true)
+  expect(await chord(target, { key: '!', code: 'Digit1' })).toBe(true)
+  expect(await chord(target, { key: '!', code: 'Digit2' })).toBe(false)
+  expect(await model.evaluate(m => m.events)).toEqual(['local', 'one'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('a page action retains its identity and current binding across toolbar, overflow and label changes', async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true }),
+  )
+  const model = await inbox(page)
+  const tool = action(page, 'Global')
+  const original = await tool.elementHandle()
+  await expect(tool).toHaveAttribute('aria-keyshortcuts', 'Meta+Shift+K')
+  await expect(tool).toHaveAttribute('aria-pressed', 'false')
+  const initialFill = await tool.evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(page.getByRole('toolbar')).toHaveAttribute('aria-orientation', 'vertical')
+  expect(await chord(tool, { ctrlKey: false, metaKey: true })).toBe(true)
+  await action(page, 'Ещё').tap()
+  const archive = page.getByRole('menuitem', { name: 'Archive' })
+  await expect(archive).toHaveAttribute('data-sl-action', 'archive')
+  await expect(archive).toHaveAttribute('aria-keyshortcuts', 'Meta+Alt+B')
+  await expect(archive).toHaveClass(/sl-danger/)
+  await model.evaluate(m => m.render({ version: 2 }))
+  await expect(archive).toBeVisible()
+  await archive.tap()
+  await model.evaluate(m => m.render({ version: 3, rename: true }))
+  await expect(action(page, 'Обновить')).toHaveAttribute('aria-pressed', 'true')
+  await expect(action(page, 'Обновить')).not.toHaveCSS('background-color', initialFill)
+  expect(await original!.evaluate(el => [el.isConnected, el.getAttribute('aria-label')])).toEqual([
+    true,
+    'Обновить',
+  ])
+  expect(
+    await chord(action(page, 'Обновить'), {
+      ctrlKey: false,
+      metaKey: true,
+      key: 'b',
+      code: 'KeyB',
+      altKey: true,
+      shiftKey: false,
+    }),
+  ).toBe(true)
+  await action(page, 'Обновить').tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['global.1', 'archive.2', 'archive.3', 'global.3'])
+  await model.evaluate(m => m.scene.dispose())
+  await original!.evaluate(el => (el as HTMLElement).click())
+  expect(await model.evaluate(m => m.events.length)).toBe(4)
+})
+
+test('page shortcuts work on first open, never guess between windows and ignore editable content', async ({
+  page,
+}) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Linux' }))
+  const model = await inbox(page)
+  const body = page.locator('body')
+  expect(await chord(body)).toBe(true)
+  const second = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const root = document.createElement('section')
+    document.body.append(root)
+    const events: string[] = []
+    const scene = createScene<string>(root, e => {
+      if ('action' in e) events.push(e.action)
+    })
+    scene.update({
+      kind: 'page',
+      title: 'Second',
+      toolbar: [
+        {
+          id: 'second',
+          placement: 'primary',
+          label: 'Other',
+          symbol: 'S',
+          on: 'other',
+          shortcut: { key: 'k', shift: true },
+        },
+      ],
+      body: {
+        kind: 'actions',
+        label: 'Edit actions',
+        items: [
+          {
+            id: 'apply',
+            label: 'Apply',
+            on: 'apply',
+            shortcut: { key: 'k', shift: true },
+            swipe: 'leading',
+          },
+        ],
+        body: { kind: 'field', label: 'Draft', value: 'text', on: 'edit' },
+      },
+    })
+    return { scene, events, root }
+  }, './index.js')
+  expect(await chord(body)).toBe(false)
+  const field = page.getByRole('textbox', { name: 'Draft' })
+  await field.focus()
+  expect(await chord(field)).toBe(false)
+  await gesture(field, 106, 0, 'touchend', 105)
+  await expect(page.locator('.sl-action-tray')).toHaveCount(0)
+  expect(
+    await field.evaluate(el => {
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      el.dispatchEvent(e)
+      return e.defaultPrevented
+    }),
+  ).toBe(false)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(await chord(action(page, 'Other'))).toBe(true)
+  expect(await second.evaluate(m => m.events)).toEqual(['other'])
+  await second.evaluate(m => {
+    m.scene.dispose()
+    m.root.remove()
+  })
+  expect(await chord(body)).toBe(true)
+  await model.evaluate(m => m.scene.setInputEnabled(false))
+  expect(await chord(body)).toBe(false)
+  await model.evaluate(m => m.scene.dispose())
+  expect(await chord(body)).toBe(false)
+  expect(await model.evaluate(m => m.events)).toEqual(['global.1', 'global.1'])
+})
+
+test('sheet commands own their Back gesture and block shortcuts behind them', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Linux' }))
+  const model = await inbox(page)
+  await model.evaluate(m => m.render({ sheet: true }))
+  const row = group(page, 'modal')
+  const open = action(row, 'Open modal')
+  await expect(open).toBeVisible()
+  expect(await chord(group(page).locator('.sl-list-row'))).toBe(false)
+  expect(await chord(open)).toBe(true)
+  await pan(row, 120)
+  await expect(row).toHaveAttribute('data-revealed', 'leading')
+  expect(await model.evaluate(m => m.scene.handleBack())).toBe('handled')
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await open.click({ button: 'right' })
+  await expect(page.getByRole('menu', { name: 'Actions modal' })).toBeVisible()
+  expect(await model.evaluate(m => m.scene.handleBack())).toBe('handled')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Edit' })).toBeVisible()
+  expect(await model.evaluate(m => m.scene.handleBack())).toBe('handled')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await model.evaluate(m => m.events)).toEqual(['pin.modal.1', 'cancel'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('a narrow swipe keeps excess actions accessible in the menu and cancels on resize', async ({
+  page,
+}) => {
+  const model = await inbox(page)
+  await model.evaluate(m => m.render({ many: true }))
+  const row = group(page)
+  await row.evaluate(el => ((el as HTMLElement).style.width = '168px'))
+  await pan(row, -180)
+  await expect(tray(row).getByRole('button')).toHaveCount(2)
+  const all = action(tray(row), 'Actions a')
+  await expect(all).toHaveAttribute('aria-haspopup', 'menu')
+  expect((await all.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+  await all.tap()
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await page.getByRole('menuitem', { name: 'Extra 4' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['extra4'])
+  await pan(row, 90)
+  await expect(row).toHaveAttribute('data-revealed', 'leading')
+  await row.evaluate(el => ((el as HTMLElement).style.width = '200px'))
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await pan(row, 90)
+  await page.setViewportSize({ width: 465, height: 655 })
+  await expect(row).not.toHaveAttribute('data-revealed', /.+/)
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('long press opens exactly once and cancels on motion, scroll, second contact or lost pointer', async ({
+  page,
+}) => {
+  await page.clock.install()
+  const model = await inbox(page)
+  const row = group(page)
+  const other = group(page, 'b')
+  const first = action(row, 'Open a')
+  const pointer = {
+    pointerType: 'touch',
+    pointerId: 7,
+    isPrimary: true,
+    button: 0,
+    clientX: 125,
+    clientY: 161,
+  }
+  const press = () => first.dispatchEvent('pointerdown', pointer)
+  await press()
+  await first.dispatchEvent('pointermove', { ...pointer, clientY: 202 })
+  await press()
+  await first.dispatchEvent('pointercancel', pointer)
+  await press()
+  await other.dispatchEvent('pointerdown', { ...pointer, pointerId: 8, isPrimary: false })
+  await page.clock.runFor(550)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await press()
+  await page.locator('.sl-page-scroll').dispatchEvent('scroll')
+  await page.clock.runFor(550)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await press()
+  await first.dispatchEvent('pointermove', { ...pointer, clientX: 133 })
+  await page.clock.runFor(550)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await press()
+  await page.clock.runFor(500)
+  await expect(page.getByRole('menu')).toHaveCount(1)
+  await first.dispatchEvent('contextmenu', { clientX: 125, clientY: 161 })
+  await expect(page.getByRole('menu')).toHaveCount(1)
+  await model.evaluate(m => m.scene.handleBack())
+  await first.dispatchEvent('click', { detail: 1 })
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await first.tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['open.a'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('windowed actions release their tray, menu and Back ownership when the row leaves the window', async ({
+  page,
+}) => {
+  const model = await inbox(page)
+  await model.evaluate(m => m.render({ windowed: true }))
+  const top = group(page, '0')
+  const bottom = group(page, '119')
+  const scroll = page.locator('.sl-page-scroll')
+  await expect(top).toBeInViewport()
+  await pan(top, -145)
+  const previous = await action(tray(top), 'Delete').elementHandle()
+  await scroll.evaluate(el => (el.scrollTop = el.scrollHeight))
+  await expect(top).toHaveCount(0)
+  await expect(bottom).toBeInViewport()
+  await previous!.evaluate(el => (el as HTMLElement).click())
+  expect(await model.evaluate(m => [m.scene.canGoBack, m.events])).toEqual([false, []])
+  await action(bottom, 'Actions 119').tap()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await scroll.evaluate(el => (el.scrollTop = 0))
+  await expect(bottom).toHaveCount(0)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await pan(top, 90)
+  await action(tray(top), 'Pin').tap()
+  expect(await model.evaluate(m => [m.scene.canGoBack, m.events])).toEqual([false, ['pin.0.1']])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('small Material rows keep 44px targets and discard the tray even without a transform transition', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addStyleTag({ content: '.sl-action-front { transition: none !important }' })
+  const model = await inbox(page)
+  await model.evaluate(m => m.render({ appearance: 'material3', compactRow: true }))
+  const row = group(page)
+  await pan(row, 100)
+  const pin = action(tray(row), 'Pin')
+  expect((await pin.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await pin.tap()
+  await expect(tray(row)).toHaveCount(0)
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test.describe('Duo split windows', () => {
+  test.use({ viewport: { width: 469, height: 669 }, screen: { width: 951, height: 669 } })
+  test('the menu keeps clear of the system strip before and after swapping windows', async ({ page }) => {
+    await page.evaluate(() => Object.defineProperty(window, 'screenX', { value: 0, configurable: true }))
+    const model = await inbox(page)
+    const html = page.locator('html')
+    const menu = page.locator('.sl-popup')
+    const open = action(group(page), 'Open a')
+    await expect(html).toHaveAttribute('data-sl-side-bar', 'shared')
+    await expect(html).toHaveAttribute('data-sl-window-side', 'left')
+    await open.click({ button: 'right', position: { x: 4, y: 10 } })
+    await expect(menu).toBeVisible()
+    await model.evaluate(m => m.scene.swapSide())
+    await expect(html).toHaveAttribute('data-sl-window-side', 'right')
+    await expect
+      .poll(async () => {
+        const box = (await menu.boundingBox())!
+        return box.x + box.width
+      })
+      .toBeLessThanOrEqual(469 - 84 - 10)
+    await model.evaluate(m => m.scene.handleBack())
+    await open.click({ button: 'right', position: { x: 4, y: 10 } })
+    await model.evaluate(m => m.scene.swapSide())
+    await expect(html).toHaveAttribute('data-sl-window-side', 'left')
+    await expect.poll(async () => (await menu.boundingBox())!.x).toBeGreaterThanOrEqual(84 + 10)
+    await page.getByRole('menuitem', { name: 'Share' }).tap()
+    expect(await model.evaluate(m => m.events)).toEqual(['share.a'])
+    await model.evaluate(m => m.scene.dispose())
+  })
+})

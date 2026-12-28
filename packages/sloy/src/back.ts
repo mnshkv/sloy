@@ -48,6 +48,7 @@ type Owner = {
   readonly top: Layer | undefined
   handleBack(): BackResult
   present(layer: Layer, anchor: HTMLElement): () => void
+  reveal(anchor: HTMLElement, close: () => void): () => void
 }
 
 // A native modal lives outside its scene. Associate both the root and the
@@ -76,14 +77,21 @@ export function sceneBack(
   options: { signal?: AbortSignal; externalBack?: boolean; onNavigationChange?: () => void },
 ) {
   const layers: (Layer & { anchor: HTMLElement })[] = []
+  // A revealed row is nonmodal. Back dismisses it before its sheet or page.
+  let tray: { anchor: HTMLElement; close: () => void } | undefined
   let enabled = true,
     disposed = true,
     handling = false
-  const canGoBack = () => !disposed && (layers.length > 0 || !!route()?.canGoBack)
+  const canGoBack = () => !disposed && (!!tray || layers.length > 0 || !!route()?.canGoBack)
   const handleBack = (): BackResult => {
     if (disposed || !enabled || handling) return 'blocked'
     handling = true
     try {
+      if (tray) {
+        const visible = visibleTrigger(tray.anchor)
+        tray.close()
+        if (visible) return 'handled'
+      }
       return (layers.at(-1) ?? route())?.handleBack() ?? 'unhandled'
     } finally {
       handling = false
@@ -114,13 +122,25 @@ export function sceneBack(
     get top() {
       return layers.at(-1)
     },
+    reveal(anchor, close) {
+      tray?.close()
+      const entry = (tray = { anchor, close })
+      refresh()
+      return () => {
+        if (tray !== entry) return
+        tray = undefined
+        refresh()
+      }
+    },
     present(layer, anchor) {
+      tray?.close()
       owners.set(layer.el, owner)
       const entry = { ...layer, anchor }
       layers.push(entry)
       layer.el.inert = !enabled
       refresh()
       return () => {
+        if (tray && layer.el.contains(tray.anchor)) tray.close()
         owners.delete(layer.el)
         layers.splice(layers.indexOf(entry), 1)
         for (const child of layers.slice().reverse()) {
@@ -133,6 +153,7 @@ export function sceneBack(
   const setInputEnabled = (value: boolean) => {
     if (disposed || enabled === value) return
     enabled = value
+    if (!value) tray?.close()
     for (const layer of layers) layer.el.inert = !value
     refresh()
   }
@@ -140,6 +161,7 @@ export function sceneBack(
     if (disposed) return
     disposed = true
     enabled = false
+    tray?.close()
     platform?.dispose()
     options.signal?.removeEventListener('abort', dispose)
     if (owners.get(root) === owner) owners.delete(root)
@@ -162,6 +184,7 @@ export function sceneBack(
     handleBack,
     setInputEnabled,
     refresh() {
+      if (tray && !visibleTrigger(tray.anchor)) tray.close()
       // A host may deliver another Back in the same task as a tab switch.
       // Do not wait for the menu's MutationObserver to retire a hidden anchor.
       for (let i = layers.length - 1; i >= 0; i--) {

@@ -11,6 +11,15 @@ import { sceneBridge, type LocalUpdate } from './retained.js'
 import { button, h } from './dom.js'
 import { navigationContent, NavigationSplitView, type Column } from './navigation.js'
 import { sceneBack, type BackResult } from './back.js'
+import {
+  activeScope,
+  checkShortcut,
+  pageShortcuts,
+  runShortcut,
+  shortcutText,
+  type Shortcut,
+} from './shortcuts.js'
+import { presentationChanged } from './action-menu.js'
 export type { BackResult } from './back.js'
 import { backSwipe, motionTarget } from './gestures.js'
 import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
@@ -20,6 +29,9 @@ import { createView, createViewHost, unsupportedView, type UiEvent, type View } 
 import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
 
 export interface Tool<M> {
+  id?: string
+  shortcut?: Shortcut
+  selected?: boolean
   label: string
   symbol: SymbolContent
   on: M
@@ -165,6 +177,10 @@ function pageTools<M>(
 ) {
   const bar = new Toolbar({ label: 'Действия', overflowLabel: options.overflowLabel ?? 'Ещё' })
   type Control = ToolbarItem & {
+    id?: string
+    disabled?: boolean
+    selected?: boolean
+    destructive?: boolean
     label: string
     on: M
     symbol: SymbolContent
@@ -177,9 +193,11 @@ function pageTools<M>(
   let editingTools = false
   let blurFrame = 0
   let items: Tool<M>[] = []
+  let stopShortcuts: (() => void) | undefined
   bar.el.hidden = true
   const controlFor = (tool: Tool<M>): Control => {
     const run = (anchor: HTMLButtonElement) => {
+      if (control.disabled || !controls.includes(control) || !activeScope(el)) return
       if (control.editorCommand) {
         const floating = overlay()
         const first = overlayEditor && floating ? floating : tree
@@ -193,6 +211,7 @@ function pageTools<M>(
       sink({ action: control.on })
     }
     const control: Control = {
+      id: tool.id,
       button: button(tool.label, h('span', { 'aria-hidden': 'true' }), () => run(control.button)),
       overflow: run,
       label: tool.label,
@@ -206,6 +225,8 @@ function pageTools<M>(
     }
     return control
   }
+  const identity = (item: Tool<M> | Control) =>
+    item.id === undefined ? item.placement + '-' + item.label : 'id:' + item.id
   const updateBar = () => {
     const tools =
       collapsed && !editingTools
@@ -221,23 +242,32 @@ function pageTools<M>(
       tools.some((tool, i) => {
         const old = controls[i]
         return (
+          tool.id !== old.id ||
           tool.label !== old.label ||
           tool.placement !== old.placement ||
           tool.group !== old.group ||
           tool.priority !== old.priority ||
-          tool.menuOnly !== old.menuOnly
+          tool.menuOnly !== old.menuOnly ||
+          (bar.menuOpen && presentationChanged(old, tool))
         )
       })
     if (rebuild) {
       // Index once. A consumed ID also detects duplicates in the new toolbar.
       const available = new Map<string, Control | null>()
-      for (const old of controls) available.set(old.placement + '-' + old.label, old)
+      for (const old of controls) available.set(identity(old), old)
       controls = tools.map(tool => {
-        const id = tool.placement + '-' + tool.label
+        if (tool.id !== undefined && (!tool.id.trim() || !tool.label.trim()))
+          throw new TypeError('A toolbar action requires an ID and a label')
+        const id = identity(tool)
         const old = available.get(id)
         if (old === null) throw new Error('Duplicate toolbar action: ' + tool.label)
         available.set(id, null)
         const control = old ?? controlFor(tool)
+        control.placement = tool.placement
+        if (control.label !== tool.label) {
+          control.button.setAttribute('aria-label', tool.label)
+          control.button.title = control.label = tool.label
+        }
         control.group = tool.group
         control.priority = tool.priority
         control.menuOnly = tool.menuOnly
@@ -249,6 +279,22 @@ function pageTools<M>(
         control = controls[i]
       control.on = tool.on
       control.editorCommand = tool.editorCommand
+      control.disabled = tool.disabled
+      control.destructive = tool.destructive
+      if (tool.id !== undefined && control.button.dataset.slAction !== tool.id)
+        control.button.dataset.slAction = tool.id
+      if (control.selected !== tool.selected) {
+        control.selected = tool.selected
+        if (tool.selected === undefined) control.button.removeAttribute('aria-pressed')
+        else control.button.setAttribute('aria-pressed', String(tool.selected))
+      }
+      if (tool.shortcut) {
+        checkShortcut(tool.shortcut)
+        const { aria } = shortcutText(tool.shortcut)
+        if (control.button.getAttribute('aria-keyshortcuts') !== aria)
+          control.button.setAttribute('aria-keyshortcuts', aria)
+      } else if (control.shortcut) control.button.removeAttribute('aria-keyshortcuts')
+      control.shortcut = tool.shortcut
       control.button.classList.toggle('sl-danger', !!tool.destructive)
       if (control.symbol !== tool.symbol)
         setSymbol(control.button.firstElementChild!, (control.symbol = tool.symbol))
@@ -257,6 +303,11 @@ function pageTools<M>(
     if (rebuild) {
       if (bar.el.hidden !== !tools.length) bar.el.hidden = !tools.length
       bar.set(controls)
+    }
+    if (controls.some(tool => tool.shortcut)) stopShortcuts ??= pageShortcuts(el, shortcut)
+    else if (stopShortcuts) {
+      stopShortcuts()
+      stopShortcuts = undefined
     }
   }
   const updateEditing = () => {
@@ -289,6 +340,9 @@ function pageTools<M>(
   }
   el.addEventListener('focusin', focusIn)
   el.addEventListener('focusout', focusOut)
+  const shortcut = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey) runShortcut(event, controls, control => control.button.click())
+  }
   // A single page can gain its first toolbar while a field is focused.
   if (el.isConnected) updateEditing()
   return {
@@ -313,6 +367,7 @@ function pageTools<M>(
     dispose() {
       el.removeEventListener('focusin', focusIn)
       el.removeEventListener('focusout', focusOut)
+      stopShortcuts?.()
       cancelAnimationFrame(blurFrame)
       controls = []
       bar.dispose()

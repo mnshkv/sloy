@@ -1,6 +1,7 @@
 import { button, h, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
 import { backOwner, type BackResult } from './back.js'
+import { runShortcut, shortcutText, type Shortcut } from './shortcuts.js'
 export type DismissReason = 'button' | 'escape' | 'backdrop' | 'swipe'
 export type DismissGuard = (reason: DismissReason, signal: AbortSignal) => boolean | Promise<boolean>
 export type Surface = {
@@ -304,6 +305,8 @@ export function confirmDiscard(message: string, signal?: AbortSignal) {
 
 export type MenuItem = {
   text: string
+  actionId?: string
+  shortcut?: Shortcut
   icon?: Child
   action: () => unknown
   selected?: boolean
@@ -347,21 +350,26 @@ function openPopup(
       anchor instanceof HTMLElement && (!anchor.isConnected || !anchor.offsetWidth) ? initial : rect()
     const { offsetWidth: w, offsetHeight: d } = frame.el
     const vv = window.visualViewport
-    const vh = vv && vv.height > 0 ? vv.height : innerHeight,
-      vw = Math.min(
-        document.documentElement.clientWidth || innerWidth,
-        vv && vv.width > 0 ? vv.width : innerWidth,
-      ),
-      top = vv && vv.height > 0 ? Math.max(0, vv.offsetTop) : 0,
-      left = vv && vv.width > 0 ? Math.max(0, vv.offsetLeft) : 0
+    const vh = vv && vv.height > 0 ? vv.height : innerHeight
+    const top = vv && vv.height > 0 ? Math.max(0, vv.offsetTop) : 0
+    // The system strip follows the physical window, even when the menu
+    // has a point anchor or the writing direction changes. Intersect the
+    // CSS margins with the visual viewport instead of counting them twice.
+    const css = getComputedStyle(frame.el)
+    const start = parseFloat(css.marginLeft) || 0
+    const end = parseFloat(css.marginRight) || 0
+    const limit = document.documentElement.clientWidth || innerWidth
+    const origin = vv && vv.width > 0 ? Math.max(0, vv.offsetLeft) : 0
+    const left = Math.max(start, origin)
+    const right = Math.min(limit - end, origin + (vv && vv.width > 0 ? vv.width : innerWidth))
     const rail = anchor instanceof HTMLElement && anchor.closest('.sl-toolbar[aria-orientation=vertical]')
     const roomLeft = rail && pos.left - w - 12 > left
-    const roomRight = rail && pos.right + w + 12 < left + vw
+    const roomRight = rail && pos.right + w + 12 < right
     const x = roomLeft
       ? pos.left - w - 10
       : roomRight
         ? pos.right + 10
-        : pos.left + w > left + vw - 10
+        : pos.left + w > right - 10
           ? pos.right - w
           : pos.left
     const y =
@@ -370,7 +378,7 @@ function openPopup(
         : pos.bottom + 8 + d > top + vh - 12 && pos.top > d + top + 12
           ? pos.top - d - 8
           : pos.bottom + 8
-    frame.el.style.left = Math.max(left + 10, Math.min(x, left + vw - w - 10)) + 'px'
+    frame.el.style.left = Math.max(left + 10, Math.min(x, right - w - 10)) - start + 'px'
     frame.el.style.top = Math.max(top + 8, Math.min(y, top + vh - d - 10)) + 'px'
   }
   focusContainer(frame.el)
@@ -396,19 +404,22 @@ export function menu(
 ) {
   const body = h('div', { class: 'sl-menu', role: 'menu', 'aria-label': title })
   const choices: HTMLButtonElement[] = []
+  const shortcuts: { shortcut: Shortcut; disabled?: boolean; entry: HTMLButtonElement }[] = []
   for (const item of items) {
     if (!item) continue
     if (item === 'line') {
       body.append(h('hr'))
       continue
     }
+    const keys = item.shortcut && shortcutText(item.shortcut)
     const entry = h(
       'button',
       {
         type: 'button',
         role: item.selected === undefined ? 'menuitem' : 'menuitemcheckbox',
         'aria-label': item.text,
-        'aria-keyshortcuts': item.hint?.replace('⌘', 'Meta+'),
+        'aria-keyshortcuts': keys?.aria ?? item.hint?.replace('⌘', 'Meta+'),
+        'data-sl-action': item.actionId,
         'aria-checked': item.selected === undefined ? null : String(item.selected),
         class: item.danger ? 'sl-danger' : '',
         disabled: item.disabled,
@@ -419,14 +430,16 @@ export function menu(
       },
       item.icon,
       h('span', 'sl-menu-text', item.text),
-      item.hint && h('small', '', item.hint),
+      (keys || item.hint) && h('small', { dir: 'ltr' }, keys?.hint ?? item.hint),
       item.selected && h('span', 'sl-mark', '✓'),
     )
     if (!item.disabled) choices.push(entry)
+    if (item.shortcut) shortcuts.push({ shortcut: item.shortcut, disabled: item.disabled, entry })
     body.append(entry)
   }
   const frame = openPopup(anchor, body, title, '', onClose, dialog)
   frame.el.onkeydown = e => {
+    if (shortcuts.length) runShortcut(e, shortcuts, command => command.entry.click())
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     let n = choices.indexOf(document.activeElement as HTMLButtonElement)

@@ -329,6 +329,9 @@ mod tests {
         assert_eq!(actions[1].swipe, Some(SwipeEdge::Leading));
         assert_eq!(actions[1].shortcut, Some(Shortcut::primary('p').alt()));
         assert!(actions[2].destructive);
+        let pin = Target::action_in("a", "pin");
+        assert_eq!(app.control(pin)?.action, Some(actions[1]));
+        assert!(app.control(Target::id("item.a"))?.action.is_none());
         assert!(!serde_json::to_string(&items).unwrap().contains("secret"));
         assert!(
             app.tap(Target::action("pin"))
@@ -347,7 +350,6 @@ mod tests {
                 .contains("pin")
         );
         assert!(app.model().0.is_empty());
-        let pin = Target::action_in("a", "pin");
         assert_eq!(app.control(pin)?.pressed, Some(false));
         app.tap(pin)?;
         assert_eq!(app.control(pin)?.pressed, Some(true));

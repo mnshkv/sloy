@@ -422,9 +422,12 @@ pub struct ControlInfo<'a> {
 pub struct ControlState<'a> {
     /// Includes restrictions inherited from ancestor views.
     pub enabled: bool,
+    /// Presentation metadata for this action, without its message payload.
+    #[cfg(feature = "extended-ui")]
+    pub action: Option<ActionInfo<'a>>,
     /// Checkbox, switch, filter chip or disclosure state.
     pub checked: Option<bool>,
-    /// Persistent pressed state of a text or icon toggle button.
+    /// Pressed state of a toggle button or selectable action.
     pub pressed: Option<bool>,
     /// Bound option key for a picker, segmented control or radio group.
     pub selection: Option<&'a str>,
@@ -485,6 +488,8 @@ impl<A: Application> TestApp<A> {
         let (binding, disabled) = self.locate(None, target.into())?;
         let mut state = ControlState {
             enabled: !disabled,
+            #[cfg(feature = "extended-ui")]
+            action: None,
             checked: None,
             pressed: None,
             selection: None,
@@ -496,7 +501,10 @@ impl<A: Application> TestApp<A> {
         match binding {
             Binding::Tap(_, pressed) => state.pressed = pressed,
             #[cfg(feature = "extended-ui")]
-            Binding::Action(_, selected, _) => state.pressed = selected,
+            Binding::Action(_, selected, action) => {
+                state.pressed = selected;
+                state.action = Some(action);
+            }
             Binding::Check(_, checked) => state.checked = Some(checked),
             Binding::Choice { value, .. } => state.selection = Some(value),
             Binding::Number { value, range, .. } => {

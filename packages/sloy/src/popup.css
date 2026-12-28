@@ -49,7 +49,7 @@
   width: 100%;
   gap: 12px;
   align-items: center;
-  text-align: left;
+  text-align: start;
   border-radius: 11px;
   min-height: 40px;
   padding: 9px 12px;
@@ -106,6 +106,11 @@
 }
 :root[data-sl-side-bar='shared'] .sl-popup {
   max-width: calc(var(--sl-width) - var(--sl-rail-width) - 20px);
+  margin-right: var(--sl-rail-width);
+}
+:root[data-sl-side-bar='shared'][data-sl-window-side='left'] .sl-popup {
+  margin-right: 0;
+  margin-left: var(--sl-rail-width);
 }
 @media (prefers-reduced-transparency: reduce) {
   .sl-popup {

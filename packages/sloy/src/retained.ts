@@ -112,7 +112,7 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
     } else if (view.kind === 'overlay') {
       view.body = expand(view.body)
       if (view.layer) view.layer = expand(view.layer)
-    } else if (view.kind === 'transition' || view.kind === 'padding') {
+    } else if (view.kind === 'transition' || view.kind === 'padding' || view.kind === 'actions') {
       view.body = expand(view.body)
     } else if ('children' in view) {
       if (view.kind === 'lazyList' || (view.kind === 'section' && view.rowHeight !== undefined))

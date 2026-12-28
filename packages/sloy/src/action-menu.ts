@@ -1,7 +1,8 @@
 import { h } from './dom.js'
 import { visibleTrigger } from './back.js'
-import { menu, type Surface } from './surfaces.js'
+import { menu, type Anchor, type Surface } from './surfaces.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
+import { activeScope, type Shortcut } from './shortcuts.js'
 
 export type MenuAction<M> = {
   label: string
@@ -12,34 +13,56 @@ export type MenuAction<M> = {
   destructive?: boolean
 }
 export type MenuView<M> = { kind: 'menu'; label: string; items: readonly MenuAction<M>[] }
+type Entry<M> = MenuAction<M> & { id?: string; shortcut?: Shortcut }
 
-/** An open menu is scoped to its visible trigger. Deliver the current action
- * even when a render only changed the payload, e.g. a selected record ID. */
-export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
-  let model: MenuView<M>
+/** Never compare the opaque event payload. A retained command can change its
+ * binding while a menu or swipe tray is visible. */
+export function presentationChanged<M>(old: Entry<M>, item: Entry<M>) {
+  return (
+    old.id !== item.id ||
+    old.label !== item.label ||
+    old.selected !== item.selected ||
+    old.disabled !== item.disabled ||
+    old.destructive !== item.destructive ||
+    old.shortcut?.key !== item.shortcut?.key ||
+    old.shortcut?.shift !== item.shortcut?.shift ||
+    old.shortcut?.alt !== item.shortcut?.alt ||
+    (old.symbol !== item.symbol &&
+      (typeof old.symbol !== 'object' ||
+        typeof item.symbol !== 'object' ||
+        old.symbol.icon !== item.symbol.icon))
+  )
+}
+
+/** The button and secondary input methods use the same modal lifetime. */
+export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void) {
+  let label = ''
+  let items: readonly Entry<M>[] = []
   let open: Surface | undefined
-  const visible = () => visibleTrigger(el)
-  const show = () => {
-    if (open || !visible() || el.disabled) return
+  const show = (anchor: Anchor = el) => {
+    if (open || !activeScope(el) || el.disabled) return
     const owner = new MutationObserver(() => {
-      if (!visible()) open?.close()
+      if (!visibleTrigger(el)) open?.close()
     })
-    const items = model.items.map((item, index) => {
+    const choices = items.map((item, index) => {
       const icon = item.symbol ? h('span', { class: 'sl-menu-symbol', 'aria-hidden': true }) : undefined
       if (icon && item.symbol) setSymbol(icon, item.symbol)
       return {
         icon,
         text: item.label,
+        actionId: item.id,
+        shortcut: item.shortcut,
         selected: item.selected,
         disabled: item.disabled,
         danger: item.destructive,
         action: () => {
-          const current = model.items[index]
-          if (visible() && !el.disabled && current && !current.disabled) send(current.on)
+          const current = items[index]
+          if (activeScope(el) && !el.disabled && current && !current.disabled && current.id === item.id)
+            send(current.on)
         },
       }
     })
-    open = menu(el, items, model.label, () => {
+    open = menu(anchor, choices, label, () => {
       owner.disconnect()
       el.setAttribute('aria-expanded', 'false')
       open = undefined
@@ -52,35 +75,37 @@ export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
       attributeFilter: ['hidden', 'inert'],
     })
   }
-  el.onclick = show
+  el.onclick = () => show()
   el.onkeydown = event => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     show()
-    const items = open?.el.querySelectorAll<HTMLButtonElement>('button:enabled')
-    if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0].focus()
+    const choices = open?.el.querySelectorAll<HTMLButtonElement>('button:enabled')
+    if (choices?.length) choices[event.key === 'ArrowUp' ? choices.length - 1 : 0].focus()
   }
+  return {
+    show,
+    update(title: string, next: readonly Entry<M>[], blocked: boolean) {
+      if (
+        open &&
+        (blocked ||
+          label !== title ||
+          items.length !== next.length ||
+          items.some((old, i) => presentationChanged(old, next[i])))
+      )
+        open.close()
+      items = next
+      label = title
+      const disabled = blocked || !next.some(item => !item.disabled)
+      if (el.disabled !== disabled) el.disabled = disabled
+    },
+  }
+}
+
+export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
+  const button = menuButton(el, send)
   return (next: MenuView<M>, blocked = false) => {
-    if (
-      open &&
-      (blocked ||
-        model.label !== next.label ||
-        model.items.length !== next.items.length ||
-        model.items.some((old, i) => {
-          const item = next.items[i]
-          return (
-            old.label !== item.label ||
-            old.selected !== item.selected ||
-            old.disabled !== item.disabled ||
-            old.destructive !== item.destructive ||
-            JSON.stringify(old.symbol) !== JSON.stringify(item.symbol)
-          )
-        }))
-    )
-      open.close()
-    model = next
     if (el.textContent !== next.label) el.textContent = next.label
-    const disabled = blocked || !next.items.some(item => !item.disabled)
-    if (el.disabled !== disabled) el.disabled = disabled
+    button.update(next.label, next.items, blocked)
   }
 }

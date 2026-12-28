@@ -1,4 +1,5 @@
 @import './pictures.css';
+@import './actions.css';
 
 .sl-list-row {
   display: flex;

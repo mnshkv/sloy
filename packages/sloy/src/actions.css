@@ -1,0 +1,148 @@
+/* A row keeps its normal height. Only its front translates during a pan. */
+.sl-actions {
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  min-width: 0;
+}
+:is(.sl-form-list, .sl-form-body) > .sl-actions {
+  padding-block: 0;
+}
+.sl-action-front {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 100%;
+  transition: transform 240ms var(--sl-ease);
+}
+.sl-actions:has(> .sl-action-tray) {
+  overflow: clip;
+}
+.sl-actions:has(> .sl-action-tray) > .sl-action-front {
+  background: var(--sl-panel);
+}
+.sl-actions[data-swiping] > .sl-action-front {
+  transition: none;
+}
+.sl-action-content {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.sl-form-list, .sl-form-body, .sl-window-row)
+  > .sl-actions
+  .sl-action-content
+  > .sl-button:not([data-sl-button-style]) {
+  padding: var(--sl-button-padding, 9px 0);
+  color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
+  background: var(--sl-button-fill, none);
+  text-align: start;
+  border-radius: var(--sl-button-radius, 0);
+  font-weight: var(--sl-button-weight, 500);
+}
+.sl-actions :focus-visible {
+  outline-offset: -3px;
+}
+.sl-action-more {
+  min-width: 44px;
+  min-height: 44px;
+  width: max(44px, var(--sl-control-height, 44px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--sl-action, var(--sl-accent));
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+.sl-action-front[data-context-actions] {
+  -webkit-touch-callout: none;
+}
+.sl-action-front :is(input, textarea, [contenteditable]) {
+  -webkit-touch-callout: default;
+}
+.sl-action-tray {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: min(12px, var(--sl-control-radius, 12px));
+}
+.sl-action-tray[data-edge='leading'] {
+  inset-inline-start: 0;
+}
+.sl-action-tray[data-edge='trailing'] {
+  inset-inline-end: 0;
+}
+.sl-actions:not([data-swiping], [data-revealed]) > .sl-action-tray {
+  visibility: hidden;
+  transition: visibility 0s linear 240ms;
+}
+.sl-swipe-button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding-inline: 4px;
+  background: var(--sl-accent);
+  color: var(--sl-on-accent);
+  font-weight: var(--sl-label-weight, 550);
+  font-size: var(--sl-caption-size, 0.8125rem);
+}
+.sl-swipe-button > span {
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sl-swipe-button .sl-icon {
+  width: 22px;
+  height: 22px;
+}
+.sl-swipe-button + .sl-swipe-button {
+  border-inline-start: 1px solid color-mix(in srgb, var(--sl-panel) 40%, transparent);
+}
+.sl-swipe-button[aria-pressed='true'],
+.sl-swipe-more {
+  background: var(--sl-secondary, var(--sl-soft));
+  color: var(--sl-on-secondary, var(--sl-text));
+}
+.sl-swipe-button[data-destructive] {
+  background: var(--sl-danger);
+  color: var(--sl-on-danger, white);
+}
+.sl-swipe-button:focus-visible {
+  outline-color: currentColor;
+}
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-action-more {
+    color: var(--sl-muted);
+    font-size: 0;
+  }
+  .sl-action-more > span {
+    display: inline-block;
+    transform: rotate(90deg);
+    font-size: 17px;
+  }
+  .sl-action-tray {
+    inset-block: clamp(0px, (100% - 44px) / 2, 4px);
+    border-radius: var(--sl-control-radius, 12px);
+  }
+}
+@media (hover: hover) {
+  .sl-action-more:enabled:hover {
+    background: var(--sl-hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-action-front,
+  .sl-action-tray {
+    transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .sl-swipe-button {
+    border: 1px solid ButtonText;
+  }
+}
