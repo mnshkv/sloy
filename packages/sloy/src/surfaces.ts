@@ -19,53 +19,36 @@ function focusContainer(el: HTMLDialogElement) {
   )
     el.autofocus = true
 }
-export function surface(
+// A menu only needs the native dialog lifecycle. Sheets can add a drag
+// gesture and an asynchronous dismissal policy without pulling either
+// dependency into applications that only open toolbar overflow menus.
+type DialogBehavior = {
+  mayDismiss: (reason: DismissReason) => boolean
+  dispose: () => void
+}
+function dialog(
   title: string,
-  cls = '',
+  cls: string,
   onClose?: () => void,
-  beforeDismiss?: DismissGuard,
+  setup?: (el: HTMLDialogElement, close: () => void, swipe: () => boolean) => DialogBehavior,
 ): Surface {
   const el = h('dialog', { class: 'sl-surface ' + cls, 'aria-label': title })
   document.body.append(el)
-  const owner = new AbortController()
-  let closed = false,
-    asking = false
-  let detach: (() => void) | undefined
+  let closed = false
   const close = () => {
     if (closed) return
     closed = true
-    owner.abort()
-    detach?.()
+    behavior?.dispose()
     if (el.open) el.close()
     el.remove()
     onClose?.()
   }
-  const failed = (error: unknown) => {
-    if (!closed) toast(error instanceof Error ? error.message : 'Не удалось закрыть окно')
-  }
-  const mayDismiss = (reason: DismissReason) => {
-    if (closed || asking || !el.open || el.querySelector(':scope > form[aria-busy="true"]')) return false
-    let answer: boolean | Promise<boolean>
-    try {
-      answer = beforeDismiss?.(reason, owner.signal) ?? true
-    } catch (error) {
-      failed(error)
-      return false
-    }
-    if (typeof answer === 'boolean') return answer
-    // Return the sheet to rest while a separate confirmation is on top.
-    // A single accepted attempt invokes the owner's cancellation exactly once.
-    asking = true
-    void answer
-      .then(allowed => {
-        if (allowed && !closed) close()
-      }, failed)
-      .finally(() => {
-        asking = false
-      })
-    return false
-  }
-  if (el.classList.contains('sl-sheet')) detach = sheetGesture(el, () => mayDismiss('swipe'), close)
+  const mayDismiss = (reason: DismissReason): boolean =>
+    !closed &&
+    el.open &&
+    !el.querySelector(':scope > form[aria-busy="true"]') &&
+    (behavior?.mayDismiss(reason) ?? true)
+  const behavior = setup?.(el, close, () => mayDismiss('swipe'))
   el.addEventListener('cancel', event => {
     event.preventDefault()
     if (mayDismiss('escape')) close()
@@ -87,6 +70,51 @@ export function surface(
       if (mayDismiss('button')) close()
     },
   }
+}
+
+export function surface(
+  title: string,
+  cls = '',
+  onClose?: () => void,
+  beforeDismiss?: DismissGuard,
+): Surface {
+  return dialog(title, cls, onClose, (el, close, swipe) => {
+    const owner = new AbortController()
+    let asking = false
+    const failed = (error: unknown) => {
+      if (!owner.signal.aborted) toast(error instanceof Error ? error.message : 'Не удалось закрыть окно')
+    }
+    const mayDismiss = (reason: DismissReason) => {
+      if (asking) return false
+      let answer: boolean | Promise<boolean>
+      try {
+        answer = beforeDismiss?.(reason, owner.signal) ?? true
+      } catch (error) {
+        failed(error)
+        return false
+      }
+      if (typeof answer === 'boolean') return answer
+      // Return the sheet to rest while a separate confirmation is on top.
+      // A single accepted attempt invokes the owner's cancellation exactly once.
+      asking = true
+      void answer
+        .then(allowed => {
+          if (allowed) close()
+        }, failed)
+        .finally(() => {
+          asking = false
+        })
+      return false
+    }
+    const detach = el.classList.contains('sl-sheet') ? sheetGesture(el, swipe, close) : undefined
+    return {
+      mayDismiss,
+      dispose() {
+        owner.abort()
+        detach?.()
+      },
+    }
+  })
 }
 
 export type SheetOptions = {
@@ -229,6 +257,17 @@ export type MenuItem = {
 }
 export type Anchor = HTMLElement | { x: number; y: number }
 export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = '', onClose?: () => void) {
+  return openPopup(anchor, body, title, cls, onClose, surface)
+}
+
+function openPopup(
+  anchor: Anchor,
+  body: HTMLElement,
+  title: string,
+  cls: string,
+  onClose: (() => void) | undefined,
+  open: (title: string, cls: string, onClose: () => void) => Surface,
+) {
   const rect = () =>
     anchor instanceof HTMLElement
       ? anchor.getBoundingClientRect()
@@ -239,7 +278,7 @@ export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = ''
   const controller = new AbortController()
   const observer = new ResizeObserver(() => place())
   const edges = new MutationObserver(() => place())
-  const frame = surface(title, 'sl-popup ' + cls, () => {
+  const frame = open(title, 'sl-popup ' + cls, () => {
     observer.disconnect()
     edges.disconnect()
     controller.abort()
@@ -330,7 +369,7 @@ export function menu(
     if (!item.disabled) choices.push(entry)
     body.append(entry)
   }
-  const frame = popup(anchor, body, title, '', onClose)
+  const frame = openPopup(anchor, body, title, '', onClose, dialog)
   frame.el.onkeydown = e => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()

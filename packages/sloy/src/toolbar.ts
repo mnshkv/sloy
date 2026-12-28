@@ -1,5 +1,5 @@
 import { button, h } from './dom.js'
-import { reconcileChildren } from './collection.js'
+import { reconcileChildren } from './reconcile.js'
 import { menu, type MenuItem } from './surfaces.js'
 
 /** Placements express intent. The bar decides spacing and compression. */
@@ -56,7 +56,7 @@ export class Toolbar {
   private observer: ResizeObserver
   private items: ToolbarItem[] = []
   private overflow: ToolbarItem[] = []
-  private groups: HTMLElement[] = []
+  private groups = new Map<string, HTMLElement>()
   private compressedFocus?: HTMLButtonElement
   private popup?: ReturnType<typeof menu>
   constructor(config: Config) {
@@ -125,9 +125,7 @@ export class Toolbar {
           : (atEnd ? 'end-' : 'start-') + (item.group ?? item.placement)
       let group = groups.get(key)
       if (!group) {
-        group =
-          this.groups.find(g => g.dataset.group === key) ??
-          h('div', { class: 'sl-bar-group', 'data-group': key })
+        group = this.groups.get(key) ?? h('div', { class: 'sl-bar-group', 'data-group': key })
         children.set(group, [])
         nodes.push(group)
         groups.set(key, group)
@@ -135,7 +133,7 @@ export class Toolbar {
       if (item.button.dataset.placement !== item.placement) item.button.dataset.placement = item.placement
       children.get(group)!.push(item.button)
     }
-    this.groups = [...groups.values()]
+    this.groups = groups
     for (const [group, content] of children) reconcileChildren(group, content)
     reconcileChildren(this.el, nodes)
     this.fit(focused)
@@ -196,15 +194,25 @@ export class Toolbar {
       .sort((a, b) => (a.priority ?? defaults[a.placement]) - (b.priority ?? defaults[b.placement]))
     const visible = new Set(sorted.map(item => item.button))
     if (this.config.menu || sorted.length < this.items.length) visible.add(this.more)
-    const buttons = this.groups.map(group => Array.from(group.children) as HTMLButtonElement[])
-    const need = () => {
-      const count = buttons.reduce((n, children) => n + Number(children.some(b => visible.has(b))), 0)
-      return size * visible.size + Math.max(0, count - 1) * between + (visible.size - count) * within
+    // Only the first or last visible button in a group changes its outer gap.
+    // More may share a group with the commands it replaces.
+    const counts = new Map<HTMLElement, number>()
+    const adjust = (button: HTMLButtonElement, delta: number) => {
+      const group = button.parentElement!
+      const count = (counts.get(group) ?? 0) + delta
+      if (count) counts.set(group, count)
+      else counts.delete(group)
     }
-    while (need() > length && sorted.length) {
-      const next = sorted.shift()!
-      visible.delete(next.button)
-      visible.add(this.more)
+    for (const button of visible) adjust(button, 1)
+    for (const { button } of sorted) {
+      const n = visible.size,
+        groups = counts.size
+      if (size * n + (groups - 1) * between + (n - groups) * within <= length) break
+      if (visible.delete(button)) adjust(button, -1)
+      if (!visible.has(this.more)) {
+        visible.add(this.more)
+        adjust(this.more, 1)
+      }
     }
     // A resize can remove either the focused command or the overflow
     // button. Resolve the new target before hiding anything, then focus it
@@ -226,12 +234,12 @@ export class Toolbar {
     }
     if (target !== this.more) this.compressedFocus = undefined
     this.overflow = this.items.filter(item => !visible.has(item.button))
-    this.groups.forEach((group, i) => {
-      const children = buttons[i]
-      for (const b of children) if (b.hidden === visible.has(b)) b.hidden = !visible.has(b)
-      const hidden = !children.some(b => visible.has(b))
-      if (group.hidden !== hidden) group.hidden = hidden
-    })
+    const show = (el: HTMLElement, shown: boolean) => {
+      if (el.hidden === shown) el.hidden = !shown
+    }
+    for (const { button } of this.items) show(button, visible.has(button))
+    show(this.more, visible.has(this.more))
+    for (const group of this.groups.values()) show(group, counts.has(group))
     if (target && document.activeElement !== target) target.focus({ preventScroll: true })
   }
   dispose() {
