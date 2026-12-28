@@ -170,3 +170,160 @@ test('a conditional style restores authored declarations and never truncates tex
   ).toEqual({ restored: true, priority: 'important', markers: [] })
   await model.evaluate(m => m.host.dispose())
 })
+
+test('single choice tracks stable values, disabled options, keyboard focus and active theme', async ({
+  page,
+}) => {
+  await page.addStyleTag({ url: './themes.css' })
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '250px'
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, event => {
+      events.push(event)
+      if ('input' in event) {
+        value = event.input[1]
+        render()
+      }
+    })
+    const options = [
+      { value: 'pickup', label: 'Самовывоз', detail: 'Сегодня', disabled: false },
+      { value: 'mail', label: 'Почта', detail: 'Временно недоступно', disabled: true },
+      { value: 'courier', label: 'Курьер', detail: 'Очень длинное описание '.repeat(6), disabled: false },
+    ]
+    let value = 'pickup',
+      material = false
+    const render = () =>
+      host.update({
+        kind: 'styled',
+        style: { theme: { name: material ? 'material3' : 'hig' } },
+        body: {
+          kind: 'card',
+          children: [
+            {
+              kind: 'radioGroup',
+              label: 'Доставка',
+              value,
+              options,
+              on: material ? 'next' : 'initial',
+            },
+          ],
+        },
+      })
+    render()
+    return {
+      events,
+      options,
+      render,
+      change: () => {
+        material = true
+        options.reverse()
+        render()
+      },
+      dispose: host.dispose,
+    }
+  }, './index.js')
+  const group = page.getByRole('radiogroup', { name: 'Доставка' })
+  const pickup = group.getByRole('radio', { name: 'Самовывоз', exact: true })
+  const mail = group.getByRole('radio', { name: 'Почта' })
+  const courier = group.getByRole('radio', { name: 'Курьер' })
+  await expect(pickup).toBeChecked()
+  await expect(pickup).toHaveAccessibleDescription('Сегодня')
+  await expect(mail).toBeDisabled()
+  expect(await pickup.evaluate(el => getComputedStyle(el).gridTemplateAreas)).toContain('label mark')
+  await pickup.focus()
+  await pickup.press('ArrowDown')
+  await expect(courier).toBeChecked()
+  await expect(courier).toBeFocused()
+  const original = await courier.elementHandle()
+  await model.evaluate(m => m.change())
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true)
+  await expect(courier).toBeFocused()
+  expect(await courier.evaluate(el => getComputedStyle(el).gridTemplateAreas)).toContain('mark label')
+  await courier.press('Home')
+  await courier.press('End')
+  await expect(pickup).toBeFocused()
+  await expect(pickup).toBeChecked()
+  await model.evaluate(m => {
+    m.options[2].disabled = true
+    m.options[0].detail = ''
+    m.render()
+  })
+  await expect(pickup).toBeDisabled()
+  await expect(courier).toBeFocused()
+  await expect(courier).not.toHaveAttribute('aria-describedby', /.+/)
+  await courier.locator('span').first().click()
+  await expect(courier).toBeChecked()
+  await courier.press('Space')
+  expect(await model.evaluate(m => m.events)).toEqual([
+    { input: ['initial', 'courier'] },
+    { input: ['next', 'pickup'] },
+    { input: ['next', 'courier'] },
+  ])
+  expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(
+    await model.evaluate(m => {
+      m.options.push(m.options[0])
+      try {
+        m.render()
+      } catch (error) {
+        return String(error)
+      }
+    }),
+  ).toContain('Duplicate radio value: courier')
+  await model.evaluate(m => {
+    m.options.length = 0
+    m.render()
+  })
+  await expect(group.getByRole('radio')).toHaveCount(0)
+  await model.evaluate(m => m.dispose())
+})
+
+test('icon buttons keep names, bindings and focus when the glyph and pressed state change', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(document.querySelector('main')!, event => events.push(event))
+    const show = (selected?: boolean) =>
+      host.update({
+        kind: 'row',
+        children: [
+          { kind: 'icon', symbol: '<b>★</b>' },
+          {
+            kind: 'keyed',
+            key: 'favorite',
+            body: {
+              kind: 'iconButton',
+              label: 'Избранное',
+              symbol: selected ? { icon: 'heart' } : { icon: 'star' },
+              pressed: selected,
+              on: selected ? 'remove' : 'add',
+            },
+          },
+        ],
+      })
+    show(false)
+    return { show, events, dispose: host.dispose }
+  }, './index.js')
+  const favorite = action(page, 'Избранное')
+  await expect(favorite).toHaveAttribute('aria-pressed', 'false')
+  await expect(favorite.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.locator('main b')).toHaveCount(0)
+  expect(await favorite.evaluate(el => Math.min(el.clientHeight, el.clientWidth))).toBeGreaterThanOrEqual(
+    44,
+  )
+  await favorite.focus()
+  await favorite.press('Enter')
+  await model.evaluate(m => m.show(true))
+  await expect(favorite).toBeFocused()
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+  await expect(favorite.locator('[data-sl-icon]')).toHaveAttribute('data-sl-icon', 'heart')
+  await favorite.locator('svg').click()
+  await model.evaluate(m => m.show())
+  await expect(favorite).not.toHaveAttribute('aria-pressed', /.+/)
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'add' }, { action: 'remove' }])
+  await model.evaluate(m => m.dispose())
+})

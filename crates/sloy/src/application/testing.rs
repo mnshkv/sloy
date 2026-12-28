@@ -353,6 +353,30 @@ impl<A: Application> TestApp<A> {
         self.input(decode(binding.action())?, value)
     }
 
+    /// Choose a stable option value in a picker, segmented control or radio
+    /// group. Reject missing, disabled and ambiguous choices without updating.
+    /// Selecting the current value does not dispatch a second input.
+    #[track_caller]
+    pub fn choose<'a>(
+        &mut self,
+        target: impl Into<Target<'a>>,
+        option: impl AsRef<str>,
+    ) -> AppResult {
+        let target = target.into();
+        let option = option.as_ref();
+        let Binding::Choice { on, value, options } = self.binding(Kind::Choice, target)? else {
+            unreachable!()
+        };
+        let at = std::panic::Location::caller();
+        options
+            .validate(option)
+            .map_err(|e| format!("{at}: {e} for {:?}", target.label))?;
+        if value == option {
+            return Ok(());
+        }
+        self.input(decode(on)?, option)
+    }
+
     /// Deliver the explicit Return action of a field or page search.
     #[track_caller]
     pub fn submit<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {

@@ -292,6 +292,25 @@ pub enum View<M> {
         on: M,
     },
     #[cfg(feature = "extended-ui")]
+    RadioGroup {
+        label: String,
+        value: String,
+        options: Vec<crate::RadioOption>,
+        on: M,
+    },
+    #[cfg(feature = "extended-ui")]
+    Icon {
+        symbol: crate::Symbol,
+    },
+    #[cfg(feature = "extended-ui")]
+    IconButton {
+        label: String,
+        symbol: crate::Symbol,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pressed: Option<bool>,
+        on: M,
+    },
+    #[cfg(feature = "extended-ui")]
     Label {
         text: String,
         symbol: crate::Symbol,
@@ -585,6 +604,63 @@ impl<M> View<M> {
                 .into_iter()
                 .map(|(key, title)| (key.into(), title.into()))
                 .collect(),
+            on,
+        }
+    }
+    /// A single choice with visible labels and optional descriptions. Returns
+    /// the unique option value through UiEvent::Input, like picker.
+    ///
+    /// ```
+    /// use sloy::prelude::*;
+    /// let delivery = View::radio_group("Delivery", "pickup", [
+    ///     RadioOption::new("pickup", "Pick up").detail("Today"),
+    ///     RadioOption::new("mail", "By mail").disabled(true),
+    /// ], "delivery");
+    /// let size = View::radio_group("Size", "s", [("s", "Small"), ("l", "Large")], "size");
+    /// ```
+    #[cfg(feature = "extended-ui")]
+    pub fn radio_group(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        options: impl IntoIterator<Item = impl Into<crate::RadioOption>>,
+        on: M,
+    ) -> Self {
+        Self::RadioGroup {
+            label: label.into(),
+            value: value.into(),
+            options: options.into_iter().map(Into::into).collect(),
+            on,
+        }
+    }
+    /// Decorative icon. Use label or icon_button when the symbol conveys meaning.
+    #[cfg(feature = "extended-ui")]
+    pub fn icon(symbol: impl Into<crate::Symbol>) -> Self {
+        Self::Icon {
+            symbol: symbol.into(),
+        }
+    }
+    /// A symbol-only button with a required accessible name.
+    #[cfg(feature = "extended-ui")]
+    pub fn icon_button(label: impl Into<String>, symbol: impl Into<crate::Symbol>, on: M) -> Self {
+        Self::IconButton {
+            label: label.into(),
+            symbol: symbol.into(),
+            pressed: None,
+            on,
+        }
+    }
+    /// A symbol-only button with a model-owned pressed state. Keep the label stable.
+    #[cfg(feature = "extended-ui")]
+    pub fn toggle_icon_button(
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        pressed: bool,
+        on: M,
+    ) -> Self {
+        Self::IconButton {
+            label: label.into(),
+            symbol: symbol.into(),
+            pressed: Some(pressed),
             on,
         }
     }
@@ -1458,6 +1534,45 @@ mod tests {
         Draft,
         Create,
         Done(u32),
+    }
+
+    #[test]
+    #[cfg(feature = "extended-ui")]
+    fn choices_and_accessible_symbols_survive_mapping() {
+        use crate::{Icon, RadioOption};
+        let v = View::card([
+            View::icon(Icon::Star),
+            View::icon_button("Add", Icon::Plus, 2),
+            View::toggle_icon_button("Favorite", "♥", false, 3),
+            View::radio_group(
+                "Plan",
+                "day",
+                [
+                    RadioOption::new("day", "Daily"),
+                    RadioOption::new("year", "Yearly")
+                        .detail("Unavailable")
+                        .disabled(true),
+                ],
+                4,
+            ),
+        ])
+        .map(Action::Done);
+        let wire = to_value(v).unwrap();
+        let items = &wire["children"];
+        assert_eq!(items[0], json!({"kind":"icon","symbol":{"icon":"star"}}));
+        assert_eq!(
+            items[1],
+            json!({"kind":"iconButton","label":"Add","symbol":{"icon":"plus"},"on":{"Done":2}})
+        );
+        assert_eq!(items[2]["pressed"], false);
+        assert_eq!(items[2]["symbol"], "♥");
+        assert_eq!(
+            items[3],
+            json!({"kind":"radioGroup","label":"Plan","value":"day","options":[
+            {"value":"day","label":"Daily"},
+            {"value":"year","label":"Yearly","detail":"Unavailable","disabled":true},
+        ],"on":{"Done":4}})
+        );
     }
 
     #[test]

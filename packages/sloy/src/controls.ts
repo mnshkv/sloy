@@ -1,15 +1,19 @@
 import { setSymbol, type SymbolContent } from './symbol.js'
-import { h } from './dom.js'
+import { h, keyId } from './dom.js'
 import { reconcileChildren } from './reconcile.js'
 
 export type Transition = 'fade' | 'slide' | 'scale'
 export type FilterChip<M> = { id: string; label: string; selected: boolean; on: M; disabled?: boolean }
+export type RadioOption = { value: string; label: string; detail?: string; disabled?: boolean }
 type StatusAction<M> = readonly [label: string, on: M]
 export type ValueControl<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
   | { kind: 'stepper' | 'slider'; label: string; value: number; min: number; max: number; on: M }
 export type Control<M> =
+  | { kind: 'icon'; symbol: SymbolContent }
+  | { kind: 'iconButton'; label: string; symbol: SymbolContent; pressed?: boolean; on: M }
+  | { kind: 'radioGroup'; label: string; value: string; options: readonly RadioOption[]; on: M }
   | { kind: 'filterChips'; label: string; items: readonly FilterChip<M>[] }
   | { kind: 'notice'; text: string; symbol: SymbolContent; action?: StatusAction<M> }
   | { kind: 'emptyState'; title: string; detail: string; symbol: SymbolContent; action?: StatusAction<M> }
@@ -149,6 +153,21 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>) {
 
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'icon':
+      return h('span', { class: 'sl-glyph', 'aria-hidden': 'true' })
+    case 'iconButton':
+      return h(
+        'button',
+        { class: 'sl-button sl-icon-button', type: 'button' },
+        h('span', { class: 'sl-glyph', 'aria-hidden': 'true' }),
+      )
+    case 'radioGroup':
+      return h(
+        'div',
+        { class: 'sl-radios', role: 'radiogroup' },
+        h('span', { class: 'sl-radio-title', 'aria-hidden': 'true' }),
+        h('div', 'sl-radio-options'),
+      )
     case 'filterChips':
       return h('div', { class: 'sl-chips', role: 'group' })
     case 'notice':
@@ -196,6 +215,55 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
 
 type Option = { value: string; title: string; el: HTMLButtonElement }
 const segments = new WeakMap<HTMLElement, Option[]>()
+function radioChoices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'radioGroup' }>) {
+  const seen = new Set<string>()
+  for (const { value } of model.options) {
+    if (seen.has(value)) throw new Error('Duplicate radio value: ' + value)
+    seen.add(value)
+  }
+  const previous = new Map(segments.get(el)?.map(item => [item.value, item.el]))
+  const active =
+    el.getRootNode() instanceof ShadowRoot
+      ? (el.getRootNode() as ShadowRoot).activeElement
+      : el.ownerDocument.activeElement
+  const wasFocused = el.contains(active)
+  const options = model.options.map(({ value, label, detail = '', disabled = false }) => {
+    const button =
+      previous.get(value) ??
+      h(
+        'button',
+        { type: 'button', role: 'radio', value },
+        h('span'),
+        h('span', { id: 'sl-choice-' + keyId() }),
+      )
+    const description = button.lastElementChild!
+    text(button.firstElementChild!, label)
+    text(description, detail)
+    attr(button, 'aria-label', label)
+    if (detail) attr(button, 'aria-describedby', description.id)
+    else if (button.hasAttribute('aria-describedby')) button.removeAttribute('aria-describedby')
+    attr(button, 'aria-checked', String(value === model.value))
+    if (button.disabled !== disabled) button.disabled = disabled
+    return { value, title: label, el: button }
+  })
+  // Keep the selected value visible even if it has become unavailable.
+  // In that case the first available option owns the group's tab stop.
+  const enabled = options.filter(item => !item.el.disabled)
+  const tab = enabled.find(item => item.value === model.value) ?? enabled[0]
+  for (const item of options) {
+    const index = item === tab ? 0 : -1
+    if (item.el.tabIndex !== index) item.el.tabIndex = index
+  }
+  attr(el, 'aria-label', model.label)
+  text(el.firstElementChild!, model.label)
+  reconcileChildren(
+    el.lastElementChild as HTMLElement,
+    options.map(item => item.el),
+  )
+  segments.set(el, options)
+  if (wasFocused && !enabled.some(item => item.el === active)) tab?.el.focus({ preventScroll: true })
+}
+
 function choices(el: HTMLElement, model: Extract<Control<unknown>, { kind: 'segmented' }>) {
   const old = segments.get(el)
   const changed =
@@ -275,13 +343,18 @@ export function bindChips<M>(el: HTMLElement, toggle: (on: M, checked: boolean) 
 
 export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
   el.onclick = e => {
-    const button = e.target
-    if (button instanceof HTMLButtonElement && button.getAttribute('aria-checked') !== 'true')
+    const button = e.target instanceof Element && e.target.closest('button')
+    if (
+      button &&
+      el.contains(button) &&
+      !button.disabled &&
+      button.getAttribute('aria-checked') === 'false'
+    )
       choose(button.value)
   }
   el.onkeydown = e => {
     if (e.altKey || e.ctrlKey || e.metaKey) return
-    const options = segments.get(el)
+    const options = segments.get(el)?.filter(item => !item.el.disabled)
     if (!options?.length) return
     const index = options.findIndex(item => item.el === e.target)
     if (index < 0) return
@@ -368,6 +441,19 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
+    case 'icon':
+      setSymbol(el, view.symbol)
+      break
+    case 'iconButton':
+      attr(el, 'aria-label', view.label)
+      attr(el, 'title', view.label)
+      if (view.pressed !== undefined) attr(el, 'aria-pressed', String(view.pressed))
+      else if (el.hasAttribute('aria-pressed')) el.removeAttribute('aria-pressed')
+      setSymbol(first, view.symbol)
+      break
+    case 'radioGroup':
+      radioChoices(el, view)
+      break
     case 'filterChips':
       attr(el, 'aria-label', view.label)
       break

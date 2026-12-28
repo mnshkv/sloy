@@ -259,6 +259,32 @@ impl<M> View<M> {
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]
+            RadioGroup {
+                label,
+                value,
+                options,
+                on,
+            } => RadioGroup {
+                label,
+                value,
+                options,
+                on: f(on),
+            },
+            #[cfg(feature = "extended-ui")]
+            Icon { symbol } => Icon { symbol },
+            #[cfg(feature = "extended-ui")]
+            IconButton {
+                label,
+                symbol,
+                pressed,
+                on,
+            } => IconButton {
+                label,
+                symbol,
+                pressed,
+                on: f(on),
+            },
+            #[cfg(feature = "extended-ui")]
             Label { text, symbol } => Label { text, symbol },
             #[cfg(feature = "extended-ui")]
             Badge { text } => Badge { text },

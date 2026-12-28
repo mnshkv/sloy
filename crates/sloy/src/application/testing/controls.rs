@@ -8,6 +8,7 @@ pub(super) enum Kind {
     Button,
     Field,
     Check,
+    Choice,
 }
 
 impl Kind {
@@ -16,6 +17,47 @@ impl Kind {
             Self::Button => "button",
             Self::Field => "field",
             Self::Check => "toggle",
+            Self::Choice => "choice",
+        }
+    }
+}
+
+pub(super) enum Options<'a> {
+    Pairs(&'a [(String, String)]),
+    #[cfg(feature = "extended-ui")]
+    Radios(&'a [crate::RadioOption]),
+}
+
+impl Options<'_> {
+    pub(super) fn validate(&self, requested: &str) -> Result<(), String> {
+        let mut disabled = None;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut visit = |value, blocked| {
+            if !seen.insert(value) {
+                return Err(format!("Duplicate option value {value:?}"));
+            }
+            if value == requested {
+                disabled = Some(blocked);
+            }
+            Ok(())
+        };
+        match self {
+            Self::Pairs(items) => {
+                for (value, _) in *items {
+                    visit(value.as_str(), false)?;
+                }
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Radios(items) => {
+                for item in *items {
+                    visit(item.value.as_str(), item.disabled)?;
+                }
+            }
+        }
+        match disabled {
+            Some(false) => Ok(()),
+            Some(true) => Err(format!("Disabled option {requested:?}")),
+            None => Err(format!("Unknown option {requested:?}")),
         }
     }
 }
@@ -29,11 +71,19 @@ pub(super) enum Binding<'a, M> {
         error: Option<&'a str>,
     },
     Check(&'a M, bool),
+    Choice {
+        on: &'a M,
+        value: &'a str,
+        options: Options<'a>,
+    },
 }
 impl<M> Binding<'_, M> {
     pub(super) fn action(&self) -> &M {
         match self {
-            Self::Tap(on) | Self::Check(on, _) | Self::Field { on, .. } => on,
+            Self::Tap(on)
+            | Self::Check(on, _)
+            | Self::Field { on, .. }
+            | Self::Choice { on, .. } => on,
         }
     }
     fn kind(&self) -> Kind {
@@ -41,6 +91,7 @@ impl<M> Binding<'_, M> {
             Self::Tap(_) => Kind::Button,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Check,
+            Self::Choice { .. } => Kind::Choice,
         }
     }
 }
@@ -221,6 +272,52 @@ impl<'a, M> Find<'a, '_, M> {
             Button { text, on }
             | ToggleButton { text, on, .. }
             | NavigationLink { text, on, .. } => self.tap(text, on),
+            #[cfg(feature = "extended-ui")]
+            IconButton { label, on, .. } => self.tap(label, on),
+            Picker {
+                label,
+                value,
+                options,
+                on,
+            } => self.candidate(
+                label,
+                Binding::Choice {
+                    on,
+                    value,
+                    options: Options::Pairs(options),
+                },
+                false,
+            ),
+            #[cfg(feature = "extended-ui")]
+            Segmented {
+                label,
+                value,
+                options,
+                on,
+            } => self.candidate(
+                label,
+                Binding::Choice {
+                    on,
+                    value,
+                    options: Options::Pairs(options),
+                },
+                false,
+            ),
+            #[cfg(feature = "extended-ui")]
+            RadioGroup {
+                label,
+                value,
+                options,
+                on,
+            } => self.candidate(
+                label,
+                Binding::Choice {
+                    on,
+                    value,
+                    options: Options::Radios(options),
+                },
+                false,
+            ),
             Field {
                 label, on, submit, ..
             } => self.field(label, on, submit),

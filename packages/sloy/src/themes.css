@@ -1,7 +1,32 @@
 @import './stack-themes.css';
 
 /* Controls, tabs and dialogs from the full host. */
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-radio-options button {
+    grid-template-columns: minmax(0, 1fr) 22px;
+    grid-template-areas: 'label mark' 'detail mark';
+  }
+  .sl-radio-options button + button {
+    border-top: 1px solid var(--sl-line);
+  }
+  .sl-radio-options button::before {
+    visibility: hidden;
+  }
+  .sl-radio-options button[aria-checked='true']::before {
+    visibility: visible;
+    background: none;
+    width: 9px;
+    height: 16px;
+    border: solid var(--sl-action, var(--sl-accent));
+    border-width: 0 2.5px 2.5px 0;
+    border-radius: 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+}
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-icon-button {
+    border-radius: 50%;
+  }
   .sl-segmented {
     background: transparent;
     padding: 0;

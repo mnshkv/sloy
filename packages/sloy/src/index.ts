@@ -10,6 +10,7 @@ export {
   type MenuAction,
   type Transition,
   type FilterChip,
+  type RadioOption,
   type UiEvent,
   type View,
 } from './view.js'

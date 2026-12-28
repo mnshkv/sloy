@@ -3,6 +3,43 @@
 use crate::View;
 use serde::Serialize;
 
+/// A stable value and a visible label for a choice in a radio group.
+/// Use a plain (value, label) pair when no explanation or restriction is needed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RadioOption {
+    pub value: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+}
+impl RadioOption {
+    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            detail: String::new(),
+            disabled: false,
+        }
+    }
+    /// A second line, announced as the description of this choice.
+    pub fn detail(mut self, text: impl Into<String>) -> Self {
+        self.detail = text.into();
+        self
+    }
+    /// Prevent selection without hiding the option or its description.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+impl<K: Into<String>, L: Into<String>> From<(K, L)> for RadioOption {
+    fn from((value, label): (K, L)) -> Self {
+        Self::new(value, label)
+    }
+}
+
 /// Hint for the editable control, virtual keyboard and autocomplete.
 /// Number and Decimal keep strings (including leading zeros) intact.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]

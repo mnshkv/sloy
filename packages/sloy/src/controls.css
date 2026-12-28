@@ -1,5 +1,86 @@
 @import './pictures.css';
 
+.sl-glyph,
+.sl-button.sl-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.sl-glyph {
+  line-height: 1;
+  font-size: 1.25em;
+  overflow-wrap: anywhere;
+}
+.sl-glyph > .sl-icon {
+  width: 1em;
+  height: 1em;
+}
+.sl-button.sl-icon-button {
+  width: max(44px, var(--sl-control-height, 44px));
+  min-width: 44px;
+  padding: 0;
+  aspect-ratio: 1;
+}
+.sl-icon-button:not([data-sl-button-style]) {
+  background: transparent;
+  color: var(--sl-action, var(--sl-accent));
+}
+.sl-icon-button:not([data-sl-button-style])[aria-pressed='true'] {
+  background: var(--sl-secondary, var(--sl-hover));
+  color: var(--sl-on-secondary, var(--sl-accent));
+}
+.sl-radios {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-radio-title {
+  display: block;
+  font-weight: var(--sl-label-weight, 600);
+  margin-block-end: 6px;
+}
+.sl-radio-options button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-areas: 'mark label' 'mark detail';
+  align-content: center;
+  column-gap: 12px;
+  width: 100%;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  padding-block: 9px;
+  text-align: start;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.sl-radio-options button::before {
+  content: '';
+  grid-area: mark;
+  place-self: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--sl-outline, var(--sl-muted));
+  border-radius: 50%;
+}
+.sl-radio-options button[aria-checked='true']::before {
+  border-color: var(--sl-accent);
+  background: radial-gradient(circle closest-side, var(--sl-accent) 60%, transparent 65%);
+}
+.sl-radio-options button > :first-child {
+  grid-area: label;
+}
+.sl-radio-options button > :last-child {
+  grid-area: detail;
+  color: var(--sl-muted);
+  font-size: 0.875em;
+}
+.sl-radio-options button > :last-child:empty {
+  display: none;
+}
+@media (forced-colors: active) {
+  .sl-radio-options button[aria-checked='true'] {
+    text-decoration: underline;
+  }
+}
+
 .sl-segmented {
   --sl-direction: 1;
   min-width: 0;

@@ -43,6 +43,44 @@ impl Application for Demo {
         Ok(())
     }
     fn view(&self) -> Scene<String> {
+        if self.page == "choices" {
+            let mut content = vec![
+                View::picker(
+                    "Size",
+                    &self.name,
+                    [("s", "Small"), ("l", "Large")],
+                    "size".to_owned(),
+                ),
+                View::picker("Broken", "", [("a", "A"), ("a", "B")], "dup".to_owned()),
+            ];
+            #[cfg(feature = "extended-ui")]
+            content.extend([
+                View::segmented(
+                    "Plan",
+                    &self.name,
+                    [("day", "Today"), ("week", "Weekly")],
+                    "plan".to_owned(),
+                ),
+                View::radio_group(
+                    "Size",
+                    &self.name,
+                    [
+                        RadioOption::new("sm", "Small").detail("One box"),
+                        RadioOption::new("xl", "Extra large").disabled(true),
+                    ],
+                    "boxes",
+                )
+                .key("boxes")
+                .map(str::to_owned),
+                View::icon_button("Share", Icon::Share, "share".to_owned()),
+            ]);
+            content.push(View::divider());
+            return Page::new(
+                "Edit",
+                View::card([View::scroll("Options", Axis::Vertical, content).max_height(180)]),
+            )
+            .into();
+        }
         let row = |key: &str| {
             View::column([View::button("Open", key.to_owned()).style("primary")])
                 .padding(4)
@@ -142,6 +180,50 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+fn choices_use_bound_keys_and_validate_before_dispatch() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("choices".to_owned())?;
+    assert!(
+        app.choose("Broken", "a")
+            .unwrap_err()
+            .contains("Duplicate option")
+    );
+    #[cfg(not(feature = "extended-ui"))]
+    {
+        assert!(
+            app.choose("Size", "Small")
+                .unwrap_err()
+                .contains("Unknown option")
+        );
+        app.choose("Size", "s")?;
+        app.choose("Size", "s")?;
+        assert_eq!(app.model().events, ["choices", "size"]);
+    }
+    #[cfg(feature = "extended-ui")]
+    {
+        assert!(app.choose("Size", "sm").unwrap_err().contains("Ambiguous"));
+        let boxes = Target::within("boxes", "Size");
+        assert!(
+            app.choose(boxes, "xl")
+                .unwrap_err()
+                .contains("Disabled option")
+        );
+        assert!(
+            app.choose(boxes, "Small")
+                .unwrap_err()
+                .contains("Unknown option")
+        );
+        app.choose(boxes, "sm")?;
+        app.choose(boxes, "sm")?;
+        app.choose("Plan", "week")?;
+        assert_eq!(app.model().name, "week");
+        app.tap("Share")?;
+        assert_eq!(app.model().events, ["choices", "boxes", "plan", "share"]);
+    }
+    Ok(())
 }
 
 #[test]

@@ -25,7 +25,7 @@ import {
   type Control,
   type Transition,
 } from './controls.js'
-export type { Transition, FilterChip } from './controls.js'
+export type { Transition, FilterChip, RadioOption } from './controls.js'
 
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
 type Profile = 'page' | 'images' | 'full'
@@ -188,6 +188,9 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
         'aria-haspopup': 'menu',
         'aria-expanded': 'false',
       })
+    case 'radioGroup':
+    case 'icon':
+    case 'iconButton':
     case 'filterChips':
     case 'emptyState':
     case 'notice':
@@ -318,6 +321,7 @@ class MountedControl<M> implements EventListenerObject {
   handleEvent(event: Event) {
     const { kind, sink, el, on } = this
     switch (kind) {
+      case 'iconButton':
       case 'destination':
       case 'button':
       case 'navigationLink':
@@ -374,6 +378,7 @@ function mountNode<M>(
   const el = create(kind, extensions)
   if (key !== undefined) el.setAttribute('data-key', key)
   switch (kind) {
+    case 'iconButton':
     case 'destination':
     case 'button':
     case 'navigationLink':
@@ -405,6 +410,7 @@ function mountNode<M>(
       input.addEventListener(kind === 'slider' || kind === 'datePicker' ? 'input' : 'change', control)
       return control
     }
+    case 'radioGroup':
     case 'filterChips':
     case 'emptyState':
     case 'notice':
@@ -434,6 +440,7 @@ function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
       }
       break
     }
+    case 'radioGroup':
     case 'segmented':
       bindSegments(el, value => sink({ input: [node.on!, value] }))
       break
@@ -817,6 +824,9 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       node.on = view.action?.[1]
       patchControl(el, view)
       break
+    case 'radioGroup':
+    case 'icon':
+    case 'iconButton':
     case 'label':
     case 'badge':
     case 'activityIndicator':
