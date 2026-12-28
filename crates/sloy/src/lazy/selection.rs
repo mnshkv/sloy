@@ -103,13 +103,13 @@ impl Selection<'_> {
         // Writing a usize into a String is infallible. Reuse the prefix buffer.
         let _ = write!(version, "{selected}");
         let build = || {
+            let mut make = make;
             if self.retained.row_changes
                 && let Some(old) = old
                 && let Ok(old) = old.parse::<usize>()
                 && old <= count
                 && old != selected
             {
-                let mut make = make;
                 // A changed selection can invalidate only its old and new row.
                 let mut changes = Vec::with_capacity(2);
                 for i in [old, selected] {
@@ -124,7 +124,16 @@ impl Selection<'_> {
                 }
                 return View::RowChanges { changes };
             }
-            wrap(range.rows(make))
+            // Deltas still carry ordinary views. Compact only complete row
+            // sets and discard the outer key boxes as each row is built.
+            wrap(range.rows(|i| {
+                let view = make(i);
+                if self.retained.compact_rows {
+                    view.compact_row()
+                } else {
+                    view
+                }
+            }))
         };
         let body = (previous != Some(version.as_str())).then(|| Box::new(build()));
         View::Retained {
@@ -163,6 +172,80 @@ mod tests {
                 View::button(if selected { "on" } else { "off" }, index).key(index)
             });
         (to_value(view.map(|i| i + 1)).unwrap(), built)
+    }
+
+    #[test]
+    fn compact_rows_require_a_capable_host_and_preserve_action_shape() {
+        let compact: Retained = crate::from_json(r#"{"views":{},"compactRows":true}"#).unwrap();
+        let raw: Retained = crate::from_json(r#"{"compactRows":true}"#).unwrap();
+        let render = |ack: &Retained| {
+            let view = ack
+                .selection("rows", 1, Some(1))
+                .column(6, |i, selected| match i {
+                    0 => View::text("📖\n\"abc\"").key("ключ"),
+                    1 | 2 => View::toggle_button("Pin", selected, json!([i, false])).key(i),
+                    3 => View::button("Clear", Value::Null).key(""),
+                    4 => View::button("Next", json!(4)).key(4).style("next"),
+                    _ => View::text("No key"),
+                });
+            to_value(view).unwrap()
+        };
+        let legacy = render(&retained(&Value::Null, true));
+        assert_eq!(render(&Retained::default()), legacy["body"]);
+        assert_eq!(render(&raw), legacy["body"]);
+        let packed = render(&compact);
+        assert_eq!(packed["version"], legacy["version"]);
+        let rows = &packed["body"]["children"];
+        assert_eq!(rows[0], json!(["ключ", "📖\n\"abc\""]));
+        assert_eq!(rows[1], json!(["1", "Pin", [1, false], true]));
+        assert_eq!(rows[2], json!(["2", "Pin", [2, false], false]));
+        assert_eq!(rows[3], json!(["", "Clear", null]));
+        for i in [4, 5] {
+            assert_eq!(rows[i], legacy["body"]["children"][i]);
+        }
+    }
+
+    #[test]
+    fn compact_windows_map_pinned_rows_and_keep_deltas_compatible() {
+        let show = |previous: &Value, selected, revision, compact| {
+            let mut host = retained(previous, true);
+            host.compact_rows = compact;
+            let range = ListRange {
+                start: 20,
+                end: 22,
+                focus: Some(2),
+            };
+            let view = host.selection("rows", revision, Some(selected)).lazy_list(
+                "Tasks",
+                44,
+                50,
+                range,
+                0,
+                |i, pressed| View::toggle_button("Done", pressed, i).key(i),
+            );
+            to_value(view.map(|i| (i, "mapped"))).unwrap()
+        };
+        let first = show(&Value::Null, 2, 1, true);
+        assert_eq!(
+            first["body"]["children"],
+            json!([
+                ["20", "Done", [20, "mapped"], false],
+                ["21", "Done", [21, "mapped"], false],
+                ["2", "Done", [2, "mapped"], true]
+            ])
+        );
+        let changed = show(&first, 20, 1, true);
+        assert_eq!(changed, show(&first, 20, 1, false));
+        assert_eq!(changed["body"]["changes"][0][0], 2);
+        assert_eq!(changed["body"]["changes"][1][1]["body"]["pressed"], true);
+        assert!(show(&first, 2, 1, true).get("body").is_none());
+        assert_eq!(show(&changed, 20, 2, true)["body"]["children"][0][3], true);
+        let mut host = retained(&Value::Null, true);
+        host.compact_rows = true;
+        assert_eq!(
+            column(&host, Some(0), "A", 2).0["body"]["children"],
+            json!([["0", "on", 1], ["1", "off", 2]])
+        );
     }
 
     #[test]

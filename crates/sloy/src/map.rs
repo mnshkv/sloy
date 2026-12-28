@@ -1,5 +1,6 @@
 #[cfg(feature = "stack")]
 use crate::ToolbarItem;
+use crate::view::RowTuple;
 use crate::{Page, Search, UiEvent, View};
 
 impl<M> Page<M> {
@@ -387,6 +388,13 @@ impl<M> View<M> {
                 key,
                 body: Box::new(body.map_with(f)),
             },
+            PlainRow(row) => PlainRow(match row {
+                RowTuple::Text(key, text) => RowTuple::Text(key, text),
+                RowTuple::Button(key, text, on) => RowTuple::Button(key, text, f(on)),
+                RowTuple::Toggle(key, text, on, pressed) => {
+                    RowTuple::Toggle(key, text, f(on), pressed)
+                }
+            }),
             RowChanges { changes } => RowChanges {
                 changes: changes
                     .into_iter()

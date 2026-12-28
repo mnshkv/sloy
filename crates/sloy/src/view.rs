@@ -402,6 +402,20 @@ pub enum View<M> {
         key: String,
         body: Box<Self>,
     },
+    #[doc(hidden)]
+    #[serde(untagged)]
+    PlainRow(RowTuple<M>),
+}
+
+// Only emitted to a host that requested compactRows. Arity distinguishes
+// a text row, a button with a null action and an unpressed toggle.
+#[doc(hidden)]
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum RowTuple<M> {
+    Text(String, String),
+    Button(String, String, M),
+    Toggle(String, String, M, bool),
 }
 
 impl<M> View<M> {
@@ -837,6 +851,20 @@ impl<M> View<M> {
             other => Box::new(other),
         };
         Self::Keyed { key, body }
+    }
+
+    // Share one conversion across column, window and pinned-row builders.
+    #[inline(never)]
+    pub(crate) fn compact_row(self) -> Self {
+        let Self::Keyed { key, body } = self else {
+            return self;
+        };
+        Self::PlainRow(match *body {
+            Self::Text { text } => RowTuple::Text(key, text),
+            Self::Button { text, on } => RowTuple::Button(key, text, on),
+            Self::ToggleButton { text, on, pressed } => RowTuple::Toggle(key, text, on, pressed),
+            _ => return Self::Keyed { key, body },
+        })
     }
 }
 

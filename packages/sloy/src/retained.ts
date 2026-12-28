@@ -23,12 +23,39 @@ export const columnChanges = new WeakMap<
 >()
 type WireView<M> =
   View<M> | { kind: 'retained'; name: string; version: string; body?: View<M> | RowChanges<M> }
+type RowTuple<M> =
+  | [key: string, text: string]
+  | [key: string, text: string, on: M]
+  | [key: string, text: string, on: M, pressed: boolean]
 
 // Walk only actual view nodes. A user's action or snapshot can itself be
 // an arbitrary JSON object with the same field names as a protocol marker.
 function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
   const next = emptyParts<M>()
-  const expand = (view: WireView<M>): View<M> => {
+  const expand = (view: WireView<M> | RowTuple<M>): View<M> => {
+    if (Array.isArray(view)) {
+      // Only tuple length distinguishes missing actions from a null action.
+      // Never recurse into the action, which can itself be an array.
+      const key = view[0],
+        text = view[1]
+      if (
+        typeof key !== 'string' ||
+        typeof text !== 'string' ||
+        view.length > 4 ||
+        (view.length === 4 && typeof view[3] !== 'boolean')
+      )
+        throw new TypeError('Invalid compact row')
+      return {
+        kind: 'keyed',
+        key,
+        body:
+          view.length === 2
+            ? { kind: 'text', text }
+            : view.length === 3
+              ? { kind: 'button', text, on: view[2] }
+              : { kind: 'button', text, pressed: view[3], on: view[2] },
+      }
+    }
     if (view.kind === 'retained') {
       const { name, version } = view
       if (next.bodies.has(name)) throw new Error('Duplicate retained view: ' + name)
@@ -131,6 +158,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
           ? {
               views: parts.versions,
               rowChanges: true,
+              compactRows: true,
               snapshot,
               scene: (acceptDeltas && acknowledged) || undefined,
             }

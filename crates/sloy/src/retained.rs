@@ -17,6 +17,9 @@ pub struct Retained {
     /// Only a host that retains the last applied rows can accept sparse edits.
     #[serde(default, rename = "rowChanges")]
     pub(crate) row_changes: bool,
+    /// The host can expand plain keyed rows in a complete selection body.
+    #[serde(default, rename = "compactRows")]
+    pub(crate) compact_rows: bool,
 }
 
 impl Retained {

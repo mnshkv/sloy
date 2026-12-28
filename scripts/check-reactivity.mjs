@@ -142,14 +142,20 @@ function render(children, apply = () => {}) {
 const names = ['__proto__', 'constructor', 'toJSON', 'hasOwnProperty', '0', '', 'книга 📖']
 const versions = Object.fromEntries(names.map(name => [name, '1']))
 const first = render(names.map(name => row(name, '1', name)))
-assert.deepEqual(request, { rowChanges: true, views: {} })
+assert.deepEqual(request, { rowChanges: true, compactRows: true, views: {} })
 const second = render(names.map(name => row(name, '1')))
-assert.deepEqual(request, { rowChanges: true, views: versions, scene: true })
+assert.deepEqual(request, { rowChanges: true, compactRows: true, views: versions, scene: true })
 first.forEach((view, i) => assert.equal(second[i], view))
 fixture.saved('saved')
 response = { unchanged: true }
 fixture.update(null, assert.fail)
-assert.deepEqual(request, { rowChanges: true, views: versions, scene: true, snapshot: 'saved' })
+assert.deepEqual(request, {
+  rowChanges: true,
+  compactRows: true,
+  views: versions,
+  scene: true,
+  snapshot: 'saved',
+})
 assert.throws(
   () =>
     render([row('__proto__', '2', 'discard')], () => {
@@ -160,7 +166,7 @@ assert.throws(
 response = { unchanged: true }
 assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged scene/)
 assert.equal(render([row('constructor', '1')])[0], first[1])
-assert.deepEqual(request, { rowChanges: true, views: versions, snapshot: 'saved' })
+assert.deepEqual(request, { rowChanges: true, compactRows: true, views: versions, snapshot: 'saved' })
 const changed = render([row('constructor', '2', 'new')])
 assert.deepEqual(request.views, { constructor: '1' })
 assert.throws(() => render([row('__proto__', '1')]), /Missing retained view/)
@@ -175,7 +181,7 @@ assert.deepEqual(request.views, { constructor: '2' })
 fixture.clear()
 assert.throws(() => render([row('constructor', '2')]), /Missing retained view/)
 render([])
-assert.deepEqual(request, { rowChanges: true, views: {} })
+assert.deepEqual(request, { rowChanges: true, compactRows: true, views: {} })
 
 // Body and overlay form one acknowledgement, including on a covered route.
 function cover(overlay) {
@@ -229,3 +235,40 @@ assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged sce
 assert.equal(render([rows('1')])[0], updated)
 fixture.clear()
 assert.throws(() => render([delta('1', [])]), /Missing retained rows/)
+
+// Only expand row tuples. Action payloads can be arrays or protocol-shaped objects.
+const payload = ['nested', 'text', { kind: 'retained', version: '7' }]
+const compact = rows('2', {
+  kind: 'column',
+  children: [
+    ['книга 📖', 'A'],
+    ['', 'B', null],
+    ['__proto__', 'C', payload, false],
+    { kind: 'keyed', key: 'styled', body: { kind: 'styled', style: { name: 'old' }, body: textRow('D') } },
+  ],
+})
+const expanded = render([compact])[0]
+assert.deepEqual(expanded.children, [
+  { kind: 'keyed', key: 'книга 📖', body: textRow('A') },
+  { kind: 'keyed', key: '', body: { kind: 'button', text: 'B', on: null } },
+  { kind: 'keyed', key: '__proto__', body: { kind: 'button', text: 'C', on: payload, pressed: false } },
+  compact.body.children[3],
+])
+assert.equal(render([rows('2')])[0], expanded)
+for (const bad of [[], ['key'], [null, 'A'], ['key', 3], ['key', 'A', [], 0], ['key', 'A', 1, true, 2]]) {
+  assert.throws(() => render([rows('3', { kind: 'column', children: [bad] })]), /Invalid compact row/)
+  assert.equal(render([rows('2')])[0], expanded)
+}
+assert.throws(
+  () =>
+    render([rows('3', { kind: 'column', children: [['next', 'row']] })], () => {
+      throw Error('reject')
+    }),
+  /reject/,
+)
+const pressed = { kind: 'keyed', key: '__proto__', body: { ...expanded.children[2].body, pressed: true } }
+const patched = render([delta('3', [[2, pressed]])])[0]
+assert.deepEqual(request.views, { rows: '2' })
+assert.equal(patched.children[0], expanded.children[0])
+assert.deepEqual(patched.children[2], pressed)
+assert.equal(expanded.children[2].body.pressed, false)
