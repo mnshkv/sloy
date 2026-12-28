@@ -2,6 +2,8 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
+В ветке `next` идёт разработка **0.2 · Alpha 5**. Ссылки для скачивания ведут на опубликованную Alpha 4.
+
 **[Sloy 0.2 · Alpha 4](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.4)** добавляет [поля с проверкой ввода](docs/COMPONENTS.md#поле-с-проверкой-ввода), [компоновку и собственные модификаторы](docs/COMPONENTS.md#карточки-перенос-строк-и-прокрутка) и [проверку действий через TestApp](docs/APPLICATIONS.md#проверка-действий-на-экране). Агент находит компоненты по назначению и получает рабочий пример на Rust для выбранного профиля.
 
 [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.4/docs/releases/v0.2.0-alpha.4.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)

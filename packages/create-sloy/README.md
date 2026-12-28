@@ -50,7 +50,7 @@ npm create sloy --registry=https://mnshkv.github.io/sloy/ --yes Agenda -- --tabs
 Откройте папку со скачанным архивом и укажите его имя.
 
 ```sh
-npm exec --offline --yes --package=./create-sloy-0.2.0-alpha.4.tgz -- create-sloy MyApp --yes
+npm exec --offline --yes --package=./create-sloy-0.2.0-alpha.5.tgz -- create-sloy MyApp --yes
 ```
 
 Для генерации из TGZ сеть не нужна. Для `npm ci` и первой сборки потребуются сеть или заполненные кэши npm и Cargo. После установки приложение работает с библиотеками из `vendor`. Подробности есть в [руководстве SDK](https://github.com/mnshkv/sloy/blob/main/docs/SDK.md).
