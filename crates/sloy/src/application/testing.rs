@@ -440,6 +440,9 @@ pub struct ControlState<'a> {
     pub action: Option<ActionInfo<'a>>,
     /// Checkbox, switch, filter chip or disclosure state.
     pub checked: Option<bool>,
+    /// A partially selected group has no boolean value yet.
+    #[cfg(feature = "extended-ui")]
+    pub indeterminate: bool,
     /// Pressed state of a toggle button or selectable action.
     pub pressed: Option<bool>,
     /// Bound option key for a picker, segmented control or radio group.
@@ -504,6 +507,8 @@ impl<A: Application> TestApp<A> {
             #[cfg(feature = "extended-ui")]
             action: None,
             checked: None,
+            #[cfg(feature = "extended-ui")]
+            indeterminate: false,
             pressed: None,
             selection: None,
             read_only: false,
@@ -518,7 +523,13 @@ impl<A: Application> TestApp<A> {
                 state.pressed = selected;
                 state.action = Some(action);
             }
-            Binding::Check(_, checked) => state.checked = Some(checked),
+            Binding::Check(_, checked) => {
+                state.checked = checked;
+                #[cfg(feature = "extended-ui")]
+                {
+                    state.indeterminate = checked.is_none();
+                }
+            }
             Binding::Choice { value, .. } => state.selection = Some(value),
             Binding::Number { value, range, .. } => {
                 state.number = Some(value);
@@ -700,7 +711,7 @@ impl<A: Application> TestApp<A> {
     #[track_caller]
     pub fn set_checked<'a>(&mut self, target: impl Into<Target<'a>>, checked: bool) -> AppResult {
         let binding = self.binding(ControlKind::Toggle, target.into())?;
-        if matches!(binding, Binding::Check(_, value) if value == checked) {
+        if matches!(binding, Binding::Check(_, Some(value)) if value == checked) {
             return Ok(());
         }
         self.toggle(decode(binding.action())?, checked)

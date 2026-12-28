@@ -143,6 +143,11 @@ const entries = {
     'NavigationListTile|строка настроек|строка перехода',
     'Action',
   ],
+  check_row: [
+    'View::check_row(RowLabel::new("Выбрать все").value("2/3"), CheckState::Mixed, "all".into())',
+    'CheckboxListTile|TriStateCheckbox|select all|выбрать все|частичный выбор|строка с флажком',
+    'Toggle',
+  ],
   switch_row: [
     'View::switch_row(RowLabel::new("Синхронизация").subtitle("Только по Wi-Fi"), false, "sync".into())',
     'SwitchListTile|строка с переключателем',
@@ -368,6 +373,7 @@ const interactions = {
   action_row: 'app.tap("Обновить")?;',
   navigation_row: 'app.tap("Оформление")?;',
   switch_row: 'app.set_checked("Синхронизация", true)?;',
+  check_row: 'app.set_checked("Выбрать все", true)?;',
   context_menu: tapPin,
   swipe_actions: 'app.tap(sloy::testing::Target::action_in("trip", "archive"))?;',
   'ActionItem::swipe': tapPin,
@@ -409,6 +415,7 @@ const replacements = {
   action_row: 'button',
   navigation_row: 'navigation_link',
   switch_row: 'switch',
+  check_row: 'toggle',
   info_row: 'labeled',
   radio_group: 'picker',
   segmented: 'picker',

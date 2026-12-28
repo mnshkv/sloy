@@ -79,8 +79,8 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, FieldPurpose, FormField, RadioOption, RowLabel, Shortcut, SubmitLabel,
-        SwipeEdge, TextCapitalization,
+        ActionItem, CheckState, FieldPurpose, FormField, MultiSelection, RadioOption, RowLabel,
+        Shortcut, SubmitLabel, SwipeEdge, TextCapitalization,
     };
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
@@ -138,6 +138,8 @@ mod icon;
 mod layout;
 mod lazy;
 #[cfg(feature = "extended-ui")]
+mod multi_selection;
+#[cfg(feature = "extended-ui")]
 mod row;
 pub use lazy::{ListRange, RowHeight, Selection};
 mod local;
@@ -186,6 +188,8 @@ pub use layout::{
     Surface, TextAlign, TextStyle,
 };
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
+#[cfg(feature = "extended-ui")]
+pub use multi_selection::{CheckState, MultiSelection};
 pub use retained::Retained;
 #[cfg(feature = "extended-ui")]
 pub use row::RowLabel;

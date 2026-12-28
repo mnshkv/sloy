@@ -138,6 +138,8 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(existsSync(join(app, 'docs/actions.md')), mount === 'mountApplication')
     assert.equal(guide.includes('docs/refresh.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/refresh.md')), mount === 'mountApplication')
+    assert.equal(guide.includes('docs/selection.md'), mount === 'mountApplication')
+    assert.equal(existsSync(join(app, 'docs/selection.md')), mount === 'mountApplication')
     const field = run(app, ['agent.mjs', 'api', 'FormField::new'])
     assert.equal(field.total > 0, profile === 'full')
     assert.equal(field.example, mount === 'mountApplication' ? 'docs/forms.md' : undefined)
@@ -150,6 +152,8 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'api', 'Context::request_json']).example, 'docs/refresh.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'TestApp::reply_json']).example, 'docs/refresh.md')
       assert.equal(run(app, ['agent.mjs', 'ui', 'RefreshIndicator']).example, 'docs/refresh.md')
+      assert.equal(run(app, ['agent.mjs', 'ui', 'CheckboxListTile']).example, 'docs/selection.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'MultiSelection::set_all']).example, 'docs/selection.md')
     }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])

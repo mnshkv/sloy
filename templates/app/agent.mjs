@@ -115,6 +115,7 @@ function projectContext(directory, config, sdk) {
     'docs/actions.md':
       'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
     'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
+    'docs/selection.md': 'MultiSelection, check_row, выбор при фильтрации и групповые действия.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
     'main.ts': 'Подключение хоста, Wasm и ключа данных.',
@@ -257,6 +258,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
             const symbol = result.items[0].symbol
             if (symbol === 'View::refreshable' && context.files?.['docs/refresh.md'])
               result.example = 'docs/refresh.md'
+            if (symbol === 'View::check_row' && context.files?.['docs/selection.md'])
+              result.example = 'docs/selection.md'
             if (
               /^(?:ActionItem::|Shortcut::|View::(?:context_menu|swipe_actions|snackbar)$)/.test(symbol) &&
               context.files?.['docs/actions.md']
@@ -313,6 +316,13 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           /refreshable|request_json|reply_json/i.test(query)
         )
           result.example = 'docs/refresh.md'
+        if (
+          context.files?.['docs/selection.md'] &&
+          profile === 'full' &&
+          total &&
+          /MultiSelection|CheckState|check_row|indeterminate/i.test(query)
+        )
+          result.example = 'docs/selection.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
     }

@@ -7,12 +7,14 @@ export type RowLabel = {
   value?: string
   symbol?: SymbolContent
 }
+export type CheckState = 'checked' | 'unchecked' | 'mixed'
 
 export type ListRow<M> = RowLabel &
   (
     | { kind: 'infoRow' }
     | { kind: 'actionRow'; navigation?: boolean; on: M }
     | { kind: 'switchRow'; checked: boolean; on: M }
+    | { kind: 'checkRow'; state: CheckState; on: M }
   )
 
 // A row has one activation target, even when the supporting text wraps.
@@ -31,13 +33,17 @@ export function listRowElement(kind: ListRow<never>['kind']) {
     ),
     h('span', { id: id + '-value', class: 'sl-row-value', hidden: true }),
   )
-  if (kind === 'switchRow')
+  if (kind === 'switchRow' || kind === 'checkRow')
     return h(
       'label',
-      'sl-list-row sl-switch',
+      kind === 'switchRow' ? 'sl-list-row sl-switch' : 'sl-list-row sl-toggle sl-check-row',
       symbol,
       content,
-      h('input', { type: 'checkbox', role: 'switch', 'aria-labelledby': id }),
+      h('input', {
+        type: 'checkbox',
+        role: kind === 'switchRow' ? 'switch' : undefined,
+        'aria-labelledby': id,
+      }),
     )
   if (kind === 'actionRow')
     return h('button', { type: 'button', class: 'sl-list-row', 'aria-labelledby': id }, symbol, content)
@@ -55,7 +61,7 @@ export function patchListRow<M>(el: HTMLElement, view: ListRow<M>) {
   const title = content.firstElementChild!.firstElementChild!
   const detail = title.nextElementSibling as HTMLElement
   const value = content.lastElementChild as HTMLElement
-  const control = view.kind === 'switchRow' ? el.lastElementChild! : el
+  const control = view.kind === 'switchRow' || view.kind === 'checkRow' ? el.lastElementChild! : el
   if (title.textContent !== view.title) title.textContent = view.title
   optional(detail, view.subtitle)
   optional(value, view.value)
@@ -72,9 +78,14 @@ export function patchListRow<M>(el: HTMLElement, view: ListRow<M>) {
     if (description) control.setAttribute('aria-describedby', description)
     else control.removeAttribute('aria-describedby')
   }
-  if (view.kind === 'switchRow') {
+  if (view.kind === 'switchRow' || view.kind === 'checkRow') {
     const input = control as HTMLInputElement
-    if (input.checked !== view.checked) input.checked = view.checked
+    const checked = view.kind === 'switchRow' ? view.checked : view.state === 'checked'
+    // Native activation clears indeterminate before the change handler.
+    // Patch both properties, even when the model rejected the event.
+    const mixed = view.kind === 'checkRow' && view.state === 'mixed'
+    if (input.checked !== checked) input.checked = checked
+    if (input.indeterminate !== mixed) input.indeterminate = mixed
   } else if (view.kind === 'actionRow') {
     el.toggleAttribute('data-sl-navigation', !!view.navigation)
   }

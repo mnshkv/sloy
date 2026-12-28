@@ -243,6 +243,12 @@ impl<M> View<M> {
                 checked,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
+            CheckRow { label, state, on } => CheckRow {
+                label,
+                state,
+                on: f(on),
+            },
             TextEditor { label, value, on } => TextEditor {
                 label,
                 value,

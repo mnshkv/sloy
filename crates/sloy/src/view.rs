@@ -284,6 +284,13 @@ pub enum View<M> {
         checked: bool,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
+    CheckRow {
+        #[serde(flatten)]
+        label: Box<crate::RowLabel>,
+        state: crate::CheckState,
+        on: M,
+    },
     TextEditor {
         label: String,
         value: String,

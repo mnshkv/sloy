@@ -71,6 +71,23 @@
   opacity: 0.5;
   cursor: default;
 }
+.sl-check-row > input {
+  order: -1;
+}
+@media (forced-colors: none) {
+  .sl-check-row > input:indeterminate {
+    background: var(--sl-bright);
+    color: var(--sl-on-bright, #17130b);
+    border-color: transparent;
+  }
+  .sl-check-row > input:indeterminate::after {
+    content: '';
+    width: 10px;
+    height: 2px;
+    background: currentColor;
+    border-radius: 1px;
+  }
+}
 @media (forced-colors: active) {
   .sl-list-row:disabled,
   .sl-list-row:has(> input:disabled) {

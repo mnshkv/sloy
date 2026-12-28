@@ -691,6 +691,64 @@ async function exerciseRefresh(engine, url) {
   }
 }
 
+async function exerciseSelection(engine, url) {
+  const browser = await engine.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 382, height: 678 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+    })
+    page.setDefaultTimeout(7000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    await page.goto(url)
+    const item = name => page.getByRole('checkbox', { name, exact: true })
+    const all = item('Выбрать видимые')
+    const filter = page.getByRole('switch', { name: 'Только избранное' })
+    const read = page.getByRole('button', { name: 'Прочитать выбранные' })
+    const count = n => page.getByText('Всего выбрано — ' + n, { exact: true }).waitFor()
+    await count(0)
+    assert(await read.isDisabled())
+    await item('Карта').tap()
+    await count(1)
+    assert(await all.evaluate(el => el.indeterminate))
+    await filter.tap()
+    await item('Карта').waitFor({ state: 'detached' })
+    assert(!(await all.isChecked()))
+    assert(!(await all.evaluate(el => el.indeterminate)))
+    await all.press('Space')
+    await count(3)
+    await item('Бронь').tap()
+    await count(2)
+    assert(await all.evaluate(el => el.indeterminate))
+    await all.tap()
+    await count(3)
+    await all.tap()
+    await count(1)
+    await item('Билеты').tap()
+    await count(2)
+    await read.tap()
+    await count(0)
+    assert(await read.isDisabled())
+    await filter.tap()
+    await item('Карта').waitFor()
+    for (const name of ['Карта', 'Билеты', 'Бронь']) {
+      assert(!(await item(name).isChecked()))
+      const status = await item(name).evaluate(
+        el => document.getElementById(el.getAttribute('aria-describedby')).textContent,
+      )
+      assert.equal(status, name === 'Бронь' ? 'Новое' : 'Прочитано')
+    }
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), 'generated keyed selection, filter, mixed state and batch action verified')
+  } finally {
+    await browser.close()
+  }
+}
+
 // Create the published example using only project settings and Rust. Check
 // that the optional module is in the offline build but outside the entrypoint.
 async function checkPlatformGuide(cwd) {
@@ -1275,6 +1333,7 @@ async function smoke() {
       await checkFormGuide(cwd)
       await checkInteractionGuide(cwd, 'actions.md', 'Trips', exerciseActions)
       await checkInteractionGuide(cwd, 'refresh.md', 'Feed', exerciseRefresh)
+      await checkInteractionGuide(cwd, 'selection.md', 'Inbox', exerciseSelection)
     }
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)

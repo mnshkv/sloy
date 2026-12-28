@@ -147,7 +147,7 @@ node agent.mjs verify --json
 
 Приложения на Alpha 5 могут продолжать использовать `MenuAction`, `View::menu` и `ToolbarItem::new`.
 
-- В полном профиле обработайте новые варианты `View::Actions`, `View::ActionButton`, `View::Snackbar` и `View::Refreshable` в исчерпывающих сопоставлениях. Если вручную создаёте структуру `MenuAction` или `ToolbarItem`, добавьте `id: None` и `shortcut: None`. Для `ToolbarItem` также укажите `selected: None`. Конструкторы заполняют эти поля автоматически.
+- В полном профиле обработайте новые варианты `View::Actions`, `View::ActionButton`, `View::Snackbar`, `View::Refreshable` и `View::CheckRow` в исчерпывающих сопоставлениях. Если вручную создаёте структуру `MenuAction` или `ToolbarItem`, добавьте `id: None` и `shortcut: None`. Для `ToolbarItem` также укажите `selected: None`. Конструкторы заполняют эти поля автоматически.
 - Для повторяющихся строк задавайте ключ записи через `.key(...)` и выбирайте команду через `Target::action_in(...)`. [Пример для TestApp](APPLICATIONS.md#действия-в-строках-и-на-панели) проверяет состояние кнопки независимо от языка интерфейса.
 - Для проверки после обновления выполните `node agent.mjs check --json`, `node agent.mjs test --json` и `npm run build`. Жесты проверяйте в браузере. Для профилей `page`, `stack` и `stack-images` используйте доступные в них кнопки.
 

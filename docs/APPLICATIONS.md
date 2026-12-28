@@ -166,6 +166,8 @@ assert_eq!(app.control(tool)?.pressed, Some(true));
 
 Для экрана с сетевыми данными скопируйте блок из `docs/refresh.md` в `tests/refresh.rs` и выполните `node agent.mjs test refresh_feed --json`. Тест проверяет блокировку повторного запроса при загрузке, сохранение списка после ошибки и повтор через кнопку. Ответы приходят из `app.reply_json` и `app.fail`. [Обновление списка](COMPONENTS.md#обновление-списка).
 
+Для нескольких выбранных записей есть пример `docs/selection.md`. Скопируйте его в `tests/selection.rs` и выполните `node agent.mjs test select_messages --json`. В смешанном состоянии `app.control(target)?.checked` равен `None`, а `indeterminate` равен `true`. Вызов `app.set_checked(target, true)?` ставит общую отметку. Для снятия отметок используйте `false`. [Выбор нескольких записей](COMPONENTS.md#выбор-нескольких-записей).
+
 ### Одна цель в Rust и браузере
 
 В Alpha 5 задайте стабильный идентификатор на самом элементе управления. Например, `View::button("Сохранить", Action::Save).test_id("profile.save")`. Текст может меняться при переводе приложения. Ключ `.key()` по-прежнему отвечает за сопоставление соседних элементов при обновлении.

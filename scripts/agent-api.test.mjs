@@ -53,6 +53,9 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['SwiftUI.accessibilityIdentifier', 'View::test_id'],
     ['Compose.testTag', 'View::test_id'],
     ['Flutter.SwitchListTile', 'View::switch_row'],
+    ['Flutter.CheckboxListTile', 'View::check_row'],
+    ['Compose.TriStateCheckbox', 'View::check_row'],
+    ['выбрать все', 'View::check_row'],
     ['строка настроек', 'View::navigation_row'],
     ['.lineLimit()', 'View::line_limit'],
     ['.aspectRatio()', 'View::aspect_ratio'],
@@ -97,6 +100,10 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     const refresh = lookupUi({ root, profile, query: 'refreshable' })
     assert.equal(refresh.total, 0)
     assert.deepEqual(refresh.unavailable.profiles, ['full'])
+    const check = lookupUi({ root, profile, query: 'CheckboxListTile' })
+    assert.equal(check.total, 0)
+    assert.equal(check.alternative.symbol, 'View::toggle')
+    assert.equal(find('MultiSelection::state', { profile }).total, 0)
   }
   assert.deepEqual(lookupUi({ root, profile: 'stack', query: 'image' }).unavailable.profiles, [
     'full',

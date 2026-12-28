@@ -66,8 +66,10 @@ function checkSDK(dir) {
     'templates/app/forms.md',
     'templates/app/actions.md',
     'templates/app/refresh.md',
+    'templates/app/selection.md',
     'crates/sloy/src/actions.rs',
     'crates/sloy/src/row.rs',
+    'crates/sloy/src/multi_selection.rs',
     'crates/sloy/src/form.rs',
     'crates/sloy/src/application/testing/controls.rs',
     'packages/sloy/lib/form-field.js',
@@ -405,6 +407,12 @@ async function checkAgent(dir) {
   const feed = runAgent(true, 'test', 'refresh_feed')
   assert.equal(feed.tests.passed, 1)
   assert.equal(feed.tests.failed, 0)
+  const selection = read(join(dir, 'docs/selection.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  assert(selection?.includes('MultiSelection') && selection.includes('indeterminate'))
+  writeFileSync(join(dir, 'tests/selection.rs'), selection)
+  const selected = runAgent(true, 'test', 'select_messages')
+  assert.equal(selected.tests.passed, 1)
+  assert.equal(selected.tests.failed, 0)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
   assert(form.includes('Target::id(') && form.includes('View::adaptive_stack('))
@@ -436,7 +444,7 @@ async function checkAgent(dir) {
   assert.equal(fixed.tests.failed, 0)
   assert(fixed.tests.filteredOut >= 2)
   const verified = runAgent(true, 'verify')
-  assert(verified.tests.passed >= 4)
+  assert(verified.tests.passed >= 5)
   assert.equal(verified.artifacts.target, 'pwa')
   assert.equal(verified.artifacts.buildId, JSON.parse(read(join(dir, 'dist/release.json'))).hash)
   assert(verified.artifacts.offline)
@@ -476,7 +484,10 @@ async function testStarter(dir, template) {
   checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
-    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md)$/.test(path), path)
+    assert(
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md)$/.test(path),
+      path,
+    )
   if (template === 'app') await checkAgent(dir)
   const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')

@@ -203,6 +203,7 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
     case 'actions':
       return h('div', { class: 'sl-actions', role: 'group' })
     case 'actionRow':
+    case 'checkRow':
     case 'switchRow':
     case 'infoRow':
       return listRowElement(kind)
@@ -406,6 +407,7 @@ class MountedControl<M> implements EventListenerObject {
         syncSlider(event.currentTarget as HTMLInputElement)
         break
       case 'switch':
+      case 'checkRow':
       case 'switchRow':
       case 'toggle':
         nativeEdit(el)
@@ -462,6 +464,7 @@ function mountNode<M>(
       return control
     }
     case 'switch':
+    case 'checkRow':
     case 'switchRow':
     case 'picker':
     case 'toggle':
@@ -888,6 +891,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       break
     }
     case 'actionRow':
+    case 'checkRow':
     case 'switchRow':
     case 'infoRow':
       patchListRow(el, view)

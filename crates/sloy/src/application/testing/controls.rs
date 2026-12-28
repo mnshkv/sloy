@@ -94,7 +94,7 @@ pub(super) enum Binding<'a, M> {
         #[cfg(feature = "extended-ui")]
         error: Option<&'a str>,
     },
-    Check(&'a M, bool),
+    Check(&'a M, Option<bool>),
     Number {
         kind: Kind,
         on: &'a M,
@@ -671,13 +671,17 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 );
             }
             Toggle { label, on, checked } | Switch { label, on, checked } => {
-                self.candidate(label, Binding::Check(on, *checked), false)
+                self.candidate(label, Binding::Check(on, Some(*checked)), false)
             }
             #[cfg(feature = "extended-ui")]
             ActionRow { label, on, .. } => self.tap(&label.title, on),
             #[cfg(feature = "extended-ui")]
             SwitchRow { label, checked, on } => {
-                self.candidate(&label.title, Binding::Check(on, *checked), false)
+                self.candidate(&label.title, Binding::Check(on, Some(*checked)), false)
+            }
+            #[cfg(feature = "extended-ui")]
+            CheckRow { label, state, on } => {
+                self.candidate(&label.title, Binding::Check(on, state.as_bool()), false)
             }
             #[cfg(feature = "extended-ui")]
             FormField(field) => self.candidate(
@@ -709,7 +713,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 label,
                 on,
             } => {
-                self.candidate(label, Binding::Check(on, *expanded), false);
+                self.candidate(label, Binding::Check(on, Some(*expanded)), false);
                 if *expanded {
                     for child in children {
                         self.child(child);
@@ -722,7 +726,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 for item in items {
                     self.candidate(
                         &item.label,
-                        Binding::Check(&item.on, item.selected),
+                        Binding::Check(&item.on, Some(item.selected)),
                         item.disabled,
                     );
                 }

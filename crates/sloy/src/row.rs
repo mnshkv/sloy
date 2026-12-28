@@ -1,4 +1,4 @@
-//! A reusable label for information, commands, drill-down and switch rows.
+//! A reusable label for information, commands, navigation and selection.
 //! The row has one native activation target. Supporting text is descriptive.
 use crate::{Symbol, View};
 use serde::Serialize;
@@ -84,6 +84,19 @@ impl<M> View<M> {
             on,
         }
     }
+    /// One native checkbox for the whole row. Accepts a bool or a CheckState.
+    /// Sends UiEvent::Toggle(on, true) when a mixed parent is activated.
+    pub fn check_row(
+        label: impl Into<RowLabel>,
+        state: impl Into<crate::CheckState>,
+        on: M,
+    ) -> Self {
+        Self::CheckRow {
+            label: Box::new(label.into()),
+            state: state.into(),
+            on,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -100,6 +113,12 @@ mod tests {
             View::action_row("Refresh", 0),
             View::navigation_row(appearance, 1),
             View::switch_row(RowLabel::new("Send").subtitle("Over Wi-Fi"), false, 2),
+            View::check_row(
+                RowLabel::new("All").value("2/3"),
+                crate::CheckState::Mixed,
+                3,
+            ),
+            View::check_row("One", true, 4),
         ])
         .map(|id| id + 40);
         assert_eq!(
@@ -108,7 +127,9 @@ mod tests {
                 {"kind":"infoRow","title":"Files","value":"5"},
                 {"kind":"actionRow","title":"Refresh","on":40},
                 {"kind":"actionRow","title":"Theme","symbol":{"icon":"palette"},"value":"Auto","navigation":true,"on":41},
-                {"kind":"switchRow","title":"Send","subtitle":"Over Wi-Fi","checked":false,"on":42}
+                {"kind":"switchRow","title":"Send","subtitle":"Over Wi-Fi","checked":false,"on":42},
+                {"kind":"checkRow","title":"All","value":"2/3","state":"mixed","on":43},
+                {"kind":"checkRow","title":"One","state":"checked","on":44}
             ])
         );
     }

@@ -13,7 +13,7 @@ export type { ActionItem, SwipeEdge } from './actions.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'
 export type { FieldPurpose, FormField, SubmitLabel, TextCapitalization } from './form-field.js'
-export type { ListRow, RowLabel } from './list-row.js'
+export type { CheckState, ListRow, RowLabel } from './list-row.js'
 export {
   createView,
   render,
