@@ -35,13 +35,11 @@ function checkProfile(id, actual, expected) {
     assert.deepEqual({ ...actual, toolbar: [] }, expected)
   } else assert.deepEqual(actual, expected)
 }
-// The same layout modifier must wrap both a complete list and a retained
-// acknowledgement. Keep it outside the keyed rows and the delta protocol.
+// The scrollport now provides the list's stacking context (checked in verify).
 function listGroup(frame) {
   const group = frame.body.body.children[2]
-  assert.equal(group.kind, 'styled')
-  assert.deepEqual(group.style, { layout: { isolation: true } })
-  return group.body
+  assert(['column', 'lazyList', 'retained'].includes(group.kind))
+  return group
 }
 const bytes = value => Buffer.byteLength(JSON.stringify(value))
 let views = {}
@@ -51,10 +49,12 @@ function send(event) {
   const frame = full.send(event)
   if (before) {
     const expected = before.send(event)
-    // The earlier Atlas had no explicit stacking context on its list.
+    // Earlier Atlas versions set isolation on the rows' common parent.
     const children = expected.body.body.children
-    if (children[2].kind !== 'styled')
-      children[2] = { kind: 'styled', body: children[2], style: { layout: { isolation: true } } }
+    if (children[2].kind === 'styled') {
+      assert.deepEqual(children[2].style, { layout: { isolation: true } })
+      children[2] = children[2].body
+    }
     // The original preview was the final child of the scrolling body.
     // Only its location changed. Compare its full content and the side.
     if (!expected.overlay && children.length === 4) {

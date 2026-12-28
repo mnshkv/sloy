@@ -75,9 +75,7 @@ export async function verify(browser, server, id, directory, capture) {
       await check(page, mode)
       if (['sloy', 'sloy-page', 'sloy-stack', 'react'].includes(id)) {
         const isolation = await page.evaluate(() => {
-          const list =
-            document.querySelector('.atlas .list') ??
-            document.querySelector('#atlas [data-sl-style="atlas"]')?.children[2]
+          const list = document.querySelector('.atlas .list, #atlas .sl-page-scroll')
           return list && getComputedStyle(list).isolation
         })
         assert.equal(isolation, 'isolate', id + ' list stacking context in ' + mode)

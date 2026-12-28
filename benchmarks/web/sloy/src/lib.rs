@@ -162,7 +162,7 @@ impl UiApp for Atlas {
         };
         // The preview covers the list without taking part in its scrolling layout.
         let side = if self.left { "atlas-left" } else { "atlas" };
-        let page = Page::new("", V::column([head, rail, rows.isolation(true)]).style(side));
+        let page = Page::new("", V::column([head, rail, rows]).style(side));
         if self.open {
             let label = self
                 .records
