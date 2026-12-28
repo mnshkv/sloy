@@ -96,3 +96,77 @@ test('scroll regions own their windows, keys and focus across updates', async ({
   await model.evaluate(m => m.dispose())
   await expect(inbox).toHaveCount(0)
 })
+
+test('a conditional style restores authored declarations and never truncates text content', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.dir = 'rtl'
+    root.style.width = '230px'
+    const host = createView<string>(root, () => {})
+    const body = { kind: 'text', text: 'Полный текст описания. '.repeat(16) } as const
+    host.update(body)
+    const element = root.firstElementChild as HTMLElement
+    element.style.cssText =
+      'border-bottom: 3px dashed blue; text-align: left !important; overflow-x: auto; line-height: 20px'
+    const expandedHeight = element.offsetHeight
+    const styled: View<string> = {
+      kind: 'styled',
+      style: {
+        theme: { colors: { muted: [0x146655, 0x99eeff], accent: [0x8844bb, 0xccbbff] } },
+        layout: {
+          border: { width: 1, color: 'accent' },
+          foreground: 'muted',
+          lineLimit: 2,
+          textAlign: 'end',
+          textStyle: 'caption',
+          fontWeight: 'semibold',
+          opacity: 0.8,
+          shadow: 'medium',
+          minWidth: 500,
+          maxHeight: 100,
+          clipped: true,
+        },
+      },
+      body,
+    }
+    host.update(styled)
+    return { element, expandedHeight, body, styled, host }
+  }, './index.js')
+  const text = page.locator('main p')
+  await expect(text).toHaveCSS('color', 'rgb(20, 102, 85)')
+  await expect(text).toHaveCSS('border-bottom-color', 'rgb(136, 68, 187)')
+  await expect(text).toHaveCSS('font-weight', '600')
+  await expect(text).toHaveCSS('text-align', 'end')
+  await expect(text).toHaveCSS('opacity', '0.8')
+  await expect(text).not.toHaveCSS('box-shadow', 'none')
+  expect(
+    await model.evaluate(m => ({
+      height: m.element.offsetHeight,
+      width: m.element.offsetWidth,
+      complete: m.element.textContent === m.body.text,
+    })),
+  ).toEqual({ height: 42, width: 230, complete: true })
+  await model.evaluate(m => {
+    m.styled.style.layout!.lineLimit = 1
+    m.styled.style.layout!.opacity = 2
+    m.host.update(m.styled)
+  })
+  await expect(text).toHaveCSS('opacity', '1')
+  expect(await text.evaluate(el => el.getBoundingClientRect().height)).toBe(22)
+  await model.evaluate(m => m.host.update(m.body))
+  await expect(text).toHaveCSS('border-bottom', '3px dashed rgb(0, 0, 255)')
+  await expect(text).toHaveCSS('text-align', 'left')
+  await expect(text).toHaveCSS('overflow-x', 'auto')
+  await expect(text).toHaveCSS('box-shadow', 'none')
+  expect(
+    await model.evaluate(m => ({
+      restored: m.element.isConnected && m.element.offsetHeight === m.expandedHeight,
+      priority: m.element.style.getPropertyPriority('text-align'),
+      markers: [...m.element.attributes].filter(a => a.name.startsWith('data-sl-')).map(a => a.name),
+    })),
+  ).toEqual({ restored: true, priority: 'important', markers: [] })
+  await model.evaluate(m => m.host.dispose())
+})

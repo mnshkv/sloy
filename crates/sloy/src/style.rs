@@ -129,7 +129,48 @@ pub struct ViewStyle {
     pub layout: Option<Box<crate::Layout>>,
 }
 
+/// Reuse a transformation in any view tree. A modifier receives the original
+/// view by value. Only the transformations in its body reach the renderer.
+///
+/// ```
+/// use sloy::prelude::*;
+/// struct Subtitle;
+/// impl<M> ViewModifier<M> for Subtitle {
+///     fn body(self, content: View<M>) -> View<M> {
+///         content.text_style(TextStyle::Caption).foreground(ColorRole::Muted)
+///     }
+/// }
+/// let view = View::<()>::text("Updated").modifier(Subtitle).line_limit(2);
+/// ```
+pub trait ViewModifier<M> {
+    fn body(self, content: View<M>) -> View<M>;
+}
+
+impl<M, F: FnOnce(View<M>) -> View<M>> ViewModifier<M> for F {
+    fn body(self, content: View<M>) -> View<M> {
+        self(content)
+    }
+}
+
 impl<M> View<M> {
+    /// Apply a reusable ViewModifier or a function from View to View.
+    pub fn modifier(self, modifier: impl ViewModifier<M>) -> Self {
+        modifier.body(self)
+    }
+
+    /// Apply a change only when the condition holds, with no wrapper node.
+    pub fn when(self, condition: bool, transform: impl FnOnce(Self) -> Self) -> Self {
+        if condition { transform(self) } else { self }
+    }
+
+    /// Apply a change only for Some(value). The value can be borrowed.
+    pub fn when_some<T>(self, value: Option<T>, transform: impl FnOnce(Self, T) -> Self) -> Self {
+        match value {
+            Some(value) => transform(self, value),
+            None => self,
+        }
+    }
+
     pub(crate) fn styled(mut self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
         // Keep the outer key and its allocation. Literal views can contain
         // adjacent keys even though .key() already normalizes them.

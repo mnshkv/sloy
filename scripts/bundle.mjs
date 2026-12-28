@@ -128,6 +128,7 @@ function copySource() {
     'tests/host.spec.ts',
     'tests/host-back.spec.ts',
     'tests/runtime.spec.ts',
+    'tests/composition.spec.ts',
     'tests/page.spec.ts',
     'tests/compact-themes.spec.ts',
     'tests/stack-compact.spec.ts',

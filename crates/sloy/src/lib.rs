@@ -78,13 +78,13 @@ pub use application::{
 /// Common types for an application or reusable component.
 pub mod prelude {
     pub use crate::{
-        Alert, Align, Anchor, AppResult, Application, Axis, ButtonStyle, ColorRole, Column,
-        Context, DateMode, DisplaySettings, Environment, FilterChip, HttpError, Icon, ImageFit,
-        Insets, Justify, Layout, Length, ListRange, LiteralFilter, MenuAction, Navigation, Page,
-        PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError, PlatformRequest,
-        PlatformResult, Records, Request, Retained, RowHeight, Scene, Search, ShareContent, Sheet,
-        Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
-        UiEvent, View, app,
+        Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
+        Context, DateMode, DisplaySettings, Environment, FilterChip, FontWeight, HttpError, Icon,
+        ImageFit, Insets, Justify, Layout, Length, ListRange, LiteralFilter, MenuAction,
+        Navigation, Opacity, Page, PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError,
+        PlatformRequest, PlatformResult, Records, Request, Retained, RowHeight, Scene, Search,
+        Shadow, ShareContent, Sheet, Split, Stack, State, Surface, Symbol, Tab, Tabs, TextAlign,
+        TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
     };
     #[cfg(feature = "extended-ui")]
     pub use crate::{FieldPurpose, FormField};
@@ -172,12 +172,15 @@ pub use document::{
 #[cfg(feature = "extended-ui")]
 pub use form::{FieldPurpose, FormField};
 pub use icon::{Icon, Symbol};
-pub use layout::{Align, Anchor, Axis, Insets, Justify, Layout, Length, Surface, TextStyle};
+pub use layout::{
+    Align, Anchor, Axis, Border, FontWeight, Insets, Justify, Layout, Length, Opacity, Shadow,
+    Surface, TextAlign, TextStyle,
+};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
-pub use style::{ButtonStyle, ColorRole, Theme, ViewStyle};
+pub use style::{ButtonStyle, ColorRole, Theme, ViewModifier, ViewStyle};
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
     Search, Sheet, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent,

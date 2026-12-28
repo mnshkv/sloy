@@ -1,7 +1,7 @@
 //! Layout is local to the parent. Rows and columns distribute their available
 //! space. Grids use the width of their container, including in a split pane.
 //! Padding and frames are real boundaries, so modifier order is observable.
-use crate::View;
+use crate::{ColorRole, View};
 use serde::Serialize;
 
 wire_enum! {
@@ -76,6 +76,65 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// Inline alignment. Start and end mirror automatically in RTL.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TextAlign {
+        Start,
+        Center,
+        End,
+        Justify,
+    }
+}
+
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum FontWeight {
+        Light,
+        Regular,
+        Medium,
+        Semibold,
+        Bold,
+        Heavy,
+    }
+}
+
+wire_enum! {
+    /// The host draws the shadow in the current color scheme.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Shadow {
+        None,
+        Small,
+        Medium,
+        Large,
+    }
+}
+
+/// An outline drawn inside the layout box. Width is in CSS pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Border {
+    pub width: u16,
+    pub color: ColorRole,
+}
+
+/// A normalized alpha channel. Invalid numbers fall back to fully opaque.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct Opacity(f32);
+
+impl Opacity {
+    pub fn new(value: f32) -> Self {
+        Self(if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            1.0
+        })
+    }
+}
+
+// Only finite values can be constructed.
+impl Eq for Opacity {}
+
 /// Logical edge insets in CSS pixels, clockwise from the block start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Insets([u16; 4]);
@@ -121,15 +180,35 @@ pub struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<Length>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_width: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_width: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_height: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub corner_radius: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<Surface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_style: Option<TextStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_align: Option<TextAlign>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_weight: Option<FontWeight>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_limit: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreground: Option<ColorRole>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<Border>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<Opacity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipped: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub isolation: Option<bool>,
 }
@@ -259,11 +338,19 @@ impl<M> View<M> {
     pub fn fill_height(self) -> Self {
         self.modify(|layout| layout.height = Some(Length::Fill))
     }
+    /// Request a minimum width, still bounded by the containing pane.
+    pub fn min_width(self, px: u16) -> Self {
+        self.modify(|layout| layout.min_width = Some(px))
+    }
     pub fn max_width(self, px: u16) -> Self {
         self.modify(|layout| layout.max_width = Some(px))
     }
     pub fn min_height(self, px: u16) -> Self {
         self.modify(|layout| layout.min_height = Some(px))
+    }
+    /// Bound a region such as a vertical Scroll without forcing a fixed height.
+    pub fn max_height(self, px: u16) -> Self {
+        self.modify(|layout| layout.max_height = Some(px))
     }
     pub fn corner_radius(self, px: u16) -> Self {
         self.modify(|layout| layout.corner_radius = Some(px))
@@ -280,12 +367,95 @@ impl<M> View<M> {
     pub fn text_style(self, role: TextStyle) -> Self {
         self.modify(|layout| layout.text_style = Some(role))
     }
+    /// Align text inside the current box, respecting reading direction.
+    pub fn text_align(self, alignment: TextAlign) -> Self {
+        self.modify(|layout| layout.text_align = Some(alignment))
+    }
+    /// Override the weight of the selected text style.
+    pub fn font_weight(self, weight: FontWeight) -> Self {
+        self.modify(|layout| layout.font_weight = Some(weight))
+    }
+    /// Limit a text or heading to this many visible lines. Zero removes the
+    /// limit. The full text stays in the accessibility tree.
+    pub fn line_limit(self, lines: u16) -> Self {
+        self.modify(|layout| layout.line_limit = Some(lines))
+    }
+    /// Resolve a semantic text or icon color against the nearest theme.
+    pub fn foreground(self, color: ColorRole) -> Self {
+        self.modify(|layout| layout.foreground = Some(color))
+    }
+    /// Draw a solid border using a color from the local theme.
+    pub fn border(self, width: u16, color: ColorRole) -> Self {
+        self.modify(|layout| layout.border = Some(Border { width, color }))
+    }
+    /// Apply a preset shadow. Shadow::None removes the default shadow.
+    pub fn shadow(self, preset: Shadow) -> Self {
+        self.modify(|layout| layout.shadow = Some(preset))
+    }
+    /// Set opacity from 0.0 to 1.0. This does not disable interaction.
+    pub fn opacity(self, value: f32) -> Self {
+        self.modify(|layout| layout.opacity = Some(Opacity::new(value)))
+    }
+    /// Clip overflowing content to the view's bounds and corner radius.
+    pub fn clipped(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.clipped = Some(enabled))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn custom_and_conditional_modifiers_keep_one_boundary_and_key() {
+        fn tile<M>(view: View<M>) -> View<M> {
+            view.min_width(120)
+                .max_height(240)
+                .shadow(Shadow::Medium)
+                .border(1, ColorRole::Outline)
+                .clipped(true)
+        }
+        let enabled = View::button("Send", 3)
+            .key("action")
+            .modifier(tile)
+            .when(false, |_| panic!("inactive modifier must be lazy"))
+            .when_some(None::<u8>, |_, _| panic!("missing value must be lazy"))
+            .when(true, |v| v.font_weight(FontWeight::Semibold))
+            .when_some(Some(ColorRole::Accent), View::foreground)
+            .opacity(0.5)
+            .text_align(TextAlign::End)
+            .line_limit(2)
+            .map(|i| i * 2);
+        let v = to_value(enabled).unwrap();
+        assert_eq!(v["key"], "action");
+        assert_eq!(v["body"]["body"]["on"], 6);
+        assert_eq!(
+            v["body"]["style"]["layout"],
+            json!({
+                "minWidth":120,"maxHeight":240,"shadow":"medium","clipped":true,
+                "border":{"width":1,"color":"outline"},"textAlign":"end",
+                "lineLimit":2,"fontWeight":"semibold","foreground":"accent","opacity":0.5
+            })
+        );
+        let unchanged = View::<()>::text("Title").when(false, |v| v.padding(8));
+        assert_eq!(
+            to_value(unchanged).unwrap(),
+            json!({"kind":"text","text":"Title"})
+        );
+    }
+
+    #[test]
+    fn invalid_alpha_never_reaches_the_wire() {
+        for (value, expected) in [
+            (1.5, 1.0),
+            (-0.1, 0.0),
+            (f32::NAN, 1.0),
+            (f32::INFINITY, 1.0),
+        ] {
+            assert_eq!(to_value(Opacity::new(value)).unwrap(), expected);
+        }
+    }
 
     #[test]
     fn cards_and_scroll_regions_compose_in_every_profile() {

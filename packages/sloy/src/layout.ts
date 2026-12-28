@@ -1,3 +1,5 @@
+import { colorVariables, type ColorRole } from './roles.js'
+
 /** Lengths are CSS pixels. Alignment uses logical start/end in both directions. */
 export type Axis = 'horizontal' | 'vertical'
 export type Align = 'start' | 'center' | 'end' | 'stretch' | 'baseline'
@@ -6,6 +8,10 @@ export type Anchor =
   'topStart' | 'top' | 'topEnd' | 'start' | 'center' | 'end' | 'bottomStart' | 'bottom' | 'bottomEnd'
 export type Surface = 'panel' | 'soft' | 'tint' | 'accent'
 export type TextStyle = 'title' | 'headline' | 'body' | 'label' | 'caption'
+export type TextAlign = 'start' | 'center' | 'end' | 'justify'
+export type FontWeight = 'light' | 'regular' | 'medium' | 'semibold' | 'bold' | 'heavy'
+export type Shadow = 'none' | 'small' | 'medium' | 'large'
+export type Border = { width: number; color: ColorRole }
 export type Length = 'fill' | number
 export type Insets = readonly [top: number, end: number, bottom: number, start: number]
 export type Layout = {
@@ -16,11 +22,22 @@ export type Layout = {
   weight?: number
   width?: Length
   height?: Length
+  minWidth?: number
   maxWidth?: number
   minHeight?: number
+  maxHeight?: number
   cornerRadius?: number
   surface?: Surface
   textStyle?: TextStyle
+  textAlign?: TextAlign
+  fontWeight?: FontWeight
+  /** Visible lines for text and headings. Zero restores unrestricted text. */
+  lineLimit?: number
+  foreground?: ColorRole
+  border?: Border
+  shadow?: Shadow
+  opacity?: number
+  clipped?: boolean
   /** A local stacking context. The host leaves isolation untouched when omitted. */
   isolation?: boolean
 }
@@ -39,6 +56,13 @@ const distribution = {
   spaceBetween: 'space-between',
   spaceAround: 'space-around',
   spaceEvenly: 'space-evenly',
+}
+const weights = { light: '300', regular: '400', medium: '500', semibold: '600', bold: '700', heavy: '800' }
+const textAlignment = { start: 'start', center: 'center', end: 'end', justify: 'justify' }
+function color(role?: ColorRole) {
+  return role && Object.hasOwn(colorVariables, role)
+    ? 'var(' + colorVariables[role] + ', currentColor)'
+    : undefined
 }
 
 function unit(n: number) {
@@ -89,6 +113,7 @@ export function layoutBinding(el: HTMLElement) {
     // Only these fields can enter the host, never arbitrary CSS from the wire.
     const { gap, align, justify, wrap, weight, width, height, maxWidth, minHeight, cornerRadius } = layout
     const max = px(maxWidth)
+    const min = px(layout.minWidth)
     apply('gap', px(gap))
     apply('align-items', align && Object.hasOwn(alignment, align) ? alignment[align] : undefined)
     apply(
@@ -106,9 +131,40 @@ export function layoutBinding(el: HTMLElement) {
     )
     apply('width', length(width))
     apply('height', length(height))
+    apply('min-width', min ? 'min(100%, ' + min + ')' : undefined)
     apply('max-width', max ? 'min(100%, ' + max + ')' : width !== undefined ? '100%' : undefined)
     apply('min-height', px(minHeight))
+    apply('max-height', px(layout.maxHeight))
     apply('border-radius', px(cornerRadius))
+    const { textAlign, fontWeight, lineLimit, opacity, border } = layout
+    apply(
+      'text-align',
+      textAlign && Object.hasOwn(textAlignment, textAlign) ? textAlignment[textAlign] : undefined,
+    )
+    apply('font-weight', fontWeight && Object.hasOwn(weights, fontWeight) ? weights[fontWeight] : undefined)
+    apply('color', color(layout.foreground))
+    apply(
+      'opacity',
+      opacity != null && Number.isFinite(opacity) ? String(Math.max(0, Math.min(1, opacity))) : undefined,
+    )
+    // Preserve independent authored declarations (e.g. a bottom border or a
+    // horizontal scroller) when a modifier is removed from a reused element.
+    apply('overflow-x', layout.clipped ? 'clip' : undefined)
+    apply('overflow-y', layout.clipped ? 'clip' : undefined)
+    if (border || owned.has('border-top-width')) {
+      const ink = color(border?.color)
+      const stroke = ink && px(border?.width)
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        const prefix = 'border-' + side
+        apply(prefix + '-width', stroke)
+        apply(prefix + '-style', stroke ? 'solid' : undefined)
+        apply(prefix + '-color', stroke ? ink : undefined)
+      }
+    }
+    const lines = lineLimit != null && Number.isFinite(lineLimit) ? unit(lineLimit) : 0
+    apply('--sl-line-limit', lines ? String(lines) : undefined)
+    role(el, 'data-sl-limited', lines ? 'true' : undefined)
+    role(el, 'data-sl-shadow', layout.shadow)
     apply('isolation', layout.isolation === undefined ? undefined : layout.isolation ? 'isolate' : 'auto')
     role(el, 'data-sl-surface', layout.surface)
     role(el, 'data-sl-text-style', layout.textStyle)

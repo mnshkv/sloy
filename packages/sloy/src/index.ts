@@ -17,11 +17,15 @@ export type {
   Align,
   Anchor as StackAnchor,
   Axis,
+  Border,
+  FontWeight,
   Insets,
   Justify,
   Layout as ViewLayout,
   Length,
+  Shadow,
   Surface as SurfaceRole,
+  TextAlign,
   TextStyle,
 } from './layout.js'
 export {
