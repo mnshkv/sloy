@@ -22,6 +22,7 @@ type Render<T, K> = {
   key: (item: T, index: number) => K
   version?: (item: T) => Stamp
   cell: (item: T, previous?: HTMLElement) => HTMLElement
+  canReparent?: (node: HTMLElement) => boolean
   release?: (node: HTMLElement) => void
 }
 
@@ -290,6 +291,20 @@ export class WindowRows<T, K> {
         slot.node = node
       }
   }
+  // When filtering a complete range the boxes can keep their geometry and
+  // reading order. A missing row, a release callback or an interactive
+  // subtree that must move with its box needs the normal keyed path.
+  private fixedBoxes(from: number, to: number) {
+    if (this.slots.size !== to - from) return
+    const start = this.slice?.start ?? 0
+    if (start > from || start + this.items.length < to) return
+    for (const [key, slot] of this.slots) {
+      if (slot.release) return
+      const index = this.positions.get(key)
+      if (index !== undefined && index !== slot.index && !this.render.canReparent?.(slot.node)) return
+    }
+    return this.slots.values()
+  }
   paint(update = true) {
     const previousRows = this.previousRows
     this.previousRows = undefined
@@ -336,14 +351,8 @@ export class WindowRows<T, K> {
     this.stableSlots = false
     const active = document.activeElement
     const inList = !!active && this.cells.contains(active)
-    // Reuse fixed row boxes that left the result set. Keep keyed controls,
-    // release callbacks and native focus attached to their own records.
-    const spare = sameRange && canReuse && !this.pinned && !inList ? this.slots.entries() : undefined
-    const takeSpare = () => {
-      if (spare) {
-        for (const [key, slot] of spare) if (!slot.release && !this.positions.has(key)) return slot
-      }
-    }
+    const boxes =
+      update && sameRange && canReuse && !this.pinned && !inList ? this.fixedBoxes(from, to) : undefined
     let replacements: Slot[] | undefined
     const next = new Map<K, Slot>()
     const nodes: HTMLElement[] = []
@@ -358,13 +367,16 @@ export class WindowRows<T, K> {
         return
       const item = this.items[local]
       const key = this.render.key(item, index)
-      let slot = this.slots.get(key)
+      // A box belongs to a position. The control and its action belong to
+      // the key, even if the box currently holds a different control.
+      const previous = this.slots.get(key)
+      let slot = boxes?.next().value ?? previous
       const stamp = !slot || update ? this.render.version?.(item) : slot.stamp
       if (!slot || (update && !matches(slot.stamp, stamp))) {
-        const node = this.render.cell(item, slot?.node)
+        const node = this.render.cell(item, previous?.node)
         if (node === slot?.node) slot.stamp = stamp
         else {
-          const wrapper = slot ?? takeSpare()
+          const wrapper = slot
           const el = wrapper?.el ?? h('div', { class: 'sl-window-row', role: 'listitem' })
           slot = { el, node, stamp, index: wrapper?.index ?? -1, release: this.render.release }
           if (wrapper) {

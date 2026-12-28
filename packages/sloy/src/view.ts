@@ -770,6 +770,7 @@ export function createViewHost<M>(
   const rowHost = { images: options.images, extensions }
   const renderRow = {
     key: (item: View<M>, index: number) => (item.kind === 'keyed' ? item.key : index),
+    canReparent: (el: HTMLElement) => controls.get(el)?.kind === 'button',
     cell: (item: View<M>, previous?: HTMLElement) => {
       const row = patch(item, sink, previous && controls.get(previous), rowHost)
       if (previous !== row.el) controls.set(row.el, row)

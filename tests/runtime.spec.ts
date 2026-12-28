@@ -1162,6 +1162,64 @@ test('replacing lazy search results reuses only row boxes and keeps overlapping 
   })
 })
 
+test('filtering fixed rows leaves boxes in place and reuses controls by key', async ({ page }) => {
+  const report = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'height:224px;overflow:auto'
+    const calls: string[] = []
+    const host = createView<string>(root, event => {
+      if ('action' in event) calls.push(event.action)
+    })
+    const show = (order: string, count: number) =>
+      host.update({
+        kind: 'lazyList',
+        title: '',
+        rowHeight: 56,
+        start: 0,
+        count,
+        on: 'range',
+        children: [...order].map(key => ({
+          kind: 'keyed',
+          key,
+          body: { kind: 'button', text: key, on: key + count },
+        })),
+      })
+    const rows = () => [...root.querySelectorAll<HTMLElement>('[role=listitem]')]
+    show('abcdefghijk', 100)
+    const before = rows()
+    const [a, b, c] = root.querySelectorAll('button')
+    const observer = new MutationObserver(() => {})
+    observer.observe(before[0].parentElement!, { childList: true })
+    for (const el of before) observer.observe(el, { attributeFilter: ['aria-posinset', 'style'] })
+    show('xuycstkbvim', 50)
+    const changes = observer.takeRecords().length
+    observer.disconnect()
+    const after = rows()
+    const stable =
+      before.length === after.length &&
+      after.every(
+        (el, i) =>
+          el === before[i] &&
+          el.getAttribute('aria-setsize') === '50' &&
+          el.getAttribute('aria-posinset') === String(i + 1),
+      )
+    const kept = after[3].firstElementChild === c && after[7].firstElementChild === b && !a.isConnected
+    c.click()
+    b.click()
+    const order = after.map(el => el.textContent).join('')
+    host.dispose()
+    return { changes, stable, kept, order, calls }
+  }, './index.js')
+  expect(report).toEqual({
+    changes: 0,
+    stable: true,
+    kept: true,
+    order: 'xuycstkbvi',
+    calls: ['c50', 'b50'],
+  })
+})
+
 test('moving a keyed field to the front keeps its selection without moveBefore', async ({ page }) => {
   const result = await page.evaluate(async entry => {
     const { createView }: UI = await import(entry)
