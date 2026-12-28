@@ -130,15 +130,27 @@ pub struct ViewStyle {
 }
 
 impl<M> View<M> {
-    pub(crate) fn styled(self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
-        // Keep the key outermost for sibling matching and windowed lists.
-        let (mut style, body) = match self {
-            Self::Keyed { key, body } => return body.styled(edit).keyed(key),
-            Self::Styled { style, body } => (style, body),
-            view => (Box::<ViewStyle>::default(), Box::new(view)),
+    pub(crate) fn styled(mut self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
+        // Keep the outer key and its allocation. Literal views can contain
+        // adjacent keys even though .key() already normalizes them.
+        let target = match &mut self {
+            Self::Keyed { body, .. } => {
+                while let Self::Keyed { body: inner, .. } = body.as_mut() {
+                    **body = std::mem::replace(inner, Self::Spacer);
+                }
+                body.as_mut()
+            }
+            view => view,
         };
-        edit(&mut style);
-        Self::Styled { style, body }
+        if let Self::Styled { style, .. } = target {
+            edit(style);
+        } else {
+            let mut style = Box::<ViewStyle>::default();
+            edit(&mut style);
+            let body = Box::new(std::mem::replace(target, Self::Spacer));
+            *target = Self::Styled { style, body };
+        }
+        self
     }
 
     /// Set a stable hook selected by [data-sl-style="name"] in app CSS.

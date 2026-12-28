@@ -82,6 +82,9 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    // Every typed visitor consumes separators. Keep one copy of the scan
+    // in Wasm, including for apps built with opt-level = 2.
+    #[inline(never)]
     fn ws(&mut self) {
         // JSON allows four ASCII whitespace bytes. Each byte skipped here
         // ends on a UTF-8 boundary, even before a multibyte token.
