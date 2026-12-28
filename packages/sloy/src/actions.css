@@ -1,3 +1,87 @@
+.sl-action-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5em;
+  min-width: min(44px, 100%);
+  max-width: 100%;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.sl-action-button > [aria-hidden]:empty {
+  display: none;
+}
+.sl-action-button > [aria-hidden]:has(svg) {
+  display: inline-flex;
+  flex: none;
+}
+.sl-action-button .sl-icon {
+  width: 1.2em;
+  height: 1.2em;
+}
+.sl-action-button[data-destructive] {
+  --sl-button-fill: var(--sl-danger);
+  --sl-button-ink: var(--sl-on-danger, white);
+}
+.sl-snackbar {
+  display: flex;
+  width: fit-content;
+  max-width: min(100%, 35rem);
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 0 14px;
+  padding: 6px 12px 6px 16px;
+  padding-inline: 16px 12px;
+  color: var(--sl-text);
+  background: var(--sl-panel);
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-radius, 16px);
+  box-shadow: 0 3px 15px #0002;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  animation: sl-in 0.18s;
+}
+.sl-snackbar > [role='status'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 5px;
+}
+.sl-snackbar > .sl-action-button {
+  margin-inline-start: auto;
+  padding: 4px 8px;
+  font-weight: 600;
+  color: var(--sl-action, var(--sl-accent));
+  border-radius: var(--sl-control-radius, 12px);
+}
+.sl-snackbar > .sl-action-button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.sl-snackbar > .sl-action-button[data-destructive] {
+  color: var(--sl-critical, var(--sl-danger));
+}
+.sl-page-overlay > .sl-snackbar {
+  margin-block-start: auto;
+  margin-block-end: 6px;
+  max-width: min(calc(100% - 16px), 35rem);
+}
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  .sl-snackbar {
+    --sl-action: var(--sl-toast-action, color-mix(in srgb, var(--sl-panel) 78%, var(--sl-accent)));
+    --sl-critical: color-mix(in srgb, var(--sl-panel) 65%, var(--sl-danger));
+    color: var(--sl-panel);
+    background: var(--sl-text);
+    border-color: transparent;
+    border-radius: var(--sl-snackbar-radius, 6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-snackbar {
+    animation: none;
+  }
+}
+
 /* A row keeps its normal height. Only its front translates during a pan. */
 .sl-actions {
   position: relative;

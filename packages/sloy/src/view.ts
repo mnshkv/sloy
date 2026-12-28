@@ -3,7 +3,7 @@ import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
-import { bindActions, type ActionGroup } from './actions.js'
+import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 import { listRowElement, patchListRow, type ListRow } from './list-row.js'
 export type { MenuAction } from './action-menu.js'
@@ -92,6 +92,8 @@ type ExtendedView<M> =
   | FormField<M>
   | Picture
   | MenuView<M>
+  | { kind: 'actionButton'; item: ActionItem<M> }
+  | { kind: 'snackbar'; message: string; item: ActionItem<M> }
   | ({ kind: 'actions'; body: View<M> } & ActionGroup<M>)
   | DocumentView<M>
   | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
@@ -151,6 +153,7 @@ type Mounted<M> = {
   search?: ReturnType<typeof pageSearch<M>>
   menu?: (view: MenuView<M>, disabled?: boolean) => void
   actions?: ReturnType<typeof bindActions<M>>
+  actionButton?: ReturnType<typeof bindActionButton<M>>
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
@@ -188,6 +191,10 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'actionButton':
+      return h('button', { type: 'button', class: 'sl-button sl-action-button' })
+    case 'snackbar':
+      return h('div', 'sl-snackbar')
     case 'actions':
       return h('div', { class: 'sl-actions', role: 'group' })
     case 'actionRow':
@@ -857,6 +864,12 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'actionButton':
+    case 'snackbar': {
+      const update = (node.actionButton ??= bindActionButton<M>(el, action => sink({ action })))
+      update(view.item, node.disabled, view.kind === 'snackbar' ? view.message : undefined)
+      break
+    }
     case 'actions': {
       const group = (node.actions ??= bindActions<M>(el, action => sink({ action })))
       patchChildren(group.content, node, [view.body], sink, host)

@@ -880,3 +880,129 @@ test.describe('Duo split windows', () => {
     await model.evaluate(m => m.scene.dispose())
   })
 })
+
+for (const theme of ['hig', 'material3'] as const) {
+  test(
+    theme +
+      ' · direct command and reversible feedback stay reachable across payload, focus and layout changes',
+    async ({ page }) => {
+      await page.addStyleTag({ url: 'themes.css' })
+      const app = await page.evaluateHandle(async theme => {
+        const entry = './index.js'
+        const { createScene }: UI = await import(entry)
+        const events: string[] = []
+        const root = document.querySelector('main')!
+        const scene = createScene<string>(root, e => {
+          if ('action' in e) events.push(e.action)
+        })
+        const render = (step: number, blocked = false, modal = false) => {
+          const command: ActionItem<string> = {
+            id: 'pin',
+            label: step === 1 ? 'Pin' : 'Закрепить',
+            on: 'pin.' + step,
+            selected: step > 1,
+            shortcut: { key: 'k', shift: true },
+            symbol: { icon: 'pin' },
+          }
+          const undo: ActionItem<string> = {
+            id: 'undo',
+            label: 'Восстановить запись',
+            on: 'undo.' + step,
+            disabled: blocked,
+          }
+          const base: Scene<string> = {
+            kind: 'page',
+            title: 'Archive',
+            body: {
+              kind: 'styled',
+              style: { disabled: blocked },
+              body: { kind: 'actionButton', item: command },
+            },
+            overlay:
+              step !== 5
+                ? { kind: 'snackbar', message: 'Посещение перенесено в архив', item: undo }
+                : undefined,
+          }
+          scene.update({
+            kind: 'themed',
+            theme: { name: theme },
+            base: modal
+              ? {
+                  kind: 'presented',
+                  base,
+                  sheet: {
+                    id: 'edit',
+                    title: 'Details',
+                    cancel: 'close',
+                    confirm: 'save',
+                    body: { kind: 'text', text: 'Modal' },
+                  },
+                }
+              : base,
+          })
+        }
+        render(1)
+        return { render, events, scene }
+      }, theme)
+      const pin = page.locator('button[data-sl-action="pin"]')
+      const undo = action(page, 'Восстановить запись')
+      const status = page.getByRole('status')
+      await expect(status).toHaveText('Посещение перенесено в архив')
+      await expect(pin).toHaveAccessibleName('Pin')
+      await expect(pin).toHaveAttribute('aria-pressed', 'false')
+      await pin.focus()
+      const original = await pin.elementHandle()
+      const oldNotice = await undo.elementHandle()
+      await app.evaluate(m => m.render(2))
+      await expect(pin).toHaveAccessibleName('Закрепить')
+      await expect(pin).toHaveAttribute('aria-pressed', 'true')
+      expect(await original!.evaluate(el => el === document.activeElement)).toBe(true)
+      const mac = (await pin.getAttribute('aria-keyshortcuts'))!.startsWith('Meta')
+      expect(await chord(pin, { metaKey: mac, ctrlKey: !mac })).toBe(true)
+      await pin.press('Space')
+      await undo.focus()
+      await app.evaluate(m => m.render(3))
+      await expect(undo).toBeFocused()
+      await undo.press('Enter')
+      await app.evaluate(m => m.render(3, true))
+      await expect(pin).toBeDisabled()
+      await expect(undo).toBeDisabled()
+      await app.evaluate(m => m.render(4, false, true))
+      await original!.evaluate(el => (el as HTMLButtonElement).click())
+      await oldNotice!.evaluate(el => (el as HTMLButtonElement).click())
+      await app.evaluate(m => m.render(4))
+      await page.setViewportSize({ width: 320, height: 510 })
+      await page.evaluate(() => {
+        document.documentElement.dir = 'rtl'
+        document.documentElement.style.fontSize = '24px'
+      })
+      const toast = page.locator('.sl-snackbar')
+      await expect(toast).toBeVisible()
+      await expect
+        .poll(() =>
+          toast.evaluate(el => {
+            const a = el.getBoundingClientRect(),
+              b = el.parentElement!.getBoundingClientRect()
+            const r = el.querySelector('button')!.getBoundingClientRect()
+            return (
+              a.x >= b.x - 1 &&
+              a.right <= b.right + 1 &&
+              a.bottom <= b.bottom + 1 &&
+              a.bottom >= b.bottom - 54 &&
+              r.width >= 44 &&
+              r.height >= 44 &&
+              r.right <= a.right + 1 &&
+              el.scrollWidth <= el.clientWidth + 1
+            )
+          }),
+        )
+        .toBe(true)
+      await undo.tap()
+      await app.evaluate(m => m.render(5))
+      await expect(status).toHaveCount(0)
+      await oldNotice!.evaluate(el => (el as HTMLButtonElement).click())
+      expect(await app.evaluate(m => m.events)).toEqual(['pin.2', 'pin.2', 'undo.3', 'undo.4'])
+      await app.evaluate(m => m.scene.dispose())
+    },
+  )
+}

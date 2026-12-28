@@ -590,8 +590,17 @@ async function exerciseActions(engine, url) {
     await page.getByText('Список пуст', { exact: true }).waitFor()
     assert.equal(await row.count(), 0)
     assert.equal(await pin.count(), 0)
+    await page.getByRole('status').filter({ hasText: 'Маршрут удалён' }).waitFor()
+    const undo = page.getByRole('button', { name: 'Вернуть' })
+    assert.equal(await undo.getAttribute('data-sl-action'), 'undo')
+    await undo.tap()
+    await marked.waitFor()
+    assert.equal(await undo.count(), 0)
     assert.deepEqual(errors, [])
-    console.log(engine.name(), 'generated action menu, shortcut, toolbar, swipe and confirmation verified')
+    console.log(
+      engine.name(),
+      'generated action menu, shortcut, toolbar, swipe, confirmation and undo verified',
+    )
   } finally {
     await browser.close()
   }

@@ -1,8 +1,9 @@
 import { h } from './dom.js'
-import { menuButton, type MenuAction } from './action-menu.js'
+import { checkAction, menuButton, presentationChanged, type MenuAction } from './action-menu.js'
 import { bindActionSwipe } from './action-swipe.js'
-import { contextActions } from './gestures.js'
-import { editingTarget } from './shortcuts.js'
+import { closeSwipe, contextActions } from './gestures.js'
+import { activeScope, editingTarget, runShortcut, shortcutText } from './shortcuts.js'
+import { setSymbol } from './symbol.js'
 
 export type SwipeEdge = 'leading' | 'trailing'
 export type ActionItem<M> = MenuAction<M> & {
@@ -10,6 +11,45 @@ export type ActionItem<M> = MenuAction<M> & {
   swipe?: SwipeEdge
 }
 export type ActionGroup<M> = { label: string; items: readonly ActionItem<M>[] }
+
+/** Standalone actions and snackbar actions share one native button. Update the
+ * event even if only the Rust payload changed, without moving focus or
+ * announcing the same status on every render. */
+export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void) {
+  const button =
+    el instanceof HTMLButtonElement ? el : h('button', { type: 'button', class: 'sl-action-button' })
+  const status = button === el ? undefined : h('span', { role: 'status', 'aria-atomic': 'true' })
+  if (status) el.append(status, button)
+  const icon = h('span', { 'aria-hidden': 'true' })
+  const label = h('span')
+  button.append(icon, label)
+  let item: ActionItem<M>
+  const invoke = () => {
+    if (button.disabled || !activeScope(button)) return
+    closeSwipe()
+    send(item.on)
+  }
+  button.onclick = invoke
+  button.onkeydown = event => {
+    if (item.shortcut) runShortcut(event, [item], invoke)
+  }
+  return (next: ActionItem<M>, disabled = false, message?: string) => {
+    if (!item || presentationChanged(item, next)) {
+      button.dataset.slAction = checkAction(next)
+      if (label.textContent !== next.label) label.textContent = next.label
+      setSymbol(icon, next.symbol ?? '')
+      button.toggleAttribute('data-destructive', !!next.destructive)
+      if (next.selected === undefined) button.removeAttribute('aria-pressed')
+      else button.setAttribute('aria-pressed', String(next.selected))
+      if (next.shortcut) button.setAttribute('aria-keyshortcuts', shortcutText(next.shortcut).aria)
+      else button.removeAttribute('aria-keyshortcuts')
+    }
+    item = next
+    const blocked = disabled || !!item.disabled
+    if (button.disabled !== blocked) button.disabled = blocked
+    if (status && status.textContent !== message) status.textContent = message ?? ''
+  }
+}
 
 /** The content and More button are siblings. Never put action buttons
  * inside a native button, label or editable element. */

@@ -20,6 +20,7 @@ pub enum Action {
     AskRemove,
     Cancel,
     Remove,
+    Undo,
 }
 
 impl Application for Trips {
@@ -37,6 +38,7 @@ impl Application for Trips {
                 self.confirming = false;
                 self.removed = true;
             }
+            UiEvent::Action(Action::Undo) if self.removed => self.removed = false,
             _ => {}
         }
         Ok(())
@@ -44,7 +46,12 @@ impl Application for Trips {
 
     fn view(&self) -> Scene<Action> {
         if self.removed {
-            return Page::new("Маршруты", View::text("Список пуст")).into();
+            return Page::new("Маршруты", View::text("Список пуст"))
+                .overlay(View::snackbar(
+                    "Маршрут удалён",
+                    ActionItem::new("undo", "Вернуть", Action::Undo),
+                ))
+                .into();
         }
         let pin = ActionItem::new("pin", "В избранном", Action::Pin)
             .symbol(Icon::Pin)
@@ -95,6 +102,10 @@ fn route_actions() -> AppResult {
     app.tap("Удалить")?;
     assert!(app.model().removed);
     assert!(app.control(pin).is_err());
+    app.tap(Target::action("undo"))?;
+    assert!(!app.model().removed);
+    assert!(app.control(pin)?.enabled);
+    assert!(app.tap(Target::action("undo")).is_err());
     Ok(())
 }
 ```
@@ -107,6 +118,8 @@ fn route_actions() -> AppResult {
 4. Проведите в обратную сторону. Нажатие «Назад» закрывает открытые действия. Ещё один свайп и нажатие на корзину вызывают подтверждение. Проверьте отмену и удаление.
 
 ## Как перенести в свою модель
+
+Для обычной кнопки используйте `pin.clone().button()`. Уведомление `View::snackbar` остаётся видимым, пока его возвращает модель. В этом примере отмена доступна до восстановления маршрута. Для ограниченной по времени отмены используйте `cx.after` и снимите таймер через `cx.cancel` после восстановления. Для отмены удаления записей храните нужные данные в модели и восстановите их в хранилище.
 
 - Укажите непустой стабильный идентификатор действия и локализованную подпись. В одной группе идентификаторы уникальны. Для повторяющихся строк задайте ключ записи через `.key(...)`. В тесте обращайтесь к `Target::action_in(ключ, идентификатор)`. `Target::action(идентификатор)` подходит для единственного совпадения в активной сцене.
 - Два соседних вызова `.context_menu(...)` и `.swipe_actions(...)` объединяют команды в порядке объявления. Последняя подпись называет меню. Чтобы добавить действие на один край, используйте `.swipe(...)` на самом `ActionItem`.

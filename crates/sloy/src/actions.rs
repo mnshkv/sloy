@@ -120,6 +120,18 @@ impl<M> ActionItem<M> {
         self
     }
 
+    /// A visible, labelled button. Its shortcut is active while it has focus.
+    pub fn button(self) -> View<M> {
+        View::ActionButton {
+            item: self.direct(),
+        }
+    }
+
+    fn direct(mut self) -> Box<Self> {
+        self.swipe = None;
+        Box::new(self)
+    }
+
     /// Reuse this command in a standalone View::menu. Keep the binding,
     /// ID, shortcut and state. Swipe edges only apply to decorated rows.
     pub fn menu_item(self) -> MenuAction<M> {
@@ -166,6 +178,15 @@ impl<M> ActionItem<M> {
 }
 
 impl<M> View<M> {
+    /// Show non-modal feedback with one action. Use Page::overlay for a
+    /// stationary message. The model owns dismissal, including any timeout.
+    pub fn snackbar(message: impl Into<String>, action: ActionItem<M>) -> Self {
+        Self::Snackbar {
+            message: message.into(),
+            item: action.direct(),
+        }
+    }
+
     /// Attach a named menu to a view. The menu is available via the More
     /// button, secondary click, long press and the keyboard. Adjacent groups
     /// merge in order. Their outermost label names the combined menu.
@@ -212,6 +233,77 @@ mod tests {
     use crate::prelude::*;
     use crate::testing::{Target, TestApp};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn standalone_commands_map_once_and_expose_the_current_undo_action() -> AppResult {
+        struct Payload(u8);
+        let command = || {
+            ActionItem::new("save", "Save", Payload(7))
+                .symbol(Icon::Pin)
+                .swipe(SwipeEdge::Leading)
+                .shortcut(Shortcut::primary('s'))
+                .selected(true)
+        };
+        let mut calls = 0;
+        let body =
+            View::column([command().button(), View::snackbar("Saved", command())]).map(|p| {
+                calls += 1;
+                p.0
+            });
+        assert_eq!(calls, 2);
+        let children = &to_value(body).unwrap()["children"];
+        assert_eq!(children[0]["kind"], "actionButton");
+        assert_eq!(children[1]["kind"], "snackbar");
+        assert_eq!(children[1]["message"], "Saved");
+        for index in 0..2 {
+            assert_eq!(
+                children[index]["item"],
+                json!({
+                    "id":"save","label":"Save","symbol":{"icon":"pin"},
+                    "shortcut":{"key":"s"},"on":7,"selected":true
+                })
+            );
+        }
+
+        #[derive(Default)]
+        struct Archive(bool);
+        impl Application for Archive {
+            type Record = ();
+            type Action = bool;
+            fn update(&mut self, event: UiEvent<bool>, _: &mut Context<Self>) -> AppResult {
+                if let UiEvent::Action(value) = event {
+                    self.0 = value
+                }
+                Ok(())
+            }
+            fn view(&self) -> Scene<bool> {
+                let page = Page::new(
+                    "Archive",
+                    ActionItem::new("archive", "Archive", true)
+                        .disabled(self.0)
+                        .button()
+                        .test_id("save"),
+                );
+                if self.0 {
+                    page.overlay(
+                        View::snackbar("Archived", ActionItem::new("undo", "Undo", false))
+                            .key("notice"),
+                    )
+                    .into()
+                } else {
+                    page.into()
+                }
+            }
+        }
+        let mut app = TestApp::<Archive>::start()?;
+        app.tap(Target::id("save"))?;
+        assert!(app.model().0);
+        assert!(app.tap(Target::action("archive")).is_err());
+        app.tap(Target::action_in("notice", "undo"))?;
+        assert!(!app.model().0);
+        assert!(app.tap(Target::action("undo")).is_err());
+        Ok(())
+    }
 
     #[test]
     fn groups_preserve_sibling_keys_and_map_every_binding_once() {

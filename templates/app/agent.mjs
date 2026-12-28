@@ -288,7 +288,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           context.files?.['docs/actions.md'] &&
           profile === 'full' &&
           total &&
-          /ActionItem|ActionInfo|Shortcut|SwipeEdge|Target::(?:toolbar_)?action|context_menu|swipe_actions/i.test(
+          /ActionItem|ActionInfo|Shortcut|SwipeEdge|Target::(?:toolbar_)?action|context_menu|swipe_actions|snackbar/i.test(
             query,
           )
         )

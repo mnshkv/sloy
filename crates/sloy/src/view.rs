@@ -378,6 +378,15 @@ pub enum View<M> {
         items: Vec<MenuAction<M>>,
     },
     #[cfg(feature = "extended-ui")]
+    ActionButton {
+        item: Box<crate::ActionItem<M>>,
+    },
+    #[cfg(feature = "extended-ui")]
+    Snackbar {
+        message: String,
+        item: Box<crate::ActionItem<M>>,
+    },
+    #[cfg(feature = "extended-ui")]
     Actions {
         label: String,
         items: Vec<crate::ActionItem<M>>,

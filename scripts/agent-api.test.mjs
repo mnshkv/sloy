@@ -76,6 +76,8 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['SwiftUI.keyboardShortcut', 'ActionItem::shortcut'],
     ['панель действий', 'ActionItem::toolbar'],
     ['Compose.DropdownMenuItem', 'ActionItem::menu_item'],
+    ['Flutter.SnackBarAction', 'View::snackbar'],
+    ['кнопка команды', 'ActionItem::button'],
     ['Shortcut::alt', 'Shortcut::alt'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
@@ -192,7 +194,7 @@ ${items
     if (method !== 'control') assert(events.includes(event), symbol)
     return `
 #[test]
-fn exercise_${symbol.split('::').at(-1)}() -> AppResult {
+fn exercise_${symbol.replaceAll('::', '_').toLowerCase()}() -> AppResult {
     let ${event ? 'mut ' : ''}app = sloy::testing::TestApp::<Model>::launch(
         vec![("example".into(), "${symbol}".into())], Environment::default(),
     )?;

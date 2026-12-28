@@ -17,17 +17,21 @@ export type MenuAction<M> = {
 }
 export type MenuView<M> = { kind: 'menu'; label: string; items: readonly MenuAction<M>[] }
 
+export function checkAction(item: MenuAction<unknown>) {
+  if (!item.id?.trim() || !item.label.trim()) throw new TypeError('An action requires an ID and a label')
+  if (item.shortcut) checkShortcut(item.shortcut)
+  return item.id
+}
+
 function validate<M>(label: string, items: readonly MenuAction<M>[], contextual: boolean) {
   if (contextual && !label.trim()) throw new TypeError('An action group requires a label')
   let ids: Set<string> | undefined
   for (const item of items) {
     if (contextual || item.id !== undefined) {
-      if (!item.id?.trim() || !item.label.trim())
-        throw new TypeError('An action requires an ID and a label')
-      if (ids?.has(item.id)) throw new TypeError('Duplicate action ID: ' + item.id)
-      ;(ids ??= new Set()).add(item.id)
-    }
-    if (item.shortcut) checkShortcut(item.shortcut)
+      const id = checkAction(item)
+      if (ids?.has(id)) throw new TypeError('Duplicate action ID: ' + id)
+      ;(ids ??= new Set()).add(id)
+    } else if (item.shortcut) checkShortcut(item.shortcut)
   }
 }
 

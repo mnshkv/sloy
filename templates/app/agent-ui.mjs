@@ -159,6 +159,16 @@ const entries = {
     'Action',
   ],
   'ActionItem::swipe': command('swipe(SwipeEdge::Leading)', 'SwipeEdge|край свайпа'),
+  'ActionItem::button': [
+    pin + '.symbol(Icon::Pin).selected(true).button().key("trip")',
+    'ActionButton|кнопка действия|кнопка команды',
+    'Action',
+  ],
+  snackbar: [
+    'View::snackbar("В архиве", ActionItem::new("undo", "Вернуть", "restore".into()))',
+    'SnackbarHost|SnackBarAction|undo|отменить действие|сообщение с действием',
+    'Action',
+  ],
   'ActionItem::menu_item': [
     'View::menu("Ещё", [' + pin + '.symbol(Icon::Pin).menu_item()]).key("trip")',
     'MenuItem|DropdownMenuItem|пункт меню',
@@ -357,6 +367,8 @@ const interactions = {
   swipe_actions: 'app.tap(sloy::testing::Target::action_in("trip", "archive"))?;',
   'ActionItem::swipe': tapPin,
   'ActionItem::menu_item': tapPin,
+  'ActionItem::button': tapPin,
+  snackbar: 'app.tap(sloy::testing::Target::action("undo"))?;',
   'ActionItem::toolbar': 'app.tap(sloy::testing::Target::toolbar_action("pin"))?;',
   'ActionItem::shortcut': tapPin,
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',

@@ -369,6 +369,15 @@ impl<M> View<M> {
                     .collect(),
             },
             #[cfg(feature = "extended-ui")]
+            ActionButton { item } => ActionButton {
+                item: Box::new(item.map(f)),
+            },
+            #[cfg(feature = "extended-ui")]
+            Snackbar { message, item } => Snackbar {
+                message,
+                item: Box::new(item.map(f)),
+            },
+            #[cfg(feature = "extended-ui")]
             Actions { label, items, body } => Actions {
                 label,
                 items: items.into_iter().map(|item| item.map(&mut *f)).collect(),

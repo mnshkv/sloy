@@ -261,7 +261,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
     #[cfg(feature = "extended-ui")]
     fn action(
         &mut self,
-        ids: &mut HashSet<&'a str>,
+        ids: Option<&mut HashSet<&'a str>>,
         label: &'a str,
         on: &'a M,
         selected: Option<bool>,
@@ -273,7 +273,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         }
         if info.id.trim().is_empty() || label.trim().is_empty() {
             self.error = Some("An action requires an ID and a label".into());
-        } else if !ids.insert(info.id) {
+        } else if ids.is_some_and(|ids| !ids.insert(info.id)) {
             self.error = Some(format!("Duplicate action ID: {}", info.id));
         } else if info.shortcut.is_some_and(|s| !s.key.is_alphanumeric()) {
             self.error = Some(format!(
@@ -417,7 +417,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             #[cfg(feature = "extended-ui")]
             if let Some(id) = &item.id {
                 self.action(
-                    &mut ids,
+                    Some(&mut ids),
                     &item.label,
                     &item.on,
                     item.selected,
@@ -480,7 +480,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                     // projection for them as in earlier SDKs.
                     let Some(id) = &item.id else { continue };
                     self.action(
-                        &mut ids,
+                        Some(&mut ids),
                         &item.label,
                         &item.on,
                         item.selected,
@@ -497,6 +497,23 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
+            ActionButton { item } | Snackbar { item, .. } => {
+                self.action(
+                    None,
+                    &item.label,
+                    &item.on,
+                    item.selected,
+                    item.disabled,
+                    ActionInfo {
+                        id: &item.id,
+                        destructive: item.destructive,
+                        placement: None,
+                        swipe: None,
+                        shortcut: item.shortcut,
+                    },
+                );
+            }
+            #[cfg(feature = "extended-ui")]
             Actions { label, body, items } => {
                 if label.trim().is_empty() {
                     self.error
@@ -511,7 +528,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 let mut ids = HashSet::new();
                 for item in items {
                     self.action(
-                        &mut ids,
+                        Some(&mut ids),
                         &item.label,
                         &item.on,
                         item.selected,
