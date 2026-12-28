@@ -149,6 +149,14 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(ui.profile, profile)
     assert(ui.views.includes('View::scroll'))
     assert(ui.modifiers.includes('View::foreground'))
+    assert.equal(ui.modifiers.includes('FormField::submit_label'), profile === 'full')
+    if (profile === 'full') {
+      const field = run(app, ['agent.mjs', 'ui', 'maxLength', '--kind', 'modifier']).items[0]
+      assert.equal(field.symbol, 'FormField::max_length')
+      assert.match(field.file, /^vendor\/sloy\/src\/form\.rs$/)
+      assert.match(field.example, /\.max_length\(64\)/)
+      assert.equal(!!field.test, mount === 'mountApplication')
+    }
     assert.equal(ui.views.includes('View::radio_group'), profile === 'full')
     const choices = run(app, ['agent.mjs', 'ui', 'RadioButton'])
     const recipe = choices.alternative ?? choices.items[0]

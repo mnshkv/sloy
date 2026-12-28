@@ -26,6 +26,22 @@ test('UI suggestions respect method receivers, the renderer and exact aliases', 
   assert(issues.slice(2).every(issue => !issue.ui))
 })
 
+test('typed builder aliases are offered only on the corresponding Rust receiver', () => {
+  const issues = ['FormField<String>', 'View<M>', 'RowLabel', 'SomethingElse'].map(owner => ({
+    tool: 'cargo',
+    code: 'E0599',
+    message: 'no method named `maxLength` found for struct `' + owner + '` in the current scope',
+  }))
+  suggestUi(root, 'full', issues)
+  assert.equal(issues[0].ui.symbol, 'FormField::max_length')
+  assert(issues.slice(1).every(issue => !issue.ui))
+  const compact = lookupUi({ root, query: 'maxLength', profile: 'stack' })
+  assert.equal(compact.total, 0)
+  assert.equal(compact.unavailable.symbol, 'FormField::max_length')
+  assert(!compact.alternative)
+  assert.equal(lookupUi({ root, query: 'View::disabled' }).items[0].symbol, 'View::disabled')
+})
+
 test('UI discovery uses real declarations, distinct views and modifiers, and profile-safe alternatives', t => {
   for (const [query, symbol] of [
     ['SwiftUI.HStack', 'View::row'],
@@ -45,6 +61,13 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['карточка', 'View::card'],
     ['радиокнопки', 'View::radio_group'],
     ['FormField::new', 'FormField::new'],
+    ['SwiftUI.SecureField', 'FormField::purpose'],
+    ['Compose.imeAction', 'FormField::submit_label'],
+    ['Flutter.maxLength', 'FormField::max_length'],
+    ['SwiftUI.textInputAutocapitalization', 'FormField::capitalization'],
+    ['Compose.supportingContent', 'RowLabel::subtitle'],
+    ['RadioOption::disabled', 'RadioOption::disabled'],
+    ['SwiftUI.onSubmit', 'View::on_submit'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
@@ -70,6 +93,9 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   assert(!current.views.includes('View::card'))
   assert(current.views.includes('View::custom_card'))
   assert.equal(lookupUi({ root: tmp, query: 'карточка' }).total, 0)
+  const form = join(tmp, 'form.rs')
+  writeFileSync(form, readFileSync(form, 'utf8').replace('pub fn max_length(', 'pub fn previous_limit('))
+  assert.equal(lookupUi({ root: tmp, query: 'maxLength' }).total, 0)
   const controls = join(tmp, 'application/testing.rs')
   writeFileSync(controls, readFileSync(controls, 'utf8').replace('pub fn choose<', 'pub fn previous<'))
   assert(!lookupUi({ root: tmp, query: 'RadioGroup' }).items[0].test)

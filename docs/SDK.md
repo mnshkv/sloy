@@ -40,6 +40,8 @@ cd ../Trips
 ```sh
 node agent.mjs context --json
 node agent.mjs ui --kind modifier --json
+node agent.mjs ui maxLength --kind modifier --json
+node agent.mjs ui RowLabel::subtitle --json
 node agent.mjs ui ScrollView --json
 node agent.mjs ui "цвет текста" --json
 node agent.mjs api View::button --limit 3 --json
@@ -57,6 +59,8 @@ node add.mjs modifier subtitle --dry-run --json
 ### Подобрать представление и модификаторы
 
 `node agent.mjs ui --json` перечисляет `views` и `modifiers` из установленной библиотеки. Для одной группы задайте `--kind view` или `--kind modifier`. Запросы принимают имя Rust, русское описание или знакомое название из SwiftUI, Compose и Flutter. Например, `HStack` находит `View::row`, `LazyColumn` — `View::lazy_list`, `maxLines` — `View::line_limit`. Совпадение по названию помогает выбрать API. Семантику сверяйте с Rust.
+
+В полном профиле Alpha 5 список модификаторов включает методы `FormField`, `RowLabel` и `RadioOption`. Учитывайте тип слева от `::`. Например, `FormField::max_length` вызывают до `.into()`, а `RowLabel::subtitle` при подготовке подписи строки. В поле `example` есть готовое выражение типа `View<String>` с правильным порядком вызовов.
 
 В результате поиска `items[].example` — выражение для `View<String>` после `use sloy::prelude::*;`. Замените действия-строки вариантами своего перечисления. Поле `events` указывает виды событий. Если точное совпадение недоступно, `unavailable` перечисляет подходящие профили. При наличии близкого варианта в текущем профиле он приходит в `alternative`. Для проверки до создания проекта выполните `node scripts/sloy.mjs agent ui RadioButton --profile page --json`.
 

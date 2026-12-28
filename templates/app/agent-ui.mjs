@@ -11,6 +11,16 @@ const date = 'View::date_picker("Дата", "2027-01-01", "date".into())'
 const document = 'View::document_editor("pages", "Текст", &sloy::Document::default(), "patch".into())'
 const options = '"Период", "day", [("day", "День"), ("week", "Неделя")], "period".into()'
 const copy = '["Копировать", "Готово", "Выделено"]'
+const form = (call, aliases, events = 'Input') => [
+  'FormField::new("Имя", "", "edit".into()).' + call + '.into()',
+  aliases,
+  events,
+]
+const labelRow = call => 'View::info_row(RowLabel::new("Обновления").' + call + ')'
+const radio = call =>
+  'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
+  call +
+  '], "delivery".into())'
 const entries = {
   // [expression, search aliases, event variants]
   column: [box, 'VStack|Column|вертикальная группа|колонка'],
@@ -38,6 +48,29 @@ const entries = {
     'FormField::new|TextFormField|форма|валидация|email',
     'Input',
   ],
+  'FormField::purpose': [
+    'FormField::new("Пароль", "", "edit".into()).purpose(FieldPurpose::Password).into()',
+    'FieldPurpose|keyboardType|SecureField|obscureText|пароль|тип клавиатуры',
+    'Input',
+  ],
+  'FormField::submit_label': form(
+    'submit_label(SubmitLabel::Next).submit("next".into())',
+    'submitLabel|imeAction|textInputAction|клавиша ввода',
+    'Input,Action',
+  ),
+  'FormField::capitalization': form(
+    'capitalization(TextCapitalization::Words)',
+    'textInputAutocapitalization|textCapitalization|автокапитализация',
+  ),
+  'FormField::autocorrect': form('autocorrect(false)', 'autocorrect|autocorrectionDisabled|автокоррекция'),
+  'FormField::max_length': form('max_length(64)', 'maxLength|лимит символов|ограничение длины'),
+  'FormField::read_only': form('read_only(true)', 'readOnly|поле только для чтения', ''),
+  'FormField::placeholder': form('placeholder("Иван")', 'placeholder|hintText|плейсхолдер'),
+  'FormField::hint': form('hint("Как в документе")', 'helperText|подсказка поля'),
+  'FormField::error': form('error("Укажите имя")', 'errorText|ошибка поля'),
+  'FormField::required': form('required(true)', 'required|обязательное поле'),
+  'FormField::disabled': form('disabled(true)', 'заблокировать поле', ''),
+  'FormField::submit': form('submit("save".into())', 'подтвердить поле', 'Input,Action'),
   search_field: [
     'View::search_field("Фильтр", "", "query".into()).on_submit("find".into())',
     'SearchBar|SearchView|SearchField|поисковая строка|поиск внутри экрана',
@@ -64,9 +97,11 @@ const entries = {
   ],
   radio_group: [
     'View::radio_group("Доставка", "local", [RadioOption::new("local", "Самовывоз").detail("Сегодня"), RadioOption::new("courier", "Курьер"), RadioOption::new("mail", "Почта").disabled(true)], "delivery".into())',
-    'RadioButton|RadioListTile|радиокнопки|выбор',
+    'RadioButton|RadioListTile|RadioOption::new|радиокнопки|выбор',
     'Input',
   ],
+  'RadioOption::detail': [radio('detail("До 5 дней")'), 'описание варианта', 'Input'],
+  'RadioOption::disabled': [radio('disabled(true)'), 'недоступный вариант', 'Input'],
   icon: ['View::icon(Icon::Star)', 'значок|иконка'],
   icon_button: [
     'View::icon_button("Поделиться", Icon::Share, "share".into())',
@@ -81,8 +116,14 @@ const entries = {
   label: ['View::label("Профиль", Icon::Person)', 'подпись со значком'],
   info_row: [
     'View::info_row(RowLabel::new("Версия").value("1.0"))',
-    'ListItem|информационная строка|строка со значением',
+    'ListItem|RowLabel|RowLabel::new|информационная строка|строка со значением',
   ],
+  'RowLabel::symbol': [labelRow('symbol(Icon::Refresh)'), 'leadingIcon|значок строки'],
+  'RowLabel::subtitle': [
+    labelRow('subtitle("По Wi-Fi")'),
+    'subtitle|supportingContent|подзаголовок строки',
+  ],
+  'RowLabel::value': [labelRow('value(3)'), 'trailingContent|значение строки'],
   action_row: [
     'View::action_row(RowLabel::new("Обновить").symbol(Icon::Refresh).subtitle("Получить изменения"), "refresh".into())',
     'ListTile|строка действия|кнопка в списке',
@@ -256,6 +297,9 @@ const interactions = {
   field: 'app.fill("Имя", "Ирина")?;',
   submit_field: 'app.submit("Запрос")?;',
   form_field: 'app.fill("Почта", "hello@example.com")?;',
+  'FormField::max_length': 'app.fill("Имя", "Анна")?;',
+  'FormField::read_only': 'assert!(app.control("Имя")?.read_only);',
+  'FormField::submit_label': 'app.submit("Имя")?;',
   toggle: 'app.set_checked("Выполнено", true)?;',
   switch: 'app.set_checked("Уведомления", false)?;',
   text_editor: 'app.fill("Описание", "Новый текст")?;',
@@ -318,10 +362,17 @@ function members(root, profile, kind, application = false) {
   const declarations = scan(root, profile)
   const methods = application && new Set(declarations.map(d => d.symbol))
   for (const item of declarations) {
-    if (!item.symbol.startsWith('View::') && item.symbol !== 'FormField::new') continue
+    // Builder methods run before conversion into a View. Keep the owner in
+    // the symbol to distinguish e.g. RadioOption::disabled and View::disabled.
+    const builder = Object.hasOwn(entries, item.symbol)
+    if (!item.symbol.startsWith('View::') && item.symbol !== 'FormField::new' && !builder) continue
     const type = /\((?:mut )?self[,)]/.test(item.signature) ? 'modifier' : 'view'
     if (kind && type !== kind) continue
-    const name = item.symbol === 'FormField::new' ? 'form_field' : item.symbol.slice('View::'.length)
+    const name = builder
+      ? item.symbol
+      : item.symbol === 'FormField::new'
+        ? 'form_field'
+        : item.symbol.slice('View::'.length)
     const [example, aliases = '', events] = Object.hasOwn(entries, name) ? entries[name] : []
     const test = methods && Object.hasOwn(interactions, name) && interactions[name]
     const method = test && 'testing::TestApp::' + /app\.(\w+)\(/.exec(test)[1]
@@ -350,7 +401,7 @@ export function suggestUi(root, profile, diagnostics) {
   for (const issue of diagnostics) {
     if (issue.tool !== 'cargo' || issue.code !== 'E0599') continue
     const match =
-      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?View(?:<[^\x60]*>)?\x60/.exec(
+      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?(View|FormField|RowLabel|RadioOption)(?:<[^\x60]*>)?\x60/.exec(
         issue.message,
       )
     if (!match) continue
@@ -359,7 +410,8 @@ export function suggestUi(root, profile, diagnostics) {
     available ??= members(root, profile)
     all ??= profile === 'full' ? available : members(root, 'full')
     const hits = [...all].filter(
-      ([name, { aliases, item }]) => item.kind === type && rank(name, aliases, term) <= 1,
+      ([name, { aliases, item }]) =>
+        item.kind === type && item.symbol.startsWith(match[3] + '::') && rank(name, aliases, term) <= 1,
     )
     if (hits.length !== 1) continue
     const [name, { item }] = hits[0]
