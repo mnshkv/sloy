@@ -12,6 +12,7 @@ license-file = "../../LICENSE"
 default = ["extended-ui"]
 extended-ui = ["stack"]
 stack = []
+stack-images = ["stack"]
 serde-json-input = []
 
 [dependencies]

@@ -15,7 +15,9 @@ export function variant({ embedded = false, photos = false, profile = 'full' } =
   return profile + (photos ? '-photos' : '') + (embedded ? '-embedded' : '')
 }
 export async function buildCatalog({ embedded = false, photos = false, profile = 'full' } = {}) {
-  if (profile !== 'full') throw new Error('Unknown catalog profile')
+  const compact = profile === 'stack'
+  if (!compact && profile !== 'full') throw new Error('Unknown catalog profile')
+  const ui = photos ? '@sloy/ui/stack-images' : '@sloy/ui/stack'
   const id = variant({ embedded, photos, profile })
   const outDir = join(root, 'dist', id)
   const target = 'wasm32-unknown-unknown'
@@ -27,7 +29,8 @@ export async function buildCatalog({ embedded = false, photos = false, profile =
     target,
     '--message-format=json-render-diagnostics',
     ...wasmPaths({ manifest: join(root, 'Cargo.toml') }),
-    ...(photos ? ['--features', 'photos'] : []),
+    ...(compact ? ['--no-default-features'] : []),
+    ...(photos ? ['--features', compact ? 'stack-photos' : 'photos'] : []),
   ]
   const messages = execFileSync('cargo', args, {
     cwd: root,
@@ -48,6 +51,16 @@ export async function buildCatalog({ embedded = false, photos = false, profile =
     root,
     logLevel: 'warn',
     configFile: false,
+    // Same application source, optimizer, data and memory settings for both profiles.
+    resolve: compact
+      ? {
+          alias: [
+            { find: /^@sloy\/ui$/, replacement: ui },
+            { find: '@sloy/ui/scenes.css', replacement: ui + '.css' },
+            { find: '@sloy/ui/themes.css', replacement: '@sloy/ui/stack-themes.css' },
+          ],
+        }
+      : undefined,
     publicDir: false,
     base: './',
     define: { 'import.meta.env.SLOY_EMBEDDED': JSON.stringify(embedded) },
@@ -76,6 +89,8 @@ export async function buildCatalog({ embedded = false, photos = false, profile =
   return outDir
 }
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
-  const { values } = parseArgs({ options: { embedded: { type: 'boolean' }, photos: { type: 'boolean' } } })
-  console.log('Sloy · ' + (await buildCatalog(values)))
+  const { values } = parseArgs({
+    options: { stack: { type: 'boolean' }, embedded: { type: 'boolean' }, photos: { type: 'boolean' } },
+  })
+  console.log('Sloy · ' + (await buildCatalog({ ...values, profile: values.stack ? 'stack' : 'full' })))
 }

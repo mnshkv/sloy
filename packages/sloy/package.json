@@ -9,6 +9,8 @@
     "./page.css": "./src/page.css",
     "./page-themes.css": "./src/page-themes.css",
     "./stack": "./src/stack.ts",
+    "./stack-images": "./src/stack-images.ts",
+    "./stack-images.css": "./src/stack-images.css",
     "./stack.css": "./src/stack.css",
     "./stack-themes.css": "./src/stack-themes.css",
     "./shell.css": "./src/shell.css",

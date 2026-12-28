@@ -24,7 +24,9 @@ npm run dev
 
 В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page`, `@sloy/ui/page.css` и `@sloy/ui/page-themes.css` на `@sloy/ui/stack`, `@sloy/ui/stack.css` и `@sloy/ui/stack-themes.css` соответственно. В `Cargo.toml` добавьте `features = ["stack"]` в строку с зависимостью `sloy`, сохранив `default-features = false`.
 
-Для перехода с `--compact` на вкладки, диалоги, изображения и графику используйте `@sloy/ui`, `@sloy/ui/scenes.css` и `@sloy/ui/themes.css`. В `Cargo.toml` удалите `default-features = false` и `features = ["stack"]`, если они есть у зависимости `sloy`. После смены импортов выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
+В компактном Stack для `sloy::app!` доступен `mountApplication` из `@sloy/ui/stack`. Если требуется `View::image`, используйте флаг Cargo `stack-images` вместо `stack` и пути `@sloy/ui/stack-images`, `@sloy/ui/stack-images.css`. Импорт `@sloy/ui/stack-themes.css` остаётся прежним.
+
+Для перехода с `--compact` на вкладки, диалоги, выбор фотографий и графику используйте `@sloy/ui`, `@sloy/ui/scenes.css` и `@sloy/ui/themes.css`. В `Cargo.toml` удалите `default-features = false` и `features = ["stack"]`, если они есть у зависимости `sloy`. После смены импортов выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
 
 В `[profile.release]` компактных проектов стоит `opt-level = 2` для ускорения обработки событий. Для полной библиотеки генератор выбирает `opt-level = "s"`. Чтобы сравнить размер обеих сборок на своих данных, после каждого изменения запустите `npm run build` и `npm run size`.
 

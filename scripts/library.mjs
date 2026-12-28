@@ -22,6 +22,8 @@ const publish = {
     './page.css': './page.css',
     './page-themes.css': './page-themes.css',
     './stack': { types: './stack.d.ts', import: './stack.js' },
+    './stack-images': { types: './stack-images.d.ts', import: './stack-images.js' },
+    './stack-images.css': './stack-images.css',
     './stack.css': './stack.css',
     './stack-themes.css': './stack-themes.css',
     './shell.css': './shell.css',

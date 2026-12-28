@@ -2,7 +2,9 @@
  * stack.css alongside this entry. The full renderer also supports split
  * views, tabs, sheets, alerts and the document editor. */
 import type { ModuleSource } from './bridge.js'
-import type { Theme } from './style.js'
+import type * as StackTypes from './stack-types.js'
+import { mountDataHost } from './effects.js'
+import type { RecordSceneOptions } from './record-host.js'
 import type {
   SceneOptions as PageOptions,
   LocalSceneOptions as LocalPageOptions,
@@ -13,24 +15,15 @@ import {
   createStackScene,
   mountLocalHost,
   mountSceneHost,
-  type BackResult,
   type SceneOptions as FullOptions,
-  type Page as FullPage,
-  type Tool as FullTool,
-  type Stack as FullStack,
 } from './scene.js'
 
 export { createView, launchApp, mount } from './page.js'
 export type { ModuleSource, UiEvent, View }
-export type Tool<M> = Omit<FullTool<M>, 'editorCommand'> & { editorCommand?: never }
-export type Page<M> = Omit<FullPage<M>, 'body' | 'overlay' | 'toolbar'> & {
-  body: View<M>
-  overlay?: View<M>
-  toolbar?: Tool<M>[]
-}
-export type Stack<M> = Omit<FullStack<M>, 'pages'> & { pages: readonly { id: string; page: Page<M> }[] }
-type Content<M> = ({ kind: 'page' } & Page<M>) | Stack<M>
-export type Scene<M> = Content<M> | { kind: 'themed'; theme: Theme; base: Content<M> }
+export type { Tool } from './stack-types.js'
+export type Page<M> = StackTypes.Page<M, View<M>>
+export type Stack<M> = StackTypes.Stack<M, View<M>>
+export type Scene<M> = StackTypes.Scene<M, View<M>>
 export type SceneOptions = PageOptions & Pick<FullOptions, 'overflowLabel'>
 export type LocalSceneOptions = SceneOptions & LocalPageOptions
 
@@ -38,15 +31,7 @@ export function createScene<M>(
   root: HTMLElement,
   sink: (event: UiEvent<M>) => void,
   options: SceneOptions = {},
-): {
-  update(frame: Scene<M>): void
-  refresh(): void
-  swapSide(): void
-  readonly canGoBack: boolean
-  handleBack(): BackResult
-  setInputEnabled(enabled: boolean): void
-  dispose(): void
-} {
+): StackTypes.Handle<M, View<M>> {
   return createStackScene(root, sink, options)
 }
 
@@ -66,4 +51,17 @@ export function mountLocal<M, S = unknown>(
   options: LocalSceneOptions,
 ) {
   return mountLocalHost<M, S>(root, source, initial, options, createStackScene)
+}
+
+export type ApplicationOptions = SceneOptions & Pick<RecordSceneOptions, 'key' | 'onStorageError'>
+
+/** HTTP, timers and persistent records for a Stack. Native platform requests
+ * and the photo picker complete with unavailable in this profile. */
+export function mountApplication<M = unknown, R = unknown>(
+  root: HTMLElement,
+  source: ModuleSource,
+  _initial: unknown,
+  options: ApplicationOptions,
+) {
+  return mountDataHost<M, R>(root, source, options, createStackScene)
 }

@@ -281,7 +281,7 @@ impl<M> View<M> {
                     .collect(),
             },
             Labeled { label, value } => Labeled { label, value },
-            #[cfg(feature = "extended-ui")]
+            #[cfg(any(feature = "extended-ui", feature = "stack-images"))]
             Image {
                 source,
                 alt,

@@ -16,7 +16,7 @@ import { backSwipe, motionTarget } from './gestures.js'
 import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
 import { confirmDiscard, sheetForm } from './surfaces.js'
 import { pageSearch, type Search } from './search.js'
-import { createView, createViewHost, type UiEvent, type View } from './view.js'
+import { createView, createViewHost, unsupportedView, type UiEvent, type View } from './view.js'
 import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
 
 export interface Tool<M> {
@@ -330,8 +330,7 @@ function destinationKey<M>(view: View<M>) {
 function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage, moving = true) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
-  const mount = (target: HTMLElement) =>
-    features ? features.createView<M>(target, sink, options) : createViewHost<M>(target, sink, options)
+  const mount = (target: HTMLElement) => (features?.createView ?? createViewHost)<M>(target, sink, options)
   const tree = mount(content)
   let overlay: { el: HTMLElement; tree: typeof tree; key?: string } | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
@@ -641,7 +640,7 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
       const outer = frame.kind === 'themed' ? frame.base : frame
       if (outer.kind !== 'page' || outer.toolbar?.length) {
         const feature = outer.kind === 'page' ? 'toolbars' : outer.kind
-        throw new TypeError('Use @sloy/ui and base.css for ' + feature)
+        unsupportedView(feature)
       }
       theme(frame.kind === 'themed' ? frame.theme : undefined)
       if (!page) {
@@ -674,8 +673,13 @@ export function createPageScene<M>(root: HTMLElement, sink: Sink<M>, options: Sc
 // Keep the same navigation, toolbar and input lifetimes as the full scene.
 // Passing the basic view factory explicitly leaves extended controls, sheets,
 // split views and tabs outside the stack entry's dependency graph.
-const stackPage = { createView: createViewHost, pageTools }
-export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
+export function createStackScene<M>(
+  root: HTMLElement,
+  sink: Sink<M>,
+  options: SceneOptions = {},
+  makeView: typeof createView = createViewHost,
+) {
+  const features = { createView: makeView, pageTools }
   const theme = sceneTheme()
   const changes = sceneChanges(options)
   let single: ReturnType<typeof pageHost<M>> | undefined
@@ -701,25 +705,25 @@ export function createStackScene<M>(root: HTMLElement, sink: Sink<M>, options: S
     update(frame: Scene<M>) {
       if (options.signal?.aborted) return
       const scene = frame.kind === 'themed' ? frame.base : frame
-      if (scene.kind !== 'page' && scene.kind !== 'stack')
-        throw new TypeError('Use @sloy/ui and base.css for ' + scene.kind)
-      if (scene.kind === 'page' ? needsEditor(scene) : scene.pages.some(p => needsEditor(p.page)))
-        throw new TypeError('Use @sloy/ui and base.css for editor commands')
-      if (scene.kind === 'page' ? stack : single) reset()
+      const page = scene.kind === 'page'
+      if (!page && scene.kind !== 'stack') unsupportedView(scene.kind)
+      if (page ? needsEditor(scene) : scene.pages.some(p => needsEditor(p.page)))
+        unsupportedView('editor commands')
+      if (page ? stack : single) reset()
       theme(frame.kind === 'themed' ? frame.theme : undefined)
       if (!single && !stack) {
         back.mount()
         root.classList.add('sl-scene')
       }
-      if (scene.kind === 'page') {
+      if (page) {
         if (!single) {
-          single = pageHost(sink, options, stackPage, false)
+          single = pageHost(sink, options, features, false)
           viewport = showPage(root, single, options, changes)
         }
         single.update(scene)
       } else {
         if (!stack) {
-          stack = stackHost(root, sink, options, stackPage)
+          stack = stackHost(root, sink, options, features)
           viewport = observeViewport(
             root,
             traits => {

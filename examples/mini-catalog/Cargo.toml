@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 default = ["full"]
 full = ["sloy/extended-ui"]
 photos = []
+stack-photos = ["photos", "sloy/stack-images"]
 
 [dependencies]
 sloy = { path = "../../crates/sloy", default-features = false, features = ["stack"] }

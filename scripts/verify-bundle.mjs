@@ -61,6 +61,15 @@ function checkSDK(dir) {
     'examples/mini-host/diagnostics/probe.js',
     'packages/sloy/lib/host.js',
     'packages/sloy/lib/host.d.ts',
+    ...[
+      'stack-images.js',
+      'stack-images.d.ts',
+      'stack-images.css',
+      'pictures.css',
+      'stack-types.d.ts',
+      'effects.js',
+      'effects.d.ts',
+    ].map(file => 'packages/sloy/lib/' + file),
   ])
     assert(existsSync(join(dir, path)), path)
   const entry = JSON.parse(read(join(dir, 'packages/sloy/lib/package.json'))).exports['./host']
@@ -111,6 +120,15 @@ function initialMemory(file) {
 }
 function checkSource(dir) {
   checkPackage(dir)
+  for (const path of [
+    'scripts/miniapp-driver.mjs',
+    'examples/mini-catalog/build.mjs',
+    'examples/mini-catalog/src/lib.rs',
+    'examples/mini-catalog/bench.mjs',
+    'examples/mini-catalog/profiles.mjs',
+    'examples/mini-catalog/api.mjs',
+  ])
+    assert(existsSync(join(dir, path)), path)
   assert.match(read(join(dir, 'crates/sloy/Cargo.toml')), /^license-file = "\.\.\/\.\.\/LICENSE"$/m)
   assert.deepEqual(
     list(join(dir, 'tests')).filter(file => file.endsWith('.ts')),
@@ -194,6 +212,71 @@ function checkSize(dir, template) {
     assert.deepEqual(JSON.parse(child.stdout).total, total)
   }
   return result.groups
+}
+// A genuine consumer imports only the published entry points. Check the
+// recursive limit on nested nodes, including negative type assertions.
+function checkDirectTypes(dir, sdk) {
+  const guide = read(join(sdk, 'docs/MINIAPPS.md'))
+  const examples = Array.from(guide.matchAll(/\x60{3}ts\r?\n([^]*?)\x60{3}/g), ([, source], i) => {
+    const file = 'guide-' + i + '.ts'
+    writeFileSync(join(dir, file), source)
+    return file
+  })
+  assert(examples.length >= 4, 'Missing public mini-app examples')
+  writeFileSync(
+    join(dir, 'contract.ts'),
+    `
+import {startWeb,startEmbedded,webViewTransport, type AppSession} from '@sloy/ui/host'
+import * as Page from '@sloy/ui/page'
+import * as Stack from '@sloy/ui/stack'
+import * as Images from '@sloy/ui/stack-images'
+import '@sloy/ui/stack-images.css'
+const image={kind:'image',source:'cover',alt:'Обложка',height:144,fit:'cover'} as const
+const row:Images.View<string>={kind:'row',children:[image]}
+const page:Images.Page<string>={title:'Пример',body:row}
+const path:Images.Scene<string>={kind:'stack',pages:[{id:'home',page}],back:'back'}
+const opts={root:document.body,initial:'Start',source:'./app.wasm',key:'catalog.v1'}
+function start(preview:boolean):AppSession {
+  if(preview)return startWeb(Stack.mountApplication,opts)
+  return startEmbedded(Images.mountApplication,{...opts,images:{cover:'./a.svg'},transport:webViewTransport(),mapRoute:route=>route.name})
+}
+async function finish(session:AppSession){
+  await session.ready
+  if(session.canGoBack)session.handleBack()
+  await session.suspend()
+  await session.resume()
+  await session.flush()
+  if(await session.close()!=='closed')await session.retry()
+}
+Images.createScene<string>(opts.root,()=>{}).update(path)
+// @ts-expect-error images must be explicitly enabled
+const compact:Stack.View<string>={kind:'column',children:[image]}
+// @ts-expect-error a Page cannot use an image through a keyed wrapper
+const basic:Page.View<string>={kind:'keyed',key:'k',body:image}
+// @ts-expect-error the image entry is not an extended UI renderer
+const avatar:Images.View<string>={kind:'row',children:[{kind:'avatar',name:'А',size:24}]}
+// @ts-expect-error Page does not ship the record host
+Page.mountApplication
+`,
+  )
+  run(
+    dir,
+    process.execPath,
+    'node_modules/typescript/bin/tsc',
+    '--noEmit',
+    '--strict',
+    '--types',
+    'vite/client',
+    '--target',
+    'ES2022',
+    '--module',
+    'ESNext',
+    '--moduleResolution',
+    'Bundler',
+    'contract.ts',
+    ...examples,
+  )
+  for (const file of ['contract.ts', ...examples]) rmSync(join(dir, file))
 }
 async function testStarter(dir, template) {
   checkStarter(dir)
@@ -329,6 +412,7 @@ function installCLI(file, version) {
     compare(local, portable)
     const sample = target === 'web' ? local : portable
     build(sample)
+    checkDirectTypes(sample, sdk)
     checkLicense(sample, 'dist/sloy-license.txt')
     checkWasm(join(sample, 'dist/app.wasm'))
     assert(!existsSync(join(sample, 'dist/sw.js')))

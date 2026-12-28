@@ -311,7 +311,7 @@ pub enum View<M> {
         label: String,
         value: String,
     },
-    #[cfg(feature = "extended-ui")]
+    #[cfg(any(feature = "extended-ui", feature = "stack-images"))]
     Image {
         source: String,
         alt: String,
@@ -693,7 +693,7 @@ impl<M> View<M> {
     }
     /// A lazily loaded image. Empty alt text marks a decorative image.
     /// Use a URL so image bytes never have to cross the Wasm bridge.
-    #[cfg(feature = "extended-ui")]
+    #[cfg(any(feature = "extended-ui", feature = "stack-images"))]
     pub fn image(
         source: impl Into<String>,
         alt: impl Into<String>,
@@ -1489,10 +1489,31 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "extended-ui")]
-    fn pictures_keep_sources_and_sizing_across_mapping() {
-        let view = View::<u8>::row([
+    #[cfg(any(feature = "extended-ui", feature = "stack-images"))]
+    fn stack_images_preserve_dimensions_and_alt_text_across_mapping() {
+        let body = View::column([
             View::image("coast.svg", "Берег", 0, ImageFit::Contain),
+            View::image("/api/images/7.svg", "", u16::MAX, ImageFit::Cover),
+            View::toggle_button("В избранное", false, 7_u8),
+        ]);
+        let page = Page::new("Каталог", body).map(u32::from);
+        let stack = Scene::from(Stack::new("catalog", page, 0));
+        let children = &to_value(stack).unwrap()["pages"][0]["page"]["body"]["children"];
+        assert_eq!(
+            children[0],
+            json!({"kind":"image","source":"coast.svg","alt":"Берег","height":1,"fit":"contain"})
+        );
+        assert_eq!(
+            children[1],
+            json!({"kind":"image","source":"/api/images/7.svg","alt":"","height":4096,"fit":"cover"})
+        );
+        assert_eq!(children[2]["on"], 7);
+    }
+
+    #[test]
+    #[cfg(feature = "extended-ui")]
+    fn avatars_keep_sources_and_sizing_across_mapping() {
+        let view = View::<u8>::row([
             View::avatar("Саша", 1),
             View::avatar_image("Мария", "face.jpg", 56),
         ])
@@ -1500,13 +1521,9 @@ mod tests {
         let children = &to_value(view).unwrap()["children"];
         assert_eq!(
             children[0],
-            json!({"kind":"image","source":"coast.svg","alt":"Берег","height":1,"fit":"contain"})
-        );
-        assert_eq!(
-            children[1],
             json!({"kind":"avatar","name":"Саша","size":16})
         );
-        assert_eq!(children[2]["source"], "face.jpg");
+        assert_eq!(children[1]["source"], "face.jpg");
     }
 
     #[test]

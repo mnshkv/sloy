@@ -60,7 +60,7 @@ xcodebuild -project MiniHost.xcodeproj -scheme MiniHost -configuration Release \
 
 Отладочное приложение находится в `build/Build/Products/Debug-iphonesimulator/MiniHost.app`. [WKScriptMessageHandlerWithReply](https://developer.apple.com/documentation/webkit/wkscriptmessagehandlerwithreply) подтверждает приём сообщения от миниаппа. В обратную сторону `callAsyncJavaScript` передаёт строку аргументом функции `window.sloyReceive`. На корне свайп от левого края принадлежит контейнеру, внутри стека — Sloy. История браузера не участвует.
 
-Панель контейнера остаётся в безопасной области сверху. WKWebView доходит до нижнего края и занимает одностороннюю полосу Duo. Сохраните `viewport-fit=cover` в HTML. Sloy читает отступы в CSS через `env(safe-area-inset-*)`. В альбомной ориентации UIKit дополнительно защищает общую для обеих сторон ширину выреза iPhone.
+В разметке панель контейнера привязана к безопасной области сверху. Ограничения WKWebView заданы до нижнего и боковых краёв. Фактическая ширина на Duo зависит от области, которую iOS выделяет окну. Сохраните `viewport-fit=cover` в HTML. Sloy читает отступы в CSS через `env(safe-area-inset-*)`. В альбомной ориентации UIKit дополнительно защищает общую для обеих сторон ширину выреза iPhone.
 
 ## Android
 

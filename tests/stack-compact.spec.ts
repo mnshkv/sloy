@@ -281,3 +281,153 @@ for (const entry of ['./stack.js', './index.js']) {
     },
   )
 }
+
+test('compact application resolves unsupported commands once and honors same-turn cancellation', async ({
+  page,
+}) => {
+  const events = await page.evaluate(async path => {
+    const { effects }: typeof import('../packages/sloy/src/effects') = await import(path)
+    const events: unknown[] = []
+    const host = effects(event => events.push(event))
+    host.initial({ revision: 0, rows: [] })
+    host.run!([
+      { platform: [1, { copyText: 'example' }] },
+      { pickPhoto: [2, 'cover', 'rearCamera'] },
+      { platform: [3, 'keepScreenAwake'] },
+      { cancel: 3 },
+      { pickPhoto: [4, 'other', 'library'] },
+      { cancel: 4 },
+      { watchDisplay: 5 },
+      { cancel: 5 },
+      { releasePhoto: 'unused' },
+      { after: [6, 0] },
+      { cancel: 6 },
+    ])
+    if (events.length) throw new Error('Reentrant completion')
+    await Promise.resolve()
+    host.run!([
+      { platform: [7, { setBadge: 2 }] },
+      { pickPhoto: [8, 'cover', 'frontCamera'] },
+      { after: [9, 0] },
+    ])
+    host.dispose!()
+    await new Promise(done => requestAnimationFrame(done))
+    return events
+  }, './effects.js')
+  expect(events).toEqual([
+    { resolve: [1, { platform: 'unavailable' }] },
+    { resolve: [2, { photo: { Err: 'unavailable' } }] },
+  ])
+})
+
+test('images are opt-in at all depths and leave Page and ordinary Stack unchanged', async ({ page }) => {
+  const errors = await page.evaluate(
+    async entries => {
+      const failures = []
+      for (const entry of entries) {
+        const { createView }: typeof import('@sloy/ui') = await import(entry)
+        const host = createView(document.querySelector('main')!, () => {})
+        const image = {
+          kind: 'image' as const,
+          source: 'unavailable',
+          height: 80,
+          alt: 'Фото',
+          fit: 'cover' as const,
+        }
+        try {
+          host.update({
+            kind: 'column',
+            children: [entry === './stack-images.js' ? { kind: 'avatar', name: 'А', size: 60 } : image],
+          })
+        } catch (error) {
+          if (!(error instanceof TypeError)) throw error
+          failures.push(error.message)
+        } finally {
+          host.dispose()
+        }
+      }
+      return failures
+    },
+    ['./page.js', './stack.js', './stack-images.js'],
+  )
+  expect(errors).toEqual(
+    ['image', 'image', 'avatar'].map(name => expect.stringMatching(new RegExp('@sloy/ui.*' + name))),
+  )
+})
+
+test('image Stack drops late loads in a scrolling row and preserves its fallback height', async ({
+  page,
+}) => {
+  await page.locator('link[rel=stylesheet]').evaluate(el => el.remove())
+  await page.addStyleTag({ url: './stack-images.css' })
+  const bitmap =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><rect width="32" height="16"/></svg>'
+  let release!: () => void
+  const pending = new Promise<void>(resolve => {
+    release = resolve
+  })
+  await page.route('**/delayed.svg', async route => {
+    await pending
+    await route.fulfill({ contentType: 'image/svg+xml', body: bitmap }).catch(() => {})
+  })
+  await page.route('**/fine.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: bitmap }))
+  await page.route('**/missing.svg', route => route.abort('internetdisconnected'))
+  const model = await page.evaluateHandle(async path => {
+    const { createView }: typeof import('@sloy/ui/stack-images') = await import(path)
+    const root = document.querySelector('main')!
+    root.style.cssText = 'height:180px;overflow:auto;width:300px'
+    const host = createView<string>(root, () => {}, {
+      scrollRoot: root,
+      images: { slow: '/delayed.svg', ok: '/fine.svg', offline: '/missing.svg' },
+    })
+    const update = (source: string) =>
+      host.update({
+        kind: 'section',
+        title: '',
+        rowHeight: 72,
+        children: Array.from({ length: 60 }, (_, i) => ({
+          kind: 'keyed',
+          key: String(i),
+          body: {
+            kind: 'image',
+            source: i === 0 ? source : 'ok',
+            alt: source + '-' + i,
+            height: 72,
+            fit: 'contain',
+          },
+        })),
+      })
+    update('slow')
+    return { update, dispose: host.dispose, root }
+  }, './stack-images.js')
+  try {
+    const old = page.getByRole('img', { name: 'slow-0', exact: true })
+    const original = await old.locator('img').elementHandle()
+    await model.evaluate(m => {
+      m.root.scrollTop = 52
+      m.update('ok')
+    })
+    const preview = page.getByRole('img', { name: 'ok-0', exact: true })
+    await expect(preview).toHaveAttribute('data-loaded', '')
+    await expect(preview.locator('img')).toHaveCSS('object-fit', 'contain')
+    await model.evaluate(m => m.update('offline'))
+    const fallback = page.getByRole('img', { name: 'offline-0', exact: true })
+    await expect(fallback.locator('img')).toHaveCount(0)
+    release()
+    await original!.evaluate(el => el.dispatchEvent(new Event('load')))
+    await expect(fallback).not.toHaveAttribute('data-loaded', '')
+    await expect(fallback).toHaveCSS('height', '72px')
+    await expect(fallback.locator('span')).toBeVisible()
+    await model.evaluate(m => {
+      m.root.scrollTop = m.root.scrollHeight
+    })
+    await expect(page.getByRole('img', { name: 'offline-59', exact: true })).toHaveAttribute(
+      'data-loaded',
+      '',
+    )
+    await expect(fallback).toHaveCount(0)
+  } finally {
+    release()
+    await model.evaluate(m => m.dispose())
+  }
+})

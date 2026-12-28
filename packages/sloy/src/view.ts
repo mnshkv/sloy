@@ -27,13 +27,18 @@ import {
 export type { Transition, FilterChip } from './controls.js'
 
 export type UiEvent<M> = { action: M } | { input: [M, string] } | { toggle: [M, boolean] }
-type ChildView<M, Simple extends boolean> = Simple extends true ? PageView<M> : View<M>
-type Primitive<M, Simple extends boolean = false> =
+type Profile = 'page' | 'images' | 'full'
+type ChildView<M, P extends Profile> = P extends 'page'
+  ? PageView<M>
+  : P extends 'images'
+    ? ImageView<M>
+    : View<M>
+type Primitive<M, P extends Profile = 'full'> =
   | ValueControl<M>
-  | { kind: 'row' | 'column' | 'list'; children: Array<ChildView<M, Simple>> }
-  | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, Simple>> }
-  | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, Simple>> }
-  | { kind: 'padding'; insets: Insets; body: ChildView<M, Simple> }
+  | { kind: 'row' | 'column' | 'list'; children: Array<ChildView<M, P>> }
+  | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, P>> }
+  | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, P>> }
+  | { kind: 'padding'; insets: Insets; body: ChildView<M, P> }
   | { kind: 'spacer' }
   | {
       kind: 'lazyList'
@@ -44,14 +49,14 @@ type Primitive<M, Simple extends boolean = false> =
       count: number
       focus?: number
       on: M
-      children: Array<ChildView<M, Simple>>
+      children: Array<ChildView<M, P>>
     }
   | {
       kind: 'section'
       title: string
       rowHeight?: number
       measureRows?: boolean
-      children: Array<ChildView<M, Simple>>
+      children: Array<ChildView<M, P>>
     }
   | { kind: 'text' | 'heading'; text: string }
   | { kind: 'button'; text: string; pressed?: boolean; on: M }
@@ -62,7 +67,8 @@ type Primitive<M, Simple extends boolean = false> =
   | { kind: 'toggle' | 'switch'; label: string; checked: boolean; on: M }
 type ElementView<N> = N | { kind: 'styled'; style: ViewStyle; body: N }
 type Tree<N> = ElementView<N> | { kind: 'keyed'; key: string; body: ElementView<N> }
-export type PageView<M> = Tree<Primitive<M, true>>
+export type PageView<M> = Tree<Primitive<M, 'page'>>
+export type ImageView<M> = Tree<Primitive<M, 'images'> | Extract<Picture, { kind: 'image' }>>
 type ExtendedView<M> =
   | Control<M>
   | Picture
@@ -133,6 +139,27 @@ function label(el: HTMLElement, text: string) {
   if (el.textContent !== text) el.textContent = text
 }
 
+export function unsupportedView(kind: string): never {
+  throw new TypeError('Use @sloy/ui and base.css for ' + kind)
+}
+function pictureElement(kind: Picture['kind']) {
+  return h('span', 'sl-' + kind, h('span', { 'aria-hidden': 'true' }))
+}
+
+// Explicit import in stack-images. Reuse the same asset lookup, recycling
+// rules and late-response checks as the full renderer.
+export const imageControls: Extensions = {
+  create(kind) {
+    if (kind !== 'image') unsupportedView(kind)
+    return pictureElement(kind)
+  },
+  bind() {},
+  patch(node, view, _sink, host) {
+    if (view.kind === 'image') patchPicture(node.el, view, host.images)
+  },
+  cancelReveals() {},
+}
+
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
     case 'documentEditor':
@@ -167,7 +194,7 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return controlElement(kind)
     case 'avatar':
     case 'image':
-      return h('span', 'sl-' + kind, h('span', { 'aria-hidden': 'true' }))
+      return pictureElement(kind)
     case 'meshGradient': {
       const el = document.createElement('sloy-mesh')
       el.className = 'sl-mesh'
@@ -254,7 +281,7 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
     case 'slider':
       return valueElement(kind)
     default:
-      if (!extensions) throw new TypeError('Use @sloy/ui and base.css for ' + kind)
+      if (!extensions) unsupportedView(kind)
       return extensions.create(kind)
   }
 }

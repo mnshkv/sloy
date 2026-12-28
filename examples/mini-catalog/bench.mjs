@@ -12,6 +12,7 @@ import { buildCatalog, rustEnv, variant } from './build.mjs'
 import { serve } from './api.mjs'
 import { diagnoseEmbedded, diagnoseWeb } from './diagnostics.mjs'
 import { phone, runCold } from './measure.mjs'
+import { plainProfile, checkProfiles } from './profiles.mjs'
 import { verify } from './verify.mjs'
 
 const root = import.meta.dirname
@@ -190,7 +191,7 @@ async function runEngine(engine, configs, settings) {
     await owner.close()
   }
 }
-const profiles = ['full']
+const profiles = ['full', 'stack']
 export const variants = profiles.flatMap(profile => [false, true].map(photos => ({ profile, photos })))
 export async function main() {
   const { values } = parseArgs({
@@ -235,10 +236,12 @@ export async function main() {
     ranking: 'nearest-rank, ceil(p * n), no exclusions',
     clock:
       'Performance.now() from navigation; commits are IndexedDB complete events. Frame is a requestAnimationFrame callback, not pixels.',
+    ordinary: [await plainProfile('page'), await plainProfile('stack')],
     publication: [],
     browsers: [],
   }
   for (const config of variants) report.publication.push(await publication(config))
+  checkProfiles(report.publication)
   for (const engine of [chromium, webkit]) report.browsers.push(await runEngine(engine, variants, settings))
   if (values.checks) return
   const output = JSON.stringify(report, null, 2) + '\n'
