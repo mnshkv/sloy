@@ -265,7 +265,7 @@ function radioChoices(
     options.map(item => item.el),
   )
   segments.set(el, options)
-  if (wasFocused && !enabled.some(item => item.el === active)) tab?.el.focus({ preventScroll: true })
+  if (wasFocused && !enabled.some(item => item.el === active)) tab?.el.focus()
 }
 
 function choices(
@@ -392,9 +392,9 @@ export function bindSegments(el: HTMLElement, choose: (value: string) => void) {
     e.preventDefault()
     const next = options[(i + options.length) % options.length]
     if (next.el.getAttribute('aria-checked') !== 'true') choose(next.value)
-    // Dispatch can reject the choice, remove it or navigate to a new page.
-    if (el.isConnected && !el.closest('[inert]'))
-      el.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+    // Follow the committed choice, including a rejected change or navigation.
+    // Let the browser reveal it in each scroll region for keyboard users.
+    if (el.isConnected && !el.closest('[inert]')) el.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
   }
 }
 

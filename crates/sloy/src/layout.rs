@@ -473,6 +473,33 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "extended-ui")]
+    fn input_modifiers_apply_to_the_base_only_after_decoration() {
+        let date = || View::date_picker("Start", "2027-01-05", 1);
+        let banner = date()
+            .key("start")
+            .padding(8)
+            .frame(280, 72)
+            .overlay(Anchor::TopEnd, date())
+            .date_range("2027-01-01", "2027-12-31");
+        let value = to_value(banner).unwrap();
+        let overlay = &value["body"];
+        let base = &overlay["body"]["body"]["children"][0]["body"];
+        assert_eq!(base["min"], "2027-01-01");
+        assert_eq!(base["max"], "2027-12-31");
+        assert!(overlay["layer"].get("min").is_none());
+
+        let editor = View::document_editor("note", "Text", &crate::Document::default(), 1)
+            .padding(4)
+            .overlay(Anchor::TopEnd, View::text("Editing"))
+            .read_only_editor(true)
+            .focus_editor();
+        let value = to_value(editor).unwrap();
+        assert_eq!(value["body"]["body"]["readOnly"], true);
+        assert_eq!(value["body"]["body"]["autofocus"], true);
+    }
+
+    #[test]
     fn invalid_alpha_never_reaches_the_wire() {
         for (value, expected) in [
             (1.5, 1.0),

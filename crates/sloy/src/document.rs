@@ -425,7 +425,7 @@ impl<M> View<M> {
     }
     /// Focus a newly mounted editor only, without stealing the caret on redraw.
     pub fn focus_editor(mut self) -> Self {
-        if let Self::DocumentEditor { autofocus, .. } = self.editor_mut() {
+        if let Some(Self::DocumentEditor { autofocus, .. }) = self.control_mut() {
             *autofocus = true
         }
         self
@@ -433,18 +433,10 @@ impl<M> View<M> {
     /// Display the same document for selection, copying and sharing, with
     /// modification disabled. Also reject edits in your model's handler.
     pub fn read_only_editor(mut self, enabled: bool) -> Self {
-        if let Self::DocumentEditor { read_only, .. } = self.editor_mut() {
+        if let Some(Self::DocumentEditor { read_only, .. }) = self.control_mut() {
             *read_only = enabled
         }
         self
-    }
-    fn editor_mut(&mut self) -> &mut Self {
-        match self {
-            Self::Keyed { body, .. }
-            | Self::Styled { body, .. }
-            | Self::Transition { body, .. } => body.editor_mut(),
-            _ => self,
-        }
     }
 }
 

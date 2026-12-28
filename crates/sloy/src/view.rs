@@ -717,19 +717,28 @@ impl<M> View<M> {
             on,
         }
     }
+    // Decorations preserve the primary control as the modifier target.
+    // A frame is a single-child stack. Avoid guessing in a stack of peers.
+    #[cfg(feature = "extended-ui")]
+    pub(crate) fn control_mut(&mut self) -> Option<&mut Self> {
+        match self {
+            Self::Keyed { body, .. }
+            | Self::Styled { body, .. }
+            | Self::Padding { body, .. }
+            | Self::Overlay { body, .. }
+            | Self::Transition { body, .. } => body.control_mut(),
+            Self::ZStack { children, .. } => match children.as_mut_slice() {
+                [base] => base.control_mut(),
+                _ => None,
+            },
+            control => Some(control),
+        }
+    }
+
     /// Supply native input limits in the same format as the value.
     #[cfg(feature = "extended-ui")]
     pub fn date_range(mut self, start: impl Into<String>, end: impl Into<String>) -> Self {
-        let mut inner = &mut self;
-        while let Self::Keyed { body, .. }
-        | Self::Styled { body, .. }
-        | Self::Padding { body, .. }
-        | Self::Overlay { body, .. }
-        | Self::Transition { body, .. } = inner
-        {
-            inner = body;
-        }
-        if let Self::DatePicker { min, max, .. } = inner {
+        if let Some(Self::DatePicker { min, max, .. }) = self.control_mut() {
             *min = Some(start.into());
             *max = Some(end.into());
         }

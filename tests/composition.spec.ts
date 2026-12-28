@@ -577,3 +577,43 @@ test('a local overlay keeps the base mounted, mirrors anchors and routes taps to
   expect(await model.evaluate(m => m.events)).toEqual([{ action: 'open' }, { action: 'hide' }])
   await model.evaluate(m => m.dispose())
 })
+
+test('keyboard selection reveals the active radio in a nested scroll region', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const options = Array.from({ length: 24 }, (_, i) => ({
+      label: 'Время ' + i,
+      value: String(i),
+      disabled: i === 23,
+    }))
+    const host = createView<string>(document.querySelector('main')!, event => {
+      if ('input' in event) render(event.input[1])
+    })
+    const render = (value: string) =>
+      host.update({
+        kind: 'styled',
+        style: { layout: { maxHeight: 144 } },
+        body: {
+          kind: 'scroll',
+          label: 'Время',
+          axis: 'vertical',
+          children: [{ kind: 'radioGroup', label: 'Выбор времени', value, options, on: 'time' }],
+        },
+      })
+    render('0')
+    return { dispose: host.dispose }
+  }, './index.js')
+  const first = page.getByRole('radio', { name: 'Время 0', exact: true })
+  const last = page.getByRole('radio', { name: 'Время 22', exact: true })
+  await first.focus()
+  await expect(last).not.toBeInViewport()
+  await page.keyboard.press('End')
+  await expect(last).toBeChecked()
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 0.98 })
+  await page.keyboard.press('Home')
+  await expect(first).toBeChecked()
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport({ ratio: 0.98 })
+  await model.evaluate(m => m.dispose())
+})
