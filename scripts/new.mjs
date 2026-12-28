@@ -121,10 +121,11 @@ export function createApp(
     let cargo = cargoTemplate('Cargo.toml')
     if (compactHost) {
       const stack = template === 'stack' ? ', features = ["stack"]' : ''
-      cargo = cargo.replace(
-        'path = "vendor/sloy"',
-        'path = "vendor/sloy", default-features = false' + stack,
-      )
+      // Smaller view enums leave room to optimize the hot serialization
+      // and update paths for speed. Keep size optimization for full apps.
+      cargo = cargo
+        .replace('path = "vendor/sloy"', 'path = "vendor/sloy", default-features = false' + stack)
+        .replace('opt-level = "s"', 'opt-level = 2')
     }
     put('Cargo.toml', cargo)
     put('Cargo.lock', cargoTemplate('Cargo.lock'))

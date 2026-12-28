@@ -60,10 +60,11 @@ const run = (file, args, cwd = web) => execFileSync(file, args, { cwd, stdio: 'i
 const fontFile = join(web, 'node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf')
 const vite = { configFile: false, mode: 'production', base: './', logLevel: 'warn' }
 
-// Each entry uses the same Rust source with the features of its SDK template.
+// Match the generated SDK manifests, including the release optimization level.
+// All three entries compile the same application code.
 function buildSloy(id) {
   const target = resolve(web, 'sloy/target')
-  const features = id === 'sloy' ? [] : ['--no-default-features']
+  const features = id === 'sloy' ? [] : ['--no-default-features', '--config', 'profile.release.opt-level=2']
   if (id === 'sloy-stack') features.push('--features', 'stack')
   run(
     'cargo',
