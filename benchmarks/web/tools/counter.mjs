@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -27,6 +27,9 @@ const workspace = mkdtempSync(join(tmpdir(), 'sloy-counter-'))
 const project = id => join(workspace, id, 'Counter')
 const file = (id, path) => readFileSync(join(project(id), path))
 const env = { ...process.env, CARGO_TARGET_DIR: join(workspace, 'target') }
+// Use the same toolchain as Atlas when building outside the checkout.
+if (!env.RUSTUP_HOME && existsSync(join(repo, '.tools/rustup/toolchains')))
+  env.RUSTUP_HOME = join(repo, '.tools/rustup')
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, { cwd, env, stdio: 'inherit' })
 
 function build(id) {
