@@ -4,6 +4,8 @@
 
 В ветке `next` идёт разработка **0.2 · Alpha 5**. Ссылки для скачивания ведут на опубликованную Alpha 4.
 
+В Alpha 5 [адаптивная группа](docs/COMPONENTS.md#строка-или-колонка-по-ширине-панели) подстраивается под ширину панели. Для форм добавлены [строки настроек](docs/COMPONENTS.md#строки-настроек), [встроенный поиск](docs/COMPONENTS.md#поиск-внутри-компонента) и [перевод фокуса](docs/COMPONENTS.md#перевод-фокуса). Один [идентификатор элемента](docs/APPLICATIONS.md#одна-цель-в-rust-и-браузере) работает в тесте Rust и в браузере. [Переход с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+
 **[Sloy 0.2 · Alpha 4](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.4)** добавляет [поля с проверкой ввода](docs/COMPONENTS.md#поле-с-проверкой-ввода), [компоновку и собственные модификаторы](docs/COMPONENTS.md#карточки-перенос-строк-и-прокрутка) и [проверку действий через TestApp](docs/APPLICATIONS.md#проверка-действий-на-экране). Агент находит компоненты по назначению и получает рабочий пример на Rust для выбранного профиля.
 
 [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.4/docs/releases/v0.2.0-alpha.4.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
