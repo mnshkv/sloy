@@ -367,6 +367,12 @@ pub enum View<M> {
         label: String,
         items: Vec<MenuAction<M>>,
     },
+    #[cfg(feature = "extended-ui")]
+    Actions {
+        label: String,
+        items: Vec<crate::ActionItem<M>>,
+        body: Box<Self>,
+    },
     Labeled {
         label: String,
         value: String,
@@ -769,7 +775,7 @@ impl<M> View<M> {
             | Self::Padding { body, .. }
             | Self::Overlay { body, .. } => body.control_mut(),
             #[cfg(feature = "extended-ui")]
-            Self::Transition { body, .. } => body.control_mut(),
+            Self::Transition { body, .. } | Self::Actions { body, .. } => body.control_mut(),
             Self::ZStack { children, .. } => match children.as_mut_slice() {
                 [base] => base.control_mut(),
                 _ => None,
@@ -1062,6 +1068,15 @@ wire_enum! {
 /// `label` is required even for a single symbol. It is also used in overflow.
 #[derive(Debug, Serialize)]
 pub struct ToolbarItem<M> {
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<crate::Shortcut>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
     pub label: String,
     pub symbol: crate::Symbol,
     pub placement: Placement,
@@ -1092,6 +1107,12 @@ impl<M> ToolbarItem<M> {
         on: M,
     ) -> Self {
         Self {
+            #[cfg(feature = "extended-ui")]
+            id: None,
+            #[cfg(feature = "extended-ui")]
+            shortcut: None,
+            #[cfg(feature = "extended-ui")]
+            selected: None,
             label: label.into(),
             symbol: symbol.into(),
             on,

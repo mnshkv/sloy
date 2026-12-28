@@ -301,7 +301,7 @@ impl<M> View<M> {
     }
 
     /// Keep a keyed child's identity at the sibling boundary when wrapping it.
-    fn wrap_layout(self, wrap: impl FnOnce(Self) -> Self) -> Self {
+    pub(crate) fn wrap_layout(self, wrap: impl FnOnce(Self) -> Self) -> Self {
         match self {
             Self::Keyed { key, body } => wrap(*body).keyed(key),
             view => wrap(view),

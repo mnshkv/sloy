@@ -1,5 +1,7 @@
 //! Resolve the active model projection without starting a browser or
 //! serializing a whole scene. Only the selected binding crosses the codec.
+#[cfg(feature = "extended-ui")]
+use super::ActionInfo;
 use super::{ControlInfo, ControlKind as Kind, ControlRange, Selector, Target};
 use crate::{Page, Scene, View};
 
@@ -80,6 +82,8 @@ impl Options<'_> {
 
 pub(super) enum Binding<'a, M> {
     Tap(&'a M, Option<bool>),
+    #[cfg(feature = "extended-ui")]
+    Action(&'a M, Option<bool>, ActionInfo<'a>),
     Field {
         on: &'a M,
         submit: Option<&'a M>,
@@ -104,6 +108,8 @@ pub(super) enum Binding<'a, M> {
 impl<M> Binding<'_, M> {
     pub(super) fn action(&self) -> &M {
         match self {
+            #[cfg(feature = "extended-ui")]
+            Self::Action(on, ..) => on,
             Self::Tap(on, _)
             | Self::Check(on, _)
             | Self::Number { on, .. }
@@ -114,6 +120,8 @@ impl<M> Binding<'_, M> {
     fn kind(&self) -> Kind {
         match self {
             Self::Tap(..) => Kind::Button,
+            #[cfg(feature = "extended-ui")]
+            Self::Action(..) => Kind::Button,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Toggle,
             Self::Number { kind, .. } => *kind,
@@ -151,9 +159,10 @@ pub(super) fn find<'a, M>(
     let mut matched = None;
     let mut ambiguous = false;
     let mut examples = Vec::new();
-    let by_id = matches!(target.selector, Selector::Id);
     let key = match target.selector {
         Selector::Within(key) => Some(key),
+        #[cfg(feature = "extended-ui")]
+        Selector::Action(key) => key,
         _ => None,
     };
     let mut seen_id = false;
@@ -162,16 +171,22 @@ pub(super) fn find<'a, M>(
         test_id: None,
         disabled: false,
         visit: &mut |info, binding| {
-            let name = if by_id {
-                let Some(id) = info.test_id else { return };
-                // Enforce uniqueness even if the other control has a different kind.
-                if id == target.label {
-                    ambiguous |= seen_id;
-                    seen_id = true;
+            let name = match target.selector {
+                Selector::Id => {
+                    let Some(id) = info.test_id else { return };
+                    // Enforce uniqueness even if another control has a different kind.
+                    if id == target.label {
+                        ambiguous |= seen_id;
+                        seen_id = true;
+                    }
+                    id
                 }
-                id
-            } else {
-                info.label
+                #[cfg(feature = "extended-ui")]
+                Selector::Action(_) => {
+                    let Some(action) = info.action else { return };
+                    action.id
+                }
+                _ => info.label,
             };
             if kind.is_some_and(|filter| filter != info.kind) {
                 return;
@@ -190,19 +205,29 @@ pub(super) fn find<'a, M>(
     let describe = || match target.selector {
         Selector::Within(key) => format!("{what} {name:?} under key {key:?}"),
         Selector::Id => format!("{what} with test ID {name:?}"),
+        #[cfg(feature = "extended-ui")]
+        Selector::Action(Some(key)) => format!("action {name:?} under key {key:?}"),
+        #[cfg(feature = "extended-ui")]
+        Selector::Action(None) => format!("action {name:?}"),
         Selector::Label => format!("{what} {name:?}"),
     };
     if ambiguous {
-        let hint = if by_id {
-            "Use a unique View::test_id for each active control."
-        } else {
-            "Use Target::within with a unique view key."
+        let hint = match target.selector {
+            Selector::Id => "Use a unique View::test_id for each active control.",
+            #[cfg(feature = "extended-ui")]
+            Selector::Action(_) => "Use Target::action_in with a unique view key and action ID.",
+            _ => "Use Target::within with a unique view key.",
         };
         return Err(format!("Ambiguous {}. {hint}", describe()));
     }
     match matched {
         None => {
-            let available = if by_id { "test IDs" } else { "labels" };
+            let available = match target.selector {
+                Selector::Id => "test IDs",
+                #[cfg(feature = "extended-ui")]
+                Selector::Action(_) => "action IDs",
+                _ => "labels",
+            };
             Err(format!(
                 "No {} in the active scene. Available {available}: {examples:?}",
                 describe()
@@ -230,6 +255,11 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         let info = ControlInfo {
             kind: binding.kind(),
             label,
+            #[cfg(feature = "extended-ui")]
+            action: match &binding {
+                Binding::Action(_, _, info) => Some(*info),
+                _ => None,
+            },
             test_id: self.test_id,
             enabled,
             read_only,
@@ -333,7 +363,28 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         }
         #[cfg(feature = "stack")]
         for item in &page.toolbar {
-            if item.when_editing != Some(true) && !item.menu_only && !item.collapsed_only {
+            if item.when_editing == Some(true) || item.collapsed_only {
+                continue;
+            }
+            #[cfg(feature = "extended-ui")]
+            if let Some(id) = &item.id {
+                self.candidate(
+                    &item.label,
+                    Binding::Action(
+                        &item.on,
+                        item.selected,
+                        ActionInfo {
+                            id,
+                            destructive: item.destructive,
+                            swipe: None,
+                            shortcut: item.shortcut,
+                        },
+                    ),
+                    item.disabled,
+                );
+                continue;
+            }
+            if !item.menu_only {
                 self.candidate(&item.label, Binding::Tap(&item.on, None), item.disabled);
             }
         }
@@ -372,6 +423,31 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             } => self.view(body),
             #[cfg(feature = "extended-ui")]
             Transition { body, .. } => self.view(body),
+            #[cfg(feature = "extended-ui")]
+            Actions { body, items, .. } => {
+                self.view(body);
+                // A test ID on the decorated control still names the control itself.
+                let outer = self.test_id.take();
+                let blocked =
+                    matches!(body.as_ref(), Styled { style, .. } if style.disabled == Some(true));
+                for item in items {
+                    self.candidate(
+                        &item.label,
+                        Binding::Action(
+                            &item.on,
+                            item.selected,
+                            ActionInfo {
+                                id: &item.id,
+                                destructive: item.destructive,
+                                swipe: item.swipe,
+                                shortcut: item.shortcut,
+                            },
+                        ),
+                        blocked || item.disabled,
+                    );
+                }
+                self.test_id = outer;
+            }
             Overlay { body, layer, .. } => {
                 self.view(body);
                 if let Some(layer) = layer {

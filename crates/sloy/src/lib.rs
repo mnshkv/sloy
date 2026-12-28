@@ -77,6 +77,11 @@ pub use application::{
 
 /// Common types for an application or reusable component.
 pub mod prelude {
+    #[cfg(feature = "extended-ui")]
+    pub use crate::{
+        ActionItem, FieldPurpose, FormField, RadioOption, RowLabel, Shortcut, SubmitLabel,
+        SwipeEdge, TextCapitalization,
+    };
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
         Context, DateMode, DisplaySettings, Environment, FilterChip, FontWeight, HttpError, Icon,
@@ -85,10 +90,6 @@ pub mod prelude {
         PlatformRequest, PlatformResult, Records, Request, Retained, RowHeight, Scene, Search,
         Shadow, ShareContent, Sheet, Split, Stack, State, Surface, Symbol, Tab, Tabs, TextAlign,
         TextStyle, Theme, ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
-    };
-    #[cfg(feature = "extended-ui")]
-    pub use crate::{
-        FieldPurpose, FormField, RadioOption, RowLabel, SubmitLabel, TextCapitalization,
     };
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
@@ -127,6 +128,8 @@ macro_rules! wire_enum {
     };
 }
 
+#[cfg(feature = "extended-ui")]
+mod actions;
 pub mod colors;
 mod document;
 #[cfg(feature = "extended-ui")]
@@ -169,6 +172,8 @@ pub fn from_json<T: DeserializeOwned>(text: &str) -> Result<T, String> {
     wire::from_str(text)
 }
 
+#[cfg(feature = "extended-ui")]
+pub use actions::{ActionItem, Shortcut, SwipeEdge};
 pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,

@@ -27,6 +27,12 @@ impl<M> Page<M> {
                 .toolbar
                 .into_iter()
                 .map(|t| ToolbarItem {
+                    #[cfg(feature = "extended-ui")]
+                    id: t.id,
+                    #[cfg(feature = "extended-ui")]
+                    shortcut: t.shortcut,
+                    #[cfg(feature = "extended-ui")]
+                    selected: t.selected,
                     label: t.label,
                     symbol: t.symbol,
                     placement: t.placement,
@@ -359,6 +365,12 @@ impl<M> View<M> {
                         destructive: item.destructive,
                     })
                     .collect(),
+            },
+            #[cfg(feature = "extended-ui")]
+            Actions { label, items, body } => Actions {
+                label,
+                items: items.into_iter().map(|item| item.map(&mut *f)).collect(),
+                body: Box::new(body.map_with(f)),
             },
             Labeled { label, value } => Labeled { label, value },
             #[cfg(any(feature = "extended-ui", feature = "stack-images"))]

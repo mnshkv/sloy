@@ -297,6 +297,8 @@ enum Selector<'a> {
     Label,
     Within(&'a str),
     Id,
+    #[cfg(feature = "extended-ui")]
+    Action(Option<&'a str>),
 }
 
 impl<'a> Target<'a> {
@@ -312,6 +314,22 @@ impl<'a> Target<'a> {
         Self {
             label: id,
             selector: Selector::Id,
+        }
+    }
+    /// Match a unique ActionItem by its stable ID, independently of the label.
+    #[cfg(feature = "extended-ui")]
+    pub fn action(id: &'a str) -> Self {
+        Self {
+            label: id,
+            selector: Selector::Action(None),
+        }
+    }
+    /// Match the action with this ID under a keyed row or group.
+    #[cfg(feature = "extended-ui")]
+    pub fn action_in(key: &'a str, id: &'a str) -> Self {
+        Self {
+            label: id,
+            selector: Selector::Action(Some(key)),
         }
     }
 }
@@ -359,6 +377,19 @@ pub struct ControlRange {
     pub step: u32,
 }
 
+/// All presentations of one action share this metadata and a single binding.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ActionInfo<'a> {
+    pub id: &'a str,
+    pub destructive: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub swipe: Option<crate::SwipeEdge>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<crate::Shortcut>,
+}
+
 /// A read-only inventory entry. No input contents, action payloads or
 /// selection values are included. Labels are application-authored text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -367,6 +398,9 @@ pub struct ControlRange {
 pub struct ControlInfo<'a> {
     pub kind: ControlKind,
     pub label: &'a str,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionInfo<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub test_id: Option<&'a str>,
     pub enabled: bool,
@@ -461,6 +495,8 @@ impl<A: Application> TestApp<A> {
         };
         match binding {
             Binding::Tap(_, pressed) => state.pressed = pressed,
+            #[cfg(feature = "extended-ui")]
+            Binding::Action(_, selected, _) => state.pressed = selected,
             Binding::Check(_, checked) => state.checked = Some(checked),
             Binding::Choice { value, .. } => state.selection = Some(value),
             Binding::Number { value, range, .. } => {
