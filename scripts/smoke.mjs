@@ -278,6 +278,25 @@ async function checkBrowser(engine, url, template, directory, compact) {
     assert.equal(await page.evaluate(async () => (await fetch('./revision.txt')).text()), engine.name())
     await open()
     await checkSaved()
+    if (template === 'tabs' || (template === 'minimal' && compact)) {
+      // Evict only the Wasm entry. A retry when online must restore the
+      // app, its existing data, and its next offline launch.
+      assert(
+        await page.evaluate(async hash => (await caches.open('sloy-/-' + hash)).delete('./app.wasm'), hash),
+      )
+      await page.reload()
+      await page.getByRole('alert').filter({ hasText: 'Не удалось открыть приложение' }).waitFor()
+      assert.doesNotMatch(await page.locator('#app').innerText(), /\.wasm|127\.0\.0\.1/)
+      await page.context().setOffline(false)
+      await Promise.all([
+        page.waitForEvent('load'),
+        page.getByRole('button', { name: 'Повторить', exact: true }).tap(),
+      ])
+      await checkSaved()
+      await page.context().setOffline(true)
+      await page.reload()
+      await checkSaved()
+    }
     if (template === 'stack' && compact) {
       await row.uncheck()
       await page.reload()

@@ -3,16 +3,23 @@
 const base = self.registration.scope
 const prefix = 'sloy-' + new URL(base).pathname + '-'
 const name = prefix + build.hash
-const assets = build.files.map(
-  file => new URL(file.split('/').map(encodeURIComponent).join('/'), base).href,
+const assets = new Map(
+  build.files.map((file, i) => [
+    new URL(file.split('/').map(encodeURIComponent).join('/'), base).href,
+    build.integrity[i],
+  ]),
 )
+// During a rolling deployment a stale copy of app.wasm (or an HTML fallback
+// for a missing asset) can return HTTP 200. Never mix two app shells.
+const request = url =>
+  new Request(url, { cache: 'reload', mode: 'same-origin', integrity: assets.get(url) })
 const index = new URL('index.html', base).href
 self.addEventListener('install', event => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(name)
       try {
-        await cache.addAll(assets.map(url => new Request(url, { cache: 'reload' })))
+        await cache.addAll(Array.from(assets.keys(), request))
       } catch (err) {
         await caches.delete(name)
         throw err
@@ -34,7 +41,11 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys()
-      const previous = keys.filter(key => key.startsWith(prefix) && key !== name)
+      // A scope below /-other/ also starts with the root app's "sloy-/-".
+      // Only remove this exact scope's old build IDs.
+      const previous = keys.filter(
+        key => key !== name && key.startsWith(prefix) && /^[a-f0-9]{16}$/.test(key.slice(prefix.length)),
+      )
       await Promise.all(previous.map(key => caches.delete(key)))
       // A first install can overlap navigation from the guide to the app.
       // Claiming a provisional WebKit client can leave the committed page
@@ -49,11 +60,40 @@ self.addEventListener('fetch', event => {
   url.search = ''
   url.hash = ''
   const path = url.href === base ? index : url.href
-  if (!assets.includes(path)) return
+  if (!assets.has(path)) return
   event.respondWith(
     (async () => {
-      const cached = await (await caches.open(name)).match(path)
-      return cached || fetch(event.request)
+      // Recover an evicted entry only from the active build. In particular
+      // an old tab may still need app.wasm after a new release went live.
+      const cache = await caches.open(name).catch(() => null)
+      const cached = await cache?.match(path).catch(() => null)
+      if (cached) return cached
+      let response
+      try {
+        response = await fetch(request(path))
+      } catch {
+        // The entry document may itself have been evicted. Allow manual
+        // recovery without clearing the origin's saved application data.
+        const navigation = path === index && event.request.mode === 'navigate'
+        return new Response(
+          navigation
+            ? '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Загрузка приложения</title><body><h1>Не удалось загрузить приложение</h1><p>Проверьте соединение и попробуйте ещё раз.</p><a href="">Повторить</a></body></html>'
+            : 'Sloy build unavailable',
+          {
+            status: 503,
+            headers: {
+              'Content-Type': (navigation ? 'text/html' : 'text/plain') + '; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          },
+        )
+      }
+      if (cache && response.ok) {
+        // If the browser denies cache writes, keep serving the verified
+        // network response. Do not retain query parameters or user headers.
+        await cache.put(path, response.clone()).catch(() => {})
+      }
+      return response
     })(),
   )
 })

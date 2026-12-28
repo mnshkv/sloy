@@ -43,6 +43,7 @@ test('each distribution stage builds its inputs and a combined run reuses them',
     'npm run test:create-sloy',
     'npm run verify:bundle',
     'npm run test:sdk',
+    'node scripts/check-offline.mjs',
     'node scripts/miniapps.mjs',
     'npm run test:mini-catalog',
   ]
@@ -88,6 +89,7 @@ test('functional mode keeps SDK, web, embedded and browser flows separate from p
   assert(commands.includes('npm run test:e2e'))
   assert(commands.includes('npm run verify:bundle -- --offline --functional'))
   assert(commands.includes('npm run test:sdk -- --functional'))
+  assert(commands.includes('node scripts/check-offline.mjs'))
   assert(commands.includes('node examples/mini-catalog/check.mjs --functional'))
   assert(!commands.some(x => /bench|test:wire|test:mini-catalog|^npm test$/.test(x)))
 })

@@ -438,7 +438,7 @@ async function testStarter(dir, template) {
   checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
-    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md)$/.test(path), path)
+    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md)$/.test(path), path)
   if (template === 'app') checkAgent(dir)
   const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')

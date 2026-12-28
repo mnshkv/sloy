@@ -36,6 +36,7 @@ export async function launchApp(
     images,
     editor,
     recycleRowButtons,
+    onStartError,
     development = false,
     source = './app.wasm',
     initial = 'Start',
@@ -47,6 +48,9 @@ export async function launchApp(
     editor?: EditorFactory
     /** Reuse untouched plain buttons removed from a fixed-height list. */
     recycleRowButtons?: boolean
+    /** Receive the underlying startup failure locally. In production the
+     * retry screen never prints application data or request URLs. */
+    onStartError?: (error: unknown) => void
     development?: boolean
     source?: string
     initial?: string
@@ -125,11 +129,22 @@ export async function launchApp(
     if (app) throw error
     root.replaceChildren(
       h(
-        'p',
+        'section',
         'install sl-install',
-        'Не удалось открыть приложение. ' + (error instanceof Error ? error.message : String(error)),
+        h('h1', { role: 'alert' }, 'Не удалось открыть приложение'),
+        h(
+          'p',
+          '',
+          development
+            ? error instanceof Error
+              ? error.message
+              : String(error)
+            : 'Проверьте соединение и попробуйте ещё раз.',
+        ),
+        h('button', { type: 'button', class: 'sl-button', onclick: () => location.reload() }, 'Повторить'),
       ),
     )
+    onStartError?.(error)
   }
   if (app) {
     const mounted = app

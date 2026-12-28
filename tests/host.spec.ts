@@ -2,6 +2,45 @@ import { test, expect, openRuntime } from './ui-fixtures'
 
 test.beforeEach(openRuntime)
 
+test('PWA · a failed launch releases its session and keeps diagnostics off the retry screen', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const entry = './index.js'
+    const { launchApp }: typeof import('@sloy/ui') = await import(entry)
+    const root = document.querySelector('main')!
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    const cause = new Error('Private draft at ./app.wasm?key=sensitive')
+    let reported: unknown
+    const failed = await launchApp(
+      async () => {
+        throw cause
+      },
+      {
+        root,
+        key: 'demo',
+        onStartError: error => {
+          reported = error
+        },
+      },
+    )
+    const result = {
+      failed: failed === undefined,
+      same: reported === cause,
+      text: root.innerText,
+      retry: root.querySelector('button')?.textContent,
+    }
+    const second = await launchApp(async () => ({ dispose() {} }), { root, key: 'demo' })
+    await second!.dispose()
+    return result
+  })
+  expect(result.failed).toBe(true)
+  expect(result.same).toBe(true)
+  expect(result.text).toContain('Не удалось открыть приложение')
+  expect(result.text).not.toMatch(/Private|sensitive|app\.wasm/)
+  expect(result.retry).toBe('Повторить')
+})
+
 test('web · one owner until late mount cleanup, failed start can be retried', async ({ page }) => {
   const result = await page.evaluate(async path => {
     const { startWeb }: typeof import('@sloy/ui/host') = await import(path)

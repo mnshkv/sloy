@@ -6,9 +6,43 @@ import assert from 'node:assert/strict'
 import { starters } from './distribution.mjs'
 import { upgradeProject } from './upgrade.mjs'
 import { createApp, targets, themes } from './new.mjs'
+import { scan } from '../templates/app/agent-api.mjs'
+import { lookupUi } from '../templates/app/agent-ui.mjs'
 // Only use a verified, unpacked previous SDK. Both generators run locally.
 if (process.argv.length !== 3) throw new Error('node scripts/check-upgrade.mjs <unpacked-sloy-sdk>')
-const { createApp: old } = await import(pathToFileURL(resolve(process.argv[2], 'scripts/new.mjs')).href)
+const previous = resolve(process.argv[2])
+const load = path => import(pathToFileURL(join(previous, path)).href)
+const { createApp: old } = await load('scripts/new.mjs')
+const { scan: oldScan } = await load('templates/app/agent-api.mjs')
+const { lookupUi: oldUi } = await load('templates/app/agent-ui.mjs')
+// Check the API an agent could discover in each shipped profile. This does
+// not cover exhaustive matches or struct literals, documented separately.
+const src = 'crates/sloy/src'
+const oldRoot = join(previous, src),
+  root = resolve(import.meta.dirname, '..', src)
+for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+  const saved = oldScan(oldRoot, profile)
+  const current = scan(root, profile)
+  assert(saved.length > 0)
+  const key = item => item.symbol + ' ' + item.signature
+  const available = new Set(current.map(key))
+  const missing = saved.map(key).filter(item => !available.has(item))
+  assert.deepEqual(missing, [], profile + ' lost API signatures: ' + missing.join(', '))
+  const before = oldUi({ root: oldRoot, profile })
+  const after = lookupUi({ root, profile })
+  for (const category of ['views', 'modifiers']) {
+    const hidden = before[category].filter(item => !after[category].includes(item))
+    assert.deepEqual(hidden, [], profile + ' lost UI entries: ' + hidden.join(', '))
+  }
+  console.log(
+    'verified',
+    profile,
+    saved.length,
+    'prior API signatures and',
+    before.views.length + before.modifiers.length,
+    'UI entries',
+  )
+}
 const tree = p =>
   new Map(
     readdirSync(p, { recursive: true, withFileTypes: true })

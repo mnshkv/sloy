@@ -150,6 +150,7 @@ function copySource() {
     ...[
       'capture-upgrade',
       'check-upgrade',
+      'check-offline',
       'check-upgrade-pwa',
       'upgrade',
       'upgrade-files',

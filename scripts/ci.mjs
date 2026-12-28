@@ -65,6 +65,7 @@ function main() {
       ['npm', 'run', 'test:create-sloy'],
       ['npm', 'run', 'verify:bundle', ...(bundleArgs.length ? ['--', ...bundleArgs] : [])],
       ['npm', 'run', 'test:sdk', ...(values.functional ? ['--', '--functional'] : [])],
+      ['node', 'scripts/check-offline.mjs'],
       ['node', 'scripts/miniapps.mjs'],
       ...(values.functional
         ? [
