@@ -41,6 +41,15 @@ export const uiFiles = [
   'form-field.d.ts',
   'list-row.js',
   'list-row.d.ts',
+  'actions.js',
+  'actions.d.ts',
+  'actions.css',
+  'action-menu.js',
+  'action-menu.d.ts',
+  'action-swipe.js',
+  'action-swipe.d.ts',
+  'shortcuts.js',
+  'shortcuts.d.ts',
   'base.css',
   'scenes.css',
   'dialogs.css',
@@ -274,9 +283,10 @@ export function createApp(directory, options) {
     if (application) {
       copy('templates/app/records.md', 'docs/records.md')
       copy('templates/app/forms.md', 'docs/forms.md')
+      copy('templates/app/actions.md', 'docs/actions.md')
     }
     const storage = application
-      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. Для проверки привязок активной сцены вызови `app.controls()?`.'
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. В `docs/actions.md` одна команда связана с меню, свайпом, клавиатурой и панелью. Для проверки привязок активной сцены вызови `app.controls()?`.'
       : host === 'mountRecords'
         ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
         : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'

@@ -74,6 +74,7 @@ try {
     'templates/app/add.mjs',
     'templates/app/records.md',
     'templates/app/forms.md',
+    'templates/app/actions.md',
   ]) {
     assert.equal(read(join(pkg, file)), read(file), 'Stale SDK file ' + file)
   }

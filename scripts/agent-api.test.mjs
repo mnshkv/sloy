@@ -68,6 +68,14 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['Compose.supportingContent', 'RowLabel::subtitle'],
     ['RadioOption::disabled', 'RadioOption::disabled'],
     ['SwiftUI.onSubmit', 'View::on_submit'],
+    ['SwiftUI.contextMenu', 'View::context_menu'],
+    ['SwiftUI.swipeActions', 'View::swipe_actions'],
+    ['Compose.SwipeToDismissBox', 'View::swipe_actions'],
+    ['Flutter.Dismissible', 'View::swipe_actions'],
+    ['долгое нажатие', 'View::context_menu'],
+    ['SwiftUI.keyboardShortcut', 'ActionItem::shortcut'],
+    ['панель действий', 'ActionItem::toolbar'],
+    ['Shortcut::alt', 'Shortcut::alt'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
@@ -100,6 +108,35 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   writeFileSync(controls, readFileSync(controls, 'utf8').replace('pub fn choose<', 'pub fn previous<'))
   assert(!lookupUi({ root: tmp, query: 'RadioGroup' }).items[0].test)
   assert(lookupUi({ root: tmp, query: 'button' }).items[0].test)
+  writeFileSync(
+    controls,
+    readFileSync(controls, 'utf8').replace('pub fn action_in(', 'pub fn previous_target('),
+  )
+  assert(!lookupUi({ root: tmp, query: 'contextMenu' }).items[0].test)
+  rmSync(join(tmp, 'actions.rs'))
+  assert.equal(lookupUi({ root: tmp, query: 'swipeActions' }).total, 0)
+  assert.equal(lookupUi({ root: tmp, query: 'keyboardShortcut' }).total, 0)
+})
+
+test('actions are full-profile commands with typed receivers and stable TestApp selectors', () => {
+  const group = lookupUi({ root, query: 'contextMenu' }).items[0]
+  assert.equal(group.kind, 'modifier')
+  assert.match(group.test.example, /Target::action_in\("trip", "pin"\)/)
+  assert.equal(lookupUi({ root, query: 'toolbar' }).items[0].exampleType, 'Page<String>')
+  for (const profile of ['page', 'stack', 'stack-images']) {
+    const compact = lookupUi({ root, profile, query: 'swipeActions' })
+    assert.deepEqual(compact.unavailable, { symbol: 'View::swipe_actions', profiles: ['full'] })
+    assert.equal(compact.total, 0)
+    assert.equal(find('ActionItem', { profile }).total, 0)
+  }
+  const issues = ['ActionItem<String>', 'View<M>'].map(owner => ({
+    tool: 'cargo',
+    code: 'E0599',
+    message: 'no method named `keyboardShortcut` found for struct `' + owner + '` in the current scope',
+  }))
+  suggestUi(root, 'full', issues)
+  assert.equal(issues[0].ui.symbol, 'ActionItem::shortcut')
+  assert(!issues[1].ui)
 })
 
 // Construct the precise View from the adjacent example, then exercise the
@@ -186,7 +223,10 @@ test('all agent UI expressions and TestApp examples run with only the selected C
       assert.equal(item.kind, views.includes(symbol) ? 'view' : 'modifier')
       assert(item.example, symbol + ' has no example')
       if (item.test) cases.push(item)
-      examples.push('// ' + symbol, 'let _: View<String> = ' + item.example + ';')
+      examples.push(
+        '// ' + symbol,
+        'let _: ' + (item.exampleType ?? 'View<String>') + ' = ' + item.example + ';',
+      )
     }
     examples.push('}')
     if (profile === 'page') assert.equal(cases.length, 0)
@@ -223,6 +263,9 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
   for (const [query, symbol, file, source] of [
     ['sloy::prelude::View::button()', 'View::button', 'view.rs', 'pub fn button('],
     ['button', 'View::button', 'view.rs', 'pub fn button('],
+    ['ActionItem::new', 'ActionItem::new', 'actions.rs', 'pub fn new('],
+    ['Shortcut::primary', 'Shortcut::primary', 'actions.rs', 'pub fn primary('],
+    ['View::swipe_actions', 'View::swipe_actions', 'actions.rs', 'pub fn swipe_actions('],
     ['Page', 'Page', 'view.rs', 'pub struct Page<M>'],
     ['.padding()', 'View::padding', 'layout.rs', 'pub fn padding('],
     ['PAGE::MAP', 'Page::map', 'map.rs', 'pub fn map<N>'],

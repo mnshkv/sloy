@@ -62,7 +62,9 @@ node add.mjs modifier subtitle --dry-run --json
 
 В полном профиле Alpha 5 список модификаторов включает методы `FormField`, `RowLabel` и `RadioOption`. Учитывайте тип слева от `::`. Например, `FormField::max_length` вызывают до `.into()`, а `RowLabel::subtitle` при подготовке подписи строки. В поле `example` есть готовое выражение типа `View<String>` с правильным порядком вызовов.
 
-В результате поиска `items[].example` — выражение для `View<String>` после `use sloy::prelude::*;`. Замените действия-строки вариантами своего перечисления. Поле `events` указывает виды событий. Если точное совпадение недоступно, `unavailable` перечисляет подходящие профили. При наличии близкого варианта в текущем профиле он приходит в `alternative`. Для проверки до создания проекта выполните `node scripts/sloy.mjs agent ui RadioButton --profile page --json`.
+В Alpha 6 запросы `node agent.mjs ui contextMenu --json`, `swipeActions`, `keyboardShortcut` и `toolbar` находят [действия и жесты](COMPONENTS.md#действия-и-жесты). В проекте с `Application` запрос `node agent.mjs api ActionItem --json` также указывает путь к готовому примеру с тестом.
+
+Используйте выражение `items[].example` после `use sloy::prelude::*;`. Тип берите из `items[].exampleType`, а при отсутствии поля из `exampleContext.type`. Обычно это `View<String>`, для панели действий это `Page<String>`. Замените действия-строки вариантами своего перечисления. Поле `events` указывает виды событий. Если точное совпадение недоступно, `unavailable` перечисляет подходящие профили. При наличии близкого варианта в текущем профиле он приходит в `alternative`. Для проверки до создания проекта выполните `node scripts/sloy.mjs agent ui RadioButton --profile page --json`.
 
 Для проекта с `Application` у поддерживаемых элементов есть `items[].test`. Например, `node agent.mjs ui RadioGroup --json` показывает создание группы и вызов `app.choose("Доставка", "courier")?;` из теста. Подставьте подпись и ключ своего варианта. В `test.symbol` указано имя метода для запроса `api`, а `exampleContext.test` показывает запуск модели. В проектах `mountLocal` и `mountRecords` подсказки `TestApp` скрыты. Пример проверяется на текущей сцене без браузера.
 
@@ -110,6 +112,14 @@ node agent.mjs test --json
 ```
 
 В поле `example` находится путь к локальному примеру. Для навигации [проверьте привязки по подписям](APPLICATIONS.md#проверка-действий-на-экране). В компактных сборках Page и Stack поиск исключает `FormField`. При обновлении с Alpha 3 сохраните обработчики `View::field`. Если приложение разбирает `View` через исчерпывающий `match`, добавьте варианты `Card`, `Divider`, `Scroll`, `Overlay` и, для полного профиля, `FormField`, `RadioGroup`, `Icon`, `IconButton`. Для литералов `Layout` и `ViewStyle` используйте `..Default::default()` для остальных полей. Обновляйте библиотеку Rust, веб-слой, стили и инструменты агента вместе.
+
+### Переход с Alpha 5 на Alpha 6
+
+Обновляйте Rust, модули `@sloy/ui`, стили и файлы `agent*.mjs` одним комплектом. Сохраните ключи хранилища приложения. Приложения на Alpha 5 могут продолжать использовать `MenuAction`, `View::menu` и `ToolbarItem::new`.
+
+- В полном профиле обработайте новый вариант `View::Actions` в исчерпывающих сопоставлениях. Если вручную создаёте структуру `ToolbarItem`, добавьте `id: None`, `selected: None` и `shortcut: None` или используйте конструктор.
+- Для повторяющихся строк задавайте ключ записи через `.key(...)` и выбирайте команду через `Target::action_in(...)`. [Пример для TestApp](APPLICATIONS.md#действия-в-строках-и-на-панели) проверяет состояние кнопки независимо от языка интерфейса.
+- Для проверки после обновления выполните `node agent.mjs check --json`, `node agent.mjs test --json` и `npm run build`. Жесты проверяйте в браузере. Для профилей `page`, `stack` и `stack-images` используйте доступные в них кнопки.
 
 ### Переход с Alpha 4 на Alpha 5
 

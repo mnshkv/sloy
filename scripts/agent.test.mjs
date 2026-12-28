@@ -123,11 +123,15 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
     assert.equal(guide.includes('docs/forms.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/forms.md')), mount === 'mountApplication')
+    assert.equal(guide.includes('docs/actions.md'), mount === 'mountApplication')
+    assert.equal(existsSync(join(app, 'docs/actions.md')), mount === 'mountApplication')
     const field = run(app, ['agent.mjs', 'api', 'FormField::new'])
     assert.equal(field.total > 0, profile === 'full')
     assert.equal(field.example, mount === 'mountApplication' ? 'docs/forms.md' : undefined)
     if (mount === 'mountApplication') {
       assert.equal(run(app, ['agent.mjs', 'api', 'app.tap']).example, 'docs/forms.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'ActionItem::new']).example, 'docs/actions.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'Target::action_in']).example, 'docs/actions.md')
     }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])
@@ -150,7 +154,14 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert(ui.views.includes('View::scroll'))
     assert(ui.modifiers.includes('View::foreground'))
     assert.equal(ui.modifiers.includes('FormField::submit_label'), profile === 'full')
+    assert.equal(ui.modifiers.includes('View::swipe_actions'), profile === 'full')
     if (profile === 'full') {
+      const command = run(app, ['agent.mjs', 'ui', 'contextMenu']).items[0]
+      assert.equal(command.symbol, 'View::context_menu')
+      assert.equal(!!command.test, mount === 'mountApplication')
+      const toolbar = run(app, ['agent.mjs', 'ui', 'toolbar'])
+      assert.equal(toolbar.exampleContext.type, 'Page<String>')
+      assert.equal(toolbar.items[0].exampleType, toolbar.exampleContext.type)
       const field = run(app, ['agent.mjs', 'ui', 'maxLength', '--kind', 'modifier']).items[0]
       assert.equal(field.symbol, 'FormField::max_length')
       assert.match(field.file, /^vendor\/sloy\/src\/form\.rs$/)

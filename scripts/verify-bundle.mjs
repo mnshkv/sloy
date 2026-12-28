@@ -61,10 +61,18 @@ function checkSDK(dir) {
     'templates/app/agent-guide.md',
     'templates/app/records.md',
     'templates/app/forms.md',
+    'templates/app/actions.md',
+    'crates/sloy/src/actions.rs',
+    'crates/sloy/src/row.rs',
     'crates/sloy/src/form.rs',
     'crates/sloy/src/application/testing/controls.rs',
     'packages/sloy/lib/form-field.js',
     'packages/sloy/lib/form-field.d.ts',
+    'packages/sloy/lib/actions.js',
+    'packages/sloy/lib/actions.d.ts',
+    'packages/sloy/lib/actions.css',
+    'packages/sloy/lib/action-swipe.js',
+    'packages/sloy/lib/shortcuts.js',
     'templates/app/agent-api.mjs',
     'templates/app/agent-ui.mjs',
     'packages/sloy/lib/roles.js',
@@ -249,6 +257,7 @@ function checkDirectTypes(dir, sdk) {
     join(dir, 'contract.ts'),
     `
 import {startWeb,startEmbedded,webViewTransport, type AppSession} from '@sloy/ui/host'
+import type {ActionItem, Shortcut, SwipeEdge, View} from '@sloy/ui'
 import * as Page from '@sloy/ui/page'
 import * as Stack from '@sloy/ui/stack'
 import * as Images from '@sloy/ui/stack-images'
@@ -270,6 +279,14 @@ const responsive:Page.View<string>={kind:'adaptiveStack',breakpoint:440,children
 const adaptive:Stack.View<string>={kind:'adaptiveStack',breakpoint:440,children:[{kind:'icon',symbol:'+'}]}
 // @ts-expect-error settings rows require the full control renderer
 const setting:Images.View<string>={kind:'switchRow',title:'Sync',checked:false,on:'sync'}
+const shortcut:Shortcut={key:'k',shift:true}
+const swipe:SwipeEdge='leading'
+const pin:ActionItem<string>={id:'pin',label:'Pin',on:'pin',shortcut,swipe,selected:false}
+const group:View<string>={kind:'actions',label:'Actions',items:[pin],body:panel}
+// @ts-expect-error action groups require the full control renderer
+const unsupported:Stack.View<string>=group
+// @ts-expect-error a stable ID is required
+const incomplete:ActionItem<string>={label:'Pin',on:'pin'}
 const page:Images.Page<string>={title:'Пример',body:row}
 const path:Images.Scene<string>={kind:'stack',pages:[{id:'home',page}],back:'back'}
 const opts={root:document.body,initial:'Start',source:'./app.wasm',key:'catalog.v1'}
@@ -365,6 +382,12 @@ function checkAgent(dir) {
   assert(source?.includes('.restart()?'))
   mkdirSync(join(dir, 'tests'), { recursive: true })
   writeFileSync(join(dir, 'tests/saved.rs'), source)
+  const actions = read(join(dir, 'docs/actions.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
+  assert(actions?.includes('Target::action_in(') && actions.includes('SwipeEdge::Trailing'))
+  writeFileSync(join(dir, 'tests/actions.rs'), actions)
+  const trip = runAgent(true, 'test', 'route_actions')
+  assert.equal(trip.tests.passed, 1)
+  assert.equal(trip.tests.failed, 0)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
   assert(form.includes('Target::id(') && form.includes('View::adaptive_stack('))
@@ -403,7 +426,7 @@ async function testStarter(dir, template) {
   checkLicense(dir, 'dist/sloy-license.txt')
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
-    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md)$/.test(path), path)
+    assert(!/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md)$/.test(path), path)
   if (template === 'app') checkAgent(dir)
   const sizes = functional ? undefined : checkSize(dir, template)
   npm(dir, 'test')

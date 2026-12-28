@@ -87,10 +87,11 @@ export function scan(root, profile) {
   ]
   if (flags.includes('stack')) files.push('icon', 'application', 'application/testing', 'store', 'routes')
   if (profile === 'full') files.push('document', 'application/platform')
-  // Earlier SDKs have no form module. An external CLI must reflect the
+  // Earlier SDKs may lack these modules. An external CLI must reflect the
   // actual vendored sources, even when its own SDK is newer.
-  if (profile === 'full' && existsSync(join(root, 'form.rs'))) files.push('form')
-  if (profile === 'full' && existsSync(join(root, 'row.rs'))) files.push('row')
+  if (profile === 'full')
+    for (const name of ['form', 'row', 'actions'])
+      if (existsSync(join(root, name + '.rs'))) files.push(name)
   const available = symbol =>
     (profile === 'full' || !extended.has(symbol)) &&
     (profile !== 'page' || !stack.has(symbol)) &&

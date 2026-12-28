@@ -520,6 +520,83 @@ async function checkFormGuide(cwd) {
   })
 }
 
+// Verify the guide end-to-end, including the real Rust event codec and
+// toolbar lifecycle when a confirmed action removes its row.
+async function checkActionGuide(cwd) {
+  const guide = readFileSync(join(cwd, 'docs/actions.md'), 'utf8')
+  const example = guide.split('```rust\n')[1]?.split('\n```')[0]
+  assert(example?.includes('fn route_actions()'))
+  writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(Trips);\n')
+  for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
+  await withBuild(join(cwd, 'dist'), async url => {
+    for (const engine of [webkit, chromium]) await exerciseActions(engine, url)
+  })
+}
+
+async function exerciseActions(engine, url) {
+  const browser = await engine.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 466, height: 678 },
+      screen: { width: 466, height: 678 },
+      reducedMotion: 'reduce',
+      hasTouch: true,
+      isMobile: true,
+    })
+    page.setDefaultTimeout(7000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    await page.goto(url)
+    const row = page.getByRole('group', { name: 'Действия маршрута' }).first()
+    const more = row.getByRole('button', { name: 'Действия маршрута' })
+    const pin = page.getByRole('toolbar').getByRole('button', { name: 'В избранном' })
+    const regular = row.getByText('Обычный', { exact: true })
+    const marked = row.getByText('Избранное', { exact: true })
+    await regular.waitFor()
+    await more.press('Shift+F10')
+    await page.getByRole('menuitemcheckbox', { name: 'В избранном' }).tap()
+    await marked.waitFor()
+    assert.equal(await pin.getAttribute('aria-pressed'), 'true')
+    const key = await page.evaluate(() =>
+      /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control',
+    )
+    await more.press(key + '+Shift+k')
+    await regular.waitFor()
+    assert.equal(await pin.getAttribute('aria-pressed'), 'false')
+    await pin.tap()
+    await marked.waitFor()
+    await row.getByText('До моря', { exact: true }).evaluate(target => {
+      for (const [name, x] of [
+        ['touchstart', 240],
+        ['touchmove', 110],
+        ['touchend', null],
+      ]) {
+        const touch = new Event(name, { bubbles: true, cancelable: true })
+        Object.defineProperty(touch, 'touches', {
+          value: x === null ? [] : [{ target, clientX: x, clientY: 110 }],
+        })
+        target.dispatchEvent(touch)
+      }
+    })
+    assert.equal(await page.getByRole('alertdialog').count(), 0)
+    await row.getByRole('button', { name: 'Удалить маршрут' }).tap()
+    const dialog = page.getByRole('alertdialog', { name: 'Удалить маршрут?' })
+    await dialog.getByRole('button', { name: 'Отмена' }).tap()
+    await marked.waitFor()
+    await more.tap()
+    await page.getByRole('menuitem', { name: 'Удалить маршрут' }).tap()
+    await dialog.getByRole('button', { name: 'Удалить', exact: true }).tap()
+    await page.getByText('Список пуст', { exact: true }).waitFor()
+    assert.equal(await row.count(), 0)
+    assert.equal(await pin.count(), 0)
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), 'generated action menu, shortcut, toolbar, swipe and confirmation verified')
+  } finally {
+    await browser.close()
+  }
+}
+
 // Create the published example using only project settings and Rust. Check
 // that the optional module is in the offline build but outside the entrypoint.
 async function checkPlatformGuide(cwd) {
@@ -1102,6 +1179,7 @@ async function smoke() {
     if (template === 'app') {
       await checkApplicationGuide(cwd)
       await checkFormGuide(cwd)
+      await checkActionGuide(cwd)
     }
     if (template === 'stack' && !compact) await checkGuide(cwd)
     if (template === 'notes') await checkDocumentGuide(cwd)

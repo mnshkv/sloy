@@ -109,6 +109,8 @@ function projectContext(directory, config, sdk) {
     'src/library.rs': 'Операции над документами.',
     'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
     'docs/forms.md': 'Адаптивная форма, фокус после ошибки и проверка по подписям и test_id через TestApp.',
+    'docs/actions.md':
+      'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
     'main.ts': 'Подключение хоста, Wasm и ключа данных.',
@@ -247,7 +249,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           result.items = matches.items.map(locate)
           if (matches.alternative) result.alternative = locate(matches.alternative)
           if (result.items.length || matches.alternative) {
-            result.exampleContext = { imports: 'use sloy::prelude::*;', type: 'View<String>' }
+            const type = result.items.length === 1 && result.items[0].exampleType
+            result.exampleContext = { imports: 'use sloy::prelude::*;', type: type || 'View<String>' }
             if (result.items.some(item => item.test) || matches.alternative?.test)
               result.exampleContext.test = 'let mut app = sloy::testing::TestApp::<Model>::start()?;'
           }
@@ -278,6 +281,13 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           )
         )
           result.example = 'docs/forms.md'
+        if (
+          context.files?.['docs/actions.md'] &&
+          profile === 'full' &&
+          total &&
+          /ActionItem|ActionInfo|Shortcut|SwipeEdge|Target::action|context_menu|swipe_actions/i.test(query)
+        )
+          result.example = 'docs/actions.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
     }
@@ -312,7 +322,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (result.hint) console.log(result.hint)
       const show = item => {
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
-        if (item.example) console.log('let view: View<String> = ' + item.example + ';')
+        if (item.example)
+          console.log('let view: ' + (item.exampleType ?? 'View<String>') + ' = ' + item.example + ';')
         if (item.test) console.log(item.test.symbol + ' · ' + item.test.example)
       }
       if (result.exampleContext) console.log(result.exampleContext.imports)

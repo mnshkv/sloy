@@ -1,5 +1,6 @@
 // Short Rust expressions, checked against the actual crate in every profile.
-// Each expression is valid after "use sloy::prelude::*;" as a View<String>.
+// Each expression is valid after "use sloy::prelude::*;" as a View<String>
+// unless it declares a more specific exampleType, e.g. for page toolbars.
 // Search names are analogies, not extra methods or compatibility guarantees.
 import { scan } from './agent-api.mjs'
 
@@ -17,6 +18,14 @@ const form = (call, aliases, events = 'Input') => [
   events,
 ]
 const labelRow = call => 'View::info_row(RowLabel::new("Обновления").' + call + ')'
+const itinerary = 'View::button("Маршрут", "open".into()).key("trip")'
+const pin = 'ActionItem::new("pin", "Закрепить", "pin".into())'
+const command = (call, aliases) => [
+  itinerary + '.context_menu("Действия", [' + pin + '.' + call + '])',
+  aliases,
+  'Action',
+]
+const tapPin = 'app.tap(sloy::testing::Target::action_in("trip", "pin"))?;'
 const radio = call =>
   'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
   call +
@@ -138,6 +147,42 @@ const entries = {
     'View::switch_row(RowLabel::new("Синхронизация").subtitle("Только по Wi-Fi"), false, "sync".into())',
     'SwitchListTile|строка с переключателем',
     'Toggle',
+  ],
+  context_menu: command(
+    "symbol(Icon::Pin).swipe(SwipeEdge::Leading).shortcut(Shortcut::primary('k').shift())",
+    'ActionItem|ActionItem::new|contextMenu|combinedClickable|onLongPress|longPress|контекстное меню|долгое нажатие',
+  ),
+  swipe_actions: [
+    itinerary +
+      '.swipe_actions("Действия", SwipeEdge::Trailing, [ActionItem::new("archive", "В архив", "archive".into()).symbol(Icon::Folder)])',
+    'SwipeActions|SwipeToDismissBox|Dismissible|свайп|действия строки',
+    'Action',
+  ],
+  'ActionItem::swipe': command('swipe(SwipeEdge::Leading)', 'SwipeEdge|край свайпа'),
+  'ActionItem::symbol': command('symbol(Icon::Pin)', 'actionIcon|значок действия'),
+  'ActionItem::selected': command('selected(true)', 'selectedAction|выбранное действие'),
+  'ActionItem::disabled': command('disabled(true)', 'disabledAction|недоступное действие'),
+  'ActionItem::destructive': [
+    itinerary +
+      '.context_menu("Действия", [ActionItem::new("remove", "Удалить", "ask".into()).destructive().symbol(Icon::Trash)])',
+    'destructive|опасное действие',
+    'Action',
+  ],
+  'ActionItem::shortcut': command(
+    "shortcut(Shortcut::primary('k'))",
+    'Shortcut|Shortcut::primary|keyboardShortcut|сочетание клавиш|горячие клавиши',
+  ),
+  'Shortcut::shift': command("shortcut(Shortcut::primary('k').shift())", 'shift|с shift'),
+  'Shortcut::alt': command("shortcut(Shortcut::primary('k').alt())", 'alt|optionKey'),
+  'ActionItem::toolbar': [
+    '{ let pin: ActionItem<String> = ' +
+      pin +
+      '.symbol(Icon::Pin); Page::new("Поездка", ' +
+      itinerary +
+      '.context_menu("Действия", [pin.clone()])).toolbar([pin.toolbar(Placement::Primary)]) }',
+    'toolbar|ToolbarItem|панель действий',
+    'Action',
+    'Page<String>',
   ],
   badge: ['View::badge(3)', 'счётчик|метка'],
   activity_indicator: [
@@ -303,6 +348,10 @@ const interactions = {
   action_row: 'app.tap("Обновить")?;',
   navigation_row: 'app.tap("Оформление")?;',
   switch_row: 'app.set_checked("Синхронизация", true)?;',
+  context_menu: tapPin,
+  swipe_actions: 'app.tap(sloy::testing::Target::action_in("trip", "archive"))?;',
+  'ActionItem::swipe': tapPin,
+  'ActionItem::shortcut': tapPin,
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
   button: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
@@ -386,19 +435,21 @@ function members(root, profile, kind, application = false) {
       : item.symbol === 'FormField::new'
         ? 'form_field'
         : item.symbol.slice('View::'.length)
-    const [example, aliases = '', events] = Object.hasOwn(entries, name) ? entries[name] : []
+    const [example, aliases = '', events, exampleType] = Object.hasOwn(entries, name) ? entries[name] : []
     const test = methods && Object.hasOwn(interactions, name) && interactions[name]
     const method = test && 'testing::TestApp::' + /app\.(\w+)\(/.exec(test)[1]
+    const target = test && /Target::\w+/.exec(test)?.[0]
     result.set(name, {
       aliases,
       item: {
         ...item,
         kind: type,
         ...(example && { example }),
+        ...(exampleType && { exampleType }),
         ...(events && { events: events.split(',') }),
         ...(test &&
           methods.has(method) &&
-          (name !== 'test_id' || methods.has('testing::Target::id')) && {
+          (!target || methods.has('testing::' + target)) && {
             test: { symbol: method, example: test },
           }),
       },
@@ -414,7 +465,7 @@ export function suggestUi(root, profile, diagnostics) {
   for (const issue of diagnostics) {
     if (issue.tool !== 'cargo' || issue.code !== 'E0599') continue
     const match =
-      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?(View|FormField|RowLabel|RadioOption)(?:<[^\x60]*>)?\x60/.exec(
+      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?(View|FormField|RowLabel|RadioOption|ActionItem|Shortcut)(?:<[^\x60]*>)?\x60/.exec(
         issue.message,
       )
     if (!match) continue
@@ -435,6 +486,7 @@ export function suggestUi(root, profile, diagnostics) {
       profile,
       symbol,
       example,
+      ...(candidate.item.exampleType && { exampleType: candidate.item.exampleType }),
       file: 'vendor/sloy/src/' + file,
       line,
       ...(!available.has(name) && { unavailable: item.symbol }),
