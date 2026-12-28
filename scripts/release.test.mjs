@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import {
+  readdirSync,
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { checksums, payloads, releaseMetadata, verify, verifyUpload } from './release.mjs'
+
+const version = '0.0.1-alpha.1'
+const tag = 'v' + version
+const commit = 'a'.repeat(40)
+const report = { series: 'current', previous: 'baseline', revision: 'b'.repeat(40) }
+
+function fixture(t, series = report) {
+  const root = mkdtempSync(join(tmpdir(), 'sloy-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  function put(name, value) {
+    writeFileSync(join(root, name), typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  for (const folder of ['docs/releases', 'packages/sloy', 'crates/sloy', 'out']) {
+    mkdirSync(join(root, folder), { recursive: true })
+  }
+  for (const file of ['package.json', 'packages/sloy/package.json']) put(file, { version })
+  for (const file of ['Cargo.toml', 'crates/sloy/Cargo.toml']) put(file, 'version = "' + version + '"')
+  put('docs/releases/' + tag + '.md', 'Release notes')
+  put('docs/releases/' + tag + '.json', { report: series })
+  const meta = releaseMetadata(root, commit)
+  const dir = join(root, 'out')
+  const names = payloads(meta)
+  for (const name of names) put('out/' + name, 'fixture')
+  put('out/release.json', meta)
+  const writeSums = () => put('out/SHA256SUMS', checksums(dir, names))
+  writeSums()
+  return { root, dir, put, meta, writeSums, check: () => verify(dir, meta) }
+}
+
+test('an exact inventory supports an optional Atlas report', t => {
+  for (const series of [report, null]) {
+    const { meta, check } = fixture(t, series)
+    assert.deepEqual(meta, { version, tag, commit, report: series })
+    const names = payloads(meta)
+    for (const name of ['sloy-page.zip', 'sloy-stack.zip', 'sloy-sdk-' + version + '.tgz']) {
+      assert(names.includes(name))
+    }
+    assert.equal(names.includes('sloy-runtime-performance.zip'), !!series)
+    check()
+  }
+})
+test('missing or unexpected files fail before reading the checksum list', t => {
+  const { put, dir, check } = fixture(t)
+  put('out/.DS_Store', 'junk')
+  assert.throws(check, /inventory/)
+  rmSync(join(dir, '.DS_Store'))
+  rmSync(join(dir, 'sloy-sdk.zip'))
+  assert.throws(check, /inventory/)
+})
+test('a truncated file, corrupted archive or untrusted path fails verification', t => {
+  const { put, check } = fixture(t)
+  put('out/sloy-sdk.zip', '')
+  assert.throws(check, /Empty asset/)
+  put('out/sloy-sdk.zip', 'different')
+  assert.throws(check, /Checksum manifest/)
+  put('out/sloy-sdk.zip', 'fixture')
+  put('out/SHA256SUMS', '0'.repeat(64) + '  ../../missing\n')
+  assert.throws(check, /Checksum manifest/)
+})
+test('symlinks cannot stand in for release assets', t => {
+  const { dir, check } = fixture(t)
+  const archive = join(dir, 'sloy-sdk.zip')
+  rmSync(archive)
+  symlinkSync('sloy-page.zip', archive)
+  assert.throws(check, /regular file/)
+})
+test('a valid checksum for another commit does not match the current release', t => {
+  const { put, meta, writeSums, check } = fixture(t)
+  put('out/release.json', { ...meta, commit: report.revision })
+  writeSums()
+  assert.throws(check, /Wrong release metadata/)
+})
+test('unsafe paths, invalid revisions and mixed SDK versions fail before packaging', t => {
+  const { root, put } = fixture(t)
+  const load = () => releaseMetadata(root, commit)
+  for (const patch of [{ series: '../outside' }, { previous: '-option' }, { revision: 'HEAD' }]) {
+    put('docs/releases/' + tag + '.json', { report: { ...report, ...patch } })
+    assert.throws(load, assert.AssertionError)
+  }
+  put('docs/releases/' + tag + '.json', {})
+  load()
+  put('crates/sloy/Cargo.toml', 'version = "1.0.0"')
+  assert.throws(load, /crates\/sloy/)
+})
+
+test('a GitHub draft and public response must match all files including SHA256SUMS', t => {
+  const { dir, meta } = fixture(t)
+  const assets = readdirSync(dir)
+    .reverse()
+    .map(name => {
+      const data = readFileSync(join(dir, name))
+      return {
+        name,
+        state: 'uploaded',
+        size: data.length,
+        digest: 'sha256:' + createHash('sha256').update(data).digest('hex'),
+      }
+    })
+  const response = {
+    tag_name: tag,
+    target_commitish: 'main',
+    draft: true,
+    prerelease: true,
+    body: 'Notes\r\n',
+    assets,
+  }
+  const check = (patch, draft = true) =>
+    verifyUpload(dir, meta, { ...response, ...patch }, 'Notes\n', draft)
+  check({})
+  check({ draft: false }, false)
+  for (const patch of [
+    { draft: false },
+    { tag_name: 'v0' },
+    { prerelease: false },
+    { body: 'Another release' },
+    { assets: assets.slice(1) },
+    { assets: [...assets, assets[0]] },
+  ])
+    assert.throws(() => check(patch), assert.AssertionError)
+  const sums = assets.find(asset => asset.name === 'SHA256SUMS')
+  for (const patch of [{ digest: null }, { state: 'pending' }, { size: 1 }]) {
+    const edited = assets.map(asset => (asset === sums ? { ...asset, ...patch } : asset))
+    assert.throws(() => check({ assets: edited }), /SHA256SUMS/)
+  }
+})
