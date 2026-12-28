@@ -8,8 +8,24 @@ type Instance = {
 
 export type ModuleSource = string | URL | WebAssembly.Module
 
+// Match the mode of an explicit local fetch preload. A crossorigin preload
+// can make WebKit download the module twice. Workers and other origins keep
+// fetch's ordinary CORS behavior.
+function preloaded(url: string | URL) {
+  if (typeof document === 'undefined') return
+  const hints = document.querySelectorAll<HTMLLinkElement>(
+    'link[rel="preload"][as="fetch"][data-sloy-wasm]:not([crossorigin])',
+  )
+  if (!hints.length) return
+  const target = new URL(url, document.baseURI)
+  if (target.origin !== location.origin || target.origin === 'null') return
+  for (const hint of hints)
+    if (hint.href === target.href && (!hint.media || matchMedia(hint.media).matches)) return target
+}
+
 async function load(url: string | URL) {
-  const response = await fetch(url)
+  const local = preloaded(url)
+  const response = local ? await fetch(local, { mode: 'no-cors' }) : await fetch(url)
   if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
   return response
 }

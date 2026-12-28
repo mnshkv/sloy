@@ -914,6 +914,48 @@ test('a retained module retries unacknowledged writes, isolates mounts and still
   })
 })
 
+test('only an explicit, matching same-origin Wasm preload changes the request mode', async ({ page }) => {
+  const modes = await page.evaluate(async entry => {
+    const { compileModule }: UI = await import(entry)
+    const modes: RequestMode[] = []
+    const fetch = window.fetch
+    const hint = document.createElement('link')
+    hint.rel = 'preload'
+    hint.as = 'fetch'
+    hint.href = './index.js'
+    const other = hint.cloneNode() as HTMLLinkElement
+    other.href = './page.js'
+    other.dataset.sloyWasm = ''
+    document.head.append(other, hint)
+    try {
+      window.fetch = async (input, options) => {
+        modes.push(new Request(input, options).mode)
+        return new Response(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]), {
+          headers: { 'Content-Type': 'application/wasm' },
+        })
+      }
+      await compileModule('./index.js')
+      hint.dataset.sloyWasm = ''
+      await compileModule(new URL('./index.js', location.href))
+      await compileModule('./index.js?v=2')
+      hint.media = 'not all'
+      await compileModule('./index.js')
+      hint.media = 'all'
+      hint.crossOrigin = 'anonymous'
+      await compileModule('./index.js')
+      hint.removeAttribute('crossorigin')
+      hint.href = 'data:application/wasm;base64,AGFzbQEAAAA='
+      await compileModule(hint.href)
+      return modes
+    } finally {
+      window.fetch = fetch
+      hint.remove()
+      other.remove()
+    }
+  }, './index.js')
+  expect(modes).toEqual(['cors', 'no-cors', 'cors', 'cors', 'cors', 'cors'])
+})
+
 test('a prepared Wasm module loads once and creates independent stores even with a generic MIME type', async ({
   page,
 }) => {

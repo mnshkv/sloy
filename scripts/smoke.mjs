@@ -52,6 +52,10 @@ async function checkBrowser(engine, url, template, directory, compact) {
     context.on('weberror', error => errors.push(error.error().message))
     await installer.goto(url)
     await installer.locator('.install').waitFor()
+    const preload = installer.locator('link[rel="preload"][as="fetch"][data-sloy-wasm]:not([crossorigin])')
+    assert.equal(await preload.count(), 1)
+    assert.equal(await preload.getAttribute('media'), '(display-mode: standalone)')
+    assert.equal(await preload.evaluate(el => el.href), new URL('app.wasm', url).href)
     assert.equal(await installer.locator('html').getAttribute('data-sl-theme'), palettes[template])
     // CSS minifiers can shorten, split or normalize color expressions.
     // Read what the browser actually paints in the light palette.
