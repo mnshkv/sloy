@@ -156,6 +156,23 @@ impl LiteralFilter {
     }
 }
 
+// Two overlapping words cover a short label without padding, unaligned
+// pointer reads or a byte-by-byte tail. Keep the standard search for other
+// lengths, including long strings with platform-specific vector paths.
+fn contains_byte(value: &[u8], needle: u8) -> bool {
+    if !(8..=16).contains(&value.len()) {
+        return value.contains(&needle);
+    }
+    let repeated = u64::from_ne_bytes([needle; 8]);
+    let matches = |block: &[u8; 8]| {
+        // XOR turns a match into a zero byte. Subtracting one sets its
+        // high bit. A borrow into an adjacent byte already implies a match.
+        let x = u64::from_ne_bytes(*block) ^ repeated;
+        x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080 != 0
+    };
+    matches(value.first_chunk().unwrap()) | matches(value.last_chunk().unwrap())
+}
+
 // Whole UTF-8 queries can only match on character boundaries. For larger
 // inputs, build one two-way searcher on first use. Keep it together with
 // its original needle so the two cannot diverge during an update.
@@ -166,7 +183,7 @@ fn matcher(query: &str) -> impl FnMut(&str) -> bool + '_ {
         let value = label.as_bytes();
         match bytes {
             [] => true,
-            [ch] => value.contains(ch),
+            [ch] => contains_byte(value, *ch),
             [_, _] if value.len() <= 128 => value.windows(2).any(|s| s == bytes),
             [_, _, _] if value.len() <= 128 => value.windows(3).any(|s| s == bytes),
             [_, _, _, _] if value.len() <= 128 => value.windows(4).any(|s| s == bytes),
@@ -186,6 +203,27 @@ fn matcher(query: &str) -> impl FnMut(&str) -> bool + '_ {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn short_byte_search_matches_slices_at_every_position_and_size_boundary() {
+        for size in 0..=24 {
+            for needle in 0..=u8::MAX {
+                let mut label: Vec<_> = (0..size)
+                    .map(|i| needle.wrapping_add([1, 127, 128, 255][i % 4]))
+                    .collect();
+                assert!(!contains_byte(&label, needle));
+                for i in 0..size {
+                    let saved = label[i];
+                    label[i] = needle;
+                    assert!(
+                        contains_byte(&label, needle),
+                        "length {size}, offset {i}, byte {needle}"
+                    );
+                    label[i] = saved;
+                }
+            }
+        }
+    }
 
     #[test]
     fn narrowing_and_backspace_reuse_matches_until_the_source_changes() {
