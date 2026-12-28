@@ -4,7 +4,15 @@ import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 export type { MenuAction } from './action-menu.js'
-import { patchAnchor, patchGrid, patchInsets, type Anchor, type Axis, type Insets } from './layout.js'
+import {
+  patchAnchor,
+  patchGrid,
+  patchInsets,
+  patchBreakpoint,
+  type Anchor,
+  type Axis,
+  type Insets,
+} from './layout.js'
 import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
@@ -42,6 +50,7 @@ type Primitive<M, P extends Profile = 'full'> =
   | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, P>> }
   | { kind: 'overlay'; anchor: Anchor; body: ChildView<M, P>; layer?: ChildView<M, P> }
   | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, P>> }
+  | { kind: 'adaptiveStack'; breakpoint: number; children: Array<ChildView<M, P>> }
   | { kind: 'padding'; insets: Insets; body: ChildView<M, P> }
   | { kind: 'spacer' }
   | {
@@ -256,6 +265,8 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
       return h('div', { class: 'sl-divider', role: 'separator' })
     case 'scroll':
       return h('div', { class: 'sl-scroll', role: 'region', tabindex: 0 })
+    case 'adaptiveStack':
+      return h('div', 'sl-adaptive')
     case 'card':
     case 'overlay':
     case 'grid':
@@ -663,12 +674,14 @@ function patch<M>(
     }
     case 'zStack':
     case 'card':
+    case 'adaptiveStack':
     case 'grid':
     case 'section':
     case 'list':
     case 'column':
     case 'row': {
       if (view.kind === 'grid') patchGrid(el, view.minCellWidth)
+      if (view.kind === 'adaptiveStack') patchBreakpoint(el, view.breakpoint)
       if (view.kind === 'zStack') patchAnchor(el, view.anchor)
       const section = view.kind === 'section'
       if (section && node.text !== (view.title ?? ''))

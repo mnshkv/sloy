@@ -274,6 +274,7 @@ impl<'a, M> Find<'a, '_, M> {
             Column { children }
             | Row { children }
             | Card { children }
+            | AdaptiveStack { children, .. }
             | Scroll { children, .. }
             | ZStack { children, .. }
             | Grid { children, .. }

@@ -170,6 +170,8 @@ pub struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub align_self: Option<Align>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub justify: Option<Justify>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wrap: Option<bool>,
@@ -200,6 +202,14 @@ pub struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_weight: Option<FontWeight>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub italic: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monospaced_digits: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strikethrough: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub line_limit: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreground: Option<ColorRole>,
@@ -218,6 +228,16 @@ pub struct Layout {
 }
 
 impl<M> View<M> {
+    /// Arrange the same children in one row at or above the local width in
+    /// CSS pixels, or one per line below it. The host keeps their DOM identity.
+    /// Positive weights share the width on the wide side of the breakpoint.
+    pub fn adaptive_stack(breakpoint: u16, children: impl IntoIterator<Item = Self>) -> Self {
+        Self::AdaptiveStack {
+            breakpoint,
+            children: children.into_iter().collect(),
+        }
+    }
+
     /// A vertical group with theme-provided insets, corners and background.
     /// Override individual defaults with gap, corner_radius or surface.
     pub fn card(children: impl IntoIterator<Item = Self>) -> Self {
@@ -296,6 +316,16 @@ impl<M> View<M> {
         })
     }
 
+    /// Inset only the leading and trailing edges.
+    pub fn padding_horizontal(self, px: u16) -> Self {
+        self.padding(Insets::symmetric(px, 0))
+    }
+
+    /// Inset only the top and bottom edges.
+    pub fn padding_vertical(self, px: u16) -> Self {
+        self.padding(Insets::symmetric(0, px))
+    }
+
     /// Place a view above this content without affecting its measured size.
     /// Pass None to hide the layer while keeping the base mounted. Logical
     /// Start and End mirror automatically in right-to-left layouts.
@@ -329,6 +359,10 @@ impl<M> View<M> {
     }
     pub fn align(self, value: Align) -> Self {
         self.modify(|layout| layout.align = Some(value))
+    }
+    /// Override this child's cross-axis placement without changing its siblings.
+    pub fn align_self(self, value: Align) -> Self {
+        self.modify(|layout| layout.align_self = Some(value))
     }
     pub fn justify(self, value: Justify) -> Self {
         self.modify(|layout| layout.justify = Some(value))
@@ -396,6 +430,19 @@ impl<M> View<M> {
     /// Override the weight of the selected text style.
     pub fn font_weight(self, weight: FontWeight) -> Self {
         self.modify(|layout| layout.font_weight = Some(weight))
+    }
+    pub fn italic(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.italic = Some(enabled))
+    }
+    /// Keep numeric columns and counters steady with a supporting font.
+    pub fn monospaced_digits(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.monospaced_digits = Some(enabled))
+    }
+    pub fn underline(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.underline = Some(enabled))
+    }
+    pub fn strikethrough(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.strikethrough = Some(enabled))
     }
     /// Limit a text or heading to this many visible lines. Zero removes the
     /// limit. The full text stays in the accessibility tree.
@@ -539,6 +586,39 @@ mod tests {
         let empty = to_value(empty).unwrap();
         assert!(empty.get("layer").is_none());
         assert_eq!(empty["body"]["style"]["layout"], json!({}));
+    }
+
+    #[test]
+    fn adaptive_groups_keep_keys_and_actions_through_directional_insets() {
+        let view = View::adaptive_stack(
+            456,
+            [
+                View::button("Pay", 2)
+                    .key("pay")
+                    .padding_horizontal(10)
+                    .padding_vertical(4),
+                View::text("12.34")
+                    .align_self(Align::End)
+                    .monospaced_digits(true)
+                    .italic(true)
+                    .underline(false)
+                    .strikethrough(true),
+            ],
+        )
+        .map(|action| action + 1);
+        let frame = to_value(view).unwrap();
+        assert_eq!(frame["kind"], "adaptiveStack");
+        assert_eq!(frame["breakpoint"], 456);
+        let button = &frame["children"][0];
+        assert_eq!(button["key"], "pay");
+        assert_eq!(button["body"]["insets"], json!([4, 0, 4, 0]));
+        assert_eq!(button["body"]["body"]["insets"], json!([0, 10, 0, 10]));
+        assert_eq!(button["body"]["body"]["body"]["on"], 3);
+        assert_eq!(
+            frame["children"][1]["style"]["layout"],
+            json!({"alignSelf":"end","monospacedDigits":true,"italic":true,
+                   "underline":false,"strikethrough":true})
+        );
     }
 
     #[test]

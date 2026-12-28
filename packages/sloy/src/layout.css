@@ -13,6 +13,28 @@
   min-width: 0;
   max-width: 100%;
 }
+.sl-adaptive {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  --sl-adaptive-at: 480px;
+  --sl-adaptive-gap: var(--sl-spacing, 14px);
+  row-gap: var(--sl-adaptive-gap);
+  /* Below the local breakpoint the space between two columns exceeds the
+     line width. Flex wraps before laying out each full-width child. There is
+     no measurement, DOM move, alternate tree or viewport media query. */
+  column-gap: 101%;
+  column-gap: max(var(--sl-adaptive-gap), 101% * sign(var(--sl-adaptive-at) - 100%));
+}
+.sl-adaptive > * {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 0px;
+}
 .sl-card,
 .sl-scroll {
   display: flex;

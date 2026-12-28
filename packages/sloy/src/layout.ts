@@ -17,6 +17,7 @@ export type Insets = readonly [top: number, end: number, bottom: number, start: 
 export type Layout = {
   gap?: number
   align?: Align
+  alignSelf?: Align
   justify?: Justify
   wrap?: boolean
   weight?: number
@@ -32,6 +33,10 @@ export type Layout = {
   textStyle?: TextStyle
   textAlign?: TextAlign
   fontWeight?: FontWeight
+  italic?: boolean
+  monospacedDigits?: boolean
+  underline?: boolean
+  strikethrough?: boolean
   /** Visible lines for text and headings. Zero restores unrestricted text. */
   lineLimit?: number
   foreground?: ColorRole
@@ -90,6 +95,7 @@ function role(el: HTMLElement, attribute: string, value?: string) {
 }
 
 export function layoutBinding(el: HTMLElement) {
+  const gapProperty = el.classList.contains('sl-adaptive') ? '--sl-adaptive-gap' : 'gap'
   // A form control may have user-resized dimensions or app-authored inline
   // styles. Restore only declarations this binding has taken over.
   const owned = new Map<string, { value: string; original: string; priority: string }>()
@@ -116,8 +122,10 @@ export function layoutBinding(el: HTMLElement) {
     const { gap, align, justify, wrap, weight, width, height, maxWidth, minHeight, cornerRadius } = layout
     const max = px(maxWidth)
     const min = px(layout.minWidth)
-    apply('gap', px(gap))
+    apply(gapProperty, px(gap))
     apply('align-items', align && Object.hasOwn(alignment, align) ? alignment[align] : undefined)
+    const self = layout.alignSelf
+    apply('align-self', self && Object.hasOwn(alignment, self) ? alignment[self] : undefined)
     apply(
       'justify-content',
       justify && Object.hasOwn(distribution, justify) ? distribution[justify] : undefined,
@@ -153,6 +161,18 @@ export function layoutBinding(el: HTMLElement) {
       textAlign && Object.hasOwn(textAlignment, textAlign) ? textAlignment[textAlign] : undefined,
     )
     apply('font-weight', fontWeight && Object.hasOwn(weights, fontWeight) ? weights[fontWeight] : undefined)
+    const { italic, monospacedDigits, underline, strikethrough } = layout
+    apply('font-style', italic == null ? undefined : italic ? 'italic' : 'normal')
+    apply(
+      'font-variant-numeric',
+      monospacedDigits == null ? undefined : monospacedDigits ? 'tabular-nums' : 'normal',
+    )
+    apply(
+      'text-decoration-line',
+      underline == null && strikethrough == null
+        ? undefined
+        : [underline && 'underline', strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none',
+    )
     apply('color', color(layout.foreground))
     apply('background-color', color(layout.background))
     apply(
@@ -191,6 +211,9 @@ export function patchInsets(el: HTMLElement, [top, end, bottom, start]: Insets) 
 }
 export function patchGrid(el: HTMLElement, min: number) {
   set(el, '--sl-cell-width', px(Math.max(1, min)))
+}
+export function patchBreakpoint(el: HTMLElement, breakpoint: number) {
+  set(el, '--sl-adaptive-at', px(breakpoint))
 }
 export function patchAnchor(el: HTMLElement, anchor: Anchor) {
   role(el, 'data-sl-anchor', anchor)

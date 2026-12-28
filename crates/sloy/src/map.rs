@@ -77,6 +77,13 @@ impl<M> View<M> {
             Card { children } => Card {
                 children: children_of(children, f),
             },
+            AdaptiveStack {
+                breakpoint,
+                children,
+            } => AdaptiveStack {
+                breakpoint,
+                children: children_of(children, f),
+            },
             Divider { axis } => Divider { axis },
             Scroll {
                 label,

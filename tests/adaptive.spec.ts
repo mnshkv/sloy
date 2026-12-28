@@ -1,0 +1,156 @@
+import { test, expect, openRuntime } from './ui-fixtures'
+import type { View, UiEvent } from '@sloy/ui'
+
+type UI = typeof import('@sloy/ui')
+test.beforeEach(openRuntime)
+
+test('the pane alone chooses the axis, including the exact threshold, weights and RTL', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, event => events.push(event))
+    const render = (at: number, gap?: number) => {
+      const stack: View<string> = {
+        kind: 'adaptiveStack',
+        breakpoint: at,
+        children: [
+          {
+            kind: 'keyed',
+            key: 'first',
+            body: {
+              kind: 'styled',
+              style: { layout: { weight: 2 } },
+              body: { kind: 'field', label: 'Имя', value: 'Мария', on: 'edit' },
+            },
+          },
+          { kind: 'button', text: 'Подтвердить', on: 'save' },
+        ],
+      }
+      host.update(gap === undefined ? stack : { kind: 'styled', style: { layout: { gap } }, body: stack })
+    }
+    render(460, 10)
+    const input = root.querySelector('input')!
+    input.focus()
+    input.setSelectionRange(1, 4)
+    const size = (width: number, rtl = false) => {
+      root.style.width = width + 'px'
+      root.dir = rtl ? 'rtl' : 'ltr'
+      const button = root.querySelector('button')!
+      const first = input.getBoundingClientRect()
+      const last = button.getBoundingClientRect()
+      // Flex distributes the available content space after native control
+      // padding and borders. Those insets differ for a field and a button.
+      const inset = (el: HTMLElement) => {
+        const css = getComputedStyle(el)
+        return [css.paddingLeft, css.paddingRight, css.borderLeftWidth, css.borderRightWidth].reduce(
+          (sum, part) => sum + Number.parseFloat(part),
+          0,
+        )
+      }
+      return {
+        x: first.x,
+        other: last.x,
+        width: first.width,
+        second: last.width,
+        availableRatio: (first.width - inset(input)) / (last.width - inset(button)),
+        combined: first.width + last.width,
+        y: last.top - first.top,
+        gap: last.top - first.bottom,
+        overflow: root.scrollWidth > root.clientWidth,
+        preserved:
+          input === root.querySelector('input') &&
+          input === document.activeElement &&
+          input.selectionStart === 1 &&
+          input.selectionEnd === 4,
+      }
+    }
+    return { size, render, events }
+  }, './index.js')
+  const at = (width: number) => model.evaluate((m, width) => m.size(width), width)
+  const wide = await at(460)
+  expect(wide).toMatchObject({ y: 0, combined: 450, overflow: false, preserved: true })
+  expect(wide.availableRatio).toBeCloseTo(2, 2)
+  expect(await at(459)).toMatchObject({
+    width: 459,
+    second: 459,
+    gap: 10,
+    overflow: false,
+    preserved: true,
+  })
+  expect((await at(459.75)).gap).toBe(10)
+  const rtl = await model.evaluate(m => m.size(460, true))
+  expect(rtl.x).toBeGreaterThan(rtl.other)
+  expect(rtl.preserved).toBe(true)
+  await model.evaluate(m => m.render(620, 16))
+  expect(await at(460)).toMatchObject({ width: 460, second: 460, gap: 16, preserved: true })
+  await model.evaluate(m => m.render(240, 0))
+  const compact = await at(240)
+  expect(compact).toMatchObject({ y: 0, combined: 240, preserved: true, overflow: false })
+  expect(compact.availableRatio).toBeCloseTo(2, 2)
+  await model.evaluate(m => m.render(500))
+  expect((await at(320)).gap).toBeGreaterThan(0)
+  await page.keyboard.type('A')
+  expect(await model.evaluate(m => m.events)).toEqual([{ input: ['edit', 'МAя'] }])
+})
+
+test('nested stacks and independent type modifiers update without stale declarations', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '580px'
+    const host = createView<string>(root, () => {})
+    const render = (decorated: boolean) => {
+      const text: View<string> = { kind: 'text', text: '9 000' }
+      const price: View<string> = decorated
+        ? {
+            kind: 'styled',
+            style: {
+              layout: {
+                italic: true,
+                monospacedDigits: true,
+                strikethrough: true,
+                underline: true,
+                alignSelf: 'end',
+              },
+            },
+            body: text,
+          }
+        : text
+      host.update({
+        kind: 'styled',
+        style: { layout: { gap: 20 } },
+        body: {
+          kind: 'adaptiveStack',
+          breakpoint: 560,
+          children: [
+            { kind: 'adaptiveStack', breakpoint: 300, children: [price, { kind: 'text', text: 'Скидка' }] },
+            { kind: 'text', text: 'Описание'.repeat(30) },
+          ],
+        },
+      })
+    }
+    render(true)
+    return { render }
+  }, './index.js')
+  const price = page.getByText('9 000')
+  await expect(price).toHaveCSS('font-style', 'italic')
+  await expect(price).toHaveCSS('align-self', 'flex-end')
+  await expect(price).toHaveCSS('font-variant-numeric', 'tabular-nums')
+  await expect(price).toHaveCSS('text-decoration-line', /underline.*line-through|line-through.*underline/)
+  const geometry = () =>
+    page.locator('main').evaluate(root => {
+      const [first, second, last] = Array.from(root.querySelectorAll('p'), el => el.getBoundingClientRect())
+      return [first.top === second.top, first.top === last.top, root.scrollWidth <= root.clientWidth]
+    })
+  expect(await geometry()).toEqual([false, true, true])
+  await page.locator('main').evaluate(root => (root.style.width = '520px'))
+  expect(await geometry()).toEqual([true, false, true])
+  await model.evaluate(m => m.render(false))
+  await expect(price).toHaveCSS('font-style', 'normal')
+  await expect(price).toHaveCSS('font-variant-numeric', 'normal')
+  await expect(price).toHaveCSS('text-decoration-line', 'none')
+  expect(await price.evaluate(el => (el as HTMLElement).style.alignSelf)).toBe('')
+})

@@ -145,6 +145,10 @@ pub enum View<M> {
     Card {
         children: Vec<Self>,
     },
+    AdaptiveStack {
+        breakpoint: u16,
+        children: Vec<Self>,
+    },
     Divider {
         axis: crate::Axis,
     },
