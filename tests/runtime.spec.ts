@@ -946,6 +946,26 @@ test('only an explicit, matching same-origin Wasm preload changes the request mo
       hint.removeAttribute('crossorigin')
       hint.href = 'data:application/wasm;base64,AGFzbQEAAAA='
       await compileModule(hint.href)
+      hint.href = './index.js'
+      const ok = window.fetch
+      window.fetch = async (input, options) => {
+        const result = await ok(input, options)
+        if (options?.mode === 'no-cors') Object.defineProperty(result, 'type', { value: 'opaque' })
+        return result
+      }
+      await compileModule(hint.href)
+      window.fetch = async (input, options) => {
+        modes.push(new Request(input, options).mode)
+        return new Response(null, { status: 404 })
+      }
+      await compileModule(hint.href).then(
+        () => {
+          throw new Error('Expected a failed local request')
+        },
+        error => {
+          if (!String(error).includes('404')) throw error
+        },
+      )
       return modes
     } finally {
       window.fetch = fetch
@@ -953,7 +973,7 @@ test('only an explicit, matching same-origin Wasm preload changes the request mo
       other.remove()
     }
   }, './index.js')
-  expect(modes).toEqual(['cors', 'no-cors', 'cors', 'cors', 'cors', 'cors'])
+  expect(modes).toEqual(['cors', 'no-cors', 'cors', 'cors', 'cors', 'cors', 'no-cors', 'cors', 'no-cors'])
 })
 
 test('a prepared Wasm module loads once and creates independent stores even with a generic MIME type', async ({

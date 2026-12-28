@@ -20,7 +20,7 @@ export function wasmPaths({
   release = true,
   manifest = 'Cargo.toml',
   compact = false,
-  stackKiB = compact ? 256 : undefined,
+  stackKiB = compact === true ? 256 : undefined,
 } = {}) {
   const profile = release ? 'release' : 'dev'
   const args = ['--config', `profile.${profile}.trim-paths="all"`]

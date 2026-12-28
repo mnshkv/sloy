@@ -25,7 +25,10 @@ function preloaded(url: string | URL) {
 
 async function load(url: string | URL) {
   const local = preloaded(url)
-  const response = local ? await fetch(local, { mode: 'no-cors' }) : await fetch(url)
+  let response = local ? await fetch(local, { mode: 'no-cors' }) : await fetch(url)
+  // A local URL can redirect to a CORS-enabled asset host. Only retry
+  // a response whose body the preload mode made unreadable.
+  if (local && response.type === 'opaque') response = await fetch(local)
   if (!response.ok) throw new Error(`Ошибка загрузки ${url} (${response.status})`)
   return response
 }
