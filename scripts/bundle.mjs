@@ -187,9 +187,9 @@ function copySDK() {
   renameSync(join(dest, 'templates/app/package-lock.json'), join(dest, 'templates/app/npm-lock.json'))
   cpSync('packages/sloy/lib', join(dest, 'packages/sloy/lib'), { recursive: true })
   for (const file of references) cpSync(join('examples/catalog/dist', file), join(dest, file))
-  // The SDK guide moves up one directory in the standalone package.
   const guide = readFileSync(join(src, 'docs/SDK.md'), 'utf8')
-  writeFileSync(join(dest, 'README.md'), guide.replaceAll('](FRAMEWORK.md', '](docs/FRAMEWORK.md'))
+  // The SDK guide moves up one level. Its sibling guides stay under docs/.
+  writeFileSync(join(dest, 'README.md'), guide.replace(/\]\(([\w-]+\.md)(?=[#)])/g, '](docs/$1'))
   save(join(dest, 'package.json'), {
     name: 'sloy-sdk',
     version,
