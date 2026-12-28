@@ -50,7 +50,10 @@ function sdkContext({ version, themes }) {
     })),
     targets: launchModes,
     themes,
-    commands: { ui: ['node', 'scripts/sloy.mjs', 'agent', 'ui', '--json'] },
+    commands: {
+      ui: ['node', 'scripts/sloy.mjs', 'agent', 'ui', '--json'],
+      upgrade: ['node', 'scripts/sloy.mjs', 'upgrade', '<directory>', '--dry-run', '--json'],
+    },
     constraints: [
       '--compact несовместим с --shaders.',
       'add screen, add component и add modifier доступны в app.',

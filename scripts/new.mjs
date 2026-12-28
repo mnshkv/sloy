@@ -202,6 +202,7 @@ export function createApp(directory, options) {
       'agent-ui.mjs',
       'agent-check.mjs',
       'agent-test.mjs',
+      'sdk-version.mjs',
       'build.mjs',
       'size.mjs',
       'wasm-paths.mjs',

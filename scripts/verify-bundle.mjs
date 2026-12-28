@@ -58,6 +58,9 @@ function checkSDK(dir) {
   checkPackage(join(dir, 'packages/sloy/lib'))
   for (const path of [
     'AGENTS.md',
+    'scripts/upgrade.mjs',
+    'scripts/upgrade-files.mjs',
+    'scripts/upgrade-alpha5.json',
     'templates/app/agent-guide.md',
     'templates/app/records.md',
     'templates/app/forms.md',
@@ -78,6 +81,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/roles.js',
     'packages/sloy/lib/roles.d.ts',
     'templates/app/agent-check.mjs',
+    'templates/app/sdk-version.mjs',
     'templates/app/agent-test.mjs',
     'docs/MINIAPPS.md',
     'examples/mini-host/README.md',
@@ -546,6 +550,10 @@ function installCLI(file, version) {
     if (template === 'app') command('new', name)
     else command('create', name, '--template', template, ...(compact ? ['--compact'] : []))
     checkStarter(join(cwd, name))
+    const plan = JSON.parse(command('upgrade', name, '--dry-run', '--json'))
+    assert.equal(plan.toVersion, version)
+    assert.equal(plan.applied, false)
+    assert.deepEqual(plan.files, [])
     compare(join(cwd, name), join(workspace, name))
   }
   // Compare the portable ZIP CLI and the actual npm binary, then build a

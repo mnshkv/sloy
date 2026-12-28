@@ -3,8 +3,11 @@ import { copyFileSync, readFileSync } from 'node:fs'
 import { build } from 'vite'
 import { webTargets } from './web-targets.mjs'
 import { wasmPaths } from './wasm-paths.mjs'
+import { runtimeMismatch } from './sdk-version.mjs'
 
 const { sloy } = JSON.parse(readFileSync('package.json', 'utf8'))
+const mismatch = runtimeMismatch(process.cwd(), sloy?.version)
+if (mismatch) throw new Error(mismatch.code + ' · ' + mismatch.message)
 const mode = sloy?.target === undefined ? 'pwa' : sloy.target
 if (!['pwa', 'web', 'embedded'].includes(mode))
   throw new Error('Выберите sloy.target pwa, web или embedded')

@@ -24,6 +24,9 @@ function fixture(t, cargo, tsc) {
     }),
   )
   write('Cargo.toml', '')
+  for (const name of ['ui', 'sloy']) mkdirSync(join(dir, 'vendor', name), { recursive: true })
+  write('vendor/ui/package.json', '{"name":"@sloy/ui","version":"test"}')
+  write('vendor/sloy/Cargo.toml', '[package]\nname = "sloy"\nversion = "test"\n')
   write('tsconfig.json', '{}')
   const bin = join(dir, 'bin')
   mkdirSync(bin)
@@ -83,6 +86,20 @@ function fixture(t, cargo, tsc) {
   }
   return { dir, write, run, runTests }
 }
+
+test('reject mixed Rust, UI and installed dependency versions before compilation', t => {
+  const { dir, write, run } = fixture(t)
+  const installed = 'node_modules/@sloy/ui/package.json'
+  mkdirSync(join(dir, 'node_modules/@sloy/ui'), { recursive: true })
+  for (const path of [installed, 'vendor/ui/package.json', 'vendor/sloy/Cargo.toml']) {
+    write(path, '{"name":"@sloy/ui","version":"stale-user-value"}')
+    const result = run()
+    assert.equal(result.ok, false)
+    assert.equal(result.diagnostics[0].code, 'SLOY_VERSION_MISMATCH')
+    assert.equal(result.diagnostics[0].file, path)
+    assert(!JSON.stringify(result).includes('stale-user-value'))
+  }
+})
 
 test('reject a missing or unrelated project before spawning any compiler', async t => {
   const { dir, write } = fixture(t)

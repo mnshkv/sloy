@@ -3,6 +3,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { testReport } from './agent-test.mjs'
+import { runtimeMismatch } from './sdk-version.mjs'
 
 // Each compiler gets its own budget, even if the other fails very noisily.
 const MAX_DIAGNOSTICS = 24
@@ -287,20 +288,28 @@ export async function checkProject(directory = process.cwd(), { testFilter } = {
     /* outside a generated project */
   }
   const project = manifest?.sloy
-  const results =
-    typeof project?.version === 'string' &&
-    project.version &&
-    typeof project.template === 'string' &&
-    project.template &&
-    typeof manifest.dependencies?.['@sloy/ui'] === 'string'
-      ? testFilter === undefined
-        ? await Promise.all([cargo(root), typescript(root)])
-        : [await cargo(root, testFilter)]
-      : [
-          problem('project', 'NOT_SLOY_PROJECT', 'Откройте корневой каталог приложения Sloy.', {
-            file: 'package.json',
-          }),
-        ]
+  let results
+  if (
+    typeof project?.version !== 'string' ||
+    !project.version ||
+    typeof project.template !== 'string' ||
+    !project.template ||
+    typeof manifest.dependencies?.['@sloy/ui'] !== 'string'
+  ) {
+    results = [
+      problem('project', 'NOT_SLOY_PROJECT', 'Откройте корневой каталог приложения Sloy.', {
+        file: 'package.json',
+      }),
+    ]
+  } else {
+    const mismatch = runtimeMismatch(root, project.version, { installed: testFilter === undefined })
+    if (mismatch) results = [problem('project', mismatch.code, mismatch.message, { file: mismatch.file })]
+    else
+      results =
+        testFilter === undefined
+          ? await Promise.all([cargo(root), typescript(root)])
+          : [await cargo(root, testFilter)]
+  }
   const checks = results.map(result => result.check)
   return {
     ok: checks.every(check => check.ok),

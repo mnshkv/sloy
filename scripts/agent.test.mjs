@@ -41,6 +41,14 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
   )
   assert.deepEqual(Object.keys(sdk.targets).sort(), [...targets].sort())
   assert.deepEqual(sdk.themes, themes)
+  assert.deepEqual(sdk.commands.upgrade, [
+    'node',
+    'scripts/sloy.mjs',
+    'upgrade',
+    '<directory>',
+    '--dry-run',
+    '--json',
+  ])
   for (const [verb, template] of [
     ['new', 'app'],
     ['create', 'stack'],

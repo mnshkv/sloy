@@ -18,6 +18,7 @@ const usage = `Sloy ${version}
   sloy add modifier <имя>
   sloy create <каталог> [--target pwa|web|embedded] [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
+  sloy upgrade <каталог> [--dry-run] [--rollback] [--json]
   sloy agent context [--json]
   sloy agent ui [поиск] [--kind view|modifier] [--profile full|page|stack|stack-images] [--limit 8] [--json]
   sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
@@ -35,7 +36,8 @@ new создаёт чистый проект app. create по умолчанию
 --compact --stack создаёт проект с навигацией на @sloy/ui/stack.
 Оба варианта --compact работают без --shaders.
 --shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
-Для new, create и add доступны --dry-run без записи файлов и --json.
+Для new, create, add и upgrade доступны --dry-run без записи в проект и --json.
+upgrade обновляет библиотеки и инструменты проекта. --rollback возвращает предыдущий комплект.
 В созданном проекте начните с node agent.mjs context --json, затем выполните npm ci.`
 
 function create(args, fallback = 'stack') {
@@ -157,6 +159,7 @@ function run() {
   if (['-v', '--version', 'version'].includes(command)) return console.log(version)
   if (command === 'agent') return runAgent(args, { root, version, themes })
   if (command === 'new') return create(args, 'app')
+  if (command === 'upgrade') return import('./upgrade.mjs').then(({ upgrade }) => upgrade(args))
   if (command === 'add') return console.log(add(args))
   if (command === 'create') return create(args)
   if (command === 'doctor' && (!args.length || (args.length === 1 && args[0] === '--json')))
