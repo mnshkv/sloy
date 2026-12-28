@@ -299,6 +299,8 @@ enum Selector<'a> {
     Id,
     #[cfg(feature = "extended-ui")]
     Action(Option<&'a str>),
+    #[cfg(feature = "extended-ui")]
+    ToolbarAction,
 }
 
 impl<'a> Target<'a> {
@@ -330,6 +332,14 @@ impl<'a> Target<'a> {
         Self {
             label: id,
             selector: Selector::Action(Some(key)),
+        }
+    }
+    /// Select the toolbar presentation even when rows share the same command.
+    #[cfg(feature = "extended-ui")]
+    pub fn toolbar_action(id: &'a str) -> Self {
+        Self {
+            label: id,
+            selector: Selector::ToolbarAction,
         }
     }
 }
@@ -384,6 +394,9 @@ pub struct ControlRange {
 pub struct ActionInfo<'a> {
     pub id: &'a str,
     pub destructive: bool,
+    /// The requested toolbar placement. Actual overflow depends on layout.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placement: Option<crate::Placement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub swipe: Option<crate::SwipeEdge>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -477,7 +490,7 @@ impl<A: Application> TestApp<A> {
             .scene
             .as_ref()
             .ok_or_else(|| format!("{at}: No active scene"))?;
-        Ok(controls::list(scene))
+        controls::list(scene).map_err(|message| format!("{at}: {message}"))
     }
 
     /// Read an active control by label, key or test ID.

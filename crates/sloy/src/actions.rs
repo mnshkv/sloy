@@ -1,5 +1,5 @@
 //! An action describes one model event, regardless of how a user invokes it.
-use crate::{Placement, Symbol, ToolbarItem, View};
+use crate::{MenuAction, Placement, Symbol, ToolbarItem, View};
 use serde::Serialize;
 
 wire_enum! {
@@ -118,6 +118,21 @@ impl<M> ActionItem<M> {
     pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
         self.shortcut = Some(shortcut);
         self
+    }
+
+    /// Reuse this command in a standalone View::menu. Keep the binding,
+    /// ID, shortcut and state. Swipe edges only apply to decorated rows.
+    pub fn menu_item(self) -> MenuAction<M> {
+        MenuAction {
+            id: Some(self.id),
+            label: self.label,
+            on: self.on,
+            shortcut: self.shortcut,
+            symbol: self.symbol,
+            selected: self.selected,
+            disabled: self.disabled,
+            destructive: self.destructive,
+        }
     }
 
     /// Use the same command in the adaptive page toolbar. A command without
@@ -258,6 +273,23 @@ mod tests {
             })
         );
         assert_eq!(frame["toolbar"][1]["menuOnly"], true);
+        let menu = View::menu(
+            "Menu",
+            [
+                pin().swipe(SwipeEdge::Leading).menu_item(),
+                MenuAction::new("Legacy", Msg(8)),
+            ],
+        )
+        .map(|Msg(n)| n);
+        let frame = to_value(menu).unwrap();
+        assert_eq!(
+            frame["items"][0],
+            json!({
+                "id":"pin","label":"Pin","symbol":{"icon":"pin"},"on":3,"selected":false,
+                "shortcut":{"key":"p","shift":true}
+            })
+        );
+        assert_eq!(frame["items"][1], json!({"label":"Legacy","on":8}));
     }
 
     #[derive(Default)]
@@ -298,7 +330,15 @@ mod tests {
                     .test_id(format!("item.{key}"))
                     .disabled(key == "c")
             });
-            let scene: Scene<_> = Page::new("Inbox", View::list(rows))
+            let menu = View::menu(
+                "Options",
+                [
+                    ActionItem::new("sort", "Sort", "menu-sort".into()).menu_item(),
+                    MenuAction::new("Legacy", "legacy".into()),
+                ],
+            )
+            .key("options");
+            let scene: Scene<_> = Page::new("Inbox", View::list(rows.into_iter().chain([menu])))
                 .toolbar([
                     ActionItem::new("sort", "Sort", "sort".into()).toolbar(Placement::Primary)
                 ])
@@ -325,7 +365,8 @@ mod tests {
         let mut app = TestApp::<Inbox>::start()?;
         let items = app.controls()?;
         let actions = items.iter().filter_map(|c| c.action).collect::<Vec<_>>();
-        assert_eq!(actions.len(), 7);
+        assert_eq!(actions.len(), 8);
+        assert_eq!(actions[0].placement, Some(Placement::Primary));
         assert_eq!(actions[1].swipe, Some(SwipeEdge::Leading));
         assert_eq!(actions[1].shortcut, Some(Shortcut::primary('p').alt()));
         assert!(actions[2].destructive);
@@ -355,12 +396,22 @@ mod tests {
         assert_eq!(app.control(pin)?.pressed, Some(true));
         app.tap(pin)?;
         app.tap(Target::id("item.a"))?;
-        app.tap(Target::action("sort"))?;
+        assert!(app.tap(Target::action("sort")).is_err());
+        assert!(app.tap(Target::toolbar_action("pin")).is_err());
+        app.tap(Target::action_in("options", "sort"))?;
+        app.tap(Target::toolbar_action("sort"))?;
         assert!(app.tap(pin).is_err());
         app.tap(Target::action("title"))?;
         assert_eq!(
             app.model().0,
-            ["secret-a", "secret-a", "open-a", "sort", "title"]
+            [
+                "secret-a",
+                "secret-a",
+                "open-a",
+                "menu-sort",
+                "sort",
+                "title"
+            ]
         );
         Ok(())
     }

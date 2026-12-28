@@ -132,6 +132,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'api', 'app.tap']).example, 'docs/forms.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'ActionItem::new']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Target::action_in']).example, 'docs/actions.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'Target::toolbar_action']).example, 'docs/actions.md')
     }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])

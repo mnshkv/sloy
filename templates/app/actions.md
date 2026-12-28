@@ -81,6 +81,10 @@ fn route_actions() -> AppResult {
     assert_eq!(app.control(pin)?.pressed, Some(false));
     app.tap(pin)?;
     assert_eq!(app.control(pin)?.pressed, Some(true));
+    let tool = Target::toolbar_action("pin");
+    assert_eq!(app.control(tool)?.pressed, Some(true));
+    app.tap(tool)?;
+    assert_eq!(app.control(pin)?.pressed, Some(false));
     let remove = Target::action("remove");
     assert!(app.control(remove)?.action.unwrap().destructive);
     app.tap(remove)?;
@@ -108,4 +112,6 @@ fn route_actions() -> AppResult {
 - Два соседних вызова `.context_menu(...)` и `.swipe_actions(...)` объединяют команды в порядке объявления. Последняя подпись называет меню. Чтобы добавить действие на один край, используйте `.swipe(...)` на самом `ActionItem`.
 - Свайп открывает кнопки. Для запуска требуется нажатие. Если места мало, все команды остаются в меню. Флаг `.destructive()` задаёт оформление. Условия выполнения и подтверждение задаёт модель.
 - `.toolbar(...)` переносит команду на адаптивную панель. Без значка команда попадает в «Ещё». Если сообщение не реализует `Clone`, создавайте команду функцией и вызывайте её для каждой позиции.
+- Для отдельной кнопки меню используйте `View::menu("Ещё", [pin.clone().menu_item()])`. В тесте можно отличить команду панели через `Target::toolbar_action("pin")`, даже когда у строки и у панели одинаковый идентификатор.
 - Для проверки сигнатур выполните `node agent.mjs api ActionItem --json` и `node agent.mjs ui swipeActions --json`. `TestApp` проверяет привязки. Движение пальца, фокус и раскладку панели проверяйте отдельно в браузере.
+- Если `app.controls()?` сообщает об ошибке, проверьте пустые подписи и идентификаторы, повторы ID в одной группе и символ в `Shortcut::primary`. Та же проверка выполняется перед отправкой действия через `app.tap(...)`.

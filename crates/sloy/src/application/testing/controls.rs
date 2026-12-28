@@ -4,6 +4,8 @@
 use super::ActionInfo;
 use super::{ControlInfo, ControlKind as Kind, ControlRange, Selector, Target};
 use crate::{Page, Scene, View};
+#[cfg(feature = "extended-ui")]
+use std::collections::HashSet;
 
 impl Kind {
     fn name(self) -> &'static str {
@@ -136,19 +138,30 @@ struct Walk<'a, 'q, 'v, M> {
     key: Option<&'q str>,
     test_id: Option<&'a str>,
     disabled: bool,
+    error: Option<String>,
     visit: &'v mut dyn FnMut(ControlInfo<'a>, Binding<'a, M>),
 }
 
-pub(super) fn list<M>(scene: &Scene<M>) -> Vec<ControlInfo<'_>> {
-    let mut controls = Vec::new();
-    Walk {
-        key: None,
+fn project<'a, M>(
+    scene: &'a Scene<M>,
+    key: Option<&str>,
+    mut visit: impl FnMut(ControlInfo<'a>, Binding<'a, M>),
+) -> Result<(), String> {
+    let mut walk = Walk {
+        key,
         test_id: None,
         disabled: false,
-        visit: &mut |info, _| controls.push(info),
-    }
-    .scene(scene);
-    controls
+        error: None,
+        visit: &mut visit,
+    };
+    walk.scene(scene);
+    walk.error.map_or(Ok(()), Err)
+}
+
+pub(super) fn list<M>(scene: &Scene<M>) -> Result<Vec<ControlInfo<'_>>, String> {
+    let mut controls = Vec::new();
+    project(scene, None, |info, _| controls.push(info))?;
+    Ok(controls)
 }
 
 pub(super) fn find<'a, M>(
@@ -166,40 +179,38 @@ pub(super) fn find<'a, M>(
         _ => None,
     };
     let mut seen_id = false;
-    Walk {
-        key,
-        test_id: None,
-        disabled: false,
-        visit: &mut |info, binding| {
-            let name = match target.selector {
-                Selector::Id => {
-                    let Some(id) = info.test_id else { return };
-                    // Enforce uniqueness even if another control has a different kind.
-                    if id == target.label {
-                        ambiguous |= seen_id;
-                        seen_id = true;
-                    }
-                    id
+    project(scene, key, |info, binding| {
+        let name = match target.selector {
+            Selector::Id => {
+                let Some(id) = info.test_id else { return };
+                // Enforce uniqueness even if another control has a different kind.
+                if id == target.label {
+                    ambiguous |= seen_id;
+                    seen_id = true;
                 }
-                #[cfg(feature = "extended-ui")]
-                Selector::Action(_) => {
-                    let Some(action) = info.action else { return };
-                    action.id
+                id
+            }
+            #[cfg(feature = "extended-ui")]
+            Selector::Action(_) | Selector::ToolbarAction => {
+                let Some(action) = info.action else { return };
+                if matches!(target.selector, Selector::ToolbarAction) && action.placement.is_none()
+                {
+                    return;
                 }
-                _ => info.label,
-            };
-            if kind.is_some_and(|filter| filter != info.kind) {
-                return;
+                action.id
             }
-            if name == target.label {
-                ambiguous |= matched.is_some();
-                matched = Some((binding, !info.enabled));
-            } else if examples.len() < 6 && name.len() <= 128 {
-                examples.push(name);
-            }
-        },
-    }
-    .scene(scene);
+            _ => info.label,
+        };
+        if kind.is_some_and(|filter| filter != info.kind) {
+            return;
+        }
+        if name == target.label {
+            ambiguous |= matched.is_some();
+            matched = Some((binding, !info.enabled));
+        } else if examples.len() < 6 && name.len() <= 128 {
+            examples.push(name);
+        }
+    })?;
     let what = kind.map_or("control", Kind::name);
     let name = target.label;
     let describe = || match target.selector {
@@ -209,13 +220,19 @@ pub(super) fn find<'a, M>(
         Selector::Action(Some(key)) => format!("action {name:?} under key {key:?}"),
         #[cfg(feature = "extended-ui")]
         Selector::Action(None) => format!("action {name:?}"),
+        #[cfg(feature = "extended-ui")]
+        Selector::ToolbarAction => format!("toolbar action {name:?}"),
         Selector::Label => format!("{what} {name:?}"),
     };
     if ambiguous {
         let hint = match target.selector {
             Selector::Id => "Use a unique View::test_id for each active control.",
             #[cfg(feature = "extended-ui")]
-            Selector::Action(_) => "Use Target::action_in with a unique view key and action ID.",
+            Selector::Action(_) => {
+                "Use Target::action_in with a unique view key or Target::toolbar_action for a toolbar command."
+            }
+            #[cfg(feature = "extended-ui")]
+            Selector::ToolbarAction => "Use a unique action ID in each active toolbar.",
             _ => "Use Target::within with a unique view key.",
         };
         return Err(format!("Ambiguous {}. {hint}", describe()));
@@ -225,7 +242,7 @@ pub(super) fn find<'a, M>(
             let available = match target.selector {
                 Selector::Id => "test IDs",
                 #[cfg(feature = "extended-ui")]
-                Selector::Action(_) => "action IDs",
+                Selector::Action(_) | Selector::ToolbarAction => "action IDs",
                 _ => "labels",
             };
             Err(format!(
@@ -239,6 +256,35 @@ pub(super) fn find<'a, M>(
 }
 
 impl<'a, M> Walk<'a, '_, '_, M> {
+    // Reject exactly the invalid command groups that would fail to render.
+    // Scope uniqueness to one presentation, not to the entire view tree.
+    #[cfg(feature = "extended-ui")]
+    fn action(
+        &mut self,
+        ids: &mut HashSet<&'a str>,
+        label: &'a str,
+        on: &'a M,
+        selected: Option<bool>,
+        disabled: bool,
+        info: ActionInfo<'a>,
+    ) {
+        if self.error.is_some() {
+            return;
+        }
+        if info.id.trim().is_empty() || label.trim().is_empty() {
+            self.error = Some("An action requires an ID and a label".into());
+        } else if !ids.insert(info.id) {
+            self.error = Some(format!("Duplicate action ID: {}", info.id));
+        } else if info.shortcut.is_some_and(|s| !s.key.is_alphanumeric()) {
+            self.error = Some(format!(
+                "Action {:?} requires a letter or digit for its shortcut",
+                info.id
+            ));
+        } else {
+            self.candidate(label, Binding::Action(on, selected, info), disabled);
+        }
+    }
+
     fn candidate(&mut self, label: &'a str, binding: Binding<'a, M>, disabled: bool) {
         if self.key.is_some() {
             return;
@@ -358,6 +404,8 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         self.page(stack.current());
     }
     fn page(&mut self, page: &'a Page<M>) {
+        #[cfg(feature = "extended-ui")]
+        let mut ids = HashSet::new();
         if let Some(search) = &page.search {
             self.field(&search.label, &search.on, search.submit.as_ref());
         }
@@ -368,19 +416,19 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             }
             #[cfg(feature = "extended-ui")]
             if let Some(id) = &item.id {
-                self.candidate(
+                self.action(
+                    &mut ids,
                     &item.label,
-                    Binding::Action(
-                        &item.on,
-                        item.selected,
-                        ActionInfo {
-                            id,
-                            destructive: item.destructive,
-                            swipe: None,
-                            shortcut: item.shortcut,
-                        },
-                    ),
+                    &item.on,
+                    item.selected,
                     item.disabled,
+                    ActionInfo {
+                        id,
+                        destructive: item.destructive,
+                        placement: Some(item.placement),
+                        swipe: None,
+                        shortcut: item.shortcut,
+                    },
                 );
                 continue;
             }
@@ -424,26 +472,57 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             #[cfg(feature = "extended-ui")]
             Transition { body, .. } => self.view(body),
             #[cfg(feature = "extended-ui")]
-            Actions { body, items, .. } => {
+            Menu { items, .. } => {
+                let outer = self.test_id.take();
+                let mut ids = HashSet::new();
+                for item in items {
+                    // Legacy menu choices have no stable ID. Keep the same
+                    // projection for them as in earlier SDKs.
+                    let Some(id) = &item.id else { continue };
+                    self.action(
+                        &mut ids,
+                        &item.label,
+                        &item.on,
+                        item.selected,
+                        item.disabled,
+                        ActionInfo {
+                            id,
+                            destructive: item.destructive,
+                            placement: None,
+                            swipe: None,
+                            shortcut: item.shortcut,
+                        },
+                    );
+                }
+                self.test_id = outer;
+            }
+            #[cfg(feature = "extended-ui")]
+            Actions { label, body, items } => {
+                if label.trim().is_empty() {
+                    self.error
+                        .get_or_insert_with(|| "An action group requires a label".into());
+                    return;
+                }
                 self.view(body);
                 // A test ID on the decorated control still names the control itself.
                 let outer = self.test_id.take();
                 let blocked =
                     matches!(body.as_ref(), Styled { style, .. } if style.disabled == Some(true));
+                let mut ids = HashSet::new();
                 for item in items {
-                    self.candidate(
+                    self.action(
+                        &mut ids,
                         &item.label,
-                        Binding::Action(
-                            &item.on,
-                            item.selected,
-                            ActionInfo {
-                                id: &item.id,
-                                destructive: item.destructive,
-                                swipe: item.swipe,
-                                shortcut: item.shortcut,
-                            },
-                        ),
+                        &item.on,
+                        item.selected,
                         blocked || item.disabled,
+                        ActionInfo {
+                            id: &item.id,
+                            destructive: item.destructive,
+                            placement: None,
+                            swipe: item.swipe,
+                            shortcut: item.shortcut,
+                        },
                     );
                 }
                 self.test_id = outer;

@@ -75,6 +75,7 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['долгое нажатие', 'View::context_menu'],
     ['SwiftUI.keyboardShortcut', 'ActionItem::shortcut'],
     ['панель действий', 'ActionItem::toolbar'],
+    ['Compose.DropdownMenuItem', 'ActionItem::menu_item'],
     ['Shortcut::alt', 'Shortcut::alt'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
@@ -123,6 +124,7 @@ test('actions are full-profile commands with typed receivers and stable TestApp 
   assert.equal(group.kind, 'modifier')
   assert.match(group.test.example, /Target::action_in\("trip", "pin"\)/)
   assert.equal(lookupUi({ root, query: 'toolbar' }).items[0].exampleType, 'Page<String>')
+  assert.match(lookupUi({ root, query: 'toolbar' }).items[0].test.example, /Target::toolbar_action/)
   for (const profile of ['page', 'stack', 'stack-images']) {
     const compact = lookupUi({ root, profile, query: 'swipeActions' })
     assert.deepEqual(compact.unavailable, { symbol: 'View::swipe_actions', profiles: ['full'] })
@@ -160,10 +162,18 @@ impl Application for Model {
         Ok(())
     }
     fn view(&self) -> Scene<String> {
-        Page::new("Test", match self.name.as_str() {
-            ${items.map(item => `"${item.symbol}" => ${item.example},`).join('\n')}
+        match self.name.as_str() {
+            ${items
+              .map(item => {
+                const page =
+                  item.exampleType === 'Page<String>'
+                    ? item.example
+                    : `Page::<String>::new("Test", ${item.example})`
+                return `"${item.symbol}" => (${page}).into(),`
+              })
+              .join('\n')}
             _ => unreachable!(),
-        }).into()
+        }
     }
 }
 ${items

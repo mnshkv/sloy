@@ -357,6 +357,8 @@ impl<M> View<M> {
                 items: items
                     .into_iter()
                     .map(|item| crate::MenuAction {
+                        id: item.id,
+                        shortcut: item.shortcut,
                         label: item.label,
                         on: f(item.on),
                         symbol: item.symbol,

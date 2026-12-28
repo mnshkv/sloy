@@ -32,7 +32,8 @@ export function editingTarget(target: EventTarget | null) {
 }
 
 export function checkShortcut(shortcut: Shortcut) {
-  if (!/^[\p{L}\p{N}]$/u.test(shortcut.key)) throw new TypeError('A shortcut requires one letter or digit')
+  if (!/^[\p{Alphabetic}\p{Number}]$/u.test(shortcut.key))
+    throw new TypeError('A shortcut requires one letter or digit')
 }
 
 /** Resolve from the nearest focused group. A blocked or ambiguous local

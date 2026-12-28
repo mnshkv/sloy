@@ -1,6 +1,56 @@
 use super::{Target, TestApp};
 use crate::prelude::*;
 
+#[cfg(feature = "extended-ui")]
+#[test]
+fn invalid_commands_reject_both_inventory_and_activation() {
+    let action = || ActionItem::new("pin", "Pin", "pin");
+    let row = || View::button("Item", "open");
+    for (page, message) in [
+        (
+            Page::new("Rows", row().context_menu(" ", [action()])),
+            "requires a label",
+        ),
+        (
+            Page::new(
+                "Rows",
+                row().context_menu("More", [ActionItem::new(" ", "Pin", "pin")]),
+            ),
+            "requires an ID",
+        ),
+        (
+            Page::new("Rows", row().context_menu("More", [action(), action()])),
+            "Duplicate action ID: pin",
+        ),
+        (
+            Page::new(
+                "Rows",
+                View::menu("More", [action().menu_item(), action().menu_item()]),
+            ),
+            "Duplicate action ID: pin",
+        ),
+        (
+            Page::new("Rows", row()).toolbar([
+                action().toolbar(Placement::Primary),
+                action().toolbar(Placement::Secondary),
+            ]),
+            "Duplicate action ID: pin",
+        ),
+        (
+            Page::new("Rows", row()).toolbar([action()
+                .shortcut(Shortcut::primary('!'))
+                .toolbar(Placement::Primary)]),
+            "letter or digit",
+        ),
+    ] {
+        let scene = Scene::from(page);
+        let error = super::controls::list(&scene).unwrap_err();
+        assert!(error.contains(message), "{error}");
+        let binding = super::controls::find(&scene, None, Target::action("pin"));
+        assert!(matches!(binding, Err(e) if e == error));
+    }
+}
+
 #[derive(Default)]
 struct Demo {
     saved: String,

@@ -435,6 +435,109 @@ test('shortcuts prefer localized letters and recognize shifted digits', async ({
   await model.evaluate(m => m.scene.dispose())
 })
 
+test('an anchored menu reuses a command among legacy items and takes precedence over its row', async ({
+  page,
+}) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Linux' }))
+  const model = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const events: string[] = []
+    const scene = createScene<string>(document.querySelector('main')!, e => {
+      if ('action' in e) events.push(e.action)
+    })
+    const render = (version: number, disabled = false) => {
+      const command = { id: 'pin', label: 'Pin', selected: true, shortcut: { key: 'k', shift: true } }
+      scene.update({
+        kind: 'page',
+        title: 'Inbox',
+        body: {
+          kind: 'actions',
+          label: 'Row options',
+          items: [{ ...command, on: 'parent' }],
+          body: {
+            kind: 'menu',
+            label: 'Sort',
+            items: [
+              { ...command, on: 'pin.' + version, disabled },
+              { label: 'Legacy', on: 'legacy.' + version },
+            ],
+          },
+        },
+      })
+    }
+    render(1)
+    return { scene, render, events }
+  }, './index.js')
+  const trigger = action(page, 'Sort')
+  await expect(trigger).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+K')
+  await trigger.focus()
+  expect(await chord(trigger)).toBe(true)
+  await trigger.tap()
+  const pin = page.getByRole('menuitemcheckbox', { name: 'Pin' })
+  await expect(pin).toHaveAttribute('data-sl-action', 'pin')
+  await expect(pin).toBeChecked()
+  await model.evaluate(m => m.render(2))
+  await pin.tap()
+  await trigger.press('ArrowDown')
+  await model.evaluate(m => m.render(3, true))
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(trigger).not.toHaveAttribute('aria-keyshortcuts', /.+/)
+  expect(await chord(trigger)).toBe(false)
+  await trigger.tap()
+  await expect(pin).toBeDisabled()
+  await page.getByRole('menuitem', { name: 'Legacy' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['pin.1', 'pin.2', 'legacy.3'])
+  await model.evaluate(m => m.scene.dispose())
+})
+
+test('invalid action identities or key bindings are rejected at the render boundary', async ({ page }) => {
+  const errors = await page.evaluate(async entry => {
+    const { createScene }: UI = await import(entry)
+    const item = { id: 'pin', label: 'Pin', on: 'pin' }
+    const body = { kind: 'text', text: 'A' } as const
+    const frames: Scene<string>[] = [
+      { kind: 'page', title: 'A', body: { kind: 'actions', label: ' ', items: [item], body } },
+      {
+        kind: 'page',
+        title: 'B',
+        body: { kind: 'actions', label: 'Menu', items: [{ ...item, id: ' ' }], body },
+      },
+      { kind: 'page', title: 'C', body: { kind: 'actions', label: 'Menu', items: [item, item], body } },
+      { kind: 'page', title: 'D', body: { kind: 'menu', label: 'Menu', items: [item, item] } },
+      {
+        kind: 'page',
+        title: 'E',
+        body: { kind: 'menu', label: 'Menu', items: [{ ...item, shortcut: { key: 'Shift' } }] },
+      },
+      {
+        kind: 'page',
+        title: 'F',
+        body,
+        toolbar: [item, item].map(i => ({ ...i, placement: 'primary', symbol: '+' })),
+      },
+    ]
+    return frames.map(frame => {
+      const scene = createScene<string>(document.querySelector('main')!, () => {})
+      try {
+        scene.update(frame)
+        return 'accepted'
+      } catch (e) {
+        return (e as Error).message
+      } finally {
+        scene.dispose()
+      }
+    })
+  }, './index.js')
+  expect(errors).toEqual([
+    'An action group requires a label',
+    'An action requires an ID and a label',
+    'Duplicate action ID: pin',
+    'Duplicate action ID: pin',
+    'A shortcut requires one letter or digit',
+    'Duplicate toolbar action: Pin',
+  ])
+})
+
 test('a page action retains its identity and current binding across toolbar, overflow and label changes', async ({
   page,
 }) => {

@@ -1,10 +1,13 @@
 import { h } from './dom.js'
 import { visibleTrigger } from './back.js'
+import { closeSwipe } from './gestures.js'
 import { menu, type Anchor, type Surface } from './surfaces.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
-import { activeScope, type Shortcut } from './shortcuts.js'
+import { activeScope, checkShortcut, runShortcut, shortcutText, type Shortcut } from './shortcuts.js'
 
 export type MenuAction<M> = {
+  id?: string
+  shortcut?: Shortcut
   label: string
   on: M
   symbol?: SymbolContent
@@ -13,11 +16,24 @@ export type MenuAction<M> = {
   destructive?: boolean
 }
 export type MenuView<M> = { kind: 'menu'; label: string; items: readonly MenuAction<M>[] }
-type Entry<M> = MenuAction<M> & { id?: string; shortcut?: Shortcut }
+
+function validate<M>(label: string, items: readonly MenuAction<M>[], contextual: boolean) {
+  if (contextual && !label.trim()) throw new TypeError('An action group requires a label')
+  let ids: Set<string> | undefined
+  for (const item of items) {
+    if (contextual || item.id !== undefined) {
+      if (!item.id?.trim() || !item.label.trim())
+        throw new TypeError('An action requires an ID and a label')
+      if (ids?.has(item.id)) throw new TypeError('Duplicate action ID: ' + item.id)
+      ;(ids ??= new Set()).add(item.id)
+    }
+    if (item.shortcut) checkShortcut(item.shortcut)
+  }
+}
 
 /** Never compare the opaque event payload. A retained command can change its
  * binding while a menu or swipe tray is visible. */
-export function presentationChanged<M>(old: Entry<M>, item: Entry<M>) {
+export function presentationChanged<M>(old: MenuAction<M>, item: MenuAction<M>) {
   return (
     old.id !== item.id ||
     old.label !== item.label ||
@@ -35,12 +51,26 @@ export function presentationChanged<M>(old: Entry<M>, item: Entry<M>) {
 }
 
 /** The button and secondary input methods use the same modal lifetime. */
-export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void) {
-  let label = ''
-  let items: readonly Entry<M>[] = []
+export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void, scope: HTMLElement = el) {
+  let label: string | undefined
+  let items: readonly MenuAction<M>[] = []
   let open: Surface | undefined
+  const invoke = (item: MenuAction<M>) => {
+    if (item.disabled || el.disabled || !activeScope(el)) return
+    closeSwipe()
+    send(item.on)
+  }
+  const keydown = (event: KeyboardEvent) => {
+    if (!event.metaKey && !event.ctrlKey) return
+    if (
+      scope !== el &&
+      (!(event.target instanceof Element) || event.target.closest('.sl-actions') !== scope)
+    )
+      return
+    runShortcut(event, items, invoke)
+  }
   const show = (anchor: Anchor = el) => {
-    if (open || !activeScope(el) || el.disabled) return
+    if (label === undefined || open || !activeScope(el) || el.disabled) return
     const owner = new MutationObserver(() => {
       if (!visibleTrigger(el)) open?.close()
     })
@@ -57,8 +87,7 @@ export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void) 
         danger: item.destructive,
         action: () => {
           const current = items[index]
-          if (activeScope(el) && !el.disabled && current && !current.disabled && current.id === item.id)
-            send(current.on)
+          if (current && current.id === item.id) invoke(current)
         },
       }
     })
@@ -85,19 +114,31 @@ export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void) 
   }
   return {
     show,
-    update(title: string, next: readonly Entry<M>[], blocked: boolean) {
-      if (
-        open &&
-        (blocked ||
-          label !== title ||
-          items.length !== next.length ||
-          items.some((old, i) => presentationChanged(old, next[i])))
-      )
-        open.close()
+    pick(id: string) {
+      const item = items.find(item => item.id === id)
+      if (item) invoke(item)
+    },
+    update(title: string, next: readonly MenuAction<M>[], blocked: boolean) {
+      const changed =
+        label !== title ||
+        items.length !== next.length ||
+        items.some((old, i) => presentationChanged(old, next[i]))
+      if (changed) validate(title, next, scope !== el)
+      if (open && (changed || blocked)) open.close()
       items = next
       label = title
       const disabled = blocked || !next.some(item => !item.disabled)
+      if (!changed && el.disabled === disabled) return false
       if (el.disabled !== disabled) el.disabled = disabled
+      const keys = items.flatMap(item =>
+        item.shortcut && !item.disabled ? [shortcutText(item.shortcut).aria] : [],
+      )
+      if (!disabled && keys.length) scope.setAttribute('aria-keyshortcuts', keys.join(' '))
+      else scope.removeAttribute('aria-keyshortcuts')
+      // Even disabled local bindings mask the corresponding page command.
+      if (items.some(item => item.shortcut)) scope.addEventListener('keydown', keydown)
+      else scope.removeEventListener('keydown', keydown)
+      return true
     },
   }
 }

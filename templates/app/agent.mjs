@@ -285,7 +285,9 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           context.files?.['docs/actions.md'] &&
           profile === 'full' &&
           total &&
-          /ActionItem|ActionInfo|Shortcut|SwipeEdge|Target::action|context_menu|swipe_actions/i.test(query)
+          /ActionItem|ActionInfo|Shortcut|SwipeEdge|Target::(?:toolbar_)?action|context_menu|swipe_actions/i.test(
+            query,
+          )
         )
           result.example = 'docs/actions.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'

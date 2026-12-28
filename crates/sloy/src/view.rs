@@ -64,6 +64,12 @@ pub enum DateMode {
 /// A command in an anchored menu. Use selected for checkable options.
 #[derive(Debug, Serialize)]
 pub struct MenuAction<M> {
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<crate::Shortcut>,
     pub label: String,
     pub on: M,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,6 +84,10 @@ pub struct MenuAction<M> {
 impl<M> MenuAction<M> {
     pub fn new(label: impl Into<String>, on: M) -> Self {
         Self {
+            #[cfg(feature = "extended-ui")]
+            id: None,
+            #[cfg(feature = "extended-ui")]
+            shortcut: None,
             label: label.into(),
             on,
             symbol: None,
