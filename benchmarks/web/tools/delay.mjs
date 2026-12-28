@@ -25,6 +25,38 @@ function* schedule() {
       for (const id of roundOrder(plan, round)) yield { round, engine, id }
 }
 
+// Startup is already recorded. Some browser processes publish resource entries
+// after the application reports ready. Wait for the expected entries only and
+// keep the last observation intact so replay still rejects incomplete samples.
+export async function resourceTimings(paths, timeline = performance, origin = location.origin) {
+  let resources
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 20))
+    resources = timeline
+      .getEntriesByType('resource')
+      .filter(e => new URL(e.name).origin === origin)
+      .map(({ name, startTime, responseEnd }) => ({
+        path: new URL(name).pathname,
+        startTime,
+        responseEnd,
+      }))
+    if (
+      paths.every(path => {
+        const e = resources.find(entry => entry.path === path)
+        return (
+          e &&
+          Number.isFinite(e.startTime) &&
+          Number.isFinite(e.responseEnd) &&
+          e.startTime >= 0 &&
+          e.responseEnd >= e.startTime
+        )
+      })
+    )
+      break
+  }
+  return resources
+}
+
 async function run() {
   const files = new Map(apps.map(id => [id, prepare(id)]))
   const builds = Object.fromEntries(
@@ -54,16 +86,8 @@ async function run() {
     try {
       browser = await launch(engine)
       const result = await visit(browser, server, plan, async (page, startup, requests) => {
-        const resources = await page.evaluate(() =>
-          performance
-            .getEntriesByType('resource')
-            .filter(e => new URL(e.name).origin === location.origin)
-            .map(({ name, startTime, responseEnd }) => ({
-              path: new URL(name).pathname,
-              startTime,
-              responseEnd,
-            })),
-        )
+        const paths = requests.map(r => r.path).filter(path => path !== '/index.html')
+        const resources = await page.evaluate(resourceTimings, paths)
         return { startup, requests, resources }
       })
       const renderer = engine === 'chromium-gpu' ? await checkHardware(browser) : undefined
@@ -104,8 +128,12 @@ export function replay(data) {
       if (path === '/index.html') continue
       const resource = resources.find(r => r.path === path)
       assert(
-        resource && Number.isFinite(resource.startTime) && resource.responseEnd >= resource.startTime,
-        path,
+        resource &&
+          Number.isFinite(resource.startTime) &&
+          Number.isFinite(resource.responseEnd) &&
+          resource.startTime >= 0 &&
+          resource.responseEnd >= resource.startTime,
+        `Invalid resource timing for ${path} in ${engine} ${id} round ${round + 1}: ${JSON.stringify(resource)}`,
       )
     }
   }
