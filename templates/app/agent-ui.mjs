@@ -53,7 +53,7 @@ const entries = {
     'Input',
   ],
   radio_group: [
-    'View::radio_group("Доставка", "local", [RadioOption::new("local", "Самовывоз").detail("Сегодня"), RadioOption::new("mail", "Почта").disabled(true)], "delivery".into())',
+    'View::radio_group("Доставка", "local", [RadioOption::new("local", "Самовывоз").detail("Сегодня"), RadioOption::new("courier", "Курьер"), RadioOption::new("mail", "Почта").disabled(true)], "delivery".into())',
     'RadioButton|RadioListTile|радиокнопки|выбор',
     'Input',
   ],
@@ -193,6 +193,31 @@ const entries = {
   read_only_editor: [document + '.read_only_editor(true)', 'только чтение'],
 }
 
+// The interaction targets the label and stable option key in this exact
+// expression. Only offer it when the vendored TestApp exposes the method.
+const interactions = {
+  button: 'app.tap("Готово")?;',
+  toggle_button: 'app.tap("Важное")?;',
+  navigation_link: 'app.tap("Настройки")?;',
+  field: 'app.fill("Имя", "Ирина")?;',
+  submit_field: 'app.submit("Запрос")?;',
+  form_field: 'app.fill("Почта", "hello@example.com")?;',
+  toggle: 'app.set_checked("Выполнено", true)?;',
+  switch: 'app.set_checked("Уведомления", false)?;',
+  text_editor: 'app.fill("Описание", "Новый текст")?;',
+  picker: 'app.choose("Период", "week")?;',
+  segmented: 'app.choose("Период", "week")?;',
+  radio_group: 'app.choose("Доставка", "courier")?;',
+  icon_button: 'app.tap("Поделиться")?;',
+  toggle_icon_button: 'app.tap("Избранное")?;',
+  filter_chips: 'app.set_checked("Горячее", true)?;',
+  empty_state: 'app.tap("Добавить")?;',
+  notice: 'app.tap("Повторить")?;',
+  destination: 'app.tap("Профиль")?;',
+  disclosure: 'app.set_checked("Подробнее", true)?;',
+  disabled: 'assert!(!app.control("Готово")?.enabled);',
+}
+
 // Profiles are determined from the installed declarations, including when
 // invoked from a newer SDK next to an older generated project.
 const replacements = {
@@ -230,14 +255,18 @@ function rank(name, aliases, term) {
   if (id.includes(term) || tags.some(tag => tag.includes(term))) return 4
   return Infinity
 }
-function members(root, profile, kind) {
+function members(root, profile, kind, application = false) {
   const result = new Map()
-  for (const item of scan(root, profile)) {
+  const declarations = scan(root, profile)
+  const methods = application && new Set(declarations.map(d => d.symbol))
+  for (const item of declarations) {
     if (!item.symbol.startsWith('View::') && item.symbol !== 'FormField::new') continue
     const type = /\((?:mut )?self[,)]/.test(item.signature) ? 'modifier' : 'view'
     if (kind && type !== kind) continue
     const name = item.symbol === 'FormField::new' ? 'form_field' : item.symbol.slice('View::'.length)
     const [example, aliases = '', events] = Object.hasOwn(entries, name) ? entries[name] : []
+    const test = methods && Object.hasOwn(interactions, name) && interactions[name]
+    const method = test && 'testing::TestApp::' + /app\.(\w+)\(/.exec(test)[1]
     result.set(name, {
       aliases,
       item: {
@@ -245,6 +274,7 @@ function members(root, profile, kind) {
         kind: type,
         ...(example && { example }),
         ...(events && { events: events.split(',') }),
+        ...(test && methods.has(method) && { test: { symbol: method, example: test } }),
       },
     })
   }
@@ -285,8 +315,8 @@ export function suggestUi(root, profile, diagnostics) {
   }
 }
 
-export function lookupUi({ root, profile = 'full', query = '', kind, limit }) {
-  const available = members(root, profile, kind)
+export function lookupUi({ root, profile = 'full', query = '', kind, limit, application = true }) {
+  const available = members(root, profile, kind, application && !!query)
   if (!query) {
     const list = type =>
       [...available.values()]

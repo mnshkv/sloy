@@ -151,6 +151,13 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert(ui.modifiers.includes('View::foreground'))
     assert.equal(ui.views.includes('View::radio_group'), profile === 'full')
     const choices = run(app, ['agent.mjs', 'ui', 'RadioButton'])
+    const recipe = choices.alternative ?? choices.items[0]
+    assert.equal(!!recipe.test, mount === 'mountApplication')
+    if (recipe.test) {
+      assert.equal(recipe.test.symbol, 'testing::TestApp::choose')
+      assert.match(recipe.test.example, /app\.choose\(/)
+      assert.match(choices.exampleContext.test, /TestApp::<Model>/)
+    }
     if (profile === 'full') {
       assert.deepEqual(choices.items[0].events, ['Input'])
       assert.match(choices.items[0].example, /RadioOption::new/)

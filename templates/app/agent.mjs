@@ -234,13 +234,22 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       const locate = item => ({ ...item, file: base + '/' + item.file })
       if (command === 'ui') {
         const { lookupUi } = await import('./agent-ui.mjs')
-        const matches = lookupUi({ root, profile, query, limit, kind: values.kind })
+        const matches = lookupUi({
+          root,
+          profile,
+          query,
+          limit,
+          kind: values.kind,
+          application: !config || context.project.mount === 'mountApplication',
+        })
         result = { ...result, profile, query, kind: values.kind, ...matches }
         if (matches.items) {
           result.items = matches.items.map(locate)
           if (matches.alternative) result.alternative = locate(matches.alternative)
           if (result.items.length || matches.alternative) {
             result.exampleContext = { imports: 'use sloy::prelude::*;', type: 'View<String>' }
+            if (result.items.some(item => item.test) || matches.alternative?.test)
+              result.exampleContext.test = 'let mut app = sloy::testing::TestApp::<Model>::start()?;'
           }
           if (matches.unavailable) {
             result.hint =
@@ -304,6 +313,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       const show = item => {
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
         if (item.example) console.log('let view: View<String> = ' + item.example + ';')
+        if (item.test) console.log(item.test.symbol + ' · ' + item.test.example)
       }
       if (result.exampleContext) console.log(result.exampleContext.imports)
       if (result.alternative) show(result.alternative)

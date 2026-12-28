@@ -59,9 +59,65 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   assert(!current.views.includes('View::card'))
   assert(current.views.includes('View::custom_card'))
   assert.equal(lookupUi({ root: tmp, query: 'карточка' }).total, 0)
+  const controls = join(tmp, 'application/testing.rs')
+  writeFileSync(controls, readFileSync(controls, 'utf8').replace('pub fn choose<', 'pub fn previous<'))
+  assert(!lookupUi({ root: tmp, query: 'RadioGroup' }).items[0].test)
+  assert(lookupUi({ root: tmp, query: 'button' }).items[0].test)
 })
 
-test('every agent UI example type-checks with only the selected Cargo features', t => {
+// Construct the precise View from the adjacent example, then exercise the
+// suggested TestApp call. Compilation alone would miss stale labels and keys.
+function exercise(items) {
+  return `
+#[derive(Default)]
+struct Model {
+    name: String,
+    events: Vec<UiEvent<String>>,
+}
+impl Application for Model {
+    type Action = String;
+    type Record = String;
+    fn start(&mut self, rows: Records<String>, _: &mut Context<Self>) -> AppResult {
+        self.name = rows.into_iter().next().unwrap().1;
+        Ok(())
+    }
+    fn update(&mut self, event: UiEvent<String>, _: &mut Context<Self>) -> AppResult {
+        self.events.push(event);
+        Ok(())
+    }
+    fn view(&self) -> Scene<String> {
+        Page::new("Test", match self.name.as_str() {
+            ${items.map(item => `"${item.symbol}" => ${item.example},`).join('\n')}
+            _ => unreachable!(),
+        }).into()
+    }
+}
+${items
+  .map(({ symbol, test, events }) => {
+    const method = test.symbol.split('::').at(-1)
+    const event = {
+      tap: 'Action',
+      submit: 'Action',
+      choose: 'Input',
+      fill: 'Input',
+      set_checked: 'Toggle',
+    }[method]
+    if (method !== 'control') assert(events.includes(event), symbol)
+    return `
+#[test]
+fn exercise_${symbol.split('::').at(-1)}() -> AppResult {
+    let ${event ? 'mut ' : ''}app = sloy::testing::TestApp::<Model>::launch(
+        vec![("example".into(), "${symbol}".into())], Environment::default(),
+    )?;
+    ${test.example}
+    assert!(matches!(app.model().events.as_slice(), [${event ? 'UiEvent::' + event + '(..)' : ''}]));
+    Ok(())
+}`
+  })
+  .join('\n')}`
+}
+
+test('all agent UI expressions and TestApp examples run with only the selected Cargo features', t => {
   const dir = mkdtempSync(join(tmpdir(), 'Sloy UI examples '))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const template = resolve(root, '../../../templates/app')
@@ -83,14 +139,21 @@ test('every agent UI example type-checks with only the selected Cargo features',
     const { views, modifiers } = lookupUi({ root, profile })
     assert(views.includes('View::card') && modifiers.includes('View::modifier'))
     const examples = ['use sloy::prelude::*;', 'pub fn check() {']
+    const cases = []
     for (const symbol of [...views, ...modifiers]) {
       const item = lookupUi({ root, profile, query: symbol }).items[0]
       assert.equal(item?.symbol, symbol)
       assert.equal(item.kind, views.includes(symbol) ? 'view' : 'modifier')
       assert(item.example, symbol + ' has no example')
+      if (item.test) cases.push(item)
       examples.push('// ' + symbol, 'let _: View<String> = ' + item.example + ';')
     }
     examples.push('}')
+    if (profile === 'page') assert.equal(cases.length, 0)
+    else {
+      assert(cases.length >= (profile === 'full' ? 20 : 9))
+      examples.push(exercise(cases))
+    }
     if (profile === 'full') {
       const guide = readFileSync(resolve(root, '../../../docs/COMPONENTS.md'), 'utf8')
       const snippets = [...guide.matchAll(/\x60{3}rust\n(use sloy[^]*?)\n\x60{3}/g)]
@@ -105,7 +168,8 @@ test('every agent UI example type-checks with only the selected Cargo features',
       process.execPath,
       [
         resolve(root, '../../../scripts/rust.mjs'),
-        'check',
+        'test',
+        '--lib',
         '--locked',
         '--manifest-path',
         join(dir, 'Cargo.toml'),
