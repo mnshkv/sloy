@@ -68,7 +68,8 @@ export class EditorPages {
     this.reconcile()
     queueMicrotask(() => {
       if (this.disposed) return
-      const scroll = root.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? root.parentElement
+      const scroll =
+        root.closest<HTMLElement>('.sl-page-scroll,.sl-page-overlay,.sl-sheet-body') ?? root.parentElement
       if (!scroll) return
       this.scroll = scroll
       this.ready = true

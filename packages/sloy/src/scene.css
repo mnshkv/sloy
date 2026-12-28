@@ -24,13 +24,18 @@
 /* Keep content clear of the status strip even without a toolbar. */
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] {
   padding-block: 0;
-  padding-inline-end: var(--sl-page-edge, var(--sl-rail-width));
+  padding-right: var(--sl-page-edge, var(--sl-rail-width));
 }
 :root[data-sl-window-side='left'] .sl-page[data-bar='vertical'] {
-  grid-template: 'bar body' minmax(0, 1fr) / auto minmax(0, 1fr);
-  padding-inline: var(--sl-page-edge, var(--sl-rail-width)) max(12px, env(safe-area-inset-right));
+  padding-left: var(--sl-page-edge, var(--sl-rail-width));
+  padding-right: max(12px, env(safe-area-inset-right));
 }
-:root[data-sl-side-bar] .sl-page[data-bar='vertical'] .sl-page-scroll {
+/* The status strip follows the physical window, even in RTL content. */
+:root[data-sl-window-side='left'] .sl-page[data-bar='vertical']:dir(ltr),
+:root[data-sl-side-bar]:not([data-sl-window-side='left']) .sl-page[data-bar='vertical']:dir(rtl) {
+  grid-template: 'bar body' minmax(0, 1fr) / auto minmax(0, 1fr);
+}
+:root[data-sl-side-bar] .sl-page[data-bar='vertical'] :is(.sl-page-scroll, .sl-page-overlay) {
   padding-top: 12px;
 }
 /* Sharing the same bounded grid cell keeps overlays clear of both
@@ -47,6 +52,10 @@
   min-width: 0;
   min-height: 0;
 }
+.sl-page-scroll {
+  /* Even a positioned row with a high z-index belongs below page controls. */
+  isolation: isolate;
+}
 .sl-page-overlay {
   display: flex;
   align-items: safe center;
@@ -57,6 +66,10 @@
 }
 .sl-page-overlay > * {
   pointer-events: auto;
+}
+/* Window rows are absolute and contribute no intrinsic width. */
+.sl-page-overlay > :has(.sl-window) {
+  width: min(100%, 650px);
 }
 .sl-page-scroll:has(> .sl-search:not([hidden])) {
   scroll-padding-top: 70px;

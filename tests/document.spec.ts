@@ -337,6 +337,28 @@ test('long documents keep the caret and native copy across unmounted paragraphs'
   await model.evaluate(({ host }) => host.dispose())
 })
 
+test('overlay editors window long documents against their own scrollport', async ({ page }) => {
+  const model = await setup(page, [])
+  await model.evaluate(({ host, frame }) => {
+    if (frame.kind !== 'page' || frame.body.kind !== 'documentEditor') throw Error('Unexpected test page')
+    const blocks = Array.from({ length: 1000 }, (_, i) => ({
+      id: 'p' + i,
+      style: 'paragraph' as const,
+      text: 'Строка ' + i,
+    }))
+    host.update({ ...frame, body: { kind: 'text', text: 'Список' }, overlay: { ...frame.body, blocks } })
+  })
+  const layer = page.locator('.sl-page-overlay')
+  await expect(editor(page).locator('[data-block=p4]')).toBeInViewport()
+  expect(await rows(page).count()).toBeLessThan(128)
+  await layer.evaluate(el => (el.scrollTop = el.scrollHeight))
+  await expect(editor(page).locator('[data-block=p995]')).toBeInViewport()
+  await expect(editor(page).locator('[data-block=p4]')).toHaveCount(0)
+  expect(await rows(page).count()).toBeLessThan(128)
+  await expect(page.locator('.sl-page-scroll')).toHaveJSProperty('scrollTop', 0)
+  await model.evaluate(({ host }) => host.dispose())
+})
+
 test('repeated paragraph breaks split a live page and join again without rebuilding distant rows', async ({
   page,
 }) => {

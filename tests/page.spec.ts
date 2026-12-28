@@ -41,6 +41,7 @@ test('a nonmodal overlay preserves the focused body, scroll and actions across u
         field.focus()
         field.setSelectionRange(1, 3)
         const scroll = root.querySelector<HTMLElement>('.sl-page-scroll')!
+        root.querySelector<HTMLElement>('.sl-page-body')!.style.cssText = 'position:relative; z-index:9999'
         show('one')
         show('two')
         return { host, show, field, scroll, actions }
@@ -74,6 +75,57 @@ test('a nonmodal overlay preserves the focused body, scroll and actions across u
     await expect(page.locator('main')).toBeEmpty()
     await model.dispose()
   }
+})
+
+test('an untitled windowed list in a layer receives the available width and its own scroll', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(
+    async entry => {
+      const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+      const events: string[] = []
+      const host = createScene<string>(document.querySelector('main')!, e => {
+        if ('action' in e) events.push(e.action)
+      })
+      const show = (key: string) =>
+        host.update({
+          kind: 'page',
+          title: 'Список',
+          body: { kind: 'text', text: 'Детали' },
+          overlay: {
+            kind: 'keyed',
+            key,
+            body: {
+              kind: 'section',
+              title: '',
+              rowHeight: 56,
+              children: Array.from({ length: 1000 }, (_, i) => ({
+                kind: 'button',
+                text: 'Выбрать ' + i,
+                on: String(i),
+              })),
+            },
+          },
+        })
+      show('one')
+      return { host, events, show }
+    },
+    await loadProfile(page, true),
+  )
+  const layer = page.locator('.sl-page-overlay')
+  await expect(action(layer, 'Выбрать 0')).toBeInViewport()
+  expect((await action(layer, 'Выбрать 0').boundingBox())!.width).toBeGreaterThan(200)
+  await layer.evaluate(el => (el.scrollTop = el.scrollHeight))
+  await action(layer, 'Выбрать 999').tap()
+  expect(await layer.locator('.sl-window-row').count()).toBeLessThan(48)
+  expect(await model.evaluate(m => m.events)).toEqual(['999'])
+  await expect(page.locator('.sl-page-scroll')).toHaveJSProperty('scrollTop', 0)
+  await model.evaluate(m => m.show('one'))
+  await expect(action(layer, 'Выбрать 999')).toBeInViewport()
+  await model.evaluate(m => m.show('two'))
+  await expect(action(layer, 'Выбрать 0')).toBeInViewport()
+  await expect(layer).toHaveJSProperty('scrollTop', 0)
+  await model.evaluate(m => m.host.dispose())
 })
 
 async function loadProfile(page: Page, compact: boolean) {

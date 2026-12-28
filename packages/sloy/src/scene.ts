@@ -257,10 +257,10 @@ function pageTools<M>(
     // Tab and a pointer down may move focus to a command before its click.
     // Keep the same slots under the finger until the action runs.
     if (editing && (bar.el.contains(active) || bar.menuOpen)) return
-    if (active?.closest('.sl-document-host')) overlayEditor = !!active.closest('.sl-page-overlay')
+    const local = active && el.contains(active)
+    if (local && active.closest('.sl-document-host')) overlayEditor = !!active.closest('.sl-page-overlay')
     const next =
-      !!active &&
-      el.contains(active) &&
+      !!local &&
       active.matches(
         'input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password]):not([readonly]), textarea:not([readonly]), [contenteditable=true]',
       )
@@ -293,8 +293,12 @@ function pageTools<M>(
         if (items.some(t => t.collapsedOnly)) updateBar()
       }
     },
+    overlayChanged() {
+      overlayEditor = false
+      // Removing a focused element doesn't always deliver a blur event.
+      updateEditing()
+    },
     update(next: Tool<M>[]) {
-      if (overlayEditor && !overlay()) overlayEditor = false
       items = next
       editingTools = items.some(t => t.whenEditing !== undefined)
       if (items.length || controls.length) updateBar()
@@ -311,13 +315,18 @@ function pageTools<M>(
 
 const fullPage = { createView, pageTools }
 
+function destinationKey<M>(view: View<M>) {
+  const body = view.kind === 'transition' ? view.body : view
+  return body.kind === 'keyed' ? body.key : undefined
+}
+
 function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage, moving = true) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
   const mount = (target: HTMLElement) =>
     features ? features.createView<M>(target, sink, options) : createViewHost<M>(target, sink, options)
   const tree = mount(content)
-  let overlay: { el: HTMLElement; tree: typeof tree } | undefined
+  let overlay: { el: HTMLElement; tree: typeof tree; key?: string } | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
@@ -368,8 +377,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       search?.update(page.search)
       // A keyed page body identifies a destination. A title edit, a
       // transition update or a resize alone must keep the reading position.
-      const body = page.body.kind === 'transition' ? page.body.body : page.body
-      const key = body.kind === 'keyed' ? body.key : undefined
+      const key = destinationKey(page.body)
       if (key !== bodyKey) {
         bodyKey = key
         scroll.scrollTop = 0
@@ -378,16 +386,23 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       // Keep floating content out of the scroller's layout, but inside
       // the page's own motion / inert boundary, including during a pop.
       if (page.overlay) {
+        const key = destinationKey(page.overlay)
+        const changed = overlay && key !== overlay.key
         if (!overlay) {
           const layer = h('div', 'sl-page-overlay')
           scroll.after(layer)
-          overlay = { el: layer, tree: mount(layer) }
+          overlay = { el: layer, tree: mount(layer), key }
+        } else if (changed) {
+          overlay.key = key
+          overlay.el.scrollTop = 0
         }
         overlay.tree.update(page.overlay)
+        if (changed) bar?.overlayChanged()
       } else if (overlay) {
         overlay.tree.dispose()
         overlay.el.remove()
         overlay = undefined
+        bar?.overlayChanged()
       }
       appear = page.onAppear
       if (appear !== undefined && !visibility) {

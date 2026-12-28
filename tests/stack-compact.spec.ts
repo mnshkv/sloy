@@ -93,6 +93,12 @@ for (const name of ['hig', 'material3'] as const) {
         expect(await detail.locator('.sl-motion-body > .sl-page-overlay').boundingBox()).toEqual(
           await detail.locator('.sl-page-scroll').boundingBox(),
         )
+        // Reading direction changes the Back glyph but not the physical rail.
+        const content = await detail.locator('.sl-page-scroll').boundingBox()
+        await page.locator('html').evaluate(el => el.setAttribute('dir', 'rtl'))
+        expect(await back.boundingBox()).toEqual({ ...size, y: side === 'left' ? 24 : 124 })
+        expect(await detail.locator('.sl-page-overlay').boundingBox()).toEqual(content)
+        await page.locator('html').evaluate(el => el.setAttribute('dir', 'ltr'))
         positions.push(
           await detail.evaluate(el => {
             const box = el.querySelector('.sl-page-scroll')!.getBoundingClientRect()

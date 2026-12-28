@@ -180,7 +180,15 @@ assert.deepEqual(request, { rowChanges: true, views: {} })
 // Body and overlay form one acknowledgement, including on a covered route.
 function cover(overlay) {
   const page = { title: '', body: row('article', '1', 'Body'), overlay }
-  response = { kind: 'stack', pages: [{ id: 'a', page }], back: 'pop' }
+  const next = { title: 'Settings', body: { kind: 'text', text: 'Options' } }
+  response = {
+    kind: 'stack',
+    pages: [
+      { id: 'a', page },
+      { id: 'b', page: next },
+    ],
+    back: 'pop',
+  }
   return fixture.update(null, () => {}).pages[0].page
 }
 const notice = cover(row('notice', '3', 'Undo')).overlay

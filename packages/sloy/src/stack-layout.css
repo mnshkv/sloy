@@ -58,12 +58,18 @@
       min-width: 0;
     }
     & > .sl-motion-clip {
-      grid-area: body;
       overflow: clip;
     }
-    & > .sl-motion-clip > .sl-motion-body {
+    /* navigationContent() also wraps custom panes with multiple flex
+       children such as a header, scrollport and footer. */
+    &.sl-page > .sl-motion-clip {
+      grid-area: body;
+    }
+    &.sl-page > .sl-motion-clip > .sl-motion-body {
       display: grid;
       grid-template: 'body' minmax(0, 1fr) / minmax(0, 1fr);
+    }
+    & > .sl-motion-clip > .sl-motion-body {
       position: relative;
       background: var(--sl-page-fill, var(--sl-soft));
       transform: var(--sl-page-transform);
@@ -152,6 +158,7 @@
 /* The bar is a sibling of the scrolling layer. Stop its two changing
    offsets here so a window swap doesn't restyle every row and text run. */
 .sl-page > .sl-page-scroll,
+.sl-page > .sl-page-overlay,
 .sl-motion-clip {
   --sl-rail-rest-top: initial;
   --sl-rail-top: initial;

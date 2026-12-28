@@ -1,7 +1,81 @@
-import { action, duo, expect, openRuntime, test } from './ui-fixtures'
+import { action, duo, expect, openRuntime, phone, test } from './ui-fixtures'
 
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
+
+test('custom navigation content keeps its header and footer outside the flexible scrollport', async ({
+  page,
+}) => {
+  const heights = await page.evaluate(async entry => {
+    const { h, navigationContent }: typeof import('@sloy/ui') = await import(entry)
+    const split = document.querySelector('main')!
+    split.className = 'sl-split'
+    split.dataset.layout = 'stack'
+    split.dataset.axis = 'vertical'
+    split.style.height = '560px'
+    const header = h('header', '', 'Заголовок')
+    header.style.flex = 'none'
+    header.style.height = '64px'
+    const scroll = h('div', '', 'Список')
+    scroll.style.cssText = 'flex:1; overflow:auto'
+    const footer = h('footer', '', 'Итог')
+    footer.style.cssText = 'flex:none; height:44px'
+    const pane = h('section', 'sl-pane', navigationContent(header, scroll, footer))
+    pane.style.display = 'flex'
+    split.append(pane)
+    return [header, scroll, footer].map(el => el.clientHeight)
+  }, './index.js')
+  expect(heights).toEqual([64, 452, 44])
+})
+
+test.describe('overlays in tab navigation', () => {
+  test.use(phone)
+  test('the final action of a tall overlay clears floating HIG tabs', async ({ page }) => {
+    await page.addStyleTag({ url: './themes.css' })
+    const model = await page.evaluateHandle(async entry => {
+      const { createScene }: typeof import('@sloy/ui') = await import(entry)
+      const actions: string[] = []
+      const host = createScene<string>(document.querySelector('main')!, e => {
+        if ('action' in e) actions.push(e.action)
+      })
+      host.update({
+        kind: 'themed',
+        theme: { name: 'hig' },
+        base: {
+          kind: 'tabs',
+          selected: 'a',
+          items: [
+            { id: 'a', on: 'a', label: 'Главная', symbol: 'A' },
+            { id: 'b', on: 'b', label: 'Архив', symbol: 'B' },
+          ],
+          content: {
+            kind: 'page',
+            title: 'Меню',
+            body: { kind: 'text', text: 'Счёт' },
+            overlay: {
+              kind: 'column',
+              children: Array.from({ length: 40 }, (_, i) => ({
+                kind: 'button',
+                text: String(i),
+                on: String(i),
+              })),
+            },
+          },
+        },
+      })
+      return { host, actions }
+    }, './index.js')
+    await expect(page.locator('.sl-tabs')).toHaveAttribute('data-dock', 'bottom')
+    await expect(action(page, '0')).toBeInViewport({ ratio: 1 })
+    await page.locator('.sl-page-overlay').evaluate(el => (el.scrollTop = el.scrollHeight))
+    const last = action(page, '39')
+    const box = (await last.boundingBox())!
+    expect(box.y + box.height).toBeLessThan((await page.getByRole('tablist').boundingBox())!.y)
+    await last.tap()
+    expect(await model.evaluate(m => m.actions)).toEqual(['39'])
+    await model.evaluate(m => m.host.dispose())
+  })
+})
 
 test('the first synchronous viewport change may update or dispose any page host', async ({ page }) => {
   for (const entry of ['./index.js', './page.js', './stack.js']) {

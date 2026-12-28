@@ -820,7 +820,9 @@ export function createViewHost<M>(
     let list = lists.get(cells)
     if (!list) {
       const scroller =
-        options.scrollRoot ?? target.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? target
+        options.scrollRoot ??
+        target.closest<HTMLElement>('.sl-page-scroll,.sl-page-overlay,.sl-sheet-body') ??
+        target
       list = createWindowRows(scroller, cells, recycleRowButtons ? recycle : undefined)
       lists.set(cells, list)
     }
