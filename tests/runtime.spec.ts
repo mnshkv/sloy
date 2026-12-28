@@ -2574,6 +2574,77 @@ test('nested layouts share available space, honor logical insets and reflow with
   await model.dispose()
 })
 
+test('an isolated group keeps its children below a sibling without new elements or lost focus', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const actions: string[] = []
+    const host = createView<string>(root, event => {
+      if ('action' in event) actions.push(event.action)
+    })
+    const group = {
+      kind: 'column' as const,
+      children: [{ kind: 'button' as const, text: 'Row', on: 'row' }],
+    }
+    const show = (isolation?: boolean) =>
+      host.update({
+        kind: 'column',
+        children: [
+          {
+            kind: 'keyed',
+            key: 'rows',
+            body:
+              isolation === undefined
+                ? group
+                : { kind: 'styled', style: { layout: { isolation } }, body: group },
+          },
+          { kind: 'button', text: 'Card', on: 'card' },
+        ],
+      })
+    show()
+    const pair = root.firstElementChild!
+    const list = pair.firstElementChild as HTMLElement
+    const row = list.firstElementChild as HTMLButtonElement
+    const card = pair.lastElementChild as HTMLButtonElement
+    list.style.setProperty('isolation', 'auto', 'important')
+    row.style.cssText = 'position:fixed;inset:20px auto auto 20px;width:100px;height:60px;z-index:9'
+    card.style.cssText = 'position:fixed;inset:20px auto auto 20px;width:100px;height:60px;z-index:2'
+    row.focus({ preventScroll: true })
+    const tap = () => (document.elementFromPoint(55, 47) as HTMLElement).click()
+    tap()
+    show(true)
+    tap()
+    const watch = new MutationObserver(() => {})
+    watch.observe(list, { subtree: true, childList: true, attributes: true })
+    show(true)
+    const changes = watch.takeRecords().length
+    watch.disconnect()
+    show(false)
+    tap()
+    show(true)
+    show()
+    tap()
+    const report = {
+      actions,
+      changes,
+      focused: document.activeElement === row,
+      stable: list.parentElement === pair && row.parentElement === list && pair.childElementCount === 2,
+      original: [list.style.isolation, list.style.getPropertyPriority('isolation')],
+    }
+    host.dispose()
+    return report
+  }, './index.js')
+  expect(result).toEqual({
+    actions: ['row', 'card', 'row', 'row'],
+    changes: 0,
+    focused: true,
+    stable: true,
+    original: ['auto', 'important'],
+  })
+})
+
 test('removing a layout modifier restores existing CSS and leaves unrelated inline styles alone', async ({
   page,
 }) => {

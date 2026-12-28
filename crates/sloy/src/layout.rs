@@ -116,6 +116,8 @@ pub struct Layout {
     pub surface: Option<Surface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_style: Option<TextStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<bool>,
 }
 
 impl<M> View<M> {
@@ -214,6 +216,12 @@ impl<M> View<M> {
     pub fn surface(self, role: Surface) -> Self {
         self.modify(|layout| layout.surface = Some(role))
     }
+    /// Give this view a local stacking context for its children.
+    /// Use this on a group that should paint as a unit under adjacent overlays.
+    /// It does not clip content or force a separate GPU layer.
+    pub fn isolation(self, enabled: bool) -> Self {
+        self.modify(|layout| layout.isolation = Some(enabled))
+    }
     pub fn text_style(self, role: TextStyle) -> Self {
         self.modify(|layout| layout.text_style = Some(role))
     }
@@ -252,6 +260,24 @@ mod tests {
         assert_eq!(children[1]["kind"], "spacer");
         assert_eq!(children[2]["minCellWidth"], 120);
         assert_eq!(children[2]["children"][0]["on"], 12);
+    }
+
+    #[test]
+    fn isolation_is_optional_and_composes_with_existing_modifiers() {
+        let rows = View::column([View::button("Item", 4u8)])
+            .gap(8)
+            .key("items")
+            .isolation(true)
+            .style("rows")
+            .map(|on| on + 1);
+        let v = to_value(&rows).unwrap();
+        assert_eq!(v["key"], "items");
+        let inner = &v["body"];
+        assert_eq!(inner["style"]["layout"], json!({"gap":8,"isolation":true}));
+        assert_eq!(inner["style"]["name"], "rows");
+        assert_eq!(inner["body"]["children"][0]["on"], 5);
+        let off = to_value(rows.isolation(false)).unwrap();
+        assert_eq!(off["body"]["style"]["layout"]["isolation"], false);
     }
 
     #[test]

@@ -20,6 +20,8 @@ export type Layout = {
   cornerRadius?: number
   surface?: Surface
   textStyle?: TextStyle
+  /** A local stacking context. The host leaves isolation untouched when omitted. */
+  isolation?: boolean
 }
 
 const alignment = {
@@ -106,6 +108,7 @@ export function layoutBinding(el: HTMLElement) {
     apply('max-width', max ? 'min(100%, ' + max + ')' : width !== undefined ? '100%' : undefined)
     apply('min-height', px(minHeight))
     apply('border-radius', px(cornerRadius))
+    apply('isolation', layout.isolation === undefined ? undefined : layout.isolation ? 'isolate' : 'auto')
     role(el, 'data-sl-surface', layout.surface)
     role(el, 'data-sl-text-style', layout.textStyle)
   }
