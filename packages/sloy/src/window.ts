@@ -42,34 +42,33 @@ type Slot = {
   release?: (node: HTMLElement) => void
 }
 
-/** A virtual section keeps its full scroll range. The keyed
- * controls inside the moving range stay attached, including native focus. */
-export class WindowRows<T, K> {
-  private slots = new Map<K, Slot>()
-  private slice?: WindowSlice
-  private pending?: { start: number; end: number; focus?: number }
-  private requested = ''
-  private positions = new Map<K, number>()
-  private items: readonly T[] = []
-  private previousRows?: readonly T[]
-  private render!: Render<T, K>
-  private height = 0
-  private extra = 0
-  private from = -1
-  private to = -1
-  private started = false
-  private dirty = false
-  private pinned = false
-  private stableSlots = false
-  private covered = false
-  private observer = new ResizeObserver(() => this.scroll())
-  private heights?: RowHeights
-  private sizes?: ResizeObserver
-  constructor(
-    private root: HTMLElement,
-    private cells: HTMLElement,
-  ) {}
-  set(
+export type WindowRows<T, K> = ReturnType<typeof createWindowRows<T, K>>
+
+/** Mount just the visible rows and overscan. Each section owns its index,
+ * observers and pending request. Keep a focused control even outside the range. */
+export function createWindowRows<T, K>(root: HTMLElement, cells: HTMLElement) {
+  let slots = new Map<K, Slot>()
+  let currentSlice: WindowSlice | undefined
+  let pending: { start: number; end: number; focus?: number } | undefined
+  let requested = ''
+  let indexByKey = new Map<K, number>()
+  let rows: readonly T[] = []
+  let appliedRows: readonly T[] | undefined
+  let renderer: Render<T, K>
+  let stride = 0
+  let overscanRows = 0
+  let firstRow = -1
+  let endRow = -1
+  let started = false
+  let dirty = false
+  let pinned = false
+  let stableSlots = false
+  let covered = false
+  const viewportObserver = new ResizeObserver(onScroll)
+  let measured: RowHeights | undefined
+  let rowObserver: ResizeObserver | undefined
+
+  function set(
     items: readonly T[],
     render: Render<T, K>,
     rowHeight: number,
@@ -83,20 +82,18 @@ export class WindowRows<T, K> {
     if (measureRows) rowHeight = Math.max(44, rowHeight)
     // A rejected edit invalidates the enclosing view's acknowledgement.
     // A sibling error can also leave a set() that never reached paint().
-    this.previousRows =
-      !this.dirty && previousRows === this.items && render === this.render && wireRows.has(items)
-        ? this.items
-        : undefined
-    this.dirty = true
-    this.covered = false
+    appliedRows =
+      !dirty && previousRows === rows && render === renderer && wireRows.has(items) ? rows : undefined
+    dirty = true
+    covered = false
     if (
       !slice &&
-      !this.slice &&
-      items === this.items &&
-      render === this.render &&
-      rowHeight === this.height &&
-      measureRows === !!this.heights &&
-      overscan === this.extra &&
+      !currentSlice &&
+      items === rows &&
+      render === renderer &&
+      rowHeight === stride &&
+      measureRows === !!measured &&
+      overscan === overscanRows &&
       wireRows.has(items)
     )
       return
@@ -119,33 +116,33 @@ export class WindowRows<T, K> {
     const absolute = (i: number) => (i + start === end ? slice!.focus! : i + start)
     // A filter can change every key without moving the viewport. Reuse a
     // complete, non-truncated range only when the incoming slice covers it.
-    this.covered = !!(
+    covered = !!(
       slice &&
-      this.slice &&
-      this.stableSlots &&
+      currentSlice &&
+      stableSlots &&
       !measureRows &&
-      rowHeight === this.height &&
-      overscan === this.extra &&
-      this.from >= start &&
-      this.to > this.from &&
-      this.to <= end &&
-      (this.to < this.slice.count || count === this.slice.count) &&
+      rowHeight === stride &&
+      overscan === overscanRows &&
+      firstRow >= start &&
+      endRow > firstRow &&
+      endRow <= end &&
+      (endRow < currentSlice.count || count === currentSlice.count) &&
       wireRows.has(items)
     )
     // Wasm can send a fresh tree on every input. Keep the existing index
     // when the same keys arrive in the same order.
-    let aligned = this.positions.size === items.length
+    let aligned = indexByKey.size === items.length
     for (let i = 0; aligned && i < items.length; i++) {
       const index = absolute(i)
-      aligned = this.positions.get(render.key(items[i], index)) === index
+      aligned = indexByKey.get(render.key(items[i], index)) === index
     }
     if (
       !aligned ||
-      rowHeight !== this.height ||
-      count !== (this.slice?.count ?? this.items.length) ||
-      slice?.start !== this.slice?.start
+      rowHeight !== stride ||
+      count !== (currentSlice?.count ?? rows.length) ||
+      slice?.start !== currentSlice?.start
     )
-      this.stableSlots = false
+      stableSlots = false
     if (!aligned) {
       const positions = new Map<K, number>()
       for (let i = 0; i < items.length; i++) {
@@ -154,58 +151,58 @@ export class WindowRows<T, K> {
         if (positions.has(key)) throw new Error('Duplicate window row key: ' + String(key))
         positions.set(key, index)
       }
-      this.positions = positions
+      indexByKey = positions
     }
-    if (!this.started) {
-      this.cells.classList.add('sl-window')
-      this.cells.setAttribute('role', 'list')
+    if (!started) {
+      cells.classList.add('sl-window')
+      cells.setAttribute('role', 'list')
     }
-    if (measureRows && this.heights && rowHeight === this.height) {
-      this.heights.resize(count)
+    if (measureRows && measured && rowHeight === stride) {
+      measured.resize(count)
     } else if (measureRows) {
       const heights = new RowHeights(count, rowHeight)
-      this.sizes?.disconnect()
-      this.sizes = new ResizeObserver(entries => this.measure(entries))
-      this.heights = heights
-      this.cells.classList.add('sl-measured')
-      this.observer.unobserve(this.cells)
-      for (const slot of this.slots.values()) this.sizes.observe(slot.el, { box: 'border-box' })
-    } else if (!measureRows && this.heights) {
-      this.stopMeasuring()
-      this.observer.observe(this.cells)
+      rowObserver?.disconnect()
+      rowObserver = new ResizeObserver(entries => measure(entries))
+      measured = heights
+      cells.classList.add('sl-measured')
+      viewportObserver.unobserve(cells)
+      for (const slot of slots.values()) rowObserver.observe(slot.el, { box: 'border-box' })
+    } else if (!measureRows && measured) {
+      stopMeasuring()
+      viewportObserver.observe(cells)
     }
-    this.slice = slice
-    this.items = items
-    this.render = render
-    this.height = rowHeight
-    this.extra = overscan
-    const total = this.offset(count) + 'px'
-    if (this.cells.style.height !== total) this.cells.style.height = total
+    currentSlice = slice
+    rows = items
+    renderer = render
+    stride = rowHeight
+    overscanRows = overscan
+    const total = rowOffset(count) + 'px'
+    if (cells.style.height !== total) cells.style.height = total
   }
-  private offset(index: number) {
-    return this.heights?.offset(index) ?? index * this.height
+  function rowOffset(index: number) {
+    return measured?.offset(index) ?? index * stride
   }
-  private stopMeasuring() {
-    this.sizes?.disconnect()
-    this.sizes = undefined
-    this.heights = undefined
-    this.cells.classList.remove('sl-measured')
+  function stopMeasuring() {
+    rowObserver?.disconnect()
+    rowObserver = undefined
+    measured = undefined
+    cells.classList.remove('sl-measured')
   }
   // Read border boxes in one delivery, then position the bounded set of
   // mounted rows. Keep the first visible row anchored as its predecessors
   // wrap, or the bottom edge when the user is reading the end of a feed.
-  private measure(entries: ResizeObserverEntry[] | undefined, reveal?: number) {
-    const heights = this.heights
-    if (!heights || !this.started) return
-    const top = this.top()
-    const scroll = this.root.scrollTop
-    const atEnd = scroll > 0 && this.root.scrollHeight - this.root.clientHeight - scroll <= 1
+  function measure(entries: ResizeObserverEntry[] | undefined, reveal?: number) {
+    const heights = measured
+    if (!heights || !started) return
+    const top = relativeTop()
+    const scroll = root.scrollTop
+    const atEnd = scroll > 0 && root.scrollHeight - root.clientHeight - scroll <= 1
     const anchor = atEnd ? heights.count : heights.at(top)
     const before = heights.offset(anchor)
     let changed = false
     if (entries) {
       for (const { target, borderBoxSize } of entries) {
-        if (target.parentElement !== this.cells) continue
+        if (target.parentElement !== cells) continue
         const index = Number(target.getAttribute('aria-posinset')) - 1
         const height = borderBoxSize?.[0]?.blockSize ?? (target as HTMLElement).offsetHeight
         if (heights.measure(index, height)) changed = true
@@ -213,7 +210,7 @@ export class WindowRows<T, K> {
     } else {
       // Programmatic reveal must finish synchronously. Read only the current
       // window once, including freshly mounted rows, before writing offsets.
-      for (const slot of this.slots.values()) {
+      for (const slot of slots.values()) {
         if (heights.measure(slot.index, slot.el.getBoundingClientRect().height)) changed = true
       }
     }
@@ -221,66 +218,64 @@ export class WindowRows<T, K> {
     let delta = heights.offset(anchor) - before
     if (reveal !== undefined) {
       const start = heights.offset(reveal) - top
-      const end = heights.offset(reveal + 1) - top - this.root.clientHeight
+      const end = heights.offset(reveal + 1) - top - root.clientHeight
       delta = start < 0 || end > start ? start : Math.max(0, end)
     }
-    this.cells.style.height = heights.offset(heights.count) + 'px'
-    for (const slot of this.slots.values()) {
+    cells.style.height = heights.offset(heights.count) + 'px'
+    for (const slot of slots.values()) {
       const y = heights.offset(slot.index) + 'px'
       if (slot.el.style.top !== y) slot.el.style.top = y
     }
-    if (delta) this.root.scrollTop = Math.round(scroll + delta)
-    reflow(this.root)
+    if (delta) root.scrollTop = Math.round(scroll + delta)
+    reflow(root)
   }
-  private top() {
-    return (
-      this.root.getBoundingClientRect().top + this.root.clientTop - this.cells.getBoundingClientRect().top
-    )
+  function relativeTop() {
+    return root.getBoundingClientRect().top + root.clientTop - cells.getBoundingClientRect().top
   }
-  private scroll = () => {
-    if (this.started) this.paint(false)
+  function onScroll() {
+    if (started) paint(false)
   }
   // Request contiguous batches well beyond the visible range. A microtask
   // runs before the next paint, after the current scene is acknowledged.
-  private request(from: number, to: number) {
-    const slice = this.slice
+  function requestRange(from: number, to: number) {
+    const slice = currentSlice
     if (!slice) return
-    const end = slice.start + this.items.length - (slice.focus === undefined ? 0 : 1)
+    const end = slice.start + rows.length - (slice.focus === undefined ? 0 : 1)
     if (from >= to || (from >= slice.start && to <= end)) {
-      this.requested = ''
-      this.pending = undefined
+      requested = ''
+      pending = undefined
       return
     }
-    const size = Math.min(512, Math.max(32, to - from + this.extra * 4))
-    const start = Math.max(0, Math.min(slice.count - size, from - this.extra * 2))
+    const size = Math.min(512, Math.max(32, to - from + overscanRows * 4))
+    const start = Math.max(0, Math.min(slice.count - size, from - overscanRows * 2))
     const next = { start, end: Math.min(slice.count, start + size), focus: undefined as number | undefined }
     const active = document.activeElement
-    if (active && this.cells.contains(active)) {
-      for (const slot of this.slots.values())
+    if (active && cells.contains(active)) {
+      for (const slot of slots.values())
         if (slot.el.contains(active)) {
           if (slot.index < next.start || slot.index >= next.end) next.focus = slot.index
           break
         }
     }
     const key = next.start + '/' + next.end + '/' + next.focus
-    if (key === this.requested) return
-    this.requested = key
-    this.pending = next
+    if (key === requested) return
+    requested = key
+    pending = next
     queueMicrotask(() => {
-      if (this.started && this.pending === next) {
-        this.pending = undefined
-        this.slice?.request(next)
+      if (started && pending === next) {
+        pending = undefined
+        currentSlice?.request(next)
       }
     })
   }
-  private patchSlots(previous?: readonly T[]) {
-    const start = this.slice?.start ?? 0
+  function patchSlots(previous?: readonly T[]) {
+    const start = currentSlice?.start ?? 0
     let replacements: [Slot, HTMLElement][] | undefined
-    for (const slot of this.slots.values()) {
+    for (const slot of slots.values()) {
       const offset = slot.index - start
-      const item = this.items[offset]
+      const item = rows[offset]
       if (previous && item === previous[offset]) continue
-      const node = this.render.cell(item, slot.node)
+      const node = renderer.cell(item, slot.node)
       if (node !== slot.node) (replacements ??= []).push([slot, node])
     }
     // A later renderer can still reject the update. In particular, keep
@@ -294,91 +289,90 @@ export class WindowRows<T, K> {
   // When filtering a complete range the boxes can keep their geometry and
   // reading order. A missing row, a release callback or an interactive
   // subtree that must move with its box needs the normal keyed path.
-  private fixedBoxes(from: number, to: number) {
-    if (this.slots.size !== to - from) return
-    const start = this.slice?.start ?? 0
-    if (start > from || start + this.items.length < to) return
-    for (const [key, slot] of this.slots) {
+  function fixedBoxes(from: number, to: number) {
+    if (slots.size !== to - from) return
+    const start = currentSlice?.start ?? 0
+    if (start > from || start + rows.length < to) return
+    for (const [key, slot] of slots) {
       if (slot.release) return
-      const index = this.positions.get(key)
-      if (index !== undefined && index !== slot.index && !this.render.canReparent?.(slot.node)) return
+      const index = indexByKey.get(key)
+      if (index !== undefined && index !== slot.index && !renderer.canReparent?.(slot.node)) return
     }
-    return this.slots.values()
+    return slots.values()
   }
-  paint(update = true) {
-    const previousRows = this.previousRows
-    this.previousRows = undefined
+  function paint(update = true) {
+    const previousRows = appliedRows
+    appliedRows = undefined
     // A retained parent skipped set(). Siblings may move the window, but its
     // rows are unchanged. Share one geometry check before the next paint.
     if (update) {
-      if (this.started && !this.dirty && !this.pinned) return reflow(this.root)
-      this.dirty = false
+      if (started && !dirty && !pinned) return reflow(root)
+      dirty = false
     }
-    if (!this.started) {
-      this.started = true
-      let group = windows.get(this.root)
+    if (!started) {
+      started = true
+      let group = windows.get(root)
       if (!group) {
         group = { refresh: new Set(), frame: 0 }
-        windows.set(this.root, group)
+        windows.set(root, group)
       }
-      group.refresh.add(this.scroll)
-      this.root.addEventListener('scroll', this.scroll, { passive: true })
-      this.observer.observe(this.root)
-      if (!this.heights) this.observer.observe(this.cells)
+      group.refresh.add(onScroll)
+      root.addEventListener('scroll', onScroll, { passive: true })
+      viewportObserver.observe(root)
+      if (!measured) viewportObserver.observe(cells)
     }
-    let canReuse =
-      !this.heights && !this.render.version && !this.render.release && this.slice?.focus === undefined
-    const count = this.slice?.count ?? this.items.length
-    let { from, to } = this
-    if (update && canReuse && this.covered) {
+    let canReuse = !measured && !renderer.version && !renderer.release && currentSlice?.focus === undefined
+    const count = currentSlice?.count ?? rows.length
+    let from = firstRow,
+      to = endRow
+    if (update && canReuse && covered) {
       // Apply every visible change now, then share one geometry check
       // with siblings before the next paint, including sibling resizes.
-      reflow(this.root)
+      reflow(root)
     } else {
-      const top = this.top()
-      const bottom = top + this.root.clientHeight
-      const first = this.heights ? this.heights.first(top) : Math.floor(top / this.height)
-      const end = this.heights && bottom > 0 ? this.heights.at(bottom) + 1 : Math.ceil(bottom / this.height)
-      from = Math.min(count, Math.max(0, first - this.extra))
-      to = Math.max(0, Math.min(count, end + this.extra))
+      const top = relativeTop()
+      const bottom = top + root.clientHeight
+      const first = measured ? measured.first(top) : Math.floor(top / stride)
+      const end = measured && bottom > 0 ? measured.at(bottom) + 1 : Math.ceil(bottom / stride)
+      from = Math.min(count, Math.max(0, first - overscanRows))
+      to = Math.max(0, Math.min(count, end + overscanRows))
     }
-    const sameRange = this.from === from && this.to === to
+    const sameRange = firstRow === from && endRow === to
     if (!update && sameRange) return
-    if (this.slice) this.request(from, to)
-    if (sameRange && canReuse && this.stableSlots) return this.patchSlots(previousRows)
+    if (currentSlice) requestRange(from, to)
+    if (sameRange && canReuse && stableSlots) return patchSlots(previousRows)
     // A renderer can throw while creating a new range. Its coordinates
     // belong to the new slot map and must be published with that map.
-    this.stableSlots = false
+    stableSlots = false
     const active = document.activeElement
-    const inList = !!active && this.cells.contains(active)
-    const boxes =
-      update && sameRange && canReuse && !this.pinned && !inList ? this.fixedBoxes(from, to) : undefined
+    const inList = !!active && cells.contains(active)
+    const boxes = update && sameRange && canReuse && !pinned && !inList ? fixedBoxes(from, to) : undefined
     let replacements: Slot[] | undefined
     const next = new Map<K, Slot>()
     const nodes: HTMLElement[] = []
     const add = (index: number) => {
-      const slice = this.slice
-      const local = slice ? (slice.focus === index ? this.items.length - 1 : index - slice.start) : index
+      const slice = currentSlice
+      const local = slice ? (slice.focus === index ? rows.length - 1 : index - slice.start) : index
       if (
         slice &&
         slice.focus !== index &&
-        (local < 0 || local >= this.items.length - (slice.focus === undefined ? 0 : 1))
+        (local < 0 || local >= rows.length - (slice.focus === undefined ? 0 : 1))
       )
         return
-      const item = this.items[local]
-      const key = this.render.key(item, index)
+      const item = rows[local]
+      const key = renderer.key(item, index)
       // A box belongs to a position. The control and its action belong to
       // the key, even if the box currently holds a different control.
-      const previous = this.slots.get(key)
+      const previous = slots.get(key)
       let slot = boxes?.next().value ?? previous
-      const stamp = !slot || update ? this.render.version?.(item) : slot.stamp
+      const stamp = !slot || update ? renderer.version?.(item) : slot.stamp
       if (!slot || (update && !matches(slot.stamp, stamp))) {
-        const node = this.render.cell(item, previous?.node)
+        const node = renderer.cell(item, previous?.node)
         if (node === slot?.node) slot.stamp = stamp
         else {
           const wrapper = slot
           const el = wrapper?.el ?? h('div', { class: 'sl-window-row', role: 'listitem' })
-          slot = { el, node, stamp, index: wrapper?.index ?? -1, release: this.render.release }
+          slot = { el, node, stamp, index: wrapper?.index ?? -1, release: renderer.release }
           if (wrapper) {
             // The box moves now, even if a later row throws. The old map
             // must remember its actual position when restoring the range.
@@ -389,18 +383,17 @@ export class WindowRows<T, K> {
         }
       }
       const el = slot.el
-      if (el.style.width && (!this.heights || (index >= from && index < to)))
-        el.style.removeProperty('width')
-      const height = this.heights ? '' : this.height + 'px'
-      if (this.heights || slot.index !== index || el.style.height !== height) {
-        const y = this.offset(index) + 'px'
+      if (el.style.width && (!measured || (index >= from && index < to))) el.style.removeProperty('width')
+      const height = measured ? '' : stride + 'px'
+      if (measured || slot.index !== index || el.style.height !== height) {
+        const y = rowOffset(index) + 'px'
         if (el.style.top !== y) el.style.top = y
         if (el.style.height !== height) el.style.height = height
         if (slot.index !== index) {
           el.setAttribute('aria-posinset', String(index + 1))
-          if (this.sizes) {
-            this.sizes.unobserve(el)
-            this.sizes.observe(el, { box: 'border-box' })
+          if (rowObserver) {
+            rowObserver.unobserve(el)
+            rowObserver.observe(el, { box: 'border-box' })
           }
           slot.index = index
         }
@@ -414,13 +407,13 @@ export class WindowRows<T, K> {
     // away. Never fill the entire gap between it and the visible rows.
     let focused: number | undefined
     if (inList) {
-      for (const [key, slot] of this.slots)
+      for (const [key, slot] of slots)
         if (slot.el.contains(active)) {
-          focused = this.positions.get(key)
+          focused = indexByKey.get(key)
           // WebKit scrolls a resized input's caret back into view even when
           // the user has scrolled far away. Defer reflow for this one row.
           if (
-            this.heights &&
+            measured &&
             focused !== undefined &&
             (focused < from || focused >= to) &&
             !slot.el.style.width &&
@@ -434,58 +427,59 @@ export class WindowRows<T, K> {
     }
     // An offscreen control can lose focus without a scroll or data change.
     // Release it synchronously on the next host update.
-    this.pinned = focused !== undefined && (focused < from || focused >= to)
+    pinned = focused !== undefined && (focused < from || focused >= to)
     if (focused !== undefined && focused < from) add(focused)
     for (let i = from; i < to; i++) add(i)
     if (focused !== undefined && focused >= to) add(focused)
     // A later row may reject the frame. Until all renderers succeed the
     // previous map must still point at the controls inside its wrappers.
     if (replacements) for (const slot of replacements) slot.el.replaceChildren(slot.node)
-    reconcileChildren(this.cells, nodes)
-    const previous = this.slots
-    this.slots = next
-    this.from = from
-    this.to = to
-    this.stableSlots = canReuse && !this.pinned
+    reconcileChildren(cells, nodes)
+    const previous = slots
+    slots = next
+    firstRow = from
+    endRow = to
+    stableSlots = canReuse && !pinned
     for (const [key, slot] of previous) {
-      if (this.sizes && !next.has(key)) this.sizes.unobserve(slot.el)
+      if (rowObserver && !next.has(key)) rowObserver.unobserve(slot.el)
       if (slot.release && next.get(key)?.node !== slot.node) slot.release(slot.node)
     }
   }
-  reveal(key: K) {
-    const index = this.positions.get(key)
+  function reveal(key: K) {
+    const index = indexByKey.get(key)
     if (index === undefined) return
-    const offset = this.top()
-    const top = this.offset(index) - offset
-    const bottom = this.offset(index + 1) - offset - this.root.clientHeight
-    if (top < 0 || bottom > 0) this.root.scrollTop += top < 0 ? top : bottom
-    this.scroll()
-    if (this.heights) this.measure(undefined, index)
-    return this.slots.get(key)?.node
+    const offset = relativeTop()
+    const top = rowOffset(index) - offset
+    const bottom = rowOffset(index + 1) - offset - root.clientHeight
+    if (top < 0 || bottom > 0) root.scrollTop += top < 0 ? top : bottom
+    onScroll()
+    if (measured) measure(undefined, index)
+    return slots.get(key)?.node
   }
-  dispose() {
-    this.started = false
-    this.stableSlots = false
-    this.pending = undefined
-    this.slice = undefined
-    this.requested = ''
-    const group = windows.get(this.root)
-    if (group?.refresh.delete(this.scroll) && !group.refresh.size) {
+  function dispose() {
+    started = false
+    stableSlots = false
+    pending = undefined
+    currentSlice = undefined
+    requested = ''
+    const group = windows.get(root)
+    if (group?.refresh.delete(onScroll) && !group.refresh.size) {
       cancelAnimationFrame(group.frame)
-      windows.delete(this.root)
+      windows.delete(root)
     }
-    this.root.removeEventListener('scroll', this.scroll)
-    this.observer.disconnect()
-    if (this.heights) this.stopMeasuring()
-    this.cells.style.removeProperty('height')
-    this.cells.classList.remove('sl-window')
-    this.cells.removeAttribute('role')
-    this.cells.replaceChildren()
-    for (const slot of this.slots.values()) slot.release?.(slot.node)
-    this.slots.clear()
-    this.positions.clear()
-    this.previousRows = undefined
-    this.items = []
-    this.from = this.to = -1
+    root.removeEventListener('scroll', onScroll)
+    viewportObserver.disconnect()
+    if (measured) stopMeasuring()
+    cells.style.removeProperty('height')
+    cells.classList.remove('sl-window')
+    cells.removeAttribute('role')
+    cells.replaceChildren()
+    for (const slot of slots.values()) slot.release?.(slot.node)
+    slots.clear()
+    indexByKey.clear()
+    appliedRows = undefined
+    rows = []
+    firstRow = endRow = -1
   }
+  return { set, paint, reveal, dispose }
 }

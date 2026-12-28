@@ -1,6 +1,6 @@
 import { h } from './dom.js'
 import { reconcileChildren, matches, type Stamp } from './reconcile.js'
-import { WindowRows } from './window.js'
+import { createWindowRows, type WindowRows } from './window.js'
 export { reconcileChildren } from './reconcile.js'
 
 export type Section<T> = { title: string; items: T[] }
@@ -131,7 +131,7 @@ export class SectionList<T, K = T> {
         if (!section.window) {
           remember()
           section.rows = []
-          section.window = new WindowRows(this.root, section.cells)
+          section.window = createWindowRows(this.root, section.cells)
         }
         if (section.cells.style.height !== window.rowHeight * group.items.length + 'px') remember()
         section.window.set(

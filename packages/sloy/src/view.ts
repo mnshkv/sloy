@@ -7,7 +7,7 @@ import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from '.
 import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
-import { WindowRows, type WindowSlice } from './window.js'
+import { createWindowRows, type WindowRows, type WindowSlice } from './window.js'
 import { columnChanges, wireParts } from './retained.js'
 import {
   bindSegments,
@@ -783,7 +783,7 @@ export function createViewHost<M>(
     if (!list) {
       const scroller =
         options.scrollRoot ?? target.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body') ?? target
-      list = new WindowRows(scroller, cells)
+      list = createWindowRows(scroller, cells)
       lists.set(cells, list)
     }
     list.set(children, renderRow, height, 6, slice, measureRows, previousRows)
