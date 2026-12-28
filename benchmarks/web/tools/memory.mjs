@@ -12,48 +12,13 @@ import { inputApps, stackApps } from './input-timing.mjs'
 import { checkHardware, launch, verifyGraphics } from './launch.mjs'
 import { read } from './provenance.mjs'
 import { prepare, serve } from './serve.mjs'
+import { snapshot } from './memory-snapshot.mjs'
 import { inputs } from './workloads.mjs'
 
 const modes = ['lazy', 'eager', 'editor', 'search']
 const order = (apps, i) => apps.slice(i).concat(apps.slice(0, i))
 const schema = 'atlas-memory-1'
 const size = 16 * 1024 ** 2
-
-async function snapshot(page) {
-  const session = await page.context().newCDPSession(page)
-  try {
-    await session.send('HeapProfiler.collectGarbage')
-    const { usedSize, embedderHeapUsedSize, backingStorageSize } =
-      await session.send('Runtime.getHeapUsage')
-    // Look up live Wasm memories *after* sampling the heap. This requires
-    // neither a custom Wasm build nor wrappers around instantiateStreaming.
-    const objectGroup = 'atlasMemory'
-    const { result } = await session.send('Runtime.evaluate', {
-      expression: 'WebAssembly.Memory.prototype',
-      objectGroup,
-    })
-    const { objects } = await session.send('Runtime.queryObjects', {
-      prototypeObjectId: result.objectId,
-      objectGroup,
-    })
-    const { result: lengths } = await session.send('Runtime.callFunctionOn', {
-      objectId: objects.objectId,
-      functionDeclaration: 'function(){return this.map(memory=>memory.buffer.byteLength)}',
-      returnByValue: true,
-    })
-    await session.send('Runtime.releaseObjectGroup', { objectGroup })
-    assert(Array.isArray(lengths.value))
-    return {
-      usedSize,
-      embedderHeapUsedSize,
-      backingStorageSize,
-      linearMemory: lengths.value,
-      elements: await page.evaluate(() => document.querySelectorAll('*').length),
-    }
-  } finally {
-    await session.detach()
-  }
-}
 
 async function calibrate(browser) {
   const html = '<!doctype html><title>Calibration</title>'
