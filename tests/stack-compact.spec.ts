@@ -93,8 +93,17 @@ for (const name of ['hig', 'material3'] as const) {
         expect(await detail.locator('.sl-motion-body > .sl-page-overlay').boundingBox()).toEqual(
           await detail.locator('.sl-page-scroll').boundingBox(),
         )
-        // Reading direction changes the Back glyph but not the physical rail.
         const content = await detail.locator('.sl-page-scroll').boundingBox()
+        // A fixed child of a sliding page belongs to its content viewport.
+        // It must not jump out over the rail when the transition finishes.
+        const cover = await page.addStyleTag({
+          content:
+            '.sl-page-overlay > button { position:fixed; inset:0; width:100%; height:100%; margin:0 }',
+        })
+        expect(await action(detail, 'Масштаб').boundingBox()).toEqual(content)
+        await back.tap({ trial: true })
+        await cover.evaluate(el => el.remove())
+        // Reading direction changes the Back glyph but not the physical rail.
         await page.locator('html').evaluate(el => el.setAttribute('dir', 'rtl'))
         expect(await back.boundingBox()).toEqual({ ...size, y: side === 'left' ? 24 : 124 })
         expect(await detail.locator('.sl-page-overlay').boundingBox()).toEqual(content)

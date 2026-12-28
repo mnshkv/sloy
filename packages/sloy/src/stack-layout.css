@@ -60,21 +60,26 @@
     & > .sl-motion-clip {
       overflow: clip;
     }
-    /* navigationContent() also wraps custom panes with multiple flex
-       children such as a header, scrollport and footer. */
-    &.sl-page > .sl-motion-clip {
-      grid-area: body;
-    }
-    &.sl-page > .sl-motion-clip > .sl-motion-body {
-      display: grid;
-      grid-template: 'body' minmax(0, 1fr) / minmax(0, 1fr);
-    }
     & > .sl-motion-clip > .sl-motion-body {
       position: relative;
       background: var(--sl-page-fill, var(--sl-soft));
       transform: var(--sl-page-transform);
       visibility: visible;
       transition: transform var(--sl-slide);
+    }
+    /* The page grid sizes the clip independently of the moving content.
+       Bound reflow during edits and keep fixed children inside this viewport
+       even when the swipe transform returns to none. Custom panes keep flex. */
+    &.sl-page > .sl-motion-clip {
+      grid-area: body;
+      position: relative;
+    }
+    &.sl-page > .sl-motion-clip > .sl-motion-body {
+      position: absolute;
+      inset: 0;
+      contain: size layout;
+      display: grid;
+      grid-template: 'body' minmax(0, 1fr) / minmax(0, 1fr);
     }
     &[inert] > .sl-toolbar {
       visibility: hidden;
