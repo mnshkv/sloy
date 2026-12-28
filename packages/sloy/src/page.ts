@@ -14,7 +14,11 @@ import {
 
 export type { ModuleSource, UiEvent, View }
 export { launchApp } from './application.js'
-export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body'> & { body: View<M>; toolbar?: never }
+export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body' | 'overlay'> & {
+  body: View<M>
+  overlay?: View<M>
+  toolbar?: never
+}
 type Screen<M> = { kind: 'page' } & Page<M>
 export type Scene<M> = Screen<M> | { kind: 'themed'; theme: Theme; base: Screen<M> }
 export type SceneOptions = Pick<

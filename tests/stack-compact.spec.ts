@@ -38,6 +38,7 @@ for (const name of ['hig', 'material3'] as const) {
           const route: Page<string> = {
             title: 'Озеро',
             body: { kind: 'text', text: 'Маршрут' },
+            overlay: { kind: 'button', text: 'Масштаб', on: 'zoom' },
             toolbar: [
               { placement: 'compose', label: 'Добавить', symbol: '+', on: 'add' },
               { placement: 'secondary', label: 'В архив', symbol: '↓', on: 'archive', menuOnly: true },
@@ -89,6 +90,9 @@ for (const name of ['hig', 'material3'] as const) {
         const size = { x: side === 'left' ? 24 : 397, width: 48, height: 48 }
         expect(await back.boundingBox()).toEqual({ ...size, y: side === 'left' ? 24 : 124 })
         expect(await action(detail, 'Добавить').boundingBox()).toEqual({ ...size, y: 597 })
+        expect(await detail.locator('.sl-motion-body > .sl-page-overlay').boundingBox()).toEqual(
+          await detail.locator('.sl-page-scroll').boundingBox(),
+        )
         positions.push(
           await detail.evaluate(el => {
             const box = el.querySelector('.sl-page-scroll')!.getBoundingClientRect()
@@ -111,6 +115,11 @@ for (const name of ['hig', 'material3'] as const) {
       expect(await api.evaluate(a => a.scroll.isConnected && a.scroll.scrollTop)).toBe(190)
       await api.evaluate(a => a.single())
       await expect(page.getByRole('toolbar')).toHaveAttribute('aria-orientation', 'horizontal')
+      expect(await page.locator('.sl-page-overlay').boundingBox()).toEqual(
+        await page.locator('.sl-page-scroll').boundingBox(),
+      )
+      await action(page, 'Масштаб').tap()
+      expect(await api.evaluate(a => a.events.at(-1))).toBe('zoom')
       await expect(action(page, 'Добавить')).toBeVisible()
       await action(page, 'Ещё').tap()
       const item = page.getByRole('menuitem', { name: 'В архив' })

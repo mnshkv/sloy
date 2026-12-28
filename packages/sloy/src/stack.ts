@@ -22,7 +22,11 @@ import {
 export { createView, launchApp, mount } from './page.js'
 export type { ModuleSource, UiEvent, View }
 export type Tool<M> = Omit<FullTool<M>, 'editorCommand'> & { editorCommand?: never }
-export type Page<M> = Omit<FullPage<M>, 'body' | 'toolbar'> & { body: View<M>; toolbar?: Tool<M>[] }
+export type Page<M> = Omit<FullPage<M>, 'body' | 'overlay' | 'toolbar'> & {
+  body: View<M>
+  overlay?: View<M>
+  toolbar?: Tool<M>[]
+}
 export type Stack<M> = Omit<FullStack<M>, 'pages'> & { pages: readonly { id: string; page: Page<M> }[] }
 type Content<M> = ({ kind: 'page' } & Page<M>) | Stack<M>
 export type Scene<M> = Content<M> | { kind: 'themed'; theme: Theme; base: Content<M> }

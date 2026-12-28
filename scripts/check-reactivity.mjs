@@ -177,6 +177,22 @@ assert.throws(() => render([row('constructor', '2')]), /Missing retained view/)
 render([])
 assert.deepEqual(request, { rowChanges: true, views: {} })
 
+// Body and overlay form one acknowledgement, including on a covered route.
+function cover(overlay) {
+  const page = { title: '', body: row('article', '1', 'Body'), overlay }
+  response = { kind: 'stack', pages: [{ id: 'a', page }], back: 'pop' }
+  return fixture.update(null, () => {}).pages[0].page
+}
+const notice = cover(row('notice', '3', 'Undo')).overlay
+assert.deepEqual(notice, { kind: 'text', text: 'Undo' })
+assert.equal(cover(row('notice', '3')).overlay, notice)
+assert.deepEqual(request.views, { article: '1', notice: '3' })
+assert.throws(() => cover(row('article', '1')), /Duplicate retained view/)
+cover()
+assert.throws(() => cover(row('notice', '3')), /Missing retained view/)
+assert.deepEqual(request.views, { article: '1' })
+render([])
+
 // A failed application, stale index or missing base must not leak partially
 // replaced rows back into the last acknowledged frame.
 const rows = (version, body) => ({ kind: 'retained', name: 'rows', version, body })

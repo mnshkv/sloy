@@ -3,12 +3,13 @@ use crate::ToolbarItem;
 use crate::{Page, Search, UiEvent, View};
 
 impl<M> Page<M> {
-    /// Lift all actions from a reusable screen, including its toolbar,
+    /// Lift all actions from a reusable screen, including its overlay, toolbar,
     /// search bindings and appearance hook, into the application's enum.
     pub fn map<N>(self, mut f: impl FnMut(M) -> N) -> Page<N> {
         Page {
             title: self.title,
             body: self.body.map_with(&mut f),
+            overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "stack")]
             toolbar: self
                 .toolbar
@@ -423,11 +424,17 @@ mod tests {
         )
         .searchable(Search::new("Find", "word", "query").submit("open"))
         .on_appear("show");
+        let first = serde_json::to_value(&page).unwrap();
+        assert!(first.get("overlay").is_none());
+        let page = page
+            .overlay(V::button("Undo", "discard"))
+            .overlay(V::button("Undo", "undo"));
         let scene = Scene::from(page.map(|action| (42, action))).theme("hig");
         let frame = serde_json::to_value(scene).unwrap();
         let screen = &frame["base"];
         assert_eq!(screen["kind"], "page");
         assert_eq!(screen.get("toolbar").is_some(), cfg!(feature = "stack"));
+        assert_eq!(screen["overlay"]["on"], json!([42, "undo"]));
         assert_eq!(screen["onAppear"], json!([42, "show"]));
         assert_eq!(screen["search"]["on"], json!([42, "query"]));
         assert_eq!(screen["search"]["submit"], json!([42, "open"]));

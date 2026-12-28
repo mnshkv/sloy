@@ -989,6 +989,8 @@ impl<M> Search<M> {
 pub struct Page<M> {
     pub title: String,
     pub body: View<M>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<Box<View<M>>>,
     #[cfg(feature = "stack")]
     pub toolbar: Vec<ToolbarItem<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1001,11 +1003,18 @@ impl<M> Page<M> {
         Self {
             title: title.into(),
             body,
+            overlay: None,
             #[cfg(feature = "stack")]
             toolbar: vec![],
             search: None,
             on_appear: None,
         }
+    }
+    /// Center a nonmodal view above the scrollport. The body stays mounted
+    /// and receives input outside the overlay. Omit it to dismiss the view.
+    pub fn overlay(mut self, view: View<M>) -> Self {
+        self.overlay = Some(Box::new(view));
+        self
     }
     #[cfg(feature = "stack")]
     pub fn toolbar(mut self, items: impl IntoIterator<Item = ToolbarItem<M>>) -> Self {

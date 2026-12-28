@@ -34,6 +34,8 @@ export interface Tool<M> {
 export interface Page<M> {
   title: string
   body: View<M>
+  /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
+  overlay?: View<M>
   toolbar?: Tool<M>[]
   search?: Search<M>
   onAppear?: M
@@ -152,6 +154,7 @@ function pageTools<M>(
   tree: ReturnType<typeof createView<M>>,
   sink: Sink<M>,
   options: SceneOptions,
+  overlay: () => typeof tree | undefined,
 ) {
   const bar = new Toolbar({ label: 'Действия', overflowLabel: options.overflowLabel ?? 'Ещё' })
   type Control = ToolbarItem & {
@@ -163,13 +166,23 @@ function pageTools<M>(
   let controls: Control[] = []
   let collapsed = true
   let editing = false
+  let overlayEditor = false
   let editingTools = false
   let blurFrame = 0
   let items: Tool<M>[] = []
   bar.el.hidden = true
   const controlFor = (tool: Tool<M>): Control => {
     const run = (anchor: HTMLButtonElement) => {
-      if (control.editorCommand && tree.editorCommand(control.editorCommand, anchor)) return
+      if (control.editorCommand) {
+        const floating = overlay()
+        const first = overlayEditor && floating ? floating : tree
+        const other = first === tree ? floating : tree
+        if (
+          first.editorCommand(control.editorCommand, anchor) ||
+          other?.editorCommand(control.editorCommand, anchor)
+        )
+          return
+      }
       sink({ action: control.on })
     }
     const control: Control = {
@@ -244,6 +257,7 @@ function pageTools<M>(
     // Tab and a pointer down may move focus to a command before its click.
     // Keep the same slots under the finger until the action runs.
     if (editing && (bar.el.contains(active) || bar.menuOpen)) return
+    if (active?.closest('.sl-document-host')) overlayEditor = !!active.closest('.sl-page-overlay')
     const next =
       !!active &&
       el.contains(active) &&
@@ -280,6 +294,7 @@ function pageTools<M>(
       }
     },
     update(next: Tool<M>[]) {
+      if (overlayEditor && !overlay()) overlayEditor = false
       items = next
       editingTools = items.some(t => t.whenEditing !== undefined)
       if (items.length || controls.length) updateBar()
@@ -299,16 +314,18 @@ const fullPage = { createView, pageTools }
 function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage, moving = true) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
-  const tree = features
-    ? features.createView<M>(content, sink, options)
-    : createViewHost<M>(content, sink, options)
+  const mount = (target: HTMLElement) =>
+    features ? features.createView<M>(target, sink, options) : createViewHost<M>(target, sink, options)
+  const tree = mount(content)
+  let overlay: { el: HTMLElement; tree: typeof tree } | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
   // Only routes and panes need clipping layers for independent motion.
   // A standalone page keeps its scrollport, focus and caret even when its
   // first command arrives after the initial render.
-  let bar = moving ? features?.pageTools<M>(el, tree, sink, options) : undefined
+  const floating = () => overlay?.tree
+  let bar = moving ? features?.pageTools<M>(el, tree, sink, options, floating) : undefined
   if (bar) el.append(bar.el, navigationContent(scroll))
   else el.append(scroll)
   let title: string | undefined
@@ -338,7 +355,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         bar?.el.setAttribute('aria-label', title)
       }
       if (!bar && features && page.toolbar?.length) {
-        bar = features.pageTools(el, tree, sink, options)
+        bar = features.pageTools(el, tree, sink, options, floating)
         bar.el.setAttribute('aria-label', title)
         el.prepend(bar.el)
         bar.axis(el.dataset.bar === 'vertical' ? 'vertical' : 'horizontal', true)
@@ -358,6 +375,20 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         scroll.scrollTop = 0
       }
       tree.update(page.body)
+      // Keep floating content out of the scroller's layout, but inside
+      // the page's own motion / inert boundary, including during a pop.
+      if (page.overlay) {
+        if (!overlay) {
+          const layer = h('div', 'sl-page-overlay')
+          scroll.after(layer)
+          overlay = { el: layer, tree: mount(layer) }
+        }
+        overlay.tree.update(page.overlay)
+      } else if (overlay) {
+        overlay.tree.dispose()
+        overlay.el.remove()
+        overlay = undefined
+      }
       appear = page.onAppear
       if (appear !== undefined && !visibility) {
         // Wait until the entire host frame is applied and acknowledged.
@@ -375,6 +406,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       appear = undefined
       visibility?.disconnect()
       search?.dispose()
+      overlay?.tree.dispose()
       tree.dispose()
       el.remove()
     },

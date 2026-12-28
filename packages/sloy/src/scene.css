@@ -9,8 +9,8 @@
 .sl-page {
   container: sl-page / inline-size;
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: 'bar' auto 'body' minmax(0, 1fr) / minmax(0, 1fr);
   padding: max(12px, var(--sl-safe)) max(12px, env(safe-area-inset-right)) 0
     max(12px, env(safe-area-inset-left));
   overflow: hidden;
@@ -19,7 +19,7 @@
   min-width: 0;
 }
 .sl-page[data-bar='vertical'] {
-  flex-direction: row-reverse;
+  grid-template: 'body bar' minmax(0, 1fr) / minmax(0, 1fr) auto;
 }
 /* Keep content clear of the status strip even without a toolbar. */
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] {
@@ -27,15 +27,18 @@
   padding-inline-end: var(--sl-page-edge, var(--sl-rail-width));
 }
 :root[data-sl-window-side='left'] .sl-page[data-bar='vertical'] {
-  flex-direction: row;
+  grid-template: 'bar body' minmax(0, 1fr) / auto minmax(0, 1fr);
   padding-inline: var(--sl-page-edge, var(--sl-rail-width)) max(12px, env(safe-area-inset-right));
 }
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] .sl-page-scroll {
   padding-top: 12px;
 }
+/* Sharing the same bounded grid cell keeps overlays clear of both
+   toolbar orientations and prevents them from resizing the scrollport. */
+.sl-page-overlay,
 .sl-page-scroll {
+  grid-area: body;
   overflow: auto;
-  flex: 1;
   /* Keep the scrollport open to the bottom edge. Only the last row
      needs to clear the home indicator. */
   padding-bottom: max(12px, var(--sl-bottom));
@@ -43,6 +46,17 @@
   scroll-padding-block: 24px;
   min-width: 0;
   min-height: 0;
+}
+.sl-page-overlay {
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 1;
+}
+.sl-page-overlay > * {
+  pointer-events: auto;
 }
 .sl-page-scroll:has(> .sl-search:not([hidden])) {
   scroll-padding-top: 70px;

@@ -58,9 +58,12 @@
       min-width: 0;
     }
     & > .sl-motion-clip {
+      grid-area: body;
       overflow: clip;
     }
     & > .sl-motion-clip > .sl-motion-body {
+      display: grid;
+      grid-template: 'body' minmax(0, 1fr) / minmax(0, 1fr);
       position: relative;
       background: var(--sl-page-fill, var(--sl-soft));
       transform: var(--sl-page-transform);

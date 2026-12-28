@@ -18,6 +18,56 @@ test.beforeEach(async ({ page }) => {
   })
   await page.goto('./runtime/')
 })
+test('the page toolbar follows focus into an overlay editor and releases it on dismissal', async ({
+  page,
+}) => {
+  const events = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    const events: string[] = []
+    const host = ui.createScene<string>(main, () => events.push('fallback'), {
+      editor(root) {
+        const edit = document.createElement('textarea')
+        root.append(edit)
+        return {
+          update: view => {
+            edit.value = view.label
+          },
+          command: c => events.push(edit.value + '-' + c),
+          dispose: () => events.push(edit.value + '-release'),
+        }
+      },
+    })
+    const draft = {
+      kind: 'documentEditor' as const,
+      collection: 'd',
+      blocks: [],
+      label: 'draft',
+      on: 'input',
+    }
+    const page: Scene<string> = {
+      kind: 'page',
+      title: '',
+      body: draft,
+      toolbar: [{ label: 'Undo', on: 'undo', editorCommand: 'undo', placement: 'primary', symbol: '↶' }],
+    }
+    host.update({ ...page, overlay: { ...draft, label: 'preview' } })
+    const editors = main.querySelectorAll('textarea')
+    const undo = main.querySelector<HTMLButtonElement>('.sl-toolbar button')!
+    editors[1].focus()
+    undo.focus()
+    undo.click()
+    editors[0].focus()
+    undo.click()
+    editors[1].focus()
+    host.update(page)
+    undo.click()
+    host.dispose()
+    return events
+  }, './index.js')
+  expect(events).toEqual(['preview-undo', 'draft-undo', 'preview-release', 'draft-undo', 'draft-release'])
+})
+
 async function setup(page: Page, commands: EditorCommand[] = ['format', 'checklist', 'undo', 'redo']) {
   return page.evaluateHandle(
     async ({ entry, commands }) => {

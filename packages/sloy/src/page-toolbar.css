@@ -3,7 +3,9 @@
   --sl-page-edge: var(--sl-rail-end);
 }
 .sl-page > .sl-toolbar {
-  flex: none;
+  grid-area: bar;
+  min-width: 0;
+  min-height: 0;
   align-self: stretch;
   z-index: 2;
 }

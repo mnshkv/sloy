@@ -88,8 +88,9 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
     }
     return view
   }
-  const page = (p: Pick<Page<M>, 'body'>) => {
+  const page = (p: Pick<Page<M>, 'body' | 'overlay'>) => {
     p.body = expand(p.body)
+    if (p.overlay) p.overlay = expand(p.overlay)
   }
   const outer = frame.kind === 'themed' ? frame.base : frame
   const content = outer.kind === 'alert' ? outer.base : outer

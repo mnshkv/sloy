@@ -5,6 +5,77 @@ import type { Page } from '@playwright/test'
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
 
+test('a nonmodal overlay preserves the focused body, scroll and actions across updates', async ({
+  page,
+}) => {
+  for (const compact of [false, true]) {
+    const model = await page.evaluateHandle(
+      async entry => {
+        const { createScene }: typeof import('@sloy/ui/page') = await import(entry)
+        const actions: string[] = []
+        const root = document.querySelector('main')!
+        const host = createScene<string>(root, e => {
+          if ('action' in e) actions.push(e.action)
+        })
+        const body = {
+          kind: 'column' as const,
+          children: [
+            { kind: 'field' as const, label: 'Поиск', on: 'type', value: 'План' },
+            ...Array.from({ length: 32 }, (_, i) => ({
+              kind: 'button' as const,
+              text: String(i),
+              on: String(i),
+            })),
+          ],
+        }
+        function show(on?: string) {
+          host.update({
+            kind: 'page',
+            title: 'Идеи',
+            body,
+            ...(on ? { overlay: { kind: 'button', text: 'Отменить', on } as const } : {}),
+          })
+        }
+        show()
+        const field = root.querySelector('input')!
+        field.focus()
+        field.setSelectionRange(1, 3)
+        const scroll = root.querySelector<HTMLElement>('.sl-page-scroll')!
+        show('one')
+        show('two')
+        return { host, show, field, scroll, actions }
+      },
+      await loadProfile(page, compact),
+    )
+    expect(
+      await model.evaluate(({ field }) => [
+        document.activeElement === field,
+        field.selectionStart,
+        field.selectionEnd,
+      ]),
+    ).toEqual([true, 1, 3])
+    const undo = action(page, 'Отменить')
+    const box = await undo.boundingBox()
+    await action(page, '0').tap()
+    await model.evaluate(m => (m.scroll.scrollTop = 400))
+    expect(await undo.boundingBox()).toEqual(box)
+    await undo.tap()
+    await model.evaluate(m => m.show())
+    await expect(page.locator('.sl-page-overlay')).toHaveCount(0)
+    expect(await model.evaluate(m => [m.actions, m.scroll.isConnected, m.scroll.scrollTop])).toEqual([
+      ['0', 'two'],
+      true,
+      400,
+    ])
+    await model.evaluate(m => {
+      m.show('three')
+      m.host.dispose()
+    })
+    await expect(page.locator('main')).toBeEmpty()
+    await model.dispose()
+  }
+})
+
 async function loadProfile(page: Page, compact: boolean) {
   if (!compact) return './index.js'
   // Discard the previous document and its full stylesheet before testing the subset.
