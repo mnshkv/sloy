@@ -1,4 +1,4 @@
-import '@sloy/ui/base.css'
+import '@sloy/ui/scenes.css'
 import '../shared/dom.css'
 import { mountScene } from '@sloy/ui'
 
@@ -13,7 +13,7 @@ const query = new URLSearchParams(location.search)
 const mode = query.get('mode') ?? 'lazy'
 const count = Number(query.get('count') ?? 1000)
 const root = document.querySelector<HTMLElement>('#atlas')!
-await mountScene(root, './atlas.wasm', { Start: { mode, count } })
+await mountScene(root, './atlas.wasm', { Start: { mode, count } }, { recycleRowButtons: true })
 const field = root.querySelector('input')!
 field.autocapitalize = 'off'
 field.setAttribute('autocorrect', 'off')

@@ -129,7 +129,7 @@ for (const id of selected) {
         ? {
             alias: [
               { find: /^@sloy\/ui$/, replacement: entry },
-              { find: /^@sloy\/ui\/base\.css$/, replacement: entry + '.css' },
+              { find: /^@sloy\/ui\/scenes\.css$/, replacement: entry + '.css' },
             ],
           }
         : undefined,

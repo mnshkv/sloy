@@ -94,6 +94,8 @@ export async function key(page, key, expected) {
 }
 
 export function runtime(id, requests) {
+  if (id.startsWith('sloy'))
+    assert.equal(requests.filter(r => r.path === '/atlas.wasm').length, 1, id + ' Wasm request count')
   if (!id.startsWith('flutter')) return id
   const has = regex => requests.some(r => regex.test(r.path))
   const code = has(/\/main\.dart(?:\.[\w-]+)?\.wasm$/)
