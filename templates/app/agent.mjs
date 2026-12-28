@@ -23,7 +23,7 @@ export const launchModes = {
   pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
 }
 const usage =
-  'agent context | agent api <символ> [--limit 8] | agent check. Добавьте --json для автоматизации.'
+  'agent context | agent api <символ> [--limit 8] | agent check | agent test [фильтр]. Добавьте --json для автоматизации.'
 
 export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
 export function printFailure(command, error, json) {
@@ -128,6 +128,10 @@ function projectContext(directory, config, sdk) {
   const external = sdk && !existsSync(join(directory, 'agent.mjs'))
   const cli = external ? join(sdk.root, 'scripts/sloy.mjs') : undefined
   const agent = external ? ['node', cli, 'agent'] : ['node', 'agent.mjs']
+  const runner =
+    sdk && !existsSync(join(directory, 'agent-test.mjs'))
+      ? ['node', join(sdk.root, 'scripts/sloy.mjs'), 'agent']
+      : agent
   const generator = external ? ['node', cli, 'add'] : ['node', 'add.mjs']
   return {
     scope: 'project',
@@ -145,6 +149,7 @@ function projectContext(directory, config, sdk) {
       }),
       check: [...agent, 'check', '--json'],
       test: ['npm', 'test'],
+      testJson: [...runner, 'test', '--json'],
       build: ['npm', 'run', 'build'],
       dev: ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'],
     },
@@ -172,14 +177,16 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
     })
     command = positionals[0] ?? 'context'
     if (
-      !['context', 'api', 'check'].includes(command) ||
+      !['context', 'api', 'check', 'test'].includes(command) ||
       (command === 'api'
         ? positionals.length !== 2
-        : positionals.length > 1 || values.profile !== undefined || values.limit !== undefined)
+        : positionals.length > (command === 'test' ? 2 : 1) ||
+          values.profile !== undefined ||
+          values.limit !== undefined)
     )
       throw failure('INVALID_ARGUMENTS', usage)
     const config = projectConfig(directory)
-    if (!config && (!sdk || command === 'check'))
+    if (!config && (!sdk || command === 'check' || command === 'test'))
       throw failure('NOT_SLOY_PROJECT', 'Запустите команду из каталога приложения Sloy.')
     const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
     let result = { schemaVersion: 1, ok: true, command, version: context.version, scope: context.scope }
@@ -233,9 +240,16 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         result.example = 'docs/forms.md'
       if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
     }
-    if (command === 'check') {
+    if (command === 'check' || command === 'test') {
       const { checkProject } = await import('./agent-check.mjs')
-      result = { ...result, ...(await checkProject(directory)) }
+      const testFilter = command === 'test' ? (positionals[1]?.trim() ?? '') : undefined
+      if (
+        testFilter !== undefined &&
+        positionals.length === 2 &&
+        (!testFilter || testFilter.length > 160 || /^-|[\x00-\x1f]/.test(testFilter))
+      )
+        throw failure('INVALID_ARGUMENTS', 'Укажите часть имени теста длиной до 160 символов.')
+      result = { ...result, ...(await checkProject(directory, { testFilter })) }
     }
     if (!result.ok) process.exitCode = 1
     if (json) console.log(JSON.stringify(result))
@@ -243,11 +257,16 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       for (const item of result.items)
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
       if (result.hint) console.log(result.hint)
-    } else if (command === 'check') {
+    } else if (command === 'check' || command === 'test') {
       for (const check of result.checks) console.log((check.ok ? '✓ ' : '× ') + check.name)
+      if (result.tests) {
+        const { passed, failed, ignored, filteredOut } = result.tests
+        console.log(`Прошли ${passed}, упали ${failed}, пропущены ${ignored}, вне фильтра ${filteredOut}.`)
+      }
       for (const diag of result.diagnostics)
         console.log(
-          [diag.file, diag.line, diag.column].filter(Boolean).join(':') +
+          (diag.test ? diag.test + ' · ' : '') +
+            [diag.file, diag.line, diag.column].filter(Boolean).join(':') +
             ' ' +
             diag.code +
             ' ' +

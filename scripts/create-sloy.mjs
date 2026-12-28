@@ -68,9 +68,11 @@ try {
     'templates/app/agent.mjs',
     'templates/app/agent-api.mjs',
     'templates/app/agent-check.mjs',
+    'templates/app/agent-test.mjs',
     'templates/app/agent-guide.md',
     'templates/app/add.mjs',
     'templates/app/records.md',
+    'templates/app/forms.md',
   ]) {
     assert.equal(read(join(pkg, file)), read(file), 'Stale SDK file ' + file)
   }

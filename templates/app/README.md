@@ -51,9 +51,11 @@ node agent.mjs api View::button --json
 
 ```sh
 node agent.mjs check --json
-npm test
+node agent.mjs test --json
 npm run build
 ```
+
+Команда `test` запускает тесты Rust через `cargo test --locked` и возвращает счётчики и ошибки в JSON. Для отдельного сценария укажите часть имени перед `--json`. Пустая выборка считается ошибкой. Для полного вывода есть `npm test`.
 
 {{serve}}
 

@@ -147,7 +147,10 @@ impl Application for Demo {
 #[test]
 fn interactions_require_a_unique_active_binding_and_never_guess() -> AppResult {
     let mut app = TestApp::<Demo>::start()?;
-    assert!(app.tap("Open").unwrap_err().contains("Ambiguous"));
+    let call_line = line!() + 1;
+    let error = app.tap("Open").unwrap_err();
+    assert!(error.contains("Ambiguous"));
+    assert!(error.starts_with(&format!("{}:{call_line}:", file!())));
     assert!(app.tap("Name").unwrap_err().contains("Open"));
     assert!(app.fill("Open", "ignored").is_err());
     assert!(app.submit("Description").is_err());

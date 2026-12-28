@@ -26,6 +26,6 @@ export function agentTask({ name, template, compact = false, target = 'pwa', the
     'Проверяй API локально, например `node agent.mjs api View::button --json`.',
     'Не изменяй vendor/. Сохрани текущие правки, ключи хранилища и данные пользователей.',
     'Если зависимости не установлены, выполни `npm ci`. Для локального просмотра используй `' + dev + '`.',
-    'После изменений выполни `node agent.mjs check --json` и исправь ошибки. Затем запусти `npm test` и `npm run build`. Кратко сообщи результат.',
+    'После изменений выполни `node agent.mjs check --json` и исправь ошибки. Затем запусти `node agent.mjs test --json` и `npm run build`. Если в проекте расширили `npm test`, выполни и его. Кратко сообщи результат.',
   ].join('\n')
 }

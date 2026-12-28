@@ -67,6 +67,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/form-field.d.ts',
     'templates/app/agent-api.mjs',
     'templates/app/agent-check.mjs',
+    'templates/app/agent-test.mjs',
     'docs/MINIAPPS.md',
     'examples/mini-host/README.md',
     'examples/mini-host/diagnostics/probe.js',
@@ -298,8 +299,8 @@ Page.mountApplication
 }
 // Run the local, project-side CLI from a disposable starter outside the repository.
 function checkAgent(dir) {
-  const runCheck = success => {
-    const proc = spawnSync(process.execPath, ['agent.mjs', 'check', '--json'], {
+  const runAgent = (success, command = 'check', ...args) => {
+    const proc = spawnSync(process.execPath, ['agent.mjs', command, ...args, '--json'], {
       cwd: dir,
       env,
       encoding: 'utf8',
@@ -307,12 +308,13 @@ function checkAgent(dir) {
     assert.equal(proc.status, success ? 0 : 1, proc.stdout + proc.stderr)
     assert.equal(proc.stderr, '')
     const data = JSON.parse(proc.stdout)
+    assert.equal(data.command, command)
     assert.equal(data.ok, success)
     assert.deepEqual(
       data.checks.map(check => check.name),
-      ['cargo', 'tsc'],
+      command === 'check' ? ['cargo', 'tsc'] : ['cargo'],
     )
-    return data.diagnostics
+    return data
   }
   const rust = join(dir, 'src/lib.rs'),
     entry = join(dir, 'main.ts')
@@ -321,7 +323,7 @@ function checkAgent(dir) {
   try {
     writeFileSync(rust, original + '\nconst INVALID: bool = 1;\n')
     writeFileSync(entry, originalTS + '\nconst broken: boolean = 1;\n')
-    const diagnostics = runCheck(false)
+    const { diagnostics } = runAgent(false)
     for (const [code, file] of [
       ['E0308', 'src/lib.rs'],
       ['TS2322', 'main.ts'],
@@ -334,15 +336,40 @@ function checkAgent(dir) {
     writeFileSync(rust, original)
     writeFileSync(entry, originalTS)
   }
-  runCheck(true)
+  runAgent(true)
   const source = read(join(dir, 'docs/records.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(source?.includes('.restart()?'))
   mkdirSync(join(dir, 'tests'), { recursive: true })
   writeFileSync(join(dir, 'tests/saved.rs'), source)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
-  writeFileSync(join(dir, 'tests/profile.rs'), form)
-  console.log('Agent diagnostics and recovery verified. Testing records and form examples.')
+  const testPath = join(dir, 'tests/profile.rs')
+  // The handler still compiles. Only the visible button's action is wrong.
+  const broken = form.replace('button("Сохранить", Action::Save)', 'button("Сохранить", Action::Name)')
+  assert.notEqual(broken, form)
+  try {
+    writeFileSync(testPath, broken)
+    const report = runAgent(false, 'test', 'edit_profile')
+    assert.equal(report.tests.failed, 1)
+    const issue = report.diagnostics.find(d => d.code === 'TEST_FAILED')
+    assert.equal(issue?.test, 'edit_profile')
+    assert.equal(issue?.file, 'tests/profile.rs')
+    assert(issue.line > 0 && issue.column > 0)
+    const missing = form.replace('app.tap("Сохранить")?', 'app.tap("Пропущена")?')
+    assert.notEqual(missing, form)
+    writeFileSync(testPath, missing)
+    const binding = runAgent(false, 'test', 'edit_profile').diagnostics.find(d => d.code === 'TEST_FAILED')
+    assert.equal(binding?.file, 'tests/profile.rs')
+    assert.equal(binding.line, missing.split('\n').findIndex(line => line.includes('Пропущена')) + 1)
+    assert.match(binding.message, /Пропущена.*Сохранить/)
+  } finally {
+    writeFileSync(testPath, form)
+  }
+  const fixed = runAgent(true, 'test', 'edit_profile')
+  assert.equal(fixed.tests.passed, 1)
+  assert.equal(fixed.tests.failed, 0)
+  assert(fixed.tests.filteredOut >= 2)
+  console.log('Agent compiler diagnostics, broken UI binding, form recovery and test report verified.')
 }
 async function testStarter(dir, template) {
   checkStarter(dir)

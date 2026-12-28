@@ -61,13 +61,27 @@ function fixture(t, cargo, tsc) {
           '--input-type=module',
           '-e',
           `import {checkProject} from ${JSON.stringify(checker)}
-     console.log(JSON.stringify(await checkProject(process.argv[1])))`,
+     console.log(JSON.stringify(await checkProject(process.argv[1], {testFilter: process.argv[2]})))`,
           ...args,
         ],
         { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: bin } },
       ),
     )
-  return { dir, write, run }
+  const runTests = (source, filter = '') => {
+    write(
+      'test',
+      `
+      const args = process.argv.slice(2)
+      if (!args.includes('--locked') || !args.includes('--message-format=json') ||
+        !args.includes('--no-fail-fast') || args.includes('--target') ||
+        args[args.indexOf('--format') + 1] !== 'pretty') throw Error('wrong cargo test args')
+      if (${JSON.stringify(filter)} && args.at(-1) !== ${JSON.stringify(filter)}) throw Error('wrong test filter')
+      ${source}
+    `,
+    )
+    return run(dir, filter)
+  }
+  return { dir, write, run, runTests }
 }
 
 test('reject a missing or unrelated project before spawning any compiler', async t => {
@@ -249,4 +263,145 @@ test('each compiler has a bounded budget, preserves late errors and reports clip
     ['cargo', 'tsc'],
   )
   assert.ok(result.diagnostics.every(d => d.message.length <= 800 && (d.hint?.length ?? 0) <= 480))
+})
+
+test('agent test only runs the Rust harness, totals every suite and fails on an empty selection', t => {
+  const { runTests } = fixture(t, '')
+  const command = text => 'console.log(' + JSON.stringify(text) + ')'
+  const summary = (passed, ignored, filtered) =>
+    [
+      'running ' + (passed + ignored) + ' tests',
+      'test result: ok. ' +
+        passed +
+        ' passed; 0 failed; ' +
+        ignored +
+        ' ignored; 0 measured; ' +
+        filtered +
+        ' filtered out; finished in 0.01s',
+    ].join('\r\n')
+  const result = runTests(
+    command([summary(2, 1, 1), summary(3, 2, 4), summary(0, 0, 0)].join('\n')),
+    'profile::edit',
+  )
+  assert.deepEqual(result.checks, [{ name: 'cargo', ok: true, exitCode: 0 }])
+  assert.deepEqual(result.tests, { passed: 5, failed: 0, ignored: 3, filteredOut: 5 })
+  assert.deepEqual(result.diagnostics, [])
+  for (const ignored of [0, 2]) {
+    const none = runTests(command(summary(0, ignored, 4)), 'unknown')
+    assert(!none.ok)
+    assert.equal(none.diagnostics[0].code, 'NO_TESTS_RUN')
+    assert.equal(none.tests.ignored, ignored)
+  }
+  const unknown = runTests(command('running 1 test\ntest incomplete ...'))
+  assert(!unknown.ok)
+  assert.equal(unknown.diagnostics[0].code, 'TEST_REPORT_UNAVAILABLE')
+  assert.equal(unknown.tests, undefined)
+})
+
+test('test failures preserve bindings, assertion locations and bounded details without forwarding output', t => {
+  const { runTests } = fixture(t, '')
+  const raw = [
+    'running 3 tests',
+    'test other ... ok',
+    'test invalid_action ... FAILED',
+    'test screens::back ... FAILED',
+    '',
+    'failures:',
+    '---- invalid_action stdout ----',
+    'Error: "No button Save in the active scene."',
+    '---- screens::back stdout ----',
+    'ignored_user_stdout',
+    '{"reason":"compiler-message","message":{"level":"error","message":"ignored_nested_output"}}',
+    "thread 'screens::back' (4972) panicked at src/lib.rs:60:13:",
+    'assertion failed',
+    '  left: Home',
+    ' right: Profile',
+    'note: run with RUST_BACKTRACE=1',
+    'failures:',
+    '    invalid_action',
+    '    screens::back',
+    'test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+  ].join('\n')
+  const result = runTests(`
+    console.log(${JSON.stringify(raw)})
+    console.error('error: test failed, to rerun pass --lib')
+    console.error('error: 1 target failed:')
+    console.error('    \`--lib\`')
+    process.exitCode=101
+  `)
+  assert.deepEqual(result.checks, [{ name: 'cargo', ok: false, exitCode: 101 }])
+  assert.deepEqual(result.tests, { passed: 1, failed: 2, ignored: 0, filteredOut: 0 })
+  assert.deepEqual(result.diagnostics, [
+    {
+      tool: 'cargo',
+      code: 'TEST_FAILED',
+      severity: 'error',
+      test: 'invalid_action',
+      message: 'Error: "No button Save in the active scene."',
+    },
+    {
+      tool: 'cargo',
+      code: 'TEST_FAILED',
+      severity: 'error',
+      test: 'screens::back',
+      message: 'assertion failed',
+      file: 'src/lib.rs',
+      line: 60,
+      column: 13,
+      hint: 'left: Home\nright: Profile',
+    },
+  ])
+})
+
+test('a test compilation error stays actionable even when the harness never starts', t => {
+  const { runTests } = fixture(t, '')
+  const result = runTests(`
+    console.log(JSON.stringify({reason:'compiler-message',message:{
+      code:{code:'E0308'}, level:'error', message:'incompatible',
+      spans:[{file_name:'tests/profile.rs',line_start:8,column_start:4,is_primary:true}],
+    }}))
+    console.error('error: could not compile demo due to 1 previous error')
+    process.exitCode=101
+  `)
+  assert(!result.ok)
+  assert.equal(result.tests, undefined)
+  assert.deepEqual(result.diagnostics, [
+    {
+      tool: 'cargo',
+      code: 'E0308',
+      severity: 'error',
+      message: 'incompatible',
+      file: 'tests/profile.rs',
+      line: 8,
+      column: 4,
+    },
+  ])
+})
+
+test('a TestApp error returned through ? points to the call site and keeps label suggestions', t => {
+  const { runTests } = fixture(t, '')
+  const error =
+    'tests/profile.rs:39:9: No button "Готово" in the active scene. Available labels: ["Сохранить"]'
+  const output = [
+    'running 1 test',
+    'test missing ... FAILED',
+    'failures:',
+    '---- missing stdout ----',
+    'Error: ' + JSON.stringify(error),
+    'failures:',
+    'test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+  ].join('\n')
+  const report = runTests('console.log(' + JSON.stringify(output) + ');process.exitCode=101')
+  assert.deepEqual(report.diagnostics, [
+    {
+      tool: 'cargo',
+      code: 'TEST_FAILED',
+      severity: 'error',
+      test: 'missing',
+      file: 'tests/profile.rs',
+      line: 39,
+      column: 9,
+      message: 'No button "Готово" in the active scene. Available labels: ["Сохранить"]',
+    },
+  ])
 })

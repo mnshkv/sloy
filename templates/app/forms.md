@@ -1,19 +1,20 @@
 # Форма и проверка действий пользователя
 
-Пример для полного профиля и модели `Application`. В папке приложения создайте файл `tests/profile.rs` с кодом ниже. Команда `npm test` проверит его без браузера. Для переноса в приложение адаптируйте поля модели, обработку событий и представление. Сохраните свой экспорт `sloy::app!` и схему данных.
+Пример для полного профиля и модели `Application`. В папке приложения создайте файл `tests/profile.rs` с кодом ниже. Команда `node agent.mjs test edit_profile --json` проверит сценарий без браузера. Для полного вывода запустите `npm test`. Для переноса в приложение адаптируйте поля модели, обработку событий и представление. Сохраните свой экспорт `sloy::app!` и схему данных.
 
 ```rust
 use sloy::prelude::*;
+#[cfg(test)]
 use sloy::testing::TestApp;
 
 #[derive(Default)]
-struct Profile {
+pub struct Profile {
     name: String,
     submitted: bool,
 }
 
 #[derive(Deserialize, Serialize)]
-enum Action {
+pub enum Action {
     Name,
     Save,
 }

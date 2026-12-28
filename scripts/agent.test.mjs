@@ -57,6 +57,7 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
   assert.match(api.items[0].file, /^crates\/sloy\/src\//)
   assert.equal(run(dir, [cli, 'agent', 'api', 'View::image', '--profile', 'page']).total, 0)
   run(dir, [cli, 'agent', 'check'], 'NOT_SLOY_PROJECT')
+  run(dir, [cli, 'agent', 'test'], 'NOT_SLOY_PROJECT')
   run(dir, [cli, 'new', 'Dry', '--compact', '--tabs', '--dry-run'], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'new', 'Dry', '--target', 'bad'], 'INVALID_ARGUMENTS')
   run(dir, [cli, 'new', 'Dry', '--target', 'web', '--target', 'web'], 'INVALID_ARGUMENTS')
@@ -117,6 +118,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])
     assert.deepEqual(context, run(app, [cli, 'agent', 'context']))
+    assert.deepEqual(context.commands.testJson, ['node', 'agent.mjs', 'test', '--json'])
     assert.equal(context.version, version)
     assert.equal(context.scope, 'project')
     assert.deepEqual(
@@ -175,6 +177,15 @@ test('screen and component dry runs predict the write set, refuse collisions and
   run(root, ['agent.mjs', 'api', 'View', '--limit', '0'], 'INVALID_ARGUMENTS')
   run(root, ['agent.mjs', 'api', 'View', '--limit', '21'], 'INVALID_ARGUMENTS')
   run(root, ['agent.mjs', 'check', 'extra'], 'INVALID_ARGUMENTS')
+  for (const args of [
+    ['a', 'b'],
+    ['--profile', 'full'],
+    ['   '],
+    [' --ignored'],
+    ['a\nb'],
+    ['x'.repeat(161)],
+  ])
+    run(root, ['agent.mjs', 'test', ...args], 'INVALID_ARGUMENTS')
   run(root, ['agent.mjs', 'context', '--profile', 'stack'], 'INVALID_ARGUMENTS')
   writeFileSync(join(root, 'package.json'), '{')
   run(root, ['agent.mjs', 'context'], 'INVALID_MANIFEST')
@@ -204,10 +215,15 @@ test('the SDK can guide an existing app without writing tools into the project',
   const dir = folder(t)
   run(dir, [cli, 'new', 'Existing'])
   const root = join(dir, 'Existing')
+  rmSync(join(root, 'agent-test.mjs'))
+  const older = run(root, [cli, 'agent', 'context']).commands
+  assert.deepEqual(older.testJson, ['node', cli, 'agent', 'test', '--json'])
+  assert.deepEqual(older.check, ['node', 'agent.mjs', 'check', '--json'])
   for (const name of ['agent.mjs', 'agent-api.mjs', 'agent-check.mjs', 'AGENTS.md'])
     rmSync(join(root, name))
   const { commands } = run(root, [cli, 'agent', 'context'])
   assert.equal(commands.api[1], cli)
+  assert.deepEqual(commands.testJson, ['node', cli, 'agent', 'test', '--json'])
   assert.equal(run(root, commands.api.slice(1, -1)).items[0].symbol, 'View::button')
   assert(run(root, commands.screen.slice(1, -1)).dryRun)
   assert(!existsSync(join(root, 'src/screens/profile.rs')))

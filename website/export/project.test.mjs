@@ -41,7 +41,14 @@ function compare(zip, options) {
   }
   const task = agentTask(options)
   const references = task.match(/\b(?:[\w-]+\/)*[\w-]+\.(?:md|mjs|json|rs|ts)\b/g) ?? []
-  for (const path of [...references, 'AGENTS.md', 'agent.mjs', 'agent-api.mjs', 'agent-check.mjs'])
+  for (const path of [
+    ...references,
+    'AGENTS.md',
+    'agent.mjs',
+    'agent-api.mjs',
+    'agent-check.mjs',
+    'agent-test.mjs',
+  ])
     assert(files[name + '/' + path]?.length, 'Missing agent file ' + path)
   for (const path of paths) {
     const expected =

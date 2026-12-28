@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import { testReport } from './agent-test.mjs'
 
 // Each compiler gets its own budget, even if the other fails very noisily.
 const MAX_DIAGNOSTICS = 24
@@ -49,7 +50,7 @@ function lines(stream, receive) {
   stream.on('end', flush)
 }
 
-function collect(root, tool) {
+function collect(root, tool, testing) {
   const diagnostics = []
   let truncated = false
   let failed = false
@@ -113,9 +114,14 @@ function collect(root, tool) {
       at?.column_start,
     )
   }
-  function listen(stream) {
+  const report = testing ? testReport(add, clip) : undefined
+  function listen(stream, stdout) {
     let previous
     lines(stream, (raw, cut) => {
+      if (report && stdout && report.read(clean(raw))) {
+        if (cut) truncated = true
+        return
+      }
       if (tool === 'cargo' && raw.trimStart().startsWith('{')) {
         // Compiler artifacts, build scripts and build-finished messages aren't diagnostics.
         if (cut) {
@@ -147,6 +153,11 @@ function collect(root, tool) {
         previous = undefined
       }
       if (tool === 'cargo') {
+        if (report && /^\x60--(?:test|lib|doc|bin|examples?|all-targets)(?: .*?)?\x60$/.test(line)) return
+        if (report && /^error: (?:test failed,|doctest failed,|\d+ targets? failed:)/.test(line)) {
+          summary = clip(line, 800)
+          return
+        }
         if (/^error: could not compile .* due to /.test(line)) {
           summary = clip(line, 800)
           return
@@ -165,6 +176,7 @@ function collect(root, tool) {
     })
   }
   function finish(exitCode, signal) {
+    const tests = report?.finish(exitCode)
     if ((exitCode !== 0 || summary || /^error:/im.test(other)) && (!failed || other)) {
       const status = signal ? 'сигнал ' + signal : 'код ' + exitCode
       const at = other.match(/^-->\s+(.+):(\d+):(\d+)$/m)
@@ -187,17 +199,17 @@ function collect(root, tool) {
         severity: 'warning',
         message: 'Часть диагностики сокращена. Запустите проверку инструмента отдельно для полного вывода.',
       })
-    return { check: { name: tool, ok: exitCode === 0 && !failed, exitCode }, diagnostics }
+    return { check: { name: tool, ok: exitCode === 0 && !failed, exitCode }, diagnostics, tests }
   }
   return { listen, finish }
 }
 
-function run(root, tool, command, args) {
+function run(root, tool, command, args, testing = false) {
   return new Promise((done, fail) => {
-    const output = collect(root, tool)
+    const output = collect(root, tool, testing)
     const child = spawn(command, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     child.once('error', fail)
-    output.listen(child.stdout)
+    output.listen(child.stdout, true)
     output.listen(child.stderr)
     child.once('close', (code, signal) => done(output.finish(code, signal)))
   }).catch(error => {
@@ -213,22 +225,37 @@ function run(root, tool, command, args) {
   })
 }
 
-function cargo(root) {
+function cargo(root, testFilter) {
   if (!fileExists(join(root, 'Cargo.toml')))
     return problem('cargo', 'CARGO_MANIFEST_MISSING', 'В проекте отсутствует Cargo.toml.', {
       file: 'Cargo.toml',
     })
-  return run(root, 'cargo', 'cargo', [
-    'check',
+  const common = [
     '--locked',
-    '--target',
-    TARGET,
     '--manifest-path',
     'Cargo.toml',
     '--message-format=json',
     '--quiet',
     '--color=never',
-  ])
+  ]
+  if (testFilter === undefined) return run(root, 'cargo', 'cargo', ['check', '--target', TARGET, ...common])
+  return run(
+    root,
+    'cargo',
+    'cargo',
+    [
+      'test',
+      '--no-fail-fast',
+      ...common,
+      '--',
+      '--format',
+      'pretty',
+      '--color',
+      'never',
+      ...(testFilter ? [testFilter] : []),
+    ],
+    true,
+  )
 }
 
 function typescript(root) {
@@ -251,7 +278,7 @@ function typescript(root) {
   ])
 }
 
-export async function checkProject(directory = process.cwd()) {
+export async function checkProject(directory = process.cwd(), { testFilter } = {}) {
   let root, manifest
   try {
     root = realpathSync(directory)
@@ -266,7 +293,9 @@ export async function checkProject(directory = process.cwd()) {
     typeof project.template === 'string' &&
     project.template &&
     typeof manifest.dependencies?.['@sloy/ui'] === 'string'
-      ? await Promise.all([cargo(root), typescript(root)])
+      ? testFilter === undefined
+        ? await Promise.all([cargo(root), typescript(root)])
+        : [await cargo(root, testFilter)]
       : [
           problem('project', 'NOT_SLOY_PROJECT', 'Откройте корневой каталог приложения Sloy.', {
             file: 'package.json',
@@ -276,6 +305,7 @@ export async function checkProject(directory = process.cwd()) {
   return {
     ok: checks.every(check => check.ok),
     checks,
+    ...(results[0].tests && { tests: results[0].tests }),
     diagnostics: results.flatMap(result => result.diagnostics),
   }
 }

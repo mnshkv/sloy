@@ -320,20 +320,30 @@ fn decode<M: Serialize + DeserializeOwned>(action: &M) -> Result<M, String> {
 }
 
 impl<A: Application> TestApp<A> {
+    // libtest prints a returned Err without its origin. Keep a source position
+    // even when a scenario uses `?` instead of panicking on a missing control.
+    #[track_caller]
     fn binding(&self, kind: Kind, target: Target<'_>) -> Result<Binding<'_, A::Action>, String> {
-        let scene = self.last.scene.as_ref().ok_or("No active scene")?;
-        controls::find(scene, kind, target)
+        let at = std::panic::Location::caller();
+        let scene = self
+            .last
+            .scene
+            .as_ref()
+            .ok_or_else(|| format!("{at}: No active scene"))?;
+        controls::find(scene, kind, target).map_err(|message| format!("{at}: {message}"))
     }
 
     /// Send the action bound to a visible button, link or navigation item.
     /// Missing, disabled or ambiguous controls fail without sending an event.
     /// The projection uses the active page or modal, without browser layout.
+    #[track_caller]
     pub fn tap<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
         let binding = self.binding(Kind::Button, target.into())?;
         self.action(decode(binding.action())?)
     }
 
     /// Edit a text field, editor or page search by its label.
+    #[track_caller]
     pub fn fill<'a>(
         &mut self,
         target: impl Into<Target<'a>>,
@@ -344,6 +354,7 @@ impl<A: Application> TestApp<A> {
     }
 
     /// Deliver the explicit Return action of a field or page search.
+    #[track_caller]
     pub fn submit<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
         let target = target.into();
         match self.binding(Kind::Field, target)? {
@@ -351,12 +362,17 @@ impl<A: Application> TestApp<A> {
                 submit: Some(action),
                 ..
             } => self.action(decode(action)?),
-            _ => Err(format!("No submit binding for {:?}", target.label)),
+            _ => Err(format!(
+                "{}: No submit binding for {:?}",
+                std::panic::Location::caller(),
+                target.label
+            )),
         }
     }
 
     /// Set a checkbox, switch, filter chip or disclosure. Like a browser,
     /// skip the change event if it is already in the requested state.
+    #[track_caller]
     pub fn set_checked<'a>(&mut self, target: impl Into<Target<'a>>, checked: bool) -> AppResult {
         let binding = self.binding(Kind::Check, target.into())?;
         if matches!(binding, Binding::Check(_, value) if value == checked) {
@@ -367,13 +383,18 @@ impl<A: Application> TestApp<A> {
 
     /// Read the current inline error without reading a field's value.
     #[cfg(feature = "extended-ui")]
+    #[track_caller]
     pub fn field_error<'a>(&self, target: impl Into<Target<'a>>) -> Result<Option<&str>, String> {
         let target = target.into();
         match self.binding(Kind::Field, target)? {
             Binding::Field {
                 error: Some(error), ..
             } => Ok((!error.is_empty()).then_some(error)),
-            _ => Err(format!("No inline validation for {:?}", target.label)),
+            _ => Err(format!(
+                "{}: No inline validation for {:?}",
+                std::panic::Location::caller(),
+                target.label
+            )),
         }
     }
 }

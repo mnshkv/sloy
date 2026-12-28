@@ -318,6 +318,7 @@ try {
     'templates/app/add.mjs',
     'templates/app/agent.mjs',
     'templates/app/agent-check.mjs',
+    'templates/app/agent-test.mjs',
     'templates/app/agent-api.mjs',
     'templates/app/agent-guide.md',
     'templates/app/records.md',

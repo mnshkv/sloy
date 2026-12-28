@@ -20,6 +20,7 @@ const usage = `Sloy ${version}
   sloy agent context [--json]
   sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
   sloy agent check [--json]
+  sloy agent test [фильтр] [--json]
   sloy dev | build | test | serve
   sloy size [--json] [--max-gzip BYTES]
   sloy --version
