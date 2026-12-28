@@ -34,9 +34,9 @@ export function prepare(id) {
   return files
 }
 
-export async function serve(files, isolated = false) {
+export async function serve(files, isolated = false, delay = 0) {
   const requests = []
-  const server = createServer((req, res) => {
+  function reply(req, res) {
     let path = new URL(req.url, 'http://localhost').pathname
     if (path === '/') path = '/index.html'
     const file = files.get(path)
@@ -60,7 +60,8 @@ export async function serve(files, isolated = false) {
         "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'",
     })
     res.end(body)
-  })
+  }
+  const server = createServer(delay ? (req, res) => setTimeout(reply, delay, req, res) : reply)
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
   return {
     isolated,

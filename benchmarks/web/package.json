@@ -12,7 +12,7 @@
     "report": "node tools/report.mjs",
     "test:budget": "node tools/check-budget.mjs",
     "test:selection": "node tools/check-selection.mjs",
-    "test:stats": "node --test tools/statistics.test.mjs tools/input-timing.test.mjs",
+    "test:stats": "node --test tools/statistics.test.mjs tools/input-timing.test.mjs tools/response-details.test.mjs tools/thread-time.test.mjs tools/delay.test.mjs",
     "test:report": "node tools/check-report.mjs"
   },
   "dependencies": {
