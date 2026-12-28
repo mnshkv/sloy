@@ -230,8 +230,8 @@ try {
   const sdk = copySDK()
   zip('sloy-sdk.zip', staging, 'sloy-sdk')
   zip('sloy-catalog.zip', resolve('examples/catalog/dist'), '.')
-  for (const [name, template] of starters) {
-    createApp(join(staging, name), { template })
+  for (const [name, options] of starters) {
+    createApp(join(staging, name), options)
     zip(name + '.zip', staging, name)
   }
   pack(resolve('packages/sloy/lib'), [

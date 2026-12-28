@@ -202,7 +202,7 @@ fn controls(n: i32) -> View<Edit> {
 let view: View<Action> = controls(*self.amount.get()).map(Action::Edit);
 ```
 
-Для этого фрагмента определите `enum Edit { Set, Reset }` и `enum Action { Edit(Edit) }` с сериализацией Serde. На входе `handle` получите `UiEvent::Input(Action::Edit(Edit::Set), text)` или `UiEvent::Action(Action::Edit(Edit::Reset))`. Полный рабочий пример есть в [каталоге](https://github.com/mnshkv/sloy/blob/next/examples/catalog/lib.rs).
+Для этого фрагмента определите `enum Edit { Set, Reset }` и `enum Action { Edit(Edit) }` с сериализацией Serde. На входе `handle` получите `UiEvent::Input(Action::Edit(Edit::Set), text)` или `UiEvent::Action(Action::Edit(Edit::Reset))`. Полный рабочий пример есть в [каталоге](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/examples/catalog/lib.rs).
 
 В обратную сторону `event.filter_map(|action| match action { Action::Edit(edit) => Some(edit), _ => None })` извлекает `Option<UiEvent<Edit>>`. Тип события, введённая строка и состояние переключателя сохраняются.
 

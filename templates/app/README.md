@@ -18,9 +18,9 @@ npm run dev
 
 Имя шаблона указано в `package.json` в поле `sloy.template`. В чистом проекте `app` выполните `npm run add -- screen user_profile --title "Профиль"` и `npm run add -- component profile_card`. В новом экране можно вызвать `crate::components::profile_card::view("Анна")`. Команда добавления экрана обновляет `src/screens/mod.rs` и навигацию стартовой страницы.
 
-В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/next/docs/APPLICATIONS.md).
+В `tabs` описание экранов и настройки расположены в `src/screens.rs` и `src/settings.rs`. Данные для примера находятся в `public/sessions.json`. Оба шаблона используют `Application`, `cx.records` и `sloy::testing::TestApp`. [Примеры и пояснения](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/APPLICATIONS.md).
 
-В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/next/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page`, `@sloy/ui/page.css` и `@sloy/ui/page-themes.css` на `@sloy/ui/stack`, `@sloy/ui/stack.css` и `@sloy/ui/stack-themes.css` соответственно. В `Cargo.toml` добавьте `features = ["stack"]` в строку с зависимостью `sloy`, сохранив `default-features = false`.
+В варианте `--compact` доступны [формы, поиск и виртуальные списки](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/packages/sloy/README.md#одна-страница). Вариант `--stack --compact` добавляет [переходы, возврат жестом и панель команд](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/packages/sloy/README.md#стек-экранов). Для перехода с первого на второй в `main.ts` замените `@sloy/ui/page`, `@sloy/ui/page.css` и `@sloy/ui/page-themes.css` на `@sloy/ui/stack`, `@sloy/ui/stack.css` и `@sloy/ui/stack-themes.css` соответственно. В `Cargo.toml` добавьте `features = ["stack"]` в строку с зависимостью `sloy`, сохранив `default-features = false`.
 
 Для перехода с `--compact` на вкладки, диалоги, изображения и графику используйте `@sloy/ui`, `@sloy/ui/scenes.css` и `@sloy/ui/themes.css`. В `Cargo.toml` удалите `default-features = false` и `features = ["stack"]`, если они есть у зависимости `sloy`. После смены импортов выполните `npm pkg delete sloy.compact`. При совместимой схеме данных сохраните ключ хранилища.
 
@@ -30,7 +30,7 @@ npm run dev
 
 В шаблонах `minimal`, `stack` и `split` без `--compact` уже подключён `scenes.css`. Для редактора документов или отдельного окна `toolSurface()` замените этот импорт на `@sloy/ui/base.css`. В `app`, `tabs` и `notes` этот файл подключён с самого начала.
 
-Для форматированного текста дополнительно укажите `editor: documentEditor()` в `launchApp` с `mountLocal`. Вариант `Stored` и `mountRecords` подключает редактор автоматически. [Готовые примеры](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md).
+Для форматированного текста дополнительно укажите `editor: documentEditor()` в `launchApp` с `mountLocal`. Вариант `Stored` и `mountRecords` подключает редактор автоматически. [Готовые примеры](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/DOCUMENTS.md).
 
 ## Настроить оформление
 
@@ -43,11 +43,11 @@ npm run dev
 }
 ```
 
-В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/next/docs/THEMING.md).
+В `themes.html` из SDK можно настроить палитру и сгенерировать Rust и CSS. [Подробное руководство](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/THEMING.md).
 
 ## Графика и возможности устройства
 
-Для статичного фона достаточно `View::mesh_gradient`. Чтобы разрешить движение, выполните `npm pkg set sloy.shaders=true --json` и перезапустите сборку или сервер разработки. Отключить модуль можно командой `npm pkg delete sloy.shaders`. [Пример системной отправки и графики](https://github.com/mnshkv/sloy/blob/next/docs/PLATFORM.md).
+Для статичного фона достаточно `View::mesh_gradient`. Чтобы разрешить движение, выполните `npm pkg set sloy.shaders=true --json` и перезапустите сборку или сервер разработки. Отключить модуль можно командой `npm pkg delete sloy.shaders`. [Пример системной отправки и графики](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/PLATFORM.md).
 
 ## Проверить и установить
 
@@ -62,4 +62,4 @@ npm run serve
 
 В готовой сборке обычная вкладка показывает инструкцию по установке. Для проверки на телефоне разместите содержимое `dist` на HTTPS-сервере и добавьте приложение на экран «Домой». Запустите его с иконки. Для обновлений сохраняйте адрес и путь.
 
-`LocalState` хранит небольшой снимок в localStorage в открытом виде. Шаблон `notes` подключает `Stored`, `RecordState` и `mountRecords`. Он хранит индекс, документы и вложения локально в IndexedDB. [Как устроены документы и поиск](https://github.com/mnshkv/sloy/blob/next/docs/DOCUMENTS.md). Изменяя схему, предусмотрите чтение старых снимков. Удаление данных сайта очищает хранилище.
+`LocalState` хранит небольшой снимок в localStorage в открытом виде. Шаблон `notes` подключает `Stored`, `RecordState` и `mountRecords`. Он хранит индекс, документы и вложения локально в IndexedDB. [Как устроены документы и поиск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/DOCUMENTS.md). Изменяя схему, предусмотрите чтение старых снимков. Удаление данных сайта очищает хранилище.

@@ -261,9 +261,9 @@ function installCLI(file, version) {
   const diagnostics = JSON.parse(command('doctor', '--json'))
   assert(diagnostics.ok)
   assert.equal(diagnostics.version, version)
-  for (const [name, template] of starters) {
+  for (const [name, { template, compact }] of starters) {
     if (template === 'app') command('new', name)
-    else command('create', name, '--template', template)
+    else command('create', name, '--template', template, ...(compact ? ['--compact'] : []))
     compare(join(cwd, name), join(workspace, name))
   }
   mkdirSync(compactRoot)
@@ -426,10 +426,18 @@ try {
     )
   }
   checkLinks(sdk)
-  for (const [name, template] of starters) {
+  for (const [name, { template, compact }] of starters) {
     // The same basename must give the same crate and storage identifiers.
     const destination = join(sdk, name)
-    npm(sdk, 'run', 'create', '--', destination, ...(template === 'stack' ? [] : ['--' + template]))
+    npm(
+      sdk,
+      'run',
+      'create',
+      '--',
+      destination,
+      ...(template === 'stack' && !compact ? [] : ['--' + template]),
+      ...(compact ? ['--compact'] : []),
+    )
     compare(join(workspace, name), destination)
   }
   assert(!existsSync(join(sdk, 'node_modules')))
@@ -450,7 +458,7 @@ try {
   const compact = join(compactRoot, 'sloy-minimal')
   writeFileSync(join(compact, 'src/lib.rs'), read(lib))
   const webBytes = sizes => sizes.js.gzip + sizes.css.gzip
-  for (const [name, template] of starters) {
+  for (const [name, { template }] of starters) {
     const full = await testStarter(join(workspace, name), template)
     console.log(name, 'built from archive and edited in WebKit')
     if (!compactHosts.has(name)) continue

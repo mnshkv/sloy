@@ -2,9 +2,9 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для устанавливаемых веб-приложений. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**Выпуск 0.2 · Alpha 1** · [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.1/sloy-sdk.zip) · [Скачать каталог](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.1/sloy-catalog.zip) · [Все файлы выпуска](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.1)
+**Выпуск 0.2 · Alpha 2** · [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-sdk.zip) · [Скачать каталог](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-catalog.zip) · [Все файлы выпуска](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.2)
 
-В ветке `next` идёт разработка **0.2 · Alpha 2**. Для новых возможностей ниже соберите SDK из исходников этой ветки. Для скачанного SDK используйте [руководство Alpha 1](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.1/docs/SDK.md).
+Готовые облегчённые проекты [Page](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-page.zip) и [Stack](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.2/sloy-stack.zip) можно скачать отдельно. [Как обновиться с Alpha 1](docs/SDK.md#обновление-модели-и-хоста)
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -15,7 +15,7 @@
 Для разработки из исходников понадобятся Node.js 22.13 или новее, npm и Rust через rustup. Версию Rust и цель `wasm32-unknown-unknown` задаёт [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
-git clone --branch next https://github.com/mnshkv/sloy.git
+git clone --branch v0.2.0-alpha.2 https://github.com/mnshkv/sloy.git
 cd sloy
 npm ci
 npm run dev
@@ -60,7 +60,7 @@ npm run dev
 
 Параметр `--theme` необязателен. Доступны `hig` и `material3`. Каталог проекта должен быть новым. Генератор копирует библиотеки в `vendor`. После создания проекта исходный репозиторий ему не нужен. При разработке экран доступен во вкладке. Команда `npm run build` создаёт в `dist` версию для установки как PWA. В обычной вкладке этой версии открывается инструкция по установке. Для локальной проверки выполните `npm run serve`.
 
-## Облегчённые проекты из ветки `next`
+## Облегчённые проекты
 
 Выберите веб-слой под навигацию приложения. Во всех вариантах работают Rust, Wasm, хранение данных на устройстве и обе темы.
 
@@ -96,7 +96,7 @@ npm run dev
 
 На телефоне при повторном запуске сначала читается индекс. При открытии документа загружаются его блоки. Пока пользователь печатает, браузер сохраняет курсор и обрабатывает составной ввод. Rust подтверждает изменения, а Sloy записывает изменённые блоки и метаданные в IndexedDB. [Минимальный редактор, границы хранения и замеры](docs/DOCUMENTS.md).
 
-Ранний прототип [apps/notes](https://github.com/mnshkv/sloy/tree/next/apps/notes) использует собственные TypeScript, CSS и сторонний редактор. У шаблона `notes` отдельное хранилище. Он запускается без зависимостей прототипа. Автоматического переноса пользовательских данных между ними нет.
+Ранний прототип [apps/notes](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes) использует собственные TypeScript, CSS и сторонний редактор. У шаблона `notes` отдельное хранилище. Он запускается без зависимостей прототипа. Автоматического переноса пользовательских данных между ними нет.
 
 ## Как обновляется экран
 
@@ -125,13 +125,13 @@ Page::new("Мой проект", counter).into()
 
 ## Сравнение веб-приложений
 
-[Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
+[Стенд Atlas](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
 
-В [сравнении с React](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/RESULTS.md) приложение Atlas после gzip занимает **147,6 КБ с Page, 158,1 КБ со Stack и 164,8 КБ с React и TypeScript**. Полный Sloy занимает 174,1 КБ. Во всех сборках учтён один и тот же шрифт.
+В [сравнении с React](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/benchmarks/web/reports/alpha-2-runtime/RESULTS.md) приложение Atlas после gzip занимает **147,6 КБ с Page, 158,1 КБ со Stack и 164,8 КБ с React и TypeScript**. Полный Sloy занимает 174,1 КБ. Во всех сборках учтён один и тот же шрифт.
 
-В двух прогонах на Mac с Apple M3 от нажатия до расчёта макета у Page была ниже медиана в одних и тех же 12 из 16 сравнений с React. До проверки состояния после кадра в последнем прогоне результат равный, по восемь выигрышей. [Как считали и что повторилось](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/RESULTS.md#какие-результаты-повторились). [Разбор по действиям в WebKit и Chromium](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/response-details.md).
+В двух прогонах на Mac с Apple M3 от нажатия до расчёта макета у Page была ниже медиана в одних и тех же 12 из 16 сравнений с React. До проверки состояния после кадра в последнем прогоне результат равный, по восемь выигрышей. [Как считали и что повторилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/benchmarks/web/reports/alpha-2-runtime/RESULTS.md#какие-результаты-повторились). [Разбор по действиям в WebKit и Chromium](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/benchmarks/web/reports/alpha-2-runtime/response-details.md).
 
-Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для переходов между экранами и панели команд подойдёт `--stack --compact`. Для вкладок и редактора документов нужен полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
+Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для переходов между экранами и панели команд подойдёт `--stack --compact`. Для вкладок и редактора документов нужен полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
 
 ## Сборка и тесты
 
@@ -147,10 +147,10 @@ Page::new("Мой проект", counter).into()
 | `npm run bench:ui -- 1000 40` | Замеры работы со списками и навигацией после `npm run build` |
 | `npm run bench:shaders -- 240` | Интервалы между кадрами, время JavaScript и объём отрисовки четырёх вариантов фона после `npm run build:ui` |
 | `npm run bench:documents -- 10000 1000 40` | Ввод, сохранение, поиск, переходы, обмен с Wasm и количество элементов DOM на большой библиотеке |
-| `npm run bundle` | SDK, исходники, шесть шаблонов, каталог, два пакета TGZ и контрольные суммы в `artifacts/next` |
+| `npm run bundle` | SDK, исходники, шесть шаблонов и два облегчённых проекта, каталог, два пакета TGZ и контрольные суммы в `artifacts/next` |
 | `npm run verify:bundle` | Установка CLI из архива и повторная сборка исходников и шаблонов вне репозитория |
 
-Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/next/apps/notes).
+Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes).
 
 ## Статус
 
