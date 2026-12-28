@@ -19,6 +19,8 @@
   --sl-critical: color-mix(in srgb, var(--sl-danger) 68%, var(--sl-text));
   --sl-on-secondary: var(--sl-action);
   --sl-radius: 16px;
+  --sl-card-radius: var(--sl-radius);
+  --sl-card-shadow: none;
   --sl-spacing: 16px;
   --sl-control-height: 44px;
   --sl-control-radius: min(14px, var(--sl-radius));
@@ -61,6 +63,8 @@
   --sl-action: var(--sl-accent);
   --sl-critical: var(--sl-danger);
   --sl-radius: 24px;
+  --sl-card-radius: min(12px, var(--sl-radius));
+  --sl-card-shadow: inset 0 0 0 1px var(--sl-line);
   --sl-spacing: 20px;
   --sl-control-height: 48px;
   --sl-control-radius: min(12px, var(--sl-radius));

@@ -5,6 +5,15 @@ use crate::View;
 use serde::Serialize;
 
 wire_enum! {
+    /// Direction of a scroll region or a separator.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Axis {
+        Horizontal,
+        Vertical,
+    }
+}
+
+wire_enum! {
     /// Cross-axis alignment of children in a row or column.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Align {
@@ -126,6 +135,47 @@ pub struct Layout {
 }
 
 impl<M> View<M> {
+    /// A vertical group with theme-provided insets, corners and background.
+    /// Override individual defaults with gap, corner_radius or surface.
+    pub fn card(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::Card {
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Wrap a row onto additional lines whenever its container narrows.
+    pub fn flow(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::row(children).wrap(true)
+    }
+
+    /// Separate adjacent items in a column or card.
+    pub fn divider() -> Self {
+        Self::Divider {
+            axis: Axis::Horizontal,
+        }
+    }
+
+    /// Separate adjacent items in a row. Stretches to the row's height.
+    pub fn vertical_divider() -> Self {
+        Self::Divider {
+            axis: Axis::Vertical,
+        }
+    }
+
+    /// A named, keyboard-focusable scrolling region. Give a vertical region
+    /// a height or max_height. Horizontal children keep their natural width.
+    pub fn scroll(
+        label: impl Into<String>,
+        axis: Axis,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::Scroll {
+            label: label.into(),
+            axis,
+            children: children.into_iter().collect(),
+        }
+    }
+
     /// Stack children in source order, with the last child on top.
     pub fn zstack(anchor: Anchor, children: impl IntoIterator<Item = Self>) -> Self {
         Self::ZStack {
@@ -236,6 +286,27 @@ impl<M> View<M> {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn cards_and_scroll_regions_compose_in_every_profile() {
+        let body = View::card([
+            View::flow([View::button("One", 1), View::vertical_divider()]),
+            View::divider(),
+            View::scroll("Recent", Axis::Horizontal, [View::button("Two", 2)]).key("recent"),
+        ])
+        .map(|a| a + 5);
+        let body = to_value(body).unwrap();
+        assert_eq!(body["kind"], "card");
+        let items = &body["children"];
+        assert_eq!(items[0]["style"]["layout"]["wrap"], true);
+        assert_eq!(items[0]["body"]["children"][0]["on"], 6);
+        assert_eq!(items[0]["body"]["children"][1]["axis"], "vertical");
+        assert_eq!(items[1], json!({"kind":"divider", "axis":"horizontal"}));
+        assert_eq!(items[2]["key"], "recent");
+        assert_eq!(items[2]["body"]["kind"], "scroll");
+        assert_eq!(items[2]["body"]["label"], "Recent");
+        assert_eq!(items[2]["body"]["children"][0]["on"], 7);
+    }
 
     #[test]
     fn boundaries_keep_keys_and_translate_nested_actions() {

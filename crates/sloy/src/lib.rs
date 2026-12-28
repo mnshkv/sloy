@@ -78,9 +78,9 @@ pub use application::{
 /// Common types for an application or reusable component.
 pub mod prelude {
     pub use crate::{
-        Alert, Align, Anchor, AppResult, Application, ButtonStyle, ColorRole, Column, Context,
-        DateMode, DisplaySettings, Environment, FilterChip, HttpError, Icon, ImageFit, Insets,
-        Justify, Layout, Length, ListRange, LiteralFilter, MenuAction, Navigation, Page,
+        Alert, Align, Anchor, AppResult, Application, Axis, ButtonStyle, ColorRole, Column,
+        Context, DateMode, DisplaySettings, Environment, FilterChip, HttpError, Icon, ImageFit,
+        Insets, Justify, Layout, Length, ListRange, LiteralFilter, MenuAction, Navigation, Page,
         PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError, PlatformRequest,
         PlatformResult, Records, Request, Retained, RowHeight, Scene, Search, ShareContent, Sheet,
         Split, Stack, State, Surface, Symbol, Tab, Tabs, TextStyle, Theme, ToolbarItem, Transition,
@@ -172,7 +172,7 @@ pub use document::{
 #[cfg(feature = "extended-ui")]
 pub use form::{FieldPurpose, FormField};
 pub use icon::{Icon, Symbol};
-pub use layout::{Align, Anchor, Insets, Justify, Layout, Length, Surface, TextStyle};
+pub use layout::{Align, Anchor, Axis, Insets, Justify, Layout, Length, Surface, TextStyle};
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use retained::Retained;
 pub use state::{Observation, State};

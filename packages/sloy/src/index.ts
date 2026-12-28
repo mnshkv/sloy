@@ -16,6 +16,7 @@ export {
 export type {
   Align,
   Anchor as StackAnchor,
+  Axis,
   Insets,
   Justify,
   Layout as ViewLayout,

@@ -66,18 +66,18 @@ impl ListRange {
         Ok(range)
     }
 
-    // Clamping leaves at most one extra row, always last. Allocate the
-    // exact number of slots for both ordinary and retained collections.
-    fn rows<T>(self, mut make: impl FnMut(usize) -> T) -> Vec<T> {
-        let Self { start, end, focus } = self;
-        let mut rows = Vec::with_capacity(end - start + usize::from(focus.is_some()));
-        for i in start..end {
-            rows.push(make(i));
-        }
-        if let Some(i) = focus {
-            rows.push(make(i));
-        }
-        rows
+    /// Row indices requested by lazy_list, in build order. Includes a focused
+    /// row outside the visible range exactly once, after the visible rows.
+    pub fn indices(self, count: usize) -> impl Iterator<Item = usize> {
+        self.clamped(count).ordered()
+    }
+
+    fn ordered(self) -> impl Iterator<Item = usize> {
+        (self.start..self.end).chain(self.focus)
+    }
+
+    fn rows<T>(self, make: impl FnMut(usize) -> T) -> Vec<T> {
+        self.ordered().map(make).collect()
     }
 
     fn clamped(self, count: usize) -> Self {
@@ -134,6 +134,27 @@ impl<M> View<M> {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+    #[test]
+    fn declared_indices_match_the_actual_rows_including_focus() {
+        for (count, start, end, focus) in [
+            (0, 0, 8, Some(3)),
+            (3, 20, 30, None),
+            (90, 42, 48, Some(45)),
+            (90, 42, 48, Some(2)),
+            (90, 42, 48, Some(90)),
+            (1000, 0, 512, Some(999)),
+        ] {
+            let range = ListRange { start, end, focus };
+            let mut built = Vec::new();
+            View::lazy_list("Inbox", 56, count, range, (), |i| {
+                built.push(i);
+                View::text(i.to_string())
+            });
+            assert_eq!(range.indices(count).collect::<Vec<_>>(), built);
+            assert!(built.iter().all(|&i| i < count));
+        }
+    }
+
     #[test]
     fn height_policy_survives_mapping_and_fixed_heights_keep_their_wire_format() {
         let fixed = View::<()>::windowed_list("", 58, []);

@@ -1,4 +1,5 @@
 /** Lengths are CSS pixels. Alignment uses logical start/end in both directions. */
+export type Axis = 'horizontal' | 'vertical'
 export type Align = 'start' | 'center' | 'end' | 'stretch' | 'baseline'
 export type Justify = 'start' | 'center' | 'end' | 'spaceBetween' | 'spaceAround' | 'spaceEvenly'
 export type Anchor =

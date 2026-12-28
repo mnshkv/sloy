@@ -142,6 +142,17 @@ pub enum View<M> {
     Row {
         children: Vec<Self>,
     },
+    Card {
+        children: Vec<Self>,
+    },
+    Divider {
+        axis: crate::Axis,
+    },
+    Scroll {
+        label: String,
+        axis: crate::Axis,
+        children: Vec<Self>,
+    },
     #[serde(rename = "zStack")]
     ZStack {
         anchor: crate::Anchor,

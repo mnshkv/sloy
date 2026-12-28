@@ -74,6 +74,19 @@ impl<M> View<M> {
             Row { children } => Row {
                 children: children_of(children, f),
             },
+            Card { children } => Card {
+                children: children_of(children, f),
+            },
+            Divider { axis } => Divider { axis },
+            Scroll {
+                label,
+                axis,
+                children,
+            } => Scroll {
+                label,
+                axis,
+                children: children_of(children, f),
+            },
             ZStack { anchor, children } => ZStack {
                 anchor,
                 children: children_of(children, f),

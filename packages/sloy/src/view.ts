@@ -4,7 +4,7 @@ import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 export type { MenuAction } from './action-menu.js'
-import { patchAnchor, patchGrid, patchInsets, type Anchor, type Insets } from './layout.js'
+import { patchAnchor, patchGrid, patchInsets, type Anchor, type Axis, type Insets } from './layout.js'
 import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.js'
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
@@ -36,7 +36,9 @@ type ChildView<M, P extends Profile> = P extends 'page'
     : View<M>
 type Primitive<M, P extends Profile = 'full'> =
   | ValueControl<M>
-  | { kind: 'row' | 'column' | 'list'; children: Array<ChildView<M, P>> }
+  | { kind: 'row' | 'column' | 'card' | 'list'; children: Array<ChildView<M, P>> }
+  | { kind: 'divider'; axis: Axis }
+  | { kind: 'scroll'; axis: Axis; label: string; children: Array<ChildView<M, P>> }
   | { kind: 'zStack'; anchor: Anchor; children: Array<ChildView<M, P>> }
   | { kind: 'grid'; minCellWidth: number; children: Array<ChildView<M, P>> }
   | { kind: 'padding'; insets: Insets; body: ChildView<M, P> }
@@ -109,6 +111,8 @@ type ViewHost<M> = {
   extensions?: Extensions
   images?: ImageAssets
   windowed?: WindowHost<M>
+  /** The closest vertical Scroll in the current patch traversal. */
+  scrollRoot?: HTMLElement
   options?: ViewOptions
   editors?: Editors
 }
@@ -242,6 +246,11 @@ function create(kind: Mounted<unknown>['kind'], extensions?: Extensions): HTMLEl
       return h('div', { class: 'sl-spacer', 'aria-hidden': 'true' })
     case 'zStack':
       return h('div', 'sl-zstack')
+    case 'divider':
+      return h('div', { class: 'sl-divider', role: 'separator' })
+    case 'scroll':
+      return h('div', { class: 'sl-scroll', role: 'region', tabindex: 0 })
+    case 'card':
     case 'grid':
     case 'padding':
     case 'row':
@@ -545,8 +554,13 @@ function patch<M>(
   // children and listeners, even when the public section key is unchanged.
   const kind =
     view.kind === 'section' && host.windowed && view.rowHeight !== undefined ? 'windowedList' : view.kind
-  const node =
-    previous?.kind === kind && previous.key === key ? previous : mountNode(kind, key, sink, host.extensions)
+  // Virtual lists bind to their scroller when mounted. A change of axis
+  // changes that owner, even if the child keys remain the same.
+  const reuse =
+    previous?.kind === kind &&
+    previous.key === key &&
+    (view.kind !== 'scroll' || previous.value === view.axis)
+  const node = reuse ? previous : mountNode(kind, key, sink, host.extensions)
   const el = node.el
   // A style outside a retained builder may change even while the inner
   // controls are unchanged. Apply it directly to the existing DOM element.
@@ -568,6 +582,23 @@ function patch<M>(
       break
     case 'spacer':
       break
+    case 'divider':
+      if (node.value !== view.axis) el.setAttribute('aria-orientation', (node.value = view.axis))
+      break
+    case 'scroll': {
+      if (node.value !== view.axis) el.dataset.slAxis = node.value = view.axis
+      if (node.text !== view.label) el.setAttribute('aria-label', (node.text = view.label))
+      // The subtree can still be detached at first render. closest() would
+      // resolve the wrong scroller for a nested list until the second frame.
+      const outer = host.scrollRoot
+      if (view.axis === 'vertical') host.scrollRoot = el
+      try {
+        patchChildren(el, node, view.children, sink, host)
+      } finally {
+        host.scrollRoot = outer
+      }
+      break
+    }
     case 'padding':
       patchInsets(el, view.insets)
       patchChildren(el, node, [view.body], sink, host)
@@ -591,6 +622,7 @@ function patch<M>(
       break
     }
     case 'zStack':
+    case 'card':
     case 'grid':
     case 'section':
     case 'list':
@@ -914,6 +946,7 @@ export function createViewHost<M>(
     let list = lists.get(cells)
     if (!list) {
       const scroller =
+        host.scrollRoot ??
         options.scrollRoot ??
         target.closest<HTMLElement>('.sl-page-scroll,.sl-page-overlay,.sl-sheet-body') ??
         target

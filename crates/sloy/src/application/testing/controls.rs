@@ -206,6 +206,8 @@ impl<'a, M> Find<'a, '_, M> {
             Transition { body, .. } => self.view(body),
             Column { children }
             | Row { children }
+            | Card { children }
+            | Scroll { children, .. }
             | ZStack { children, .. }
             | Grid { children, .. }
             | List { children }

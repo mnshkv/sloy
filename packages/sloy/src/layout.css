@@ -8,9 +8,65 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-:is(.sl-grid, .sl-padding, .sl-zstack, .sl-row, .sl-column) > * {
+:is(.sl-grid, .sl-padding, .sl-zstack, .sl-row, .sl-column, .sl-card, .sl-scroll) > * {
   min-width: 0;
   max-width: 100%;
+}
+.sl-card,
+.sl-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sl-spacing, 14px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.sl-card {
+  background: var(--sl-panel);
+  color: var(--sl-text);
+  padding: var(--sl-card-inset, var(--sl-spacing, 16px));
+  border-radius: var(--sl-card-radius, var(--sl-radius, 16px));
+  box-shadow: var(--sl-card-shadow, none);
+}
+.sl-divider {
+  flex: none;
+  align-self: stretch;
+  background-color: var(--sl-line);
+}
+.sl-divider[aria-orientation='horizontal'] {
+  height: 1px;
+}
+.sl-divider[aria-orientation='vertical'] {
+  width: 1px;
+}
+.sl-scroll {
+  min-height: 0;
+  overflow: hidden auto;
+  scroll-padding: 3px;
+}
+.sl-scroll > * {
+  flex: none;
+}
+.sl-scroll[data-sl-axis='horizontal'] {
+  flex-direction: row;
+  align-items: center;
+  overflow: auto hidden;
+}
+.sl-scroll:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 1px;
+}
+.sl-scroll > :focus-visible {
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .sl-divider {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .sl-card {
+    outline: 1px solid CanvasText;
+  }
 }
 .sl-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sl-cell-width, 160px)), 1fr));
