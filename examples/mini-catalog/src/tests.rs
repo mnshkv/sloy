@@ -87,8 +87,7 @@ fn ticket(app: &App, offset: usize) -> PageRequest {
 }
 
 #[test]
-fn a_toggle_sends_one_record_without_network_or_list_sized_output() -> AppResult {
-    let mut bytes = Vec::new();
+fn a_toggle_sends_one_record_without_network() -> AppResult {
     for total in [1000, 10_000] {
         let mut app = loaded(total)?;
         app.action(Action::Favorite(1))?;
@@ -99,15 +98,25 @@ fn a_toggle_sends_one_record_without_network_or_list_sized_output() -> AppResult
         let frame = to_value(app.frame()).unwrap();
         assert!(frame.get("commands").is_none());
         assert!(app.model().feed.pending.is_empty());
-        let size = serde_json::to_vec(app.frame()).unwrap().len();
-        assert!(size <= 16 * 1024, "{size} bytes");
-        bytes.push(size);
         app.action(Action::Favorite(1))?;
         assert_eq!(
             changes(&app),
             json!({"writes":[{"remove":["favorites/0","1"]}]})
         );
         assert_eq!(app.model().cache.favorite(1), Some(false));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_toggle_obeys_the_wire_budget_independently_of_list_size() -> AppResult {
+    let mut bytes = Vec::new();
+    for total in [1000, 10_000] {
+        let mut app = loaded(total)?;
+        app.action(Action::Favorite(1))?;
+        let size = serde_json::to_vec(app.frame()).unwrap().len();
+        assert!(size <= 16 * 1024, "{size} bytes");
+        bytes.push(size);
     }
     assert!(bytes[0].abs_diff(bytes[1]) <= 2);
     Ok(())

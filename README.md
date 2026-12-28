@@ -2,11 +2,9 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-В ветке `next` идёт разработка **0.2 · Alpha 4**. Доступны [поля с проверкой ввода](docs/COMPONENTS.md#поле-с-проверкой-ввода) и [проверка привязок действий через TestApp](docs/APPLICATIONS.md#проверка-действий-на-экране). Ссылки на скачивание ведут на Alpha 3.
+**[Sloy 0.2 · Alpha 4](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.4)** добавляет [поля с проверкой ввода](docs/COMPONENTS.md#поле-с-проверкой-ввода), [компоновку и собственные модификаторы](docs/COMPONENTS.md#карточки-перенос-строк-и-прокрутка) и [проверку действий через TestApp](docs/APPLICATIONS.md#проверка-действий-на-экране). Агент находит компоненты по назначению и получает рабочий пример на Rust для выбранного профиля.
 
-**[Sloy 0.2 · Alpha 3](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.3)** добавляет инструменты для разработки через агентов и три режима запуска. Одно приложение можно открыть по ссылке, установить как PWA или встроить в WebView. [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
-
-[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-sdk.zip) · [Каталог компонентов](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-catalog.zip) · [Что проверено](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.3/docs/MINIAPPS-ACCEPTANCE.md)
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.4/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.4/docs/releases/v0.2.0-alpha.4.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -33,7 +31,7 @@ npm run serve
 
 ## Открыть каталог
 
-Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. В Alpha 3 доступны 45 интерактивных примеров с исходным кодом. В Alpha 4 их 46 с учётом формы. Страница содержит сам модуль Wasm и работает без сети и сервера.
+Если у вас есть `sloy-sdk.zip` или `sloy-catalog.zip`, распакуйте архив и откройте `catalog.html` в браузере. В Alpha 4 доступны 46 интерактивных примеров с исходным кодом. Страница содержит сам модуль Wasm и работает без сети и сервера.
 
 Для разработки из исходников понадобятся Node.js 22.13 или новее, npm и Rust через rustup. Версию Rust и цель `wasm32-unknown-unknown` задаёт [rust-toolchain.toml](rust-toolchain.toml).
 
@@ -182,7 +180,7 @@ Page::new("Мой проект", counter).into()
 
 Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes).
 
-[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.3/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
+[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.4/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
 
 ## Статус
 
