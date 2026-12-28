@@ -10,6 +10,7 @@ import { actions, describe, summarize } from './statistics.mjs'
 const labels = {
   react: 'React',
   'sloy-page': 'Page',
+  'sloy-page-base': 'Page до изменений',
   'sloy-stack': 'Stack',
   sloy: 'Sloy полный',
   'react-base': 'A/A',

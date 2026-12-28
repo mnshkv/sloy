@@ -87,6 +87,8 @@ test('replay alpha-2-layer without treating the previous React release as an ide
   const result = details(read('raw'), read('inputs'))
   assert(!result.aa.enabled)
   assert(!result.ids.includes('react-base'))
+  assert(result.ids.includes('sloy-page-base'))
+  assert.match(markdown(result), /Page до изменений/)
   assert.match(markdown(result), /Контроль A\/A пропущен/)
   const page = 'sloy-page'
   const [webkit, chromium] = result.engines
@@ -106,6 +108,7 @@ test('replay alpha-2-layer without treating the previous React release as an ide
   assert.equal(checks.react.firstCheck, 279)
   assert.equal(checks.react.n, 288)
   const preview = webkit.toGeometry.find(row => row.key === 'eager.preview')
+  assert(preview.values['sloy-page-base'].p50 > 0)
   assert.equal(preview.values[page].vsReact.losses, 12)
   assert.equal(preview.values[page].p50.toFixed(3), '1.040')
 })
