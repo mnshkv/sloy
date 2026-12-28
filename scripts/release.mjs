@@ -40,14 +40,31 @@ export function releaseMetadata(root, commit) {
   }
   const base = join(root, 'docs/releases', tag)
   assert(read(base + '.md').trim(), 'Missing release notes')
-  const { report = null, developerKit = false } = JSON.parse(read(base + '.json'))
+  const { report = null, developerKit = false, checks = 'all' } = JSON.parse(read(base + '.json'))
   assert.equal(typeof developerKit, 'boolean')
+  assert(['all', 'functional'].includes(checks), 'Unknown release checks')
   if (report !== null) {
     assert.deepEqual(Object.keys(report).sort(), ['previous', 'revision', 'series'])
     for (const name of [report.series, report.previous]) assert.match(name, /^[a-z0-9][a-z0-9-]*$/)
     assert.match(report.revision, sha)
   }
-  return { version, tag, commit, report, ...(developerKit ? { developerKit } : {}) }
+  return {
+    version,
+    tag,
+    commit,
+    report,
+    ...(developerKit ? { developerKit } : {}),
+    ...(checks === 'functional' ? { checks } : {}),
+  }
+}
+
+export function candidateChecks(meta, offline) {
+  return [
+    'scripts/ci.mjs',
+    ...(meta.developerKit ? ['all'] : ['pr', 'sdk']),
+    ...(meta.checks === 'functional' ? ['--functional'] : []),
+    ...(offline ? ['--offline'] : []),
+  ]
 }
 
 function bundles(version) {
@@ -184,8 +201,7 @@ function prepare(offline) {
       '-D',
       'warnings',
     )
-    const stages = meta.developerKit ? ['all'] : ['pr', 'sdk']
-    run(src, process.execPath, 'scripts/ci.mjs', ...stages, ...(offline ? ['--offline'] : []))
+    run(src, process.execPath, ...candidateChecks(meta, offline))
     if (meta.developerKit) {
       const dist = join(src, 'website/dist')
       const tar = initializer(meta.version)

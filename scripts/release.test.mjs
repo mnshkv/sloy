@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checksums, payloads, releaseMetadata, verify, verifyUpload } from './release.mjs'
+import { candidateChecks, checksums, payloads, releaseMetadata, verify, verifyUpload } from './release.mjs'
 
 const version = '0.0.1-alpha.1'
 const tag = 'v' + version
@@ -54,6 +54,27 @@ test('an exact inventory supports an optional Atlas report', t => {
     check()
   }
 })
+test('functional candidates keep the full distribution and record the CI selection', t => {
+  const { root, put, meta } = fixture(t, null)
+  assert.deepEqual(candidateChecks(meta, false), ['scripts/ci.mjs', 'pr', 'sdk'])
+  const load = checks => {
+    put('docs/releases/' + tag + '.json', { developerKit: true, checks })
+    return releaseMetadata(root, commit)
+  }
+  const full = load('all')
+  const functional = load('functional')
+  assert.deepEqual(functional, { ...full, checks: 'functional' })
+  assert.deepEqual(payloads(functional), payloads(full))
+  assert.deepEqual(candidateChecks(full, true), ['scripts/ci.mjs', 'all', '--offline'])
+  assert.deepEqual(candidateChecks(functional, true), [
+    'scripts/ci.mjs',
+    'all',
+    '--functional',
+    '--offline',
+  ])
+  assert.throws(() => load('none'), /Unknown release checks/)
+})
+
 test('missing or unexpected files fail before reading the checksum list', t => {
   const { put, dir, check } = fixture(t)
   put('out/.DS_Store', 'junk')

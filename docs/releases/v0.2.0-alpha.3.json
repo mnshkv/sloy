@@ -1,3 +1,4 @@
 {
-  "developerKit": true
+  "developerKit": true,
+  "checks": "functional"
 }

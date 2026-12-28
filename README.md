@@ -2,7 +2,9 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**0.2 · Alpha 3 в разработке.** В этой рабочей версии доступны [миниаппы](docs/MINIAPPS.md), [примеры для iOS и Android](examples/mini-host/README.md), CLI и компактные профили Page и Stack с опциональной поддержкой изображений в Stack. [Последний опубликованный выпуск](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.2) предшествует поддержке миниаппов.
+**[Sloy 0.2 · Alpha 3](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.3)** добавляет инструменты для разработки через агентов и три режима запуска. Одно приложение можно открыть по ссылке, установить как PWA или встроить в WebView. [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-sdk.zip) · [Каталог компонентов](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.3/sloy-catalog.zip) · [Что проверено](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.3/docs/MINIAPPS-ACCEPTANCE.md)
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -144,7 +146,7 @@ Page::new("Мой проект", counter).into()
 - [CLI](scripts/sloy.mjs) проверяет окружение и создаёт самостоятельные проекты. [Шаблоны](templates) содержат сборку и сервер разработки.
 - [Каталог](examples/catalog), [минимальный обработчик событий](examples/counter) и [пример с длинными списками](examples/packing) служат для проверки публичных API.
 
-## Сравнение веб-приложений
+## Сравнение веб-приложений на Alpha 2
 
 [Стенд Atlas](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
 
@@ -173,7 +175,7 @@ Page::new("Мой проект", counter).into()
 
 Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes).
 
-[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.2/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
+[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.3/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
 
 ## Статус
 
