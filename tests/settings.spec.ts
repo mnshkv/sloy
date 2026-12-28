@@ -201,3 +201,127 @@ test('field keyboard hints reset in place and read-only preserves focus and subm
     }),
   ).toEqual(Array(6).fill([true, 'off', 'none', 'false', null]))
 })
+
+test('Return moves focus inside the sheet once and superseded requests cannot reclaim the keyboard', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createScene<string>(root, event => {
+      events.push(event)
+      if ('action' in event && event.action === 'next') show('2')
+    })
+    const show = (requestFocus?: string, disabled = false) =>
+      host.update({
+        kind: 'presented',
+        base: {
+          kind: 'page',
+          title: 'Форма',
+          body: {
+            kind: 'styled',
+            style: { requestFocus: 'base' + requestFocus },
+            body: { kind: 'field', label: 'Вне окна', value: '', on: 'other' },
+          },
+        },
+        sheet: {
+          id: 'recipient',
+          title: 'Получатель',
+          confirm: 'save',
+          cancel: 'cancel',
+          body: {
+            kind: 'column',
+            children: [
+              {
+                kind: 'formField',
+                label: 'Имя',
+                value: 'Иван',
+                on: 'name',
+                submitLabel: 'next',
+                submit: 'next',
+              },
+              {
+                kind: 'keyed',
+                key: 'recipient',
+                body: {
+                  kind: 'styled',
+                  style: { requestFocus, disabled },
+                  body: {
+                    kind: 'padding',
+                    insets: [4, 4, 4, 4],
+                    body: { kind: 'searchField', label: 'Город', value: 'Казань', on: 'city' },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      })
+    show('1')
+    return { show, events }
+  }, './index.js')
+  const name = page.getByRole('textbox', { name: 'Имя' })
+  const city = page.getByRole('searchbox', { name: 'Город' })
+  await expect(city).toBeFocused()
+  await name.focus()
+  await name.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 3))
+  await model.evaluate(m => m.show('1'))
+  await expect(name).toBeFocused()
+  expect(await name.evaluate(el => (el as HTMLInputElement).selectionStart)).toBe(1)
+  await name.press('Enter')
+  await expect(city).toBeFocused()
+  await name.focus()
+  await model.evaluate(m => {
+    m.show('3')
+    m.show()
+  })
+  await expect(name).toBeFocused()
+  await model.evaluate(m => m.show('4', true))
+  await expect(city).toBeDisabled()
+  await expect(name).toBeFocused()
+  await model.evaluate(m => m.show('4'))
+  await expect(city).toBeEnabled()
+  await expect(name).toBeFocused()
+  await model.evaluate(m => m.show('5'))
+  await expect(city).toBeFocused()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'next' }])
+})
+
+test('compact focus request ignores hidden destinations, canceled renders and detached fields', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: typeof import('@sloy/ui/page') = await import(entry)
+    const root = document.querySelector('main')!
+    const host = createView<string>(root, () => {})
+    const show = (requestFocus?: string) =>
+      host.update({
+        kind: 'styled',
+        style: { requestFocus },
+        body: { kind: 'field', label: 'Имя', on: 'edit', value: '' },
+      })
+    const focused: string[] = []
+    root.addEventListener('focusin', () => focused.push('field'))
+    root.inert = true
+    show('1')
+    await Promise.resolve()
+    root.inert = false
+    show('1')
+    await Promise.resolve()
+    show('2')
+    show(' ')
+    await Promise.resolve()
+    const before = focused.length
+    show('3')
+    await Promise.resolve()
+    const field = root.querySelector('input')!
+    const moved = field === document.activeElement
+    field.blur()
+    show('4')
+    host.dispose()
+    await Promise.resolve()
+    return { before, moved, total: focused.length }
+  }, './page.js')
+  expect(result).toEqual({ before: 0, moved: true, total: 1 })
+})

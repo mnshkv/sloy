@@ -124,6 +124,8 @@ pub struct ViewStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub test_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_focus: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
@@ -209,6 +211,14 @@ impl<M> View<M> {
     pub fn test_id(self, id: impl Into<String>) -> Self {
         let id = id.into();
         self.styled(|style| style.test_id = (!id.trim().is_empty()).then_some(id))
+    }
+
+    /// Focus a mounted control once per request. Change the token to repeat
+    /// the request, for example after a failed submission. Removing the
+    /// modifier or passing an empty token never blurs the user's selection.
+    pub fn request_focus(self, token: impl ToString) -> Self {
+        let token = token.to_string();
+        self.styled(|style| style.request_focus = (!token.trim().is_empty()).then_some(token))
     }
 
     /// Apply design tokens to this element and its descendants.

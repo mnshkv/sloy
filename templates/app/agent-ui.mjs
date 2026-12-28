@@ -200,6 +200,11 @@ const entries = {
   ],
   transition: [title + '.transition(Transition::Fade, 1)', 'анимация'],
   key: [button + '.key("save")', 'identity|идентификатор|ключ'],
+  request_focus: [
+    'View::field("Имя", "", "edit".into()).request_focus(1)',
+    'FocusRequester|FocusNode|autofocus|focused|перевести фокус|фокус поля',
+    'Input',
+  ],
   test_id: [
     button + '.test_id("profile.save")',
     'accessibilityIdentifier|testTag|data-testid|идентификатор теста',

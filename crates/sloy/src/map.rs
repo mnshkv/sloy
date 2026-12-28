@@ -506,6 +506,29 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn focus_requests_do_not_replace_identity_or_test_hooks() {
+        let field = V::field("Name", "", "edit")
+            .key("recipient")
+            .request_focus(1)
+            .test_id("name")
+            .request_focus(3);
+        let mapped = serde_json::to_value(field.map(|event| (1, event))).unwrap();
+        assert_eq!(mapped["key"], "recipient");
+        assert_eq!(
+            mapped["body"]["style"],
+            json!({"testId":"name","requestFocus":"3"})
+        );
+        let cleared = V::field("Name", "", "edit")
+            .request_focus(9)
+            .request_focus(" ");
+        assert!(
+            serde_json::to_value(cleared).unwrap()["style"]
+                .get("requestFocus")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn steps_survive_decoration_and_mapping_and_default_to_the_original_wire() {
         let controls = V::row([
             V::slider("Volume", 4, -2..=10, "volume")

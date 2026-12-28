@@ -254,7 +254,7 @@ import * as Stack from '@sloy/ui/stack'
 import * as Images from '@sloy/ui/stack-images'
 import '@sloy/ui/stack-images.css'
 const image={kind:'image',source:'cover',alt:'Обложка',height:144,fit:'cover'} as const
-const panel:Page.View<string>={kind:'styled',style:{disabled:false,testId:'panel',
+const panel:Page.View<string>={kind:'styled',style:{disabled:false,testId:'panel',requestFocus:'next',
   layout:{aspectRatio:[2,1],fontWeight:'semibold',background:'panel',shadow:'medium'}},
   body:{kind:'card',children:[{kind:'divider',axis:'horizontal'},
     {kind:'scroll',label:'Группа',axis:'vertical',children:[

@@ -39,6 +39,7 @@ export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destr
 export type ViewStyle = {
   name?: string
   testId?: string
+  requestFocus?: string
   buttonStyle?: ButtonStyle
   theme?: Theme
   layout?: Layout
@@ -120,10 +121,36 @@ export function createThemeScope(el: HTMLElement) {
 export type StyleState = {
   name?: string
   testId?: string
+  requestFocus?: string
+  focusPending?: boolean
   buttonStyle?: ButtonStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
 }
+// A control can be patched before its input is mounted, enabled or placed
+// inside a modal. Resolve the target after this synchronous render. Consume
+// the request even when hidden so a later update cannot steal focus.
+function patchFocus(el: HTMLElement, state: StyleState, token?: string) {
+  const next = typeof token === 'string' && token.trim() ? token : undefined
+  if (next === state.requestFocus) return
+  state.requestFocus = next
+  if (!next || state.focusPending) return
+  state.focusPending = true
+  queueMicrotask(() => {
+    state.focusPending = false
+    if (!state.requestFocus || !el.isConnected) return
+    const selector = 'input:not([type=hidden]),textarea,select,button,[contenteditable=true]'
+    const target = el.matches(selector) ? el : el.querySelector<HTMLElement>(selector)
+    if (
+      !target ||
+      target.matches(':disabled') ||
+      target.closest('[hidden],[inert],[aria-hidden=true],[aria-disabled=true]')
+    )
+      return
+    target.focus()
+  })
+}
+
 export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewStyle) {
   const state = previous ?? {}
   state.name = modifier(el, 'data-sl-style', state.name, style?.name)
@@ -134,6 +161,7 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
     state.testId,
     typeof id === 'string' && id.trim() ? id : undefined,
   )
+  if (style?.requestFocus != null || state.requestFocus != null) patchFocus(el, state, style?.requestFocus)
   if (style?.layout) (state.layout ??= layoutBinding(el))(style.layout)
   else if (state.layout) {
     state.layout()
