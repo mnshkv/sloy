@@ -144,7 +144,7 @@ impl Observation {
     ) -> Result<T, String> {
         let pass = retained.views.as_ref().map(|ack| {
             let mut previous = std::mem::take(&mut self.saved);
-            previous.retain(|name, part| ack.get(name) == Some(&part.version));
+            previous.retain(|name, part| ack.get(name) == Some(part.version.as_str()));
             Pass {
                 previous,
                 next: BTreeMap::new(),

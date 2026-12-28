@@ -2,13 +2,15 @@
 //! No previous scene, renderer state or pointers are stored in Wasm.
 use crate::{App, Local, LocalState, UiApp, View};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+
+mod versions;
+use versions::ViewVersions;
 
 /// Revisions acknowledged by this mounted host. Default creates a complete
 /// scene suitable for tests, native consumers and the original bridge.
 #[derive(Default, Deserialize)]
 pub struct Retained {
-    pub(crate) views: Option<BTreeMap<String, String>>,
+    pub(crate) views: Option<ViewVersions>,
     snapshot: Option<String>,
     #[serde(default)]
     pub(crate) scene: bool,
@@ -30,7 +32,7 @@ impl Retained {
             return build();
         };
         let version = version.to_string();
-        let body = (views.get(name) != Some(&version)).then(|| Box::new(build()));
+        let body = (views.get(name) != Some(version.as_str())).then(|| Box::new(build()));
         View::Retained {
             name: name.into(),
             version,

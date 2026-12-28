@@ -126,7 +126,7 @@ impl Selection<'_> {
             }
             wrap(range.rows(make))
         };
-        let body = (previous != Some(&version)).then(|| Box::new(build()));
+        let body = (previous != Some(version.as_str())).then(|| Box::new(build()));
         View::Retained {
             name: self.name.into(),
             version,
