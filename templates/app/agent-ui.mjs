@@ -125,6 +125,11 @@ const entries = {
   ],
   transition: [title + '.transition(Transition::Fade, 1)', 'анимация'],
   key: [button + '.key("save")', 'identity|идентификатор|ключ'],
+  test_id: [
+    button + '.test_id("profile.save")',
+    'accessibilityIdentifier|testTag|data-testid|идентификатор теста',
+    'Action',
+  ],
   card: [
     'View::card([View::heading("Профиль"), View::divider(), View::text("Описание")])',
     'GroupBox|карточка',
@@ -210,6 +215,7 @@ const entries = {
 // The interaction targets the label and stable option key in this exact
 // expression. Only offer it when the vendored TestApp exposes the method.
 const interactions = {
+  test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
   button: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
   navigation_link: 'app.tap("Настройки")?;',
@@ -288,7 +294,11 @@ function members(root, profile, kind, application = false) {
         kind: type,
         ...(example && { example }),
         ...(events && { events: events.split(',') }),
-        ...(test && methods.has(method) && { test: { symbol: method, example: test } }),
+        ...(test &&
+          methods.has(method) &&
+          (name !== 'test_id' || methods.has('testing::Target::id')) && {
+            test: { symbol: method, example: test },
+          }),
       },
     })
   }

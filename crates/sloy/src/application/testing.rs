@@ -3,7 +3,7 @@
 use super::*;
 use crate::store::Change;
 mod controls;
-use controls::{Binding, Kind};
+use controls::Binding;
 #[cfg(test)]
 mod tests;
 
@@ -285,25 +285,42 @@ impl<A: Application> TestApp<A> {
     }
 }
 
-/// Match one control by its exact label. A key limits the search to a
-/// specific view or subtree, for example a row with a repeated button.
+/// Match one control by label or by a stable test identifier.
 #[derive(Clone, Copy, Debug)]
 pub struct Target<'a> {
     label: &'a str,
-    key: Option<&'a str>,
+    selector: Selector<'a>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Selector<'a> {
+    Label,
+    Within(&'a str),
+    Id,
 }
 
 impl<'a> Target<'a> {
+    /// Match an exact label under a keyed view, for example a repeated row.
     pub fn within(key: &'a str, label: &'a str) -> Self {
         Self {
             label,
-            key: Some(key),
+            selector: Selector::Within(key),
+        }
+    }
+    /// Match a single control marked with View::test_id across translations.
+    pub fn id(id: &'a str) -> Self {
+        Self {
+            label: id,
+            selector: Selector::Id,
         }
     }
 }
 impl<'a> From<&'a str> for Target<'a> {
     fn from(label: &'a str) -> Self {
-        Self { label, key: None }
+        Self {
+            label,
+            selector: Selector::Label,
+        }
     }
 }
 impl<'a> From<&'a String> for Target<'a> {
@@ -317,6 +334,31 @@ fn decode<M: Serialize + DeserializeOwned>(action: &M) -> Result<M, String> {
     // This also works for actions with non-Clone network response variants.
     let bytes = serde_json::to_vec(action).map_err(|e| e.to_string())?;
     crate::wire::from_slice(&bytes)
+}
+
+/// The operation supported by a model binding in the active scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum ControlKind {
+    Button,
+    Field,
+    Toggle,
+    Choice,
+}
+
+/// A read-only inventory entry. No input contents, action payloads or
+/// selection values are included. Labels are application-authored text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ControlInfo<'a> {
+    pub kind: ControlKind,
+    pub label: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub test_id: Option<&'a str>,
+    pub enabled: bool,
+    pub can_submit: bool,
 }
 
 /// The current state of one control in the active scene. Inspection neither
@@ -340,7 +382,7 @@ impl<A: Application> TestApp<A> {
     #[track_caller]
     fn locate(
         &self,
-        kind: Kind,
+        kind: Option<ControlKind>,
         target: Target<'_>,
     ) -> Result<(Binding<'_, A::Action>, bool), String> {
         let at = std::panic::Location::caller();
@@ -353,8 +395,25 @@ impl<A: Application> TestApp<A> {
     }
 
     #[track_caller]
-    fn binding(&self, kind: Kind, target: Target<'_>) -> Result<Binding<'_, A::Action>, String> {
-        self.locate(kind, target).map(|(binding, _)| binding)
+    fn binding(
+        &self,
+        kind: ControlKind,
+        target: Target<'_>,
+    ) -> Result<Binding<'_, A::Action>, String> {
+        self.locate(Some(kind), target).map(|(binding, _)| binding)
+    }
+
+    /// List bindings in the same model projection used by control and tap.
+    /// Sheets, collapsed groups and stacks follow their active state.
+    #[track_caller]
+    pub fn controls(&self) -> Result<Vec<ControlInfo<'_>>, String> {
+        let at = std::panic::Location::caller();
+        let scene = self
+            .last
+            .scene
+            .as_ref()
+            .ok_or_else(|| format!("{at}: No active scene"))?;
+        Ok(controls::list(scene))
     }
 
     /// Read a control that tap, fill, set_checked or choose can address.
@@ -362,7 +421,7 @@ impl<A: Application> TestApp<A> {
     /// Target::within, including matches across different control kinds.
     #[track_caller]
     pub fn control<'a>(&self, target: impl Into<Target<'a>>) -> Result<ControlState<'_>, String> {
-        let (binding, disabled) = self.locate(Kind::Inspect, target.into())?;
+        let (binding, disabled) = self.locate(None, target.into())?;
         let mut state = ControlState {
             enabled: !disabled,
             checked: None,
@@ -383,7 +442,7 @@ impl<A: Application> TestApp<A> {
     /// The projection uses the active page or modal, without browser layout.
     #[track_caller]
     pub fn tap<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
-        let binding = self.binding(Kind::Button, target.into())?;
+        let binding = self.binding(ControlKind::Button, target.into())?;
         self.action(decode(binding.action())?)
     }
 
@@ -394,7 +453,7 @@ impl<A: Application> TestApp<A> {
         target: impl Into<Target<'a>>,
         value: impl Into<String>,
     ) -> AppResult {
-        let binding = self.binding(Kind::Field, target.into())?;
+        let binding = self.binding(ControlKind::Field, target.into())?;
         self.input(decode(binding.action())?, value)
     }
 
@@ -409,7 +468,8 @@ impl<A: Application> TestApp<A> {
     ) -> AppResult {
         let target = target.into();
         let option = option.as_ref();
-        let Binding::Choice { on, value, options } = self.binding(Kind::Choice, target)? else {
+        let Binding::Choice { on, value, options } = self.binding(ControlKind::Choice, target)?
+        else {
             unreachable!()
         };
         let at = std::panic::Location::caller();
@@ -426,7 +486,7 @@ impl<A: Application> TestApp<A> {
     #[track_caller]
     pub fn submit<'a>(&mut self, target: impl Into<Target<'a>>) -> AppResult {
         let target = target.into();
-        match self.binding(Kind::Field, target)? {
+        match self.binding(ControlKind::Field, target)? {
             Binding::Field {
                 submit: Some(action),
                 ..
@@ -443,7 +503,7 @@ impl<A: Application> TestApp<A> {
     /// skip the change event if it is already in the requested state.
     #[track_caller]
     pub fn set_checked<'a>(&mut self, target: impl Into<Target<'a>>, checked: bool) -> AppResult {
-        let binding = self.binding(Kind::Check, target.into())?;
+        let binding = self.binding(ControlKind::Toggle, target.into())?;
         if matches!(binding, Binding::Check(_, value) if value == checked) {
             return Ok(());
         }
@@ -455,7 +515,7 @@ impl<A: Application> TestApp<A> {
     #[track_caller]
     pub fn field_error<'a>(&self, target: impl Into<Target<'a>>) -> Result<Option<&str>, String> {
         let target = target.into();
-        match self.binding(Kind::Field, target)? {
+        match self.binding(ControlKind::Field, target)? {
             Binding::Field {
                 error: Some(error), ..
             } => Ok((!error.is_empty()).then_some(error)),

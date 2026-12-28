@@ -43,6 +43,35 @@ impl Application for Demo {
         Ok(())
     }
     fn view(&self) -> Scene<String> {
+        if self.page == "ids" {
+            let name = if self.selected {
+                "Название"
+            } else {
+                "Name"
+            };
+            return Page::new(
+                "Test hooks",
+                View::adaptive_stack(
+                    480,
+                    [
+                        View::submit_field(name, "sensitive text", "edit", "save")
+                            .key("reconcile")
+                            .padding(8)
+                            .overlay(Anchor::End, View::button("Help", "help").test_id("help"))
+                            .test_id("profile.name"),
+                        View::toggle("Русский", self.selected, "locale").test_id("lang"),
+                        View::button("Go", "go").test_id("duplicate"),
+                        View::field("Filter", "sensitive filter", "filter").test_id("duplicate"),
+                        View::card([View::button("Go", "other").test_id("other")])
+                            .test_id("container")
+                            .disabled(true),
+                        View::button("Blank", "empty").test_id("   "),
+                    ],
+                )
+                .map(str::to_owned),
+            )
+            .into();
+        }
         if self.page == "saving" {
             return Page::new(
                 "Save",
@@ -206,6 +235,50 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+fn test_ids_are_language_independent_and_inventory_omits_values_and_actions() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("ids".into())?;
+    let info = app.controls()?;
+    assert_eq!(info.len(), 7);
+    assert_eq!(info[0].kind, super::ControlKind::Field);
+    assert_eq!(info[0].label, "Name");
+    assert!(info[0].can_submit);
+    assert_eq!(info[0].test_id, Some("profile.name"));
+    assert_eq!(info[1].test_id, Some("help"));
+    assert!(!info[5].enabled);
+    assert_eq!(info[6].test_id, None);
+    let json = serde_json::to_string(&info).unwrap();
+    for secret in ["sensitive", "reconcile", "save", "locale"] {
+        assert!(!json.contains(secret));
+    }
+    assert!(
+        app.tap(Target::id("duplicate"))
+            .unwrap_err()
+            .contains("Ambiguous")
+    );
+    assert!(
+        app.tap(Target::id("other"))
+            .unwrap_err()
+            .contains("Disabled")
+    );
+    assert!(app.tap(Target::id("container")).is_err());
+    assert!(app.fill(Target::id("reconcile"), "ignored").is_err());
+    assert!(app.fill(Target::id("Name"), "ignored").is_err());
+    assert!(app.tap(Target::id("   ")).is_err());
+    assert_eq!(app.model().events, ["ids"]);
+    app.set_checked(Target::id("lang"), true)?;
+    assert_eq!(app.controls()?[0].label, "Название");
+    assert!(app.fill("Name", "stale").is_err());
+    let target = Target::id("profile.name");
+    app.fill(target, "Tea")?;
+    app.submit(target)?;
+    assert_eq!(app.model().saved, "Tea");
+    assert!(app.control(target).is_err());
+    assert!(!app.controls()?.iter().any(|entry| entry.test_id.is_some()));
+    Ok(())
 }
 
 #[test]

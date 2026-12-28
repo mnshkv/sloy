@@ -122,6 +122,8 @@ pub struct ViewStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub test_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
@@ -199,6 +201,14 @@ impl<M> View<M> {
     /// Set a stable hook selected by [data-sl-style="name"] in app CSS.
     pub fn style(self, name: impl Into<String>) -> Self {
         self.styled(|style| style.name = Some(name.into()))
+    }
+
+    /// Stable identifier for TestApp and the browser's data-testid attribute.
+    /// Use a unique, non-sensitive value. This does not change the view key,
+    /// the visible title or the accessible name. Blank IDs clear the hook.
+    pub fn test_id(self, id: impl Into<String>) -> Self {
+        let id = id.into();
+        self.styled(|style| style.test_id = (!id.trim().is_empty()).then_some(id))
     }
 
     /// Apply design tokens to this element and its descendants.

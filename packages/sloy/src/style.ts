@@ -38,6 +38,7 @@ export type Theme = {
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
 export type ViewStyle = {
   name?: string
+  testId?: string
   buttonStyle?: ButtonStyle
   theme?: Theme
   layout?: Layout
@@ -118,6 +119,7 @@ export function createThemeScope(el: HTMLElement) {
 // the same style object between frames. Layout and theme own their own CSS.
 export type StyleState = {
   name?: string
+  testId?: string
   buttonStyle?: ButtonStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
@@ -125,6 +127,13 @@ export type StyleState = {
 export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewStyle) {
   const state = previous ?? {}
   state.name = modifier(el, 'data-sl-style', state.name, style?.name)
+  const id = style?.testId
+  state.testId = modifier(
+    el,
+    'data-testid',
+    state.testId,
+    typeof id === 'string' && id.trim() ? id : undefined,
+  )
   if (style?.layout) (state.layout ??= layoutBinding(el))(style.layout)
   else if (state.layout) {
     state.layout()

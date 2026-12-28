@@ -154,3 +154,44 @@ test('nested stacks and independent type modifiers update without stale declarat
   await expect(price).toHaveCSS('text-decoration-line', 'none')
   expect(await price.evaluate(el => (el as HTMLElement).style.alignSelf)).toBe('')
 })
+
+test('test IDs are independent of visible text, keys, actions and focus', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, e => events.push(e))
+    const render = (text: string, id?: string, reverse = false) => {
+      const items: View<string>[] = ['save', 'cancel'].map(key => ({
+        kind: 'keyed',
+        key,
+        body: {
+          kind: 'styled',
+          style: { testId: key === 'save' ? id : 'profile.cancel', name: 'row' },
+          body: { kind: 'button', text, on: text + '-' + key },
+        },
+      }))
+      host.update({ kind: 'adaptiveStack', breakpoint: 500, children: reverse ? items.reverse() : items })
+    }
+    render('Готово', 'profile.save')
+    return { events, render }
+  }, './index.js')
+  const save = page.getByTestId('profile.save')
+  await expect(save).toHaveAccessibleName('Готово')
+  await expect(save).toHaveAttribute('data-key', 'save')
+  await save.focus()
+  await model.evaluate(m => m.render('Done', 'profile.save', true))
+  await expect(save).toHaveAccessibleName('Done')
+  await expect(save).toBeFocused()
+  await save.press('Enter')
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'Done-save' }])
+  const newId = 'form/save.]#42'
+  await model.evaluate((m, id) => m.render('完成', id, true), newId)
+  await expect(save).toHaveCount(0)
+  await expect(page.getByTestId(newId)).toBeFocused()
+  await model.evaluate(m => m.render('Done', '   ', true))
+  await expect(page.getByTestId(newId)).toHaveCount(0)
+  await expect(page.locator('main [data-testid]')).toHaveCount(1)
+  await expect(page.locator('[data-key=save]')).toHaveAttribute('data-sl-style', 'row')
+  await expect(page.locator('[data-key=save]')).toBeFocused()
+})

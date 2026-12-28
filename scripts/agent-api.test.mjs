@@ -34,6 +34,8 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['Flutter.LayoutBuilder', 'View::adaptive_stack'],
     ['Compose.BoxWithConstraints', 'View::adaptive_stack'],
     ['SwiftUI.monospacedDigit', 'View::monospaced_digits'],
+    ['SwiftUI.accessibilityIdentifier', 'View::test_id'],
+    ['Compose.testTag', 'View::test_id'],
     ['.lineLimit()', 'View::line_limit'],
     ['.aspectRatio()', 'View::aspect_ratio'],
     ['.background()', 'View::background'],
@@ -201,6 +203,8 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['FieldPurpose::Email', 'FieldPurpose::Email', 'form.rs', 'Email,'],
     ['app.tap', 'testing::TestApp::tap', 'application/testing.rs', 'pub fn tap<'],
     ['app.control', 'testing::TestApp::control', 'application/testing.rs', 'pub fn control<'],
+    ['app.controls', 'testing::TestApp::controls', 'application/testing.rs', 'pub fn controls('],
+    ['Target::id', 'testing::Target::id', 'application/testing.rs', 'pub fn id('],
     ['ControlState', 'testing::ControlState', 'application/testing.rs', 'pub struct ControlState<'],
     ['Target::within', 'testing::Target::within', 'application/testing.rs', 'pub fn within('],
     [

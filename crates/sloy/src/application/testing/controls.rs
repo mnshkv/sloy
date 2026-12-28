@@ -1,24 +1,14 @@
 //! Resolve the active model projection without starting a browser or
 //! serializing a whole scene. Only the selected binding crosses the codec.
-use super::Target;
+use super::{ControlInfo, ControlKind as Kind, Selector, Target};
 use crate::{Page, Scene, View};
-
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub(super) enum Kind {
-    Inspect,
-    Button,
-    Field,
-    Check,
-    Choice,
-}
 
 impl Kind {
     fn name(self) -> &'static str {
         match self {
-            Self::Inspect => "control",
             Self::Button => "button",
             Self::Field => "field",
-            Self::Check => "toggle",
+            Self::Toggle => "toggle",
             Self::Choice => "choice",
         }
     }
@@ -92,71 +82,131 @@ impl<M> Binding<'_, M> {
         match self {
             Self::Tap(..) => Kind::Button,
             Self::Field { .. } => Kind::Field,
-            Self::Check(..) => Kind::Check,
+            Self::Check(..) => Kind::Toggle,
             Self::Choice { .. } => Kind::Choice,
         }
     }
 }
 
-struct Find<'a, 'q, M> {
-    target: Target<'q>,
-    kind: Kind,
-    matched: Option<(Binding<'a, M>, bool)>,
-    ambiguous: bool,
+// Share the traversal between lookup and inspection. The lookup keeps a
+// single borrowed binding and a few diagnostic examples, never a scene copy.
+struct Walk<'a, 'q, 'v, M> {
+    key: Option<&'q str>,
+    test_id: Option<&'a str>,
     disabled: bool,
-    examples: Vec<&'a str>,
+    visit: &'v mut dyn FnMut(ControlInfo<'a>, Binding<'a, M>),
+}
+
+pub(super) fn list<M>(scene: &Scene<M>) -> Vec<ControlInfo<'_>> {
+    let mut controls = Vec::new();
+    Walk {
+        key: None,
+        test_id: None,
+        disabled: false,
+        visit: &mut |info, _| controls.push(info),
+    }
+    .scene(scene);
+    controls
 }
 
 pub(super) fn find<'a, M>(
     scene: &'a Scene<M>,
-    kind: Kind,
+    kind: Option<Kind>,
     target: Target<'_>,
 ) -> Result<(Binding<'a, M>, bool), String> {
-    let mut query = Find {
-        target,
-        kind,
-        matched: None,
-        ambiguous: false,
+    let mut matched = None;
+    let mut ambiguous = false;
+    let mut examples = Vec::new();
+    let by_id = matches!(target.selector, Selector::Id);
+    let key = match target.selector {
+        Selector::Within(key) => Some(key),
+        _ => None,
+    };
+    let mut seen_id = false;
+    Walk {
+        key,
+        test_id: None,
         disabled: false,
-        examples: Vec::new(),
-    };
-    query.scene(scene);
-    let describe = || match target.key {
-        Some(key) => format!("{} {:?} under key {:?}", kind.name(), target.label, key),
-        None => format!("{} {:?}", kind.name(), target.label),
-    };
-    if query.ambiguous {
-        return Err(format!(
-            "Ambiguous {}. Use Target::within with a unique view key.",
-            describe()
-        ));
+        visit: &mut |info, binding| {
+            let name = if by_id {
+                let Some(id) = info.test_id else { return };
+                // Enforce uniqueness even if the other control has a different kind.
+                if id == target.label {
+                    ambiguous |= seen_id;
+                    seen_id = true;
+                }
+                id
+            } else {
+                info.label
+            };
+            if kind.is_some_and(|filter| filter != info.kind) {
+                return;
+            }
+            if name == target.label {
+                ambiguous |= matched.is_some();
+                matched = Some((binding, !info.enabled));
+            } else if examples.len() < 6 && name.len() <= 128 {
+                examples.push(name);
+            }
+        },
     }
-    match query.matched {
-        None => Err(format!(
-            "No {} in the active scene. Available labels: {:?}",
-            describe(),
-            query.examples
-        )),
-        Some((_, true)) if kind != Kind::Inspect => Err(format!("Disabled {}", describe())),
+    .scene(scene);
+    let what = kind.map_or("control", Kind::name);
+    let name = target.label;
+    let describe = || match target.selector {
+        Selector::Within(key) => format!("{what} {name:?} under key {key:?}"),
+        Selector::Id => format!("{what} with test ID {name:?}"),
+        Selector::Label => format!("{what} {name:?}"),
+    };
+    if ambiguous {
+        let hint = if by_id {
+            "Use a unique View::test_id for each active control."
+        } else {
+            "Use Target::within with a unique view key."
+        };
+        return Err(format!("Ambiguous {}. {hint}", describe()));
+    }
+    match matched {
+        None => {
+            let available = if by_id { "test IDs" } else { "labels" };
+            Err(format!(
+                "No {} in the active scene. Available {available}: {examples:?}",
+                describe()
+            ))
+        }
+        Some((_, true)) if kind.is_some() => Err(format!("Disabled {}", describe())),
         Some(found) => Ok(found),
     }
 }
 
-impl<'a, M> Find<'a, '_, M> {
+impl<'a, M> Walk<'a, '_, '_, M> {
     fn candidate(&mut self, label: &'a str, binding: Binding<'a, M>, disabled: bool) {
-        if self.target.key.is_some() || (self.kind != Kind::Inspect && self.kind != binding.kind())
-        {
+        if self.key.is_some() {
             return;
         }
-        if label == self.target.label {
-            if self.matched.is_some() {
-                self.ambiguous = true;
-            } else {
-                self.matched = Some((binding, self.disabled || disabled));
-            }
-        } else if self.examples.len() < 6 && label.len() <= 128 {
-            self.examples.push(label);
-        }
+        let enabled = !(self.disabled || disabled);
+        let info = ControlInfo {
+            kind: binding.kind(),
+            label,
+            test_id: self.test_id,
+            enabled,
+            can_submit: enabled
+                && matches!(
+                    binding,
+                    Binding::Field {
+                        submit: Some(_),
+                        ..
+                    }
+                ),
+        };
+        (self.visit)(info, binding);
+    }
+    // Padding, frames and presentation wrappers still describe the same
+    // control. A sibling layer or a container's children have their own IDs.
+    fn child(&mut self, view: &'a View<M>) {
+        let outer = self.test_id.take();
+        self.view(view);
+        self.test_id = outer;
     }
     fn tap(&mut self, label: &'a str, on: &'a M) {
         self.candidate(label, Binding::Tap(on, None), false);
@@ -246,17 +296,24 @@ impl<'a, M> Find<'a, '_, M> {
         use View::*;
         match view {
             Keyed { key, body } => {
-                let previous = self.target.key;
+                let previous = self.key;
                 if previous == Some(key.as_str()) {
-                    self.target.key = None;
+                    self.key = None;
                 }
                 self.view(body);
-                self.target.key = previous;
+                self.key = previous;
             }
             Styled { style, body } => {
                 let previous = self.disabled;
+                let previous_id = self.test_id;
                 self.disabled |= style.disabled == Some(true);
+                if let Some(id) = &style.test_id
+                    && !id.trim().is_empty()
+                {
+                    self.test_id = Some(id);
+                }
                 self.view(body);
+                self.test_id = previous_id;
                 self.disabled = previous;
             }
             Padding { body, .. }
@@ -268,9 +325,10 @@ impl<'a, M> Find<'a, '_, M> {
             Overlay { body, layer, .. } => {
                 self.view(body);
                 if let Some(layer) = layer {
-                    self.view(layer);
+                    self.child(layer);
                 }
             }
+            ZStack { children, .. } if children.len() == 1 => self.view(&children[0]),
             Column { children }
             | Row { children }
             | Card { children }
@@ -283,7 +341,7 @@ impl<'a, M> Find<'a, '_, M> {
             | LazyList { children, .. }
             | Section { children, .. } => {
                 for child in children {
-                    self.view(child);
+                    self.child(child);
                 }
             }
             Button { text, on } | NavigationLink { text, on, .. } => self.tap(text, on),
@@ -387,12 +445,13 @@ impl<'a, M> Find<'a, '_, M> {
                 self.candidate(label, Binding::Check(on, *expanded), false);
                 if *expanded {
                     for child in children {
-                        self.view(child);
+                        self.child(child);
                     }
                 }
             }
             #[cfg(feature = "extended-ui")]
             FilterChips { items, .. } => {
+                let outer = self.test_id.take();
                 for item in items {
                     self.candidate(
                         &item.label,
@@ -400,6 +459,7 @@ impl<'a, M> Find<'a, '_, M> {
                         item.disabled,
                     );
                 }
+                self.test_id = outer;
             }
             _ => {}
         }
