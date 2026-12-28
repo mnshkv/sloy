@@ -460,24 +460,51 @@ async function checkFormGuide(cwd) {
         const name = page.getByRole('textbox', { name: 'Имя' })
         const save = page.getByRole('button', { name: 'Сохранить' })
         const team = page.getByRole('radio', { name: 'Команда' })
+        const alerts = page.getByRole('switch', { name: 'Уведомления' })
+        const fields = page.locator('.sl-adaptive')
+        const horizontal = () =>
+          fields.evaluate(el => {
+            const [first, second] = Array.from(el.children, child => child.getBoundingClientRect())
+            return second.left >= first.right
+          })
         await name.fill('   ')
+        assert.equal(await horizontal(), false)
+        assert.equal(await name.getAttribute('maxlength'), '48')
         await save.tap()
         await page.getByText('Введите имя', { exact: true }).waitFor()
         assert(await save.isDisabled())
+        const input = page.getByTestId('profile.name').locator('input')
+        assert(await input.evaluate(el => el === document.activeElement))
         await name.fill('  Вера ')
+        await input.evaluate(el => el.setSelectionRange(2, 6))
+        await page.setViewportSize({ width: 900, height: 650 })
+        assert(await horizontal())
+        assert(
+          await input.evaluate(
+            el => el === document.activeElement && el.selectionStart === 2 && el.selectionEnd === 6,
+          ),
+        )
+        await page.setViewportSize({ width: 320, height: 640 })
+        assert.equal(await horizontal(), false)
         assert(await save.isEnabled())
         assert(await page.getByRole('radio', { name: 'Все' }).isDisabled())
         await team.tap()
         assert(await team.isChecked())
+        await alerts.tap()
+        assert(await alerts.isChecked())
         await name.press('Enter')
         await page.getByText('Профиль сохранён').waitFor()
         await page.reload()
         await name.waitFor()
         assert.equal(await name.inputValue(), 'Вера')
         assert(await team.isChecked())
+        assert(await alerts.isChecked())
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         assert.deepEqual(errors, [])
-        console.log(engine.name(), 'generated form validated, chose a team and restored both values')
+        console.log(
+          engine.name(),
+          'generated form validated, retained focus on resize and restored settings',
+        )
       } finally {
         await browser.close()
       }

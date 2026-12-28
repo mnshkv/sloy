@@ -367,6 +367,7 @@ function checkAgent(dir) {
   writeFileSync(join(dir, 'tests/saved.rs'), source)
   const form = read(join(dir, 'docs/forms.md')).match(/\x60{3}rust\r?\n([^]*?)\x60{3}/)?.[1]
   assert(form?.includes('app.field_error('))
+  assert(form.includes('Target::id(') && form.includes('View::adaptive_stack('))
   assert(form.includes('app.choose(') && form.includes('app.control('))
   const testPath = join(dir, 'tests/profile.rs')
   // The handler still compiles. Only the visible button's action is wrong.

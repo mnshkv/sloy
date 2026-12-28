@@ -108,7 +108,7 @@ function projectContext(directory, config, sdk) {
     'src/settings.rs': 'Настройки.',
     'src/library.rs': 'Операции над документами.',
     'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
-    'docs/forms.md': 'Проверка формы по подписям, показ ошибки и сохранение через FormField и TestApp.',
+    'docs/forms.md': 'Адаптивная форма, фокус после ошибки и проверка по подписям и test_id через TestApp.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
     'main.ts': 'Подключение хоста, Wasm и ключа данных.',
@@ -273,7 +273,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           context.files?.['docs/forms.md'] &&
           context.project.profile === 'full' &&
           total &&
-          /FormField|FieldPurpose|ControlState|(?:^|::|\.)(?:tap|fill|submit|choose|control|field_error|set_checked|within)\b/i.test(
+          /FormField|FieldPurpose|SubmitLabel|ControlState|Target::id|(?:^|::|\.)(?:tap|fill|submit|choose|controls?|field_error|set_checked|within|test_id|request_focus|adaptive_stack|switch_row)\b/i.test(
             query,
           )
         )

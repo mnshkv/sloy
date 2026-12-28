@@ -226,12 +226,12 @@ fn recipient(name: &str, confirmed: bool) -> View<&'static str> {
 ```rust
 use sloy::prelude::*;
 
-fn address(city_request: Option<u32>) -> View<&'static str> {
+fn address(name: &str, city: &str, city_request: Option<u32>) -> View<&'static str> {
     View::column([
-        View::from(FormField::new("Имя", "", "name")
+        View::from(FormField::new("Имя", name, "name")
             .submit_label(SubmitLabel::Next)
             .submit("next")),
-        View::search_field("Город", "", "city")
+        View::search_field("Город", city, "city")
             .when_some(city_request, View::request_focus),
     ])
 }

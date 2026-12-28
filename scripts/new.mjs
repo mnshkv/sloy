@@ -276,7 +276,7 @@ export function createApp(directory, options) {
       copy('templates/app/forms.md', 'docs/forms.md')
     }
     const storage = application
-      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, проверка ввода и сценарий по подписям через `app.fill`, `app.tap` и `app.submit`.'
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. Для проверки привязок активной сцены вызови `app.controls()?`.'
       : host === 'mountRecords'
         ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
         : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'
