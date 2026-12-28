@@ -2,22 +2,24 @@ use crate::App;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::ops::RangeInclusive;
 
-/// How to reveal updated content. The browser handles duration, interruption
-/// and the system motion preference, independent of Rust's update loop.
-#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Transition {
-    Fade,
-    Slide,
-    Scale,
+wire_enum! {
+    /// How to reveal updated content. The browser handles duration, interruption
+    /// and the system motion preference, independent of Rust's update loop.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Transition {
+        Fade,
+        Slide,
+        Scale,
+    }
 }
 
-/// How a picture uses the frame reserved while it loads.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum ImageFit {
-    Cover,
-    Contain,
+wire_enum! {
+    /// How a picture uses the frame reserved while it loads.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ImageFit {
+        Cover,
+        Contain,
+    }
 }
 
 /// Form input is data from the host. The action identifies which binding to write.
@@ -825,14 +827,16 @@ impl<M> View<M> {
         }
     }
     pub fn key(self, key: impl ToString) -> Self {
+        self.keyed(key.to_string())
+    }
+
+    // Internal modifiers already own the key. Avoid cloning it via ToString.
+    pub(crate) fn keyed(self, key: String) -> Self {
         let body = match self {
             Self::Keyed { body, .. } => body,
             other => Box::new(other),
         };
-        Self::Keyed {
-            key: key.to_string(),
-            body,
-        }
+        Self::Keyed { key, body }
     }
 }
 
@@ -841,24 +845,27 @@ fn bounds(range: RangeInclusive<i32>) -> (i32, i32) {
     (min, max.max(min))
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Column {
-    Sidebar,
-    Content,
-    Detail,
+wire_enum! {
+    #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+    #[serde(rename_all = "camelCase")]
+    pub enum Column {
+        Sidebar,
+        Content,
+        Detail,
+    }
 }
 
-/// The host computes the axis, grouping, spacing and overflow at display time.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Placement {
-    Navigation,
-    Confirmation,
-    Primary,
-    Secondary,
-    Bottom,
-    Compose,
+wire_enum! {
+    /// The host computes the axis, grouping, spacing and overflow at display time.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Placement {
+        Navigation,
+        Confirmation,
+        Primary,
+        Secondary,
+        Bottom,
+        Compose,
+    }
 }
 
 /// `label` is required even for a single symbol. It is also used in overflow.

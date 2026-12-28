@@ -106,6 +106,8 @@ impl<'a> Reader<'a> {
         self.rest.as_bytes().first().copied().unwrap_or(0)
     }
 
+    // Share the prefix check across the many token and visitor paths.
+    #[inline(never)]
     fn eat(&mut self, token: &str) -> bool {
         if let Some(rest) = self.rest.strip_prefix(token) {
             self.rest = rest;
@@ -141,11 +143,13 @@ impl<'a> Reader<'a> {
 
     fn code_unit(&mut self) -> Result<u32> {
         let (digits, rest) = self.rest.split_at_checked(4).ok_or_else(invalid)?;
-        if !digits.as_bytes().iter().all(u8::is_ascii_hexdigit) {
-            return Err(invalid());
+        let mut code = 0;
+        for digit in digits.bytes() {
+            let n = char::from(digit).to_digit(16).ok_or_else(invalid)?;
+            code = code * 16 + n;
         }
         self.rest = rest;
-        u32::from_str_radix(digits, 16).map_err(|_| invalid())
+        Ok(code)
     }
 
     fn escape(&mut self) -> Result<char> {
@@ -407,20 +411,37 @@ fn visit_number<'de, const FLOAT: bool, V: Visitor<'de>>(
     raw: &str,
     visitor: V,
 ) -> Result<V::Value> {
-    if raw.starts_with('-') {
-        if raw != "-0"
-            && let Ok(n) = raw.parse::<i64>()
-        {
-            return visitor.visit_i64(n);
+    // The tokenizer has already checked the JSON number grammar. Accumulate
+    // the magnitude once for both signed and unsigned visitors.
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    if let Some(value) = integer_magnitude(digits) {
+        if digits.len() == raw.len() {
+            return visitor.visit_u64(value);
         }
-    } else if let Ok(n) = raw.parse::<u64>() {
-        return visitor.visit_u64(n);
+        // Keep negative zero on the float path. Negating the unsigned
+        // magnitude before casting also represents i64::MIN exactly.
+        if value != 0 && value <= i64::MIN.unsigned_abs() {
+            return visitor.visit_i64(value.wrapping_neg() as i64);
+        }
     }
     if FLOAT {
         visitor.visit_f64(float(raw)?)
     } else {
         Err(invalid())
     }
+}
+
+fn integer_magnitude(digits: &str) -> Option<u64> {
+    let mut value = 0u64;
+    for byte in digits.bytes() {
+        let digit = byte.wrapping_sub(b'0');
+        // A decimal point or exponent also selects the floating-point path.
+        if digit > 9 || value > u64::MAX / 10 {
+            return None;
+        }
+        value = (value * 10).checked_add(u64::from(digit))?;
+    }
+    Some(value)
 }
 
 macro_rules! integers {

@@ -10,31 +10,35 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BlockStyle {
-    Title,
-    Heading,
-    Subheading,
-    #[default]
-    Paragraph,
-    Checklist,
-    Bullet,
-    Number,
-    Quote,
-    Code,
-    Table,
-    Attachment,
+wire_enum! {
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub enum BlockStyle {
+        Title,
+        Heading,
+        Subheading,
+        #[default]
+        Paragraph,
+        Checklist,
+        Bullet,
+        Number,
+        Quote,
+        Code,
+        Table,
+        Attachment,
+    }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Mark {
-    Bold,
-    Italic,
-    Underline,
-    Strike,
-    Highlight,
-    Link,
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub enum Mark {
+        Bold,
+        Italic,
+        Underline,
+        Strike,
+        Highlight,
+        Link,
+    }
 }
 
 /// Offsets are UTF-16 code units, matching the platform selection API.
@@ -126,32 +130,33 @@ impl Block {
     }
 }
 
-/// Commands run in the original button gesture, preserving text selection
-/// and browser permission to open a file picker or the native share sheet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EditorCommand {
-    Format,
-    Checklist,
-    Attach,
-    Draw,
-    Table,
-    Share,
-    Find,
-    Undo,
-    Redo,
-    Done,
-    Bold,
-    Italic,
-    Underline,
-    Strike,
-    Highlight,
-    Paragraph,
-    Heading,
-    Bullet,
-    Number,
-    Quote,
-    Code,
+wire_enum! {
+    /// Commands run in the original button gesture, preserving text selection
+    /// and browser permission to open a file picker or the native share sheet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum EditorCommand {
+        Format,
+        Checklist,
+        Attach,
+        Draw,
+        Table,
+        Share,
+        Find,
+        Undo,
+        Redo,
+        Done,
+        Bold,
+        Italic,
+        Underline,
+        Strike,
+        Highlight,
+        Paragraph,
+        Heading,
+        Bullet,
+        Number,
+        Quote,
+        Code,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

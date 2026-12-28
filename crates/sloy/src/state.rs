@@ -205,7 +205,7 @@ impl<M> View<M> {
             Some((outer, valid))
         });
         let Some((outer, valid)) = start else {
-            return build().key(key);
+            return build().keyed(key);
         };
         let body = valid.is_none().then(|| Box::new(build()));
         let (name, version) = ACTIVE.with_borrow_mut(|active| {
@@ -236,7 +236,7 @@ impl<M> View<M> {
             version,
             body,
         }
-        .key(key)
+        .keyed(key)
     }
 }
 

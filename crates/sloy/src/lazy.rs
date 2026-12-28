@@ -66,6 +66,20 @@ impl ListRange {
         Ok(range)
     }
 
+    // Clamping leaves at most one extra row, always last. Allocate the
+    // exact number of slots for both ordinary and retained collections.
+    fn rows<T>(self, mut make: impl FnMut(usize) -> T) -> Vec<T> {
+        let Self { start, end, focus } = self;
+        let mut rows = Vec::with_capacity(end - start + usize::from(focus.is_some()));
+        for i in start..end {
+            rows.push(make(i));
+        }
+        if let Some(i) = focus {
+            rows.push(make(i));
+        }
+        rows
+    }
+
     fn clamped(self, count: usize) -> Self {
         let length = self.end.saturating_sub(self.start).clamp(1, MAX);
         let start = self.start.min(count.saturating_sub(length));
@@ -90,10 +104,7 @@ impl<M> View<M> {
         row: impl FnMut(usize) -> Self,
     ) -> Self {
         let range = range.clamped(count);
-        let children = (range.start..range.end)
-            .chain(range.focus)
-            .map(row)
-            .collect();
+        let children = range.rows(row);
         Self::window(title, row_height, count, range, on, children)
     }
 

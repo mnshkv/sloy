@@ -3,22 +3,23 @@
 use crate::{Scene, View};
 use serde::Serialize;
 
-/// Optional color overrides. Each role has a light and a dark value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ColorRole {
-    Accent,
-    OnAccent,
-    Background,
-    Panel,
-    Text,
-    Muted,
-    Divider,
-    Danger,
-    OnDanger,
-    Outline,
-    SecondaryContainer,
-    OnSecondaryContainer,
+wire_enum! {
+    /// Optional color overrides. Each role has a light and a dark value.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum ColorRole {
+        Accent,
+        OnAccent,
+        Background,
+        Panel,
+        Text,
+        Muted,
+        Divider,
+        Danger,
+        OnDanger,
+        Outline,
+        SecondaryContainer,
+        OnSecondaryContainer,
+    }
 }
 
 fn serialize_colors<S: serde::Serializer>(
@@ -104,14 +105,15 @@ impl From<String> for Theme {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ButtonStyle {
-    Prominent,
-    Tinted,
-    Bordered,
-    Plain,
-    Destructive,
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ButtonStyle {
+        Prominent,
+        Tinted,
+        Bordered,
+        Plain,
+        Destructive,
+    }
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -131,7 +133,7 @@ impl<M> View<M> {
     pub(crate) fn styled(self, edit: impl FnOnce(&mut ViewStyle)) -> Self {
         // Keep the key outermost for sibling matching and windowed lists.
         let (mut style, body) = match self {
-            Self::Keyed { key, body } => return body.styled(edit).key(key),
+            Self::Keyed { key, body } => return body.styled(edit).keyed(key),
             Self::Styled { style, body } => (style, body),
             view => (Box::<ViewStyle>::default(), Box::new(view)),
         };
@@ -239,5 +241,21 @@ mod tests {
             .sheet(sheet("last"));
         let second = page().sheet(sheet("last")).theme("hig");
         assert_eq!(to_value(first).unwrap(), to_value(second).unwrap());
+    }
+
+    #[test]
+    fn compound_modifiers_normalize_only_adjacent_keys() {
+        let nested = View::Keyed {
+            key: "outer".into(),
+            body: Box::new(View::button("One", 1u8).key("inner")),
+        };
+        let styled = serde_json::to_value(nested.style("warn").padding(8).fill_width()).unwrap();
+        assert_eq!(styled["key"], "outer");
+        let padded = &styled["body"]["body"];
+        assert_eq!(padded["kind"], "padding");
+        let child = &padded["body"];
+        assert_eq!(child["style"]["name"], "warn");
+        assert_eq!(child["body"]["on"], 1);
+        assert!(child["body"].get("key").is_none());
     }
 }

@@ -304,6 +304,12 @@ fn json_spaces_and_byte_offsets_are_preserved() {
             );
         }
     }
+    for raw in [r#""a\u+234""#, r#""a\u12xz""#, r#""a\u1🍎""#] {
+        assert_eq!(
+            from_str::<String>(raw).unwrap_err(),
+            "Invalid JSON input at byte 4"
+        );
+    }
     let typed = from_str::<Event>(r#"{"action":"Reload","sequence":-1}"#).unwrap_err();
     assert!(typed.contains("expected u64"), "{typed}");
 }
@@ -373,5 +379,31 @@ fn byte_buffers_accept_strings_and_integer_arrays() {
         "{}",
     ] {
         compare::<Bytes>(raw);
+    }
+}
+
+#[test]
+fn integer_boundaries_preserve_values_and_map_keys() {
+    // The last digit can overflow even if multiplying the prefix by 10 fits.
+    for prefix in [
+        u64::MAX / 10 - 1,
+        u64::MAX / 10,
+        u64::MAX / 10 + 1,
+        i64::MIN.unsigned_abs() / 10,
+    ] {
+        for digit in 0..=9 {
+            let magnitude = format!("{prefix}{digit}");
+            for literal in [magnitude.clone(), format!("-{magnitude}")] {
+                compare::<i64>(&literal);
+                compare::<u64>(&literal);
+                compare::<std::num::Saturating<u8>>(&literal);
+                compare::<BTreeMap<i64, u8>>(&format!(r#"{{"{literal}":0}}"#));
+                compare::<BTreeMap<u64, u8>>(&format!(r#"{{"{literal}":0}}"#));
+            }
+        }
+    }
+    for raw in ["1e0", "2.0", "-0", "0.001", "-1e3"] {
+        assert!(from_str::<i64>(raw).is_err());
+        assert!(from_str::<f64>(raw).is_ok());
     }
 }

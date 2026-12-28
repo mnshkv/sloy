@@ -89,7 +89,7 @@ impl Selection<'_> {
         let selected = self.selected.filter(|&i| i < count).unwrap_or(count);
         let make = |i| row(i, i == selected);
         let Some(views) = self.retained.views.as_ref() else {
-            return wrap((start..end).chain(focus).map(make).collect());
+            return wrap(range.rows(make));
         };
         let mut version = format!(
             "{kind}/{count}/{start}/{end}/{}/{}/",
@@ -110,22 +110,21 @@ impl Selection<'_> {
                 && old != selected
             {
                 let mut make = make;
-                let changes = [old, selected]
-                    .into_iter()
-                    .filter_map(|i| {
-                        let slot = if (start..end).contains(&i) {
-                            i - start
-                        } else if Some(i) == focus {
-                            end - start
-                        } else {
-                            return None;
-                        };
-                        Some((slot, make(i)))
-                    })
-                    .collect();
+                // A changed selection can invalidate only its old and new row.
+                let mut changes = Vec::with_capacity(2);
+                for i in [old, selected] {
+                    let slot = if (start..end).contains(&i) {
+                        i - start
+                    } else if Some(i) == focus {
+                        end - start
+                    } else {
+                        continue;
+                    };
+                    changes.push((slot, make(i)));
+                }
                 return View::RowChanges { changes };
             }
-            wrap((start..end).chain(focus).map(make).collect())
+            wrap(range.rows(make))
         };
         let body = (previous != Some(&version)).then(|| Box::new(build()));
         View::Retained {
@@ -275,6 +274,48 @@ mod tests {
             let next = show(&second, 34, other);
             assert_eq!(next["body"]["kind"], "lazyList");
             assert_eq!(next["body"], show(&Value::Null, 34, other)["body"]);
+        }
+    }
+
+    #[test]
+    fn clamped_focus_rows_match_after_a_complete_rebuild() {
+        for count in [0, 1, 9, 17, 5000] {
+            for focus in [None, Some(0), Some(8), Some(13), Some(4000)] {
+                let range = ListRange {
+                    start: 5,
+                    end: 11,
+                    focus,
+                };
+                let ordinary = View::lazy_list("", 44, count, range, 0, |i| View::button("row", i));
+                let rebuild = Retained::default().selection("rows", 1, None).lazy_list(
+                    "",
+                    44,
+                    count,
+                    range,
+                    0,
+                    |i, _| View::button("row", i),
+                );
+                let first = retained(&Value::Null, true)
+                    .selection("rows", 1, None)
+                    .lazy_list("", 44, count, range, 0, |i, _| View::button("row", i));
+                let complete = to_value(ordinary).unwrap();
+                assert_eq!(to_value(rebuild).unwrap(), complete);
+                assert_eq!(to_value(first).unwrap()["body"], complete);
+                let clamped = range.clamped(count);
+                let mut expected = (clamped.start..clamped.end).collect::<Vec<_>>();
+                if let Some(i) = clamped.focus {
+                    expected.push(i)
+                }
+                assert_eq!(
+                    complete["children"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|v| v["on"].as_u64().unwrap() as usize)
+                        .collect::<Vec<_>>(),
+                    expected
+                );
+            }
         }
     }
 }

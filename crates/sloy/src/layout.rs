@@ -4,62 +4,67 @@
 use crate::View;
 use serde::Serialize;
 
-/// Cross-axis alignment of children in a row or column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Align {
-    Start,
-    Center,
-    End,
-    Stretch,
-    Baseline,
+wire_enum! {
+    /// Cross-axis alignment of children in a row or column.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Align {
+        Start,
+        Center,
+        End,
+        Stretch,
+        Baseline,
+    }
 }
 
-/// Distribution of free space along the main axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Justify {
-    Start,
-    Center,
-    End,
-    SpaceBetween,
-    SpaceAround,
-    SpaceEvenly,
+wire_enum! {
+    /// Distribution of free space along the main axis.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Justify {
+        Start,
+        Center,
+        End,
+        SpaceBetween,
+        SpaceAround,
+        SpaceEvenly,
+    }
 }
 
-/// Placement within a shared rectangle. Start and end follow text direction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Anchor {
-    TopStart,
-    Top,
-    TopEnd,
-    Start,
-    Center,
-    End,
-    BottomStart,
-    Bottom,
-    BottomEnd,
+wire_enum! {
+    /// Placement within a shared rectangle. Start and end follow text direction.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Anchor {
+        TopStart,
+        Top,
+        TopEnd,
+        Start,
+        Center,
+        End,
+        BottomStart,
+        Bottom,
+        BottomEnd,
+    }
 }
 
-/// Colors are semantic roles, resolved by the nearest theme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Surface {
-    Panel,
-    Soft,
-    Tint,
-    Accent,
+wire_enum! {
+    /// Colors are semantic roles, resolved by the nearest theme.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Surface {
+        Panel,
+        Soft,
+        Tint,
+        Accent,
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TextStyle {
-    Title,
-    Headline,
-    Body,
-    Label,
-    Caption,
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum TextStyle {
+        Title,
+        Headline,
+        Body,
+        Label,
+        Caption,
+    }
 }
 
 /// Logical edge insets in CSS pixels, clockwise from the block start.
@@ -145,7 +150,7 @@ impl<M> View<M> {
     /// Keep a keyed child's identity at the sibling boundary when wrapping it.
     fn wrap_layout(self, wrap: impl FnOnce(Self) -> Self) -> Self {
         match self {
-            Self::Keyed { key, body } => wrap(*body).key(key),
+            Self::Keyed { key, body } => wrap(*body).keyed(key),
             view => wrap(view),
         }
     }

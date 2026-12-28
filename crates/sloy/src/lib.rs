@@ -90,6 +90,39 @@ pub mod prelude {
     pub use std::time::Duration;
 }
 
+// The ordinary derive may repeat a complete writer for each unit variant.
+// Resolve the camelCase label at compile time and serialize at a single site.
+// Keep the enum name and ordinal for formats that use them instead of text.
+macro_rules! wire_enum {
+    ($(#[$attr:meta])* pub enum $name:ident {
+        $($(#[$value_attr:meta])* $value:ident),+ $(,)?
+    }) => {
+        $(#[$attr])*
+        pub enum $name { $($(#[$value_attr])* $value),+ }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                let label = match self {
+                    $(Self::$value => const {
+                        const NAME: &str = stringify!($value);
+                        const BYTES: [u8; NAME.len()] = {
+                            let mut bytes = [0; NAME.len()];
+                            bytes.copy_from_slice(NAME.as_bytes());
+                            bytes[0] = bytes[0].to_ascii_lowercase();
+                            bytes
+                        };
+                        match std::str::from_utf8(&BYTES) {
+                            Ok(label) => label,
+                            Err(_) => panic!("Invalid wire name"),
+                        }
+                    },)+
+                };
+                s.serialize_unit_variant(stringify!($name), *self as u32, label)
+            }
+        }
+    };
+}
+
 pub mod colors;
 mod document;
 mod icon;
@@ -166,7 +199,9 @@ impl<A: App> Default for Bridge<A> {
         Self {
             app: A::default(),
             input: vec![],
-            output: vec![],
+            // The first frame is written one JSON token at a time, then
+            // the same buffer is cleared and reused for later replies.
+            output: Vec::with_capacity(512),
         }
     }
 }
@@ -267,6 +302,30 @@ macro_rules! export {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unit_enums_keep_camel_case_for_fields_keys_and_round_trips() {
+        let values = (Icon::FolderPlus, Anchor::BottomStart, Justify::SpaceEvenly);
+        assert_eq!(
+            serde_json::to_string(&values).unwrap(),
+            r#"["folderPlus","bottomStart","spaceEvenly"]"#
+        );
+        let map = std::collections::BTreeMap::from([(ColorRole::OnSecondaryContainer, 7)]);
+        assert_eq!(
+            serde_json::to_string(&map).unwrap(),
+            r#"{"onSecondaryContainer":7}"#
+        );
+        for style in [
+            BlockStyle::default(),
+            BlockStyle::Subheading,
+            BlockStyle::Checklist,
+        ] {
+            let encoded = serde_json::to_string(&style).unwrap();
+            assert_eq!(from_json::<BlockStyle>(&encoded).unwrap(), style);
+        }
+        assert_eq!(from_json::<Column>(r#""detail""#).unwrap(), Column::Detail);
+    }
+
     #[test]
     fn navigation_does_not_pop_root_or_duplicate() {
         let mut n = Navigation::new("folders");
