@@ -43,8 +43,12 @@ function build(id) {
   assert.equal(settings.theme, 'material3')
   assert.equal(settings.template, 'minimal')
   assert.equal(Boolean(settings.compact), compact)
-  // Separate the smaller web host from the Cargo feature selection.
-  if (id === 'web') writeFileSync(join(cwd, 'Cargo.toml'), file('full', 'Cargo.toml'))
+  // Older SDKs already used the full Rust module for --compact. Only
+  // build a fourth project when the generator actually changes Cargo.
+  if (id === 'web') {
+    if (file(id, 'Cargo.toml').equals(file('full', 'Cargo.toml'))) return
+    writeFileSync(join(cwd, 'Cargo.toml'), file('full', 'Cargo.toml'))
+  }
   if (id !== 'release')
     assert(file(id, 'src/lib.rs').equals(file('release', 'src/lib.rs')), 'Different model: ' + id)
   run(cwd, ...npmCommand(), 'ci', '--no-audit', '--no-fund')
@@ -104,20 +108,23 @@ async function check(browser, url, references, id) {
 
 try {
   const sizes = Object.fromEntries(ids.map(id => [id, build(id)]))
+  const webOnly = sizes.web ? 'web' : 'compact'
   assert(
-    file('full', 'dist/app.wasm').equals(file('web', 'dist/app.wasm')),
+    file('full', 'dist/app.wasm').equals(file(webOnly, 'dist/app.wasm')),
     'Changing only web imports must preserve Wasm',
   )
   for (const unit of ['raw', 'gzip']) {
-    assert(sizes.web.total[unit] < sizes.full.total[unit])
-    assert(sizes.compact.groups.wasm[unit] < sizes.web.groups.wasm[unit])
-    assert(sizes.compact.total[unit] < sizes.web.total[unit])
+    assert(sizes[webOnly].total[unit] < sizes.full.total[unit])
+    if (sizes.web) {
+      assert(sizes.compact.groups.wasm[unit] < sizes.web.groups.wasm[unit])
+      assert(sizes.compact.total[unit] < sizes.web.total[unit])
+    }
   }
   for (const engine of ['webkit', 'chromium']) {
     const browser = await launch(engine)
     try {
       const references = new Map()
-      for (const id of ids)
+      for (const id of ids.filter(id => sizes[id]))
         await withBuild(join(project(id), 'dist'), url => check(browser, url, references, id))
       console.log(engine, references.size, 'matching states, offline reload OK')
     } finally {
