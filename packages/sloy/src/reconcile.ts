@@ -48,6 +48,16 @@ export function reconcileChildren(parent: HTMLElement, wanted: readonly Node[]) 
       cursor = cursor.nextSibling
     } else if (node.parentNode === parent && typeof movable.moveBefore === 'function') {
       movable.moveBefore(node, cursor)
+    } else if (node.parentNode === parent && node instanceof Element && node.matches(':focus-within')) {
+      // insertBefore would blur the active control. Move the preceding
+      // siblings behind it, keeping cursor at the first unplaced node.
+      const anchor = node.nextSibling
+      let sibling = cursor
+      while (sibling && sibling !== node) {
+        const next = sibling.nextSibling
+        parent.insertBefore(sibling, anchor)
+        sibling = next
+      }
     } else if (!node.parentNode && i + 1 < end && !wanted[i + 1].parentNode) {
       const fragment = document.createDocumentFragment()
       fragment.appendChild(node)

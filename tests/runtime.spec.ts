@@ -815,12 +815,18 @@ test('reconciling retained, mixed and detached children always matches the reque
     let seed = 7825
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
     for (let i = 0; i < 300; ++i) {
+      if (i === 150) Object.defineProperty(root, 'moveBefore', { value: undefined })
       const wanted = nodes.filter(() => random() < 0.6)
       for (let j = wanted.length - 1; j > 0; --j) {
         const k = Math.floor(random() * (j + 1))
         ;[wanted[j], wanted[k]] = [wanted[k], wanted[j]]
       }
+      const focused = wanted.find(
+        (n): n is HTMLButtonElement => n instanceof HTMLButtonElement && n.isConnected,
+      )
+      focused?.focus({ preventScroll: true })
       reconcileChildren(root, wanted)
+      if (focused && focused !== document.activeElement) return false
       if (root.childNodes.length !== wanted.length || wanted.some((n, j) => root.childNodes[j] !== n))
         return false
       const observer = new MutationObserver(() => {})
@@ -1154,6 +1160,45 @@ test('replacing lazy search results reuses only row boxes and keeps overlapping 
     released: true,
     calls: ['pick100', 'pick103', 'pick200'],
   })
+})
+
+test('moving a keyed field to the front keeps its selection without moveBefore', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const host = createView<string>(root, () => {})
+    const show = (order: string[]) =>
+      host.update({
+        kind: 'lazyList',
+        title: '',
+        rowHeight: 56,
+        start: 0,
+        count: order.length,
+        on: 'range',
+        children: order.map(key => ({
+          kind: 'keyed',
+          key,
+          body: { kind: 'field', value: key + ' text', label: key, on: key },
+        })),
+      })
+    show(['a', 'b', 'c', 'd'])
+    const list = root.querySelector('[role=list]')!
+    Object.defineProperty(list, 'moveBefore', { value: undefined })
+    const input = root.querySelectorAll('input')[2]
+    let blurs = 0
+    input.addEventListener('blur', () => blurs++)
+    input.focus({ preventScroll: true })
+    input.setSelectionRange(1, 3)
+    show(['c', 'd', 'b', 'a'])
+    const focused = input === document.activeElement
+    const first = input === list.querySelector('input')
+    const selection = [input.selectionStart, input.selectionEnd]
+    const values = [...list.querySelectorAll('input')].map(el => el.value[0]).join('')
+    const report = { first, focused, blurs, selection, values }
+    host.dispose()
+    return report
+  }, './index.js')
+  expect(result).toEqual({ first: true, focused: true, blurs: 0, selection: [1, 3], values: 'cdba' })
 })
 
 test('a retained component skips the untouched controls and rolls back rejected native edits', async ({
