@@ -102,7 +102,9 @@ for (const name of ['hig', 'material3'] as const) {
         })
         expect(await action(detail, 'Масштаб').boundingBox()).toEqual(content)
         await back.tap({ trial: true })
-        await cover.evaluate(el => el.remove())
+        await cover.evaluate(el => {
+          el.parentNode?.removeChild(el)
+        })
         // Reading direction changes the Back glyph but not the physical rail.
         await page.locator('html').evaluate(el => el.setAttribute('dir', 'rtl'))
         expect(await back.boundingBox()).toEqual({ ...size, y: side === 'left' ? 24 : 124 })
