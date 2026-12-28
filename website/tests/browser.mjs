@@ -6,6 +6,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { webkit, chromium } from '@playwright/test'
 import { withBuild } from '../../scripts/test-server.mjs'
 import { version } from '../../scripts/new.mjs'
+import { agentTask } from '../agent.mjs'
 import { presets, exportRust } from '../playground/source.mjs'
 
 const directory = mkdtempSync(join(tmpdir(), 'sloy-web-'))
@@ -18,6 +19,8 @@ async function archive(page, selector, name) {
   const tree = unzipSync(readFileSync(path))
   const read = file => strFromU8(tree[name + '/' + file])
   assert.equal(read('public/sloy-license.txt'), readFileSync('LICENSE', 'utf8'))
+  assert(read('AGENTS.md').includes('node agent.mjs context --json'))
+  assert(read('agent.mjs').length > 0)
   return { manifest: JSON.parse(read('package.json')).sloy, source: read('src/lib.rs') }
 }
 
@@ -31,17 +34,20 @@ async function exercise(browser, base, mobile) {
   })
   ctx.setDefaultTimeout(8500)
   const failures = []
+  let requests = 0
   ctx.on('weberror', error => failures.push(String(error.error())))
   ctx.on('response', response => {
     if (response.status() >= 400) failures.push(response.url())
   })
   ctx.on('request', req => {
+    requests++
     if (!req.url().startsWith(base) && /https?:/.test(req.url())) failures.push(req.url())
     if (req.url().includes('projects.bin')) assert(!req.headers().referer)
   })
   // Capture clipboard output even in WebKit with clipboard access disabled.
   await ctx.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
       value: {
         writeText: async text => {
           window.copied = text
@@ -51,6 +57,14 @@ async function exercise(browser, base, mobile) {
   })
   const page = await ctx.newPage()
   const get = selector => page.locator(selector)
+  const agent = page.getByRole('button', { name: 'Скопировать задание для агента', exact: true })
+  async function checkTask(name, manifest, preset) {
+    const before = requests
+    await agent.click()
+    const text = await page.evaluate(() => window.copied)
+    assert.equal(text, agentTask({ name, ...manifest }, preset))
+    assert.equal(requests, before, 'copying an agent task must not issue requests')
+  }
   const preview = page.frameLocator('iframe.live')
   const noOverflow = async () => {
     await page.evaluate(async () => document.fonts.ready)
@@ -79,6 +93,7 @@ async function exercise(browser, base, mobile) {
     await get('#source').fill('View::heading(')
     await get('#diagnostic.problem').waitFor()
     assert(await get('[data-zip]').isDisabled())
+    assert(await agent.isDisabled())
     assert.equal(await preview.locator('.sl-heading').textContent(), presets[0].title)
     const custom = presets[0].code.replace('План на сегодня', 'План на завтра')
     await get('#source').fill(custom)
@@ -100,8 +115,10 @@ async function exercise(browser, base, mobile) {
     const result = await archive(page, '[data-zip]', 'SloyPlayground')
     assert.equal(result.source, full)
     assert.deepEqual(result.manifest, { version, template: 'minimal', theme: 'material3', compact: true })
+    await checkTask('SloyPlayground', result.manifest, 'checklist')
     await get('#preset').selectOption('counter')
     await preview.getByText('Подходы · 3').waitFor()
+    await checkTask('SloyPlayground', result.manifest, 'counter')
     await preview.getByRole('button', { name: '+1', exact: true }).click()
     await preview.getByText('Подходы · 4').waitFor()
     for (const id of ['settings', 'focus']) {
@@ -116,6 +133,7 @@ async function exercise(browser, base, mobile) {
     await noOverflow()
     await get('#project-name').fill('a && unsafe')
     assert(await get('[data-zip]').isDisabled())
+    assert(await agent.isDisabled())
     await get('#project-name').fill('Trip_2027')
     await get('input[value=material3]').check()
     await get('.command button').first().click()
@@ -127,16 +145,40 @@ async function exercise(browser, base, mobile) {
     const stack = await archive(page, '[data-zip]', 'Trip_2027')
     assert.deepEqual(stack.manifest, { version, template: 'stack', theme: 'material3', compact: true })
     assert(stack.source.includes('Trip_2027'))
+    await checkTask('Trip_2027', stack.manifest)
     for (const target of ['web', 'embedded']) {
       await get('input[name=target][value=' + target + ']').check()
       assert((await get('#install-cmd').textContent()).endsWith('--target ' + target))
       assert((await get('#launch-cmd').textContent()).endsWith(target === 'embedded' ? 'dev:mock' : 'dev'))
       const result = await archive(page, '[data-zip]', 'Trip_2027')
       assert.deepEqual(result.manifest, { ...stack.manifest, target })
+      await checkTask('Trip_2027', result.manifest)
       await noOverflow()
     }
     await get('input[value=page]').check()
     assert((await get('#install-cmd').textContent()).includes('--yes --compact --theme material3'))
+    await page.evaluate(missing => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: missing ? undefined : { writeText: () => Promise.reject(new Error('denied')) },
+      })
+    }, mobile)
+    await agent.click()
+    const manual = get('.copy-modal textarea')
+    await manual.waitFor()
+    assert.equal(
+      await manual.inputValue(),
+      agentTask({
+        name: 'Trip_2027',
+        template: 'minimal',
+        compact: true,
+        theme: 'material3',
+        target: 'embedded',
+      }),
+    )
+    assert(await manual.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length))
+    await noOverflow()
+    await get('.copy-modal button').click()
+    await manual.waitFor({ state: 'hidden' })
     await page.goto(url('docs/quickstart.html'))
     await noOverflow()
     await get('[data-copy-code]').first().click()
@@ -175,6 +217,14 @@ async function exercise(browser, base, mobile) {
 }
 try {
   await withBuild(resolve('website/dist'), async base => {
+    const info = await fetch(new URL('llms.txt', base))
+    assert.equal(info.status, 200)
+    const link = (await info.text()).match(/\[Sloy AI First\]\(([^)]+)\)/)?.[1]
+    assert.equal(link, ref + 'docs/sdk.md#sloy-ai-first')
+    const guide = await fetch(new URL(link, base))
+    assert.equal(guide.status, 200)
+    assert.match(guide.headers.get('content-type'), /^text\/markdown/)
+    assert((await guide.text()).includes('node agent.mjs context --json'))
     for (const engine of [webkit, chromium]) {
       const browser = await engine.launch()
       try {

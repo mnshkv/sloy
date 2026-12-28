@@ -12,11 +12,19 @@ export function notify(text) {
   clearTimeout(noticeTimeout)
   noticeTimeout = setTimeout(() => note.classList.remove('active'), 2600)
 }
-export async function copy(text) {
+export async function copy(text, manualDialog) {
   try {
     if (!navigator.clipboard?.writeText) throw Error()
     await navigator.clipboard.writeText(text)
   } catch {
+    // A single-line prompt would lose newlines from the agent instructions.
+    if (manualDialog) {
+      const field = one('textarea', manualDialog)
+      field.value = text
+      manualDialog.showModal()
+      field.select()
+      return false
+    }
     const active = document.activeElement
     const holder = document.createElement('textarea')
     holder.value = text

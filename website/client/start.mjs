@@ -1,8 +1,10 @@
-import { one, download } from './utils.mjs'
+import { one, download, copy } from './utils.mjs'
+import { agentTask } from '../agent.mjs'
 import { templates, optionsFor, createCommand, validName, themes, targets } from '../shared.mjs'
 const form = one('.setup'),
   folder = one('#project-name'),
-  button = one('[data-zip]')
+  button = one('[data-zip]'),
+  agent = one('[data-copy-agent]')
 const params = new URLSearchParams(location.search)
 const field = name => form.elements.namedItem(name)
 if (templates.some(item => item.id === params.get('template')))
@@ -29,6 +31,7 @@ function update() {
   folder.setAttribute('aria-invalid', String(!valid))
   options = valid ? optionsFor(id, theme, name, target) : null
   button.disabled = !options
+  agent.disabled = !options
   for (const copyButton of form.parentElement.querySelectorAll('[data-copy-code]'))
     copyButton.disabled = !options
   one('#install-cmd').textContent = options
@@ -50,5 +53,8 @@ form.addEventListener('submit', event => {
 })
 button.addEventListener('click', () => {
   if (options) download(button, options)
+})
+agent.addEventListener('click', () => {
+  if (options) copy(agentTask(options), one('.copy-modal'))
 })
 update()

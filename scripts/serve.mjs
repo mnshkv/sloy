@@ -19,6 +19,7 @@ const types = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
   '.gz': 'application/gzip',
 }
 const compress = promisify(gzip)

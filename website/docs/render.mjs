@@ -58,6 +58,7 @@ class Guide extends Renderer {
   sections = []
   references = []
   sources = new Set()
+  markdownLinks = new Map()
 
   constructor({ slug, root, ref }) {
     super()
@@ -95,7 +96,13 @@ class Guide extends Renderer {
   }
 
   link(token) {
-    return super.link({ ...token, href: this.destination(token.href) })
+    const href = this.destination(token.href)
+    const portable = href
+      .replace(/^([a-z]+)\.html(?=#|$)/, '$1.md')
+      .replace(/^\.\.\/license\.html$/, '../LICENSE.txt')
+    if (portable !== token.href)
+      this.markdownLinks.set(token.raw, token.raw.replace('](' + token.href + ')', '](' + portable + ')'))
+    return super.link({ ...token, href })
   }
 
   image({ text }) {
@@ -178,7 +185,17 @@ export async function renderDocs({ root, version, ref }) {
     if (slug === 'quickstart')
       markdown = markdown.replaceAll('{{version}}', version).replaceAll('{{sdk}}', '../sloy-sdk.zip')
     const renderer = new Guide({ root, slug, ref })
-    const html = marked.parse(markdown, { renderer })
+    const blocks = marked.lexer(markdown)
+    const html = marked.parser(blocks, { renderer })
+    // Only convert links the guide renderer saw. Keep literal code samples unchanged.
+    const portable = blocks
+      .map(block => {
+        if (block.type === 'code') return block.raw
+        let raw = block.raw
+        for (const [link, target] of renderer.markdownLinks) raw = raw.replaceAll(link, () => target)
+        return raw
+      })
+      .join('')
     const { headings, sections } = renderer
     if (!sections.length) throw new Error('Missing title in ' + slug)
     if (!sections[0].text) sections[0].text = summary
@@ -186,6 +203,7 @@ export async function renderDocs({ root, version, ref }) {
       sources: [...renderer.sources],
       slug,
       title: sections[0].title,
+      markdown: portable,
       summary,
       html,
       headings,

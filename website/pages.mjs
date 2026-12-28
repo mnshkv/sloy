@@ -55,6 +55,13 @@ const templateCard = item => `<label class="picker-card">
 <input type="radio" name="template" value="${item.id}" ${item.id === 'app' ? 'checked' : ''}>
 <span class="template-icon">${icon(item.icon, 22)}</span>
 <span><b>${item.title}</b><small>${item.label}${item.compact ? ' · Compact' : ''}</small></span><i>${icon('check', 13)}</i></label>`
+const agentButton = `<button type="button" class="button" data-copy-agent disabled>${icon('copy', 17)} Скопировать задание для агента</button>`
+const manualCopy = `<dialog class="copy-modal" aria-labelledby="copy-title">
+ <form method="dialog">
+  <div class="section-header"><h2 id="copy-title">Скопируйте задание вручную</h2>
+  <button class="icon-button" aria-label="Закрыть">${icon('close', 17)}</button></div>
+  <textarea readonly autofocus aria-labelledby="copy-title" spellcheck="false"></textarea>
+ </form></dialog>`
 export function start(ref) {
   return `<div class="create container">
  <div class="page-title"><h1>Создать проект</h1>
@@ -93,16 +100,18 @@ export function start(ref) {
  <p id="project-info"></p></div>
  <div class="install-body">
  <button class="button primary" data-zip>${icon('download')} Скачать ZIP</button>
- <p class="note">Распакуйте архив и откройте терминал в родительской папке.</p>
+ ${agentButton}
+ <p class="note">Откройте распакованную папку в редакторе. Вставьте задание в чат агента и опишите приложение. Сайт только копирует текст.</p>
  <details open><summary>Создать через npm ${icon('more', 16)}</summary>
  <div class="command code-block"><pre tabindex="0"><code id="install-cmd"></code></pre><button data-copy-code class="icon-button" aria-label="Скопировать команду">${icon('copy', 17)}</button></div>
  <p class="note">Команда получает генератор с сайта Sloy. Адрес реестра действует только для этого запуска.</p></details>
  <h3>Запустить приложение</h3>
+ <p class="note">Выполните команды из родительской папки проекта.</p>
  <div class="command code-block"><pre tabindex="0"><code id="launch-cmd"></code></pre><button data-copy-code class="icon-button" aria-label="Скопировать команды запуска">${icon('copy', 17)}</button></div>
  <p class="note">Понадобятся Node.js 22.13+, npm и Rust через rustup. <a href="docs/quickstart.html">Как настроить окружение</a></p>
  <p class="small-error" id="zip-error" role="alert" hidden></p>
  </div></aside>
- </div></div>`
+ </div>${manualCopy}</div>`
 }
 export function playground() {
   return `<div class="workshop container">
@@ -144,6 +153,8 @@ export function playground() {
  <p>Изменения автоматически обновляют предпросмотр. Нажмите Ctrl или ⌘ и Enter для повторного запуска. Ссылка содержит код в адресе. Не добавляйте в неё секреты.</p>
  </details><a class="link" href="docs/components.html">Все компоненты ${icon('arrow', 16)}</a></div>
  <section class="next-step"><h2>Запустите проект локально</h2><p>Скачайте и распакуйте ZIP. Перейдите в папку <code>SloyPlayground</code>, выполните <code>npm ci</code> и <code>npm run dev</code>. Для сборки нужен Rust с rustup.</p>
- <button type="button" class="link" data-copy-rust>${icon('copy', 16)} Скопировать src/lib.rs</button></section>
- </div>`
+ <p>Откройте эту папку в редакторе, вставьте задание в чат агента и опишите изменения. Код примера в задание не попадёт.</p>
+ <div class="actions">${agentButton}
+ <button type="button" class="link" data-copy-rust>${icon('copy', 16)} Скопировать src/lib.rs</button></div></section>
+ ${manualCopy}</div>`
 }

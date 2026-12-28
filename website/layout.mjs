@@ -64,6 +64,19 @@ export function page(meta, content) {
  <meta name="description" content="${escape(description)}">
  <title>${escape(title)} · Sloy</title>
  <link rel="canonical" href="${escape(canonical)}">
+ <link rel="help" type="text/plain" href="${p}llms.txt">
+ ${
+   kind === 'docs'
+     ? '<link rel="alternate" type="text/markdown" href="' +
+       escape(
+         new URL(canonical).pathname
+           .split('/')
+           .at(-1)
+           .replace(/\.html$/, '.md'),
+       ) +
+       '">'
+     : ''
+ }
  <link rel="icon" href="${path}mark.svg" type="image/svg+xml">
  <link rel="preload" href="${path}onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
  <link rel="preload" href="${path}onest-latin.woff2" as="font" type="font/woff2" crossorigin>

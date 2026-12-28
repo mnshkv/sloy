@@ -119,6 +119,33 @@ const search = docs.flatMap(d =>
   })),
 )
 write(join(release, 'search.json'), JSON.stringify(search))
+// Versioned relative links keep local copies and installations under a subpath portable.
+for (const [folder, prefix] of [
+  [out, ref + '/'],
+  [release, ''],
+]) {
+  const lines = [
+    '# Sloy ' + ref,
+    '',
+    '> UI на Rust и WebAssembly для веб-приложений, PWA и WebView. Руководства и архивы одной версии.',
+    '',
+    '## Начало работы',
+    '',
+    '- [Sloy AI First](' + prefix + 'docs/sdk.md#sloy-ai-first) — команды для агента и диагностика.',
+    '- [SDK](' + prefix + 'sloy-sdk.zip) — шаблоны, локальная библиотека и CLI.',
+    '- [Контрольные суммы](' + prefix + 'SHA256SUMS)',
+    '- [Лицензия](' + prefix + 'LICENSE.txt)',
+    '',
+    'Прочитайте AGENTS.md в корне SDK. Внутри приложения начните с `node agent.mjs context --json` и `node agent.mjs api View::button --json`.',
+    '',
+    '## Руководства',
+    '',
+    ...docs.map(
+      doc => '- [' + titles[doc.slug] + '](' + prefix + 'docs/' + doc.slug + '.md) — ' + doc.summary,
+    ),
+  ]
+  write(join(folder, 'llms.txt'), lines.join('\n') + '\n')
+}
 function publish(path, kind, title, description, content, prefix = '', canonical = path) {
   const registry = path === 'index.html' ? base.href : new URL(ref + '/', base).href
   write(
@@ -166,6 +193,7 @@ for (const source of new Set(docs.flatMap(doc => doc.sources))) {
   write(join(release, 'source', source + '.txt'), read(join(root, source)))
 }
 for (const doc of docs) {
+  write(join(release, 'docs', doc.slug + '.md'), doc.markdown)
   publish(
     ref + '/docs/' + doc.slug + '.html',
     'docs',

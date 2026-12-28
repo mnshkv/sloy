@@ -119,3 +119,41 @@ test('command generation only accepts known templates, themes and safe folder na
   assert.throws(() => optionsFor('xyz', 'hig', 'X'))
   assert.throws(() => optionsFor('tabs', 'bad', 'X'))
 })
+
+test('agent index, Markdown and HTML refer to the same portable version', () => {
+  const localFiles = new Set(
+    files.map(file =>
+      join(file.parentPath, file.name)
+        .slice(path.length + 1)
+        .replaceAll('\\', '/'),
+    ),
+  )
+  const guides = [...localFiles].filter(file => file.startsWith(ref + '/docs/') && file.endsWith('.md'))
+  assert.equal(guides.length, 9)
+  const indexes = ['llms.txt', ref + '/llms.txt']
+  for (const file of [...indexes, ...guides]) {
+    const text = read(file)
+    assert(!text.includes('{{sdk}}'))
+    if (indexes.includes(file)) assert(text.includes('# Sloy ' + ref))
+    const links = new Set()
+    for (const [, url] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      const resolved = new URL(url, new URL(file, origin))
+      if (resolved.origin !== new URL(origin).origin) continue
+      assert(resolved.href.startsWith(origin + ref + '/'), file + ' → ' + url)
+      const target = resolved.pathname.slice(new URL(origin).pathname.length)
+      assert(localFiles.has(target), file + ' → ' + target)
+      if (target.endsWith('.md') && resolved.hash) {
+        const html = read(target.replace(/\.md$/, '.html'))
+        assert(html.includes('id="' + decodeURIComponent(resolved.hash.slice(1)) + '"'), file + ' → ' + url)
+      }
+      links.add(target)
+    }
+    if (indexes.includes(file)) {
+      for (const other of guides) assert(links.has(other), file + ' → ' + other)
+      assert(links.has(ref + '/sloy-sdk.zip'))
+    } else {
+      const html = read(file.replace(/\.md$/, '.html'))
+      assert(html.includes('type="text/markdown" href="' + file.split('/').at(-1) + '"'))
+    }
+  }
+})

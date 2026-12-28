@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import { unzipSync } from 'fflate'
 import { createApp } from '../../scripts/new.mjs'
+import { agentTask } from '../agent.mjs'
+import { exportRust, presets } from '../playground/source.mjs'
 import { optionsFor, targets, templates, themes } from '../shared.mjs'
 import { buildTemplates } from './build.mjs'
 import { projectZip } from './project.mjs'
@@ -36,6 +39,10 @@ function compare(zip, options) {
   for (const path of ['vendor/sloy/LICENSE', 'vendor/ui/LICENSE', 'public/sloy-license.txt']) {
     assert(license.equals(files[name + '/' + path]), 'Incorrect license in ' + path)
   }
+  const task = agentTask(options)
+  const references = task.match(/\b(?:[\w-]+\/)*[\w-]+\.(?:md|mjs|json|rs|ts)\b/g) ?? []
+  for (const path of [...references, 'AGENTS.md', 'agent.mjs', 'agent-api.mjs', 'agent-check.mjs'])
+    assert(files[name + '/' + path]?.length, 'Missing agent file ' + path)
   for (const path of paths) {
     const expected =
       rust && path === name + '/src/lib.rs' ? Buffer.from(rust) : readFileSync(join(root, path))
@@ -88,6 +95,30 @@ test('Playground replaces only src/lib.rs and requests one static resource with 
     assert.equal(url.href, baseURL + 'projects.bin')
     assert.deepEqual(init, { credentials: 'omit', referrerPolicy: 'no-referrer' })
   }
+})
+
+test('agent context and API work in the extracted Playground project before npm ci', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(bundle))
+  const options = optionsFor('page', 'material3', 'SloyPlayground')
+  const rust = exportRust(presets[0].code, options)
+  const zip = await projectZip({ ...options, rust, baseURL })
+  const cwd = join(root, options.name)
+  for (const [path, contents] of Object.entries(unzipSync(zip))) {
+    const file = join(root, path)
+    assert(file.startsWith(cwd + sep))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, contents)
+  }
+  const run = (...args) =>
+    JSON.parse(execFileSync(process.execPath, ['agent.mjs', ...args, '--json'], { cwd, encoding: 'utf8' }))
+  const context = run('context')
+  assert(context.ok && context.files['src/lib.rs'])
+  assert.equal(context.project.profile, 'page')
+  assert.equal(context.project.target, 'pwa')
+  assert.equal(context.project.theme, options.theme)
+  const api = run('api', 'View::button')
+  assert(api.ok && api.total > 0)
+  assert.equal(api.profile, context.project.profile)
 })
 
 test('invalid file names, presets or Rust overrides are rejected before fetching', async t => {

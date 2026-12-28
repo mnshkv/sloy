@@ -2,6 +2,7 @@ import hljs from 'highlight.js/lib/core'
 import rust from 'highlight.js/lib/languages/rust'
 import { connectPreview } from './preview.mjs'
 import { one, all, copy, download, notify } from './utils.mjs'
+import { agentTask } from '../agent.mjs'
 import { presets, validate, exportRust } from '../playground/source.mjs'
 
 hljs.registerLanguage('rust', rust)
@@ -11,6 +12,7 @@ const editor = one('#source'),
   numbers = one('.line-numbers')
 const highlight = one('.highlight'),
   zip = one('[data-zip]'),
+  agent = one('[data-copy-agent]'),
   share = one('[data-share]'),
   full = one('[data-copy-rust]')
 const cache = new Map()
@@ -37,7 +39,7 @@ function status({ error, line, column }) {
   if (error) view('code')
   diagnostic.classList.toggle('problem', !!error)
   diagnostic.textContent = error ? (line ? `${line}:${column} · ` : '') + error : 'Пример запущен'
-  for (const button of [zip, share, full]) button.disabled = !!error
+  for (const button of [zip, share, full, agent]) button.disabled = !!error
 }
 const frame = connectPreview({
   theme,
@@ -138,10 +140,19 @@ share.onclick = () => {
   url.hash = params.toString()
   copy(url.href)
 }
+const project = () => ({ name: 'SloyPlayground', template: 'minimal', compact: true, theme })
+agent.onclick = () => {
+  try {
+    validate(editor.value)
+    copy(agentTask(project(), preset.id), one('.copy-modal'))
+  } catch (error) {
+    status({ error: error.message, line: error.line, column: error.column })
+  }
+}
 zip.onclick = () => {
   try {
     const code = exportRust(editor.value, { theme })
-    download(zip, { name: 'SloyPlayground', template: 'minimal', compact: true, theme, rust: code })
+    download(zip, { ...project(), rust: code })
   } catch (error) {
     status({ error: error.message, line: error.line, column: error.column })
   }

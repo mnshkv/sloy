@@ -218,6 +218,38 @@
 .install-body .button {
   width: 100%;
 }
+.install-body [data-copy-agent] {
+  margin-top: 10px;
+}
+[data-copy-agent] {
+  font-size: 0.9rem;
+  padding-inline: 12px;
+}
+.copy-modal {
+  margin: auto;
+  padding: 18px;
+  overflow: auto;
+}
+.copy-modal .section-header {
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.copy-modal h2 {
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+}
+.copy-modal textarea {
+  display: block;
+  margin-top: 12px;
+  width: 100%;
+  height: min(430px, 58svh);
+  resize: vertical;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--wash);
+  overflow-wrap: anywhere;
+}
 .install-body details,
 .install-body h3 {
   margin: 22px 0 0;

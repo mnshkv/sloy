@@ -135,6 +135,11 @@ test('each copy button has a highlighted code block with the original source int
     ]
     assert.equal(page.html.match(/ data-copy-code\b/g)?.length, fences.length, page.slug)
     assert.equal(blocks.length, fences.length, page.slug)
+    assert.deepEqual(
+      [...page.markdown.matchAll(/^\x60{3}(\w+)\n([\s\S]*?)\n\x60{3}$/gm)].map(match => match[0]),
+      fences.map(match => match[0]),
+      'Markdown examples diverged from ' + page.slug,
+    )
     blocks.forEach(([, language, body], i) => {
       assert.equal(language, fences[i][1])
       assert.equal(plainCode(body), fences[i][2], page.slug + ' block ' + i)
@@ -153,7 +158,7 @@ async function fixture(t) {
   for (const { slug } of guides) {
     if (slug !== 'quickstart') await put(slug, 'Text')
   }
-  await put('sdk', '## Стек экранов')
+  await put('sdk', '## Стек экранов\n\n## Sloy AI First')
   await put('applications', '## Новый проект с экранами')
   return async body => {
     await put('framework', body)
