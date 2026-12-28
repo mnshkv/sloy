@@ -1,0 +1,382 @@
+{
+  "release": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 316595,
+      "gzip": 109783
+    },
+    "groups": {
+      "js": {
+        "raw": 89682,
+        "gzip": 32598
+      },
+      "css": {
+        "raw": 81533,
+        "gzip": 16195
+      },
+      "wasm": {
+        "raw": 120742,
+        "gzip": 38869
+      },
+      "other": {
+        "raw": 24638,
+        "gzip": 22121
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 120742,
+        "gzip": 38869
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660
+      },
+      {
+        "path": "assets/index-7VnQEwU8.js",
+        "group": "js",
+        "raw": 87393,
+        "gzip": 31544
+      },
+      {
+        "path": "assets/index-C-_1EXIe.css",
+        "group": "css",
+        "raw": 81533,
+        "gzip": 16195
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 788,
+        "gzip": 417
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 467,
+        "gzip": 262
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1054
+      }
+    ]
+  },
+  "full": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 304166,
+      "gzip": 108862
+    },
+    "groups": {
+      "js": {
+        "raw": 92565,
+        "gzip": 33617
+      },
+      "css": {
+        "raw": 73636,
+        "gzip": 14548
+      },
+      "wasm": {
+        "raw": 113223,
+        "gzip": 38531
+      },
+      "other": {
+        "raw": 24742,
+        "gzip": 22166
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 113223,
+        "gzip": 38531
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660
+      },
+      {
+        "path": "assets/index-C-yzvsS6.js",
+        "group": "js",
+        "raw": 90276,
+        "gzip": 32567
+      },
+      {
+        "path": "assets/index-Dbu4lhA6.css",
+        "group": "css",
+        "raw": 73636,
+        "gzip": 14548
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 892,
+        "gzip": 462
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 467,
+        "gzip": 262
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1050
+      }
+    ]
+  },
+  "web": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 212275,
+      "gzip": 84965
+    },
+    "groups": {
+      "js": {
+        "raw": 46512,
+        "gzip": 17837
+      },
+      "css": {
+        "raw": 27798,
+        "gzip": 6432
+      },
+      "wasm": {
+        "raw": 113223,
+        "gzip": 38531
+      },
+      "other": {
+        "raw": 24742,
+        "gzip": 22165
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 113223,
+        "gzip": 38531
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660
+      },
+      {
+        "path": "assets/index-Df0plVe3.css",
+        "group": "css",
+        "raw": 27798,
+        "gzip": 6432
+      },
+      {
+        "path": "assets/index-hzC1GE8u.js",
+        "group": "js",
+        "raw": 44223,
+        "gzip": 16788
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 892,
+        "gzip": 461
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 467,
+        "gzip": 262
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1049
+      }
+    ]
+  },
+  "compact": {
+    "metric": "publication-files",
+    "unit": "bytes",
+    "gzipLevel": 6,
+    "total": {
+      "raw": 190041,
+      "gzip": 81140
+    },
+    "groups": {
+      "js": {
+        "raw": 46512,
+        "gzip": 17838
+      },
+      "css": {
+        "raw": 27798,
+        "gzip": 6432
+      },
+      "wasm": {
+        "raw": 90989,
+        "gzip": 34705
+      },
+      "other": {
+        "raw": 24742,
+        "gzip": 22165
+      }
+    },
+    "files": [
+      {
+        "path": "app.wasm",
+        "group": "wasm",
+        "raw": 90989,
+        "gzip": 34705
+      },
+      {
+        "path": "apple-touch-icon.png",
+        "group": "other",
+        "raw": 4712,
+        "gzip": 4660
+      },
+      {
+        "path": "assets/index-Df0plVe3.css",
+        "group": "css",
+        "raw": 27798,
+        "gzip": 6432
+      },
+      {
+        "path": "assets/index-hzC1GE8u.js",
+        "group": "js",
+        "raw": 44223,
+        "gzip": 16788
+      },
+      {
+        "path": "icon-192.png",
+        "group": "other",
+        "raw": 5086,
+        "gzip": 4964
+      },
+      {
+        "path": "icon-512.png",
+        "group": "other",
+        "raw": 13035,
+        "gzip": 11445
+      },
+      {
+        "path": "icon.svg",
+        "group": "other",
+        "raw": 522,
+        "gzip": 325
+      },
+      {
+        "path": "index.html",
+        "group": "other",
+        "raw": 892,
+        "gzip": 461
+      },
+      {
+        "path": "manifest.webmanifest",
+        "group": "other",
+        "raw": 467,
+        "gzip": 262
+      },
+      {
+        "path": "release.json",
+        "group": "other",
+        "raw": 28,
+        "gzip": 48
+      },
+      {
+        "path": "sw.js",
+        "group": "js",
+        "raw": 2289,
+        "gzip": 1050
+      }
+    ]
+  }
+}

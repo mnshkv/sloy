@@ -127,7 +127,9 @@ Page::new("Мой проект", counter).into()
 
 [Стенд Atlas](https://github.com/mnshkv/sloy/tree/next/benchmarks/web) воспроизводит один экран на Sloy, React с TypeScript, Expo Web и Flutter Web. Зависимости стенда устанавливаются отдельно от SDK.
 
-В [сравнении с React](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/alpha-2-layer) приложение Atlas после gzip занимает **147,9 КБ с Page, 159,3 КБ со Stack и 164,8 КБ с React и TypeScript**. Полный Sloy занимает 176,4 КБ. Во всех сборках учтён один и тот же шрифт. На Mac с Apple M3 Page запускался с видимой частью списка быстрее React в обоих движках. По медиане от начала нажатия до изменения DOM Page опередил React в 11 из 16 сравнений. До проверки после кадра Page был быстрее в 9 из 16, по p95 — в 8 из 16. [Методика, ограничения и результаты для карточки поверх списка](https://github.com/mnshkv/sloy/tree/next/benchmarks/web#список-под-карточкой).
+В [сравнении с React](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/RESULTS.md) приложение Atlas после gzip занимает **147,6 КБ с Page, 158,1 КБ со Stack и 164,8 КБ с React и TypeScript**. Полный Sloy занимает 174,1 КБ. Во всех сборках учтён один и тот же шрифт.
+
+В двух прогонах на Mac с Apple M3 от нажатия до расчёта макета у Page была ниже медиана в одних и тех же 12 из 16 сравнений с React. До проверки состояния после кадра в последнем прогоне результат равный, по восемь выигрышей. [Как считали и что повторилось](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/RESULTS.md#какие-результаты-повторились). [Разбор по действиям в WebKit и Chromium](https://github.com/mnshkv/sloy/blob/next/benchmarks/web/reports/alpha-2-runtime/response-details.md).
 
 Для приложения с одним экраном есть [пример на 10 000 строк](docs/FRAMEWORK.md#приложение-на-10-000-строк). Для переходов между экранами и панели команд подойдёт `--stack --compact`. Для вкладок и редактора документов нужен полный хост. [Ранее опубликованная серия](https://github.com/mnshkv/sloy/tree/next/benchmarks/web/reports/2026-12-27) включает Expo и две сборки Flutter.
 

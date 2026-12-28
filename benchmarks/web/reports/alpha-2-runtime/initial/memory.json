@@ -1,0 +1,3217 @@
+{
+  "schema": "atlas-memory-1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "cpu": "Apple M3",
+  "browser": "156.0.8078.4",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+  "builds": {
+    "sloy-page-base": {
+      "revision": "22fb83f7b98987fd9a7bc5effec9c7a0797765ec",
+      "files": {
+        "/index.html": "67f2c938e2ab184e860bd0c69117a0f2be83c2b31908a0bd5f6b74f0b1b9e1d8",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/assets/index-DewfSGTm.css": "1c96413b1c622ba3c7e6aff7ac6fa917dea125c630b883294dd9cc9ddcdfa09c",
+        "/assets/index-WTQVg5IR.js": "0147ce0795720b12591a34be7bce3d31101fd29ab17dd610e7bcd812218c1a09",
+        "/atlas.wasm": "43075c6619c797c1392b123a5daac6843e8477beed9ed5cb5784888a7bab3190"
+      }
+    },
+    "react-base": {
+      "revision": "22fb83f7b98987fd9a7bc5effec9c7a0797765ec",
+      "files": {
+        "/index.html": "9099ca13b80a8a57a5cbd1b4865175c586c85e8aa7330340bfeb94f883ca5aa0",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/assets/index-BSNshcvH.css": "6e2b33eed35bdb5f6059571189c7a8c862371ede00927d3e88b88619ebcc87aa",
+        "/assets/index-C2J16VS9.js": "26522a0a826d09523140c0bbe3a03ea75662f2bf20d9bb9765b18b9ff92f283b"
+      }
+    },
+    "sloy": {
+      "revision": "b6cf90a1a0d5c54c707c008f3b12b7a3b11b6d11",
+      "files": {
+        "/index.html": "5799066a34639a67f8190bc15dc8ef4e9ec6840f7868654be082c14c46163476",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/atlas.wasm": "e1fa47acbe82f6a0c72d9314375c2bfd23145cba9d022edcea923cb9ba32cc59",
+        "/assets/index-B1QzW0s8.css": "d7267acad2857b4e06ca5f71d5a783b2501cbc5b4397f67aac794ada8aa9517d",
+        "/assets/index-DH79p7K5.js": "bcfea1c624e362fd2079537d71de4c5bec46e1ea14a30b018f8a0bfba565a0ae"
+      }
+    },
+    "sloy-page": {
+      "revision": "b6cf90a1a0d5c54c707c008f3b12b7a3b11b6d11",
+      "files": {
+        "/index.html": "07762bfcab04024a86db4f4ef057b08b2763276873bcab5e5dadb6f9d6ccfb3d",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/atlas.wasm": "889fb37165a6643f083a9cc96162b40e91d2792c638e07c867a20c624c24ae37",
+        "/assets/index-oJ1T1ku9.css": "187a0a5d1272528ddbb1da4dd548148b636e41caf6c1e39638d84a1743020880",
+        "/assets/index-jsLYz-g5.js": "6e9c608a309a879c2ce06806c29d3ea8ade62e64ba4934e44c6004041494df57"
+      }
+    },
+    "sloy-stack": {
+      "revision": "b6cf90a1a0d5c54c707c008f3b12b7a3b11b6d11",
+      "files": {
+        "/index.html": "ffaf3cb833a77b864e4cb3043704a1d62345b726045345f65fd0cad08b35ef34",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/atlas.wasm": "e6594059843e08031fbc183f0977e87505e1da0ac5ee6440005abd11f16fdcea",
+        "/assets/index-DNHwbA6W.css": "41d924a932157ea0fadd6b964d421a0643d0eae92da73f60763dd00418e49e30",
+        "/assets/index-BLZtOuKH.js": "ff3fb7a29280f9e777e625ecbd445f1660bd77c331c68fa239035725d783f33e"
+      }
+    },
+    "react": {
+      "revision": "b6cf90a1a0d5c54c707c008f3b12b7a3b11b6d11",
+      "files": {
+        "/index.html": "9099ca13b80a8a57a5cbd1b4865175c586c85e8aa7330340bfeb94f883ca5aa0",
+        "/Bench.ttf": "15256405ecb0d880678833a582760efad538ab2932318b52c8105b267d159459",
+        "/assets/index-BSNshcvH.css": "6e2b33eed35bdb5f6059571189c7a8c862371ede00927d3e88b88619ebcc87aa",
+        "/assets/index-C2J16VS9.js": "26522a0a826d09523140c0bbe3a03ea75662f2bf20d9bb9765b18b9ff92f283b"
+      }
+    }
+  },
+  "calibration": {
+    "empty": {
+      "usedSize": 520816,
+      "embedderHeapUsedSize": 294072,
+      "backingStorageSize": 0,
+      "linearMemory": [],
+      "elements": 4
+    },
+    "wasm": {
+      "usedSize": 585020,
+      "embedderHeapUsedSize": 294952,
+      "backingStorageSize": 17,
+      "linearMemory": [
+        16777216
+      ],
+      "elements": 4
+    },
+    "buffer": {
+      "usedSize": 585112,
+      "embedderHeapUsedSize": 294952,
+      "backingStorageSize": 16777242,
+      "linearMemory": [
+        16777216
+      ],
+      "elements": 4
+    }
+  },
+  "runs": [
+    {
+      "round": 0,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 656040,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168208,
+        "embedderHeapUsedSize": 686848,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204564,
+        "embedderHeapUsedSize": 2887488,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287352,
+        "embedderHeapUsedSize": 2919416,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 616952,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 628520,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006224,
+        "embedderHeapUsedSize": 656048,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136428,
+        "embedderHeapUsedSize": 672056,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 0,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397420,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809568,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 0,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833804,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471320,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 0,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394584,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 0,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202244,
+        "embedderHeapUsedSize": 471352,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 831000,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1208204,
+        "embedderHeapUsedSize": 865688,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230064,
+        "embedderHeapUsedSize": 3060480,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1326308,
+        "embedderHeapUsedSize": 3095576,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792088,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803272,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042668,
+        "embedderHeapUsedSize": 831008,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1166888,
+        "embedderHeapUsedSize": 844584,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010556,
+        "embedderHeapUsedSize": 754168,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1163996,
+        "embedderHeapUsedSize": 787536,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198064,
+        "embedderHeapUsedSize": 2983304,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282224,
+        "embedderHeapUsedSize": 3017392,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 715256,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 726440,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 754176,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767752,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 778024,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179232,
+        "embedderHeapUsedSize": 811888,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211416,
+        "embedderHeapUsedSize": 3075952,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1297412,
+        "embedderHeapUsedSize": 3043392,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 777800,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 791376,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 0,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397416,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809516,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222019,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 0,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833812,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471328,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222015,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 0,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680408,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 0,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 454888,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202244,
+        "embedderHeapUsedSize": 472504,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397420,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809520,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833804,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471320,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 1,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394584,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2203608,
+        "embedderHeapUsedSize": 471112,
+        "backingStorageSize": 222641,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 831000,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1207452,
+        "embedderHeapUsedSize": 865688,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230064,
+        "embedderHeapUsedSize": 3060480,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1326308,
+        "embedderHeapUsedSize": 3096600,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792088,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803272,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042668,
+        "embedderHeapUsedSize": 831008,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1166888,
+        "embedderHeapUsedSize": 844584,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010556,
+        "embedderHeapUsedSize": 754168,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1163996,
+        "embedderHeapUsedSize": 787536,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198064,
+        "embedderHeapUsedSize": 2983848,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282940,
+        "embedderHeapUsedSize": 3017936,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 714744,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 725928,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 754176,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767512,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 777792,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179232,
+        "embedderHeapUsedSize": 812480,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211416,
+        "embedderHeapUsedSize": 3007272,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1297412,
+        "embedderHeapUsedSize": 3043392,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 778376,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 791952,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 1,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397428,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221974,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809528,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222021,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1842256,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471700,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 1,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394584,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829324,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202240,
+        "embedderHeapUsedSize": 471352,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 654072,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168208,
+        "embedderHeapUsedSize": 684880,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204536,
+        "embedderHeapUsedSize": 2886944,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287324,
+        "embedderHeapUsedSize": 2918872,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 618920,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 630488,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 1,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006200,
+        "embedderHeapUsedSize": 654080,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136404,
+        "embedderHeapUsedSize": 670088,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 831000,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1207452,
+        "embedderHeapUsedSize": 866232,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230064,
+        "embedderHeapUsedSize": 3060480,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1325544,
+        "embedderHeapUsedSize": 3096600,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792088,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803272,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042668,
+        "embedderHeapUsedSize": 831008,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1166888,
+        "embedderHeapUsedSize": 844344,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010556,
+        "embedderHeapUsedSize": 754168,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1163996,
+        "embedderHeapUsedSize": 787536,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198064,
+        "embedderHeapUsedSize": 2983784,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282176,
+        "embedderHeapUsedSize": 3017872,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 715256,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 726680,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 754176,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767752,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 777792,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179232,
+        "embedderHeapUsedSize": 812480,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211444,
+        "embedderHeapUsedSize": 3007848,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1297440,
+        "embedderHeapUsedSize": 3043968,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 777800,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 791616,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 2,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397416,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809516,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 2,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833812,
+        "embedderHeapUsedSize": 2801832,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471328,
+        "embedderHeapUsedSize": 2844824,
+        "backingStorageSize": 222015,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 2,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221960,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680408,
+        "embedderHeapUsedSize": 458280,
+        "backingStorageSize": 221969,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 2,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202244,
+        "embedderHeapUsedSize": 471112,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 656040,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168208,
+        "embedderHeapUsedSize": 686848,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204536,
+        "embedderHeapUsedSize": 2885520,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287232,
+        "embedderHeapUsedSize": 2916424,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 618920,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 630488,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 2,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006200,
+        "embedderHeapUsedSize": 654080,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136404,
+        "embedderHeapUsedSize": 670088,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 2,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397420,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809520,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 2,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1843416,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2472868,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 2,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221960,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680408,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221969,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 2,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202244,
+        "embedderHeapUsedSize": 471352,
+        "backingStorageSize": 222641,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010556,
+        "embedderHeapUsedSize": 754168,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1164044,
+        "embedderHeapUsedSize": 787536,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198064,
+        "embedderHeapUsedSize": 2983816,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282176,
+        "embedderHeapUsedSize": 3017904,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 714984,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 725928,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 753664,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767480,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 778368,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179232,
+        "embedderHeapUsedSize": 813056,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211416,
+        "embedderHeapUsedSize": 3007272,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1298224,
+        "embedderHeapUsedSize": 3043392,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 777800,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 791616,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397416,
+        "embedderHeapUsedSize": 454880,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809516,
+        "embedderHeapUsedSize": 481992,
+        "backingStorageSize": 222019,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1843288,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221965,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2473080,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222012,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 3,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394584,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458280,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221974,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202288,
+        "embedderHeapUsedSize": 471592,
+        "backingStorageSize": 222643,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 654072,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168208,
+        "embedderHeapUsedSize": 684880,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204536,
+        "embedderHeapUsedSize": 2885520,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287280,
+        "embedderHeapUsedSize": 2917448,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 616408,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 627976,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006200,
+        "embedderHeapUsedSize": 655232,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136404,
+        "embedderHeapUsedSize": 671240,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 3,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397420,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809568,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1830348,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221966,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2468724,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222013,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 3,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221960,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680408,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221969,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202244,
+        "embedderHeapUsedSize": 471840,
+        "backingStorageSize": 222641,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 831000,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1208204,
+        "embedderHeapUsedSize": 865728,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230064,
+        "embedderHeapUsedSize": 3060784,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1325544,
+        "embedderHeapUsedSize": 3096904,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792088,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803272,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 3,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042668,
+        "embedderHeapUsedSize": 830976,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1166888,
+        "embedderHeapUsedSize": 844592,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 778368,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179232,
+        "embedderHeapUsedSize": 812032,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211552,
+        "embedderHeapUsedSize": 3006760,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1297548,
+        "embedderHeapUsedSize": 3042920,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 778576,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 792152,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397392,
+        "embedderHeapUsedSize": 454880,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809516,
+        "embedderHeapUsedSize": 482032,
+        "backingStorageSize": 222019,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833828,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221966,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471368,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222013,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 4,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221960,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680452,
+        "embedderHeapUsedSize": 459248,
+        "backingStorageSize": 221969,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829328,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2203608,
+        "embedderHeapUsedSize": 471112,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 655496,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168256,
+        "embedderHeapUsedSize": 686304,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204536,
+        "embedderHeapUsedSize": 2886944,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287372,
+        "embedderHeapUsedSize": 2917848,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 618920,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 630488,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006200,
+        "embedderHeapUsedSize": 655504,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136404,
+        "embedderHeapUsedSize": 672240,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 4,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397404,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221971,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809552,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222018,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1830188,
+        "embedderHeapUsedSize": 2875384,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2468712,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222015,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 4,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394584,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829324,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2203560,
+        "embedderHeapUsedSize": 471112,
+        "backingStorageSize": 222641,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 830696,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1208204,
+        "embedderHeapUsedSize": 865384,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230092,
+        "embedderHeapUsedSize": 3060784,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1326336,
+        "embedderHeapUsedSize": 3096904,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792392,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803336,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042668,
+        "embedderHeapUsedSize": 831520,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1166888,
+        "embedderHeapUsedSize": 844856,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010728,
+        "embedderHeapUsedSize": 755696,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1165244,
+        "embedderHeapUsedSize": 789104,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198092,
+        "embedderHeapUsedSize": 2983576,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282204,
+        "embedderHeapUsedSize": 3017664,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 715256,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 726440,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 4,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 753664,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767240,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "react",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397396,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809520,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "react",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1833804,
+        "embedderHeapUsedSize": 2800424,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471320,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 5,
+      "id": "react",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394588,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221960,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680452,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221969,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "react",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829324,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221972,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202240,
+        "embedderHeapUsedSize": 471112,
+        "backingStorageSize": 222641,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1006172,
+        "embedderHeapUsedSize": 654072,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1168208,
+        "embedderHeapUsedSize": 684880,
+        "backingStorageSize": 36953,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1204536,
+        "embedderHeapUsedSize": 2885520,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      },
+      "after": {
+        "usedSize": 1287324,
+        "embedderHeapUsedSize": 2917448,
+        "backingStorageSize": 39528,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1026
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1003256,
+        "embedderHeapUsedSize": 618920,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1105772,
+        "embedderHeapUsedSize": 630488,
+        "backingStorageSize": 36947,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1006200,
+        "embedderHeapUsedSize": 654080,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      },
+      "after": {
+        "usedSize": 1136404,
+        "embedderHeapUsedSize": 670088,
+        "backingStorageSize": 36954,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 60
+      }
+    },
+    {
+      "round": 5,
+      "id": "react-base",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1397420,
+        "embedderHeapUsedSize": 453728,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1809520,
+        "embedderHeapUsedSize": 480840,
+        "backingStorageSize": 222020,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "react-base",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1842296,
+        "embedderHeapUsedSize": 2800424,
+        "backingStorageSize": 221967,
+        "linearMemory": [],
+        "elements": 1021
+      },
+      "after": {
+        "usedSize": 2471748,
+        "embedderHeapUsedSize": 2843672,
+        "backingStorageSize": 222014,
+        "linearMemory": [],
+        "elements": 1021
+      }
+    },
+    {
+      "round": 5,
+      "id": "react-base",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1394560,
+        "embedderHeapUsedSize": 449264,
+        "backingStorageSize": 221959,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 1680404,
+        "embedderHeapUsedSize": 458520,
+        "backingStorageSize": 221968,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "react-base",
+      "mode": "search",
+      "start": {
+        "usedSize": 1829324,
+        "embedderHeapUsedSize": 453736,
+        "backingStorageSize": 221973,
+        "linearMemory": [],
+        "elements": 39
+      },
+      "after": {
+        "usedSize": 2202240,
+        "embedderHeapUsedSize": 471352,
+        "backingStorageSize": 222642,
+        "linearMemory": [],
+        "elements": 39
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1042640,
+        "embedderHeapUsedSize": 831304,
+        "backingStorageSize": 84974,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1207452,
+        "embedderHeapUsedSize": 865992,
+        "backingStorageSize": 84989,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1230064,
+        "embedderHeapUsedSize": 3060480,
+        "backingStorageSize": 87521,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1325544,
+        "embedderHeapUsedSize": 3096600,
+        "backingStorageSize": 87536,
+        "linearMemory": [
+          1572864
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1039600,
+        "embedderHeapUsedSize": 792392,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1141584,
+        "embedderHeapUsedSize": 803576,
+        "backingStorageSize": 84968,
+        "linearMemory": [
+          1179648
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy",
+      "mode": "search",
+      "start": {
+        "usedSize": 1042840,
+        "embedderHeapUsedSize": 831248,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1167016,
+        "embedderHeapUsedSize": 846088,
+        "backingStorageSize": 84975,
+        "linearMemory": [
+          1441792
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1010556,
+        "embedderHeapUsedSize": 753656,
+        "backingStorageSize": 38786,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1163996,
+        "embedderHeapUsedSize": 787024,
+        "backingStorageSize": 38801,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1198064,
+        "embedderHeapUsedSize": 2983816,
+        "backingStorageSize": 41333,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1282988,
+        "embedderHeapUsedSize": 3017904,
+        "backingStorageSize": 41348,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1007440,
+        "embedderHeapUsedSize": 714744,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1109084,
+        "embedderHeapUsedSize": 725928,
+        "backingStorageSize": 38780,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-page",
+      "mode": "search",
+      "start": {
+        "usedSize": 1010584,
+        "embedderHeapUsedSize": 754176,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1134176,
+        "embedderHeapUsedSize": 767512,
+        "backingStorageSize": 38787,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-stack",
+      "mode": "lazy",
+      "start": {
+        "usedSize": 1023908,
+        "embedderHeapUsedSize": 778024,
+        "backingStorageSize": 58170,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1179280,
+        "embedderHeapUsedSize": 812712,
+        "backingStorageSize": 58185,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-stack",
+      "mode": "eager",
+      "start": {
+        "usedSize": 1211416,
+        "embedderHeapUsedSize": 3007272,
+        "backingStorageSize": 60717,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      },
+      "after": {
+        "usedSize": 1297412,
+        "embedderHeapUsedSize": 3043392,
+        "backingStorageSize": 60732,
+        "linearMemory": [
+          786432
+        ],
+        "elements": 1027
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-stack",
+      "mode": "editor",
+      "start": {
+        "usedSize": 1020792,
+        "embedderHeapUsedSize": 738880,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1122428,
+        "embedderHeapUsedSize": 750064,
+        "backingStorageSize": 58164,
+        "linearMemory": [
+          393216
+        ],
+        "elements": 61
+      }
+    },
+    {
+      "round": 5,
+      "id": "sloy-stack",
+      "mode": "search",
+      "start": {
+        "usedSize": 1023936,
+        "embedderHeapUsedSize": 778376,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      },
+      "after": {
+        "usedSize": 1147528,
+        "embedderHeapUsedSize": 791712,
+        "backingStorageSize": 58171,
+        "linearMemory": [
+          655360
+        ],
+        "elements": 61
+      }
+    }
+  ]
+}

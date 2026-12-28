@@ -2,7 +2,21 @@
 
 Здесь четыре реализации одного экрана Atlas. Отдельные сборки показывают, как выбор конфигурации влияет на скорость и размер приложения. Сравниваем конкретный сценарий браузерного приложения. Из этих чисел нельзя вывести универсальный рейтинг фреймворков, скорость нативных приложений или расход батареи телефона.
 
+## Скорость и размер приложения
+
+В [новой серии Atlas](reports/alpha-2-runtime/RESULTS.md) приложение с **Page весит 147,6 КБ после gzip**, со Stack — 158,1 КБ. Сборка на React с TypeScript занимает 164,8 КБ, с полным Sloy — 174,1 КБ. В эти размеры входит одинаковый шрифт. Сравнивались [версия 5f427fa](https://github.com/mnshkv/sloy/tree/5f427fa7522032df9efe005feac8225c5e78501a/benchmarks/web) и [версия 22fb83f](https://github.com/mnshkv/sloy/tree/22fb83f7b98987fd9a7bc5effec9c7a0797765ec/benchmarks/web) на одном Mac с Apple M3.
+
+От нажатия до чтения геометрии списка Page опередил React по медиане в 12 из 16 сравнений. Те же 12 результатов повторились во втором замере с одинаковыми файлами Page и React. Только в двух из них Page был впереди минимум в 10 из 12 парных раундов каждого прогона. До проверки состояния после кадра у Page и React по восемь выигрышей в последнем прогоне.
+
+- [События, расчёт макета и подтверждение состояния после кадра](reports/alpha-2-runtime/RESULTS.md#как-меняется-отклик)
+- [Время главного потока, интервалы прокрутки и память](reports/alpha-2-runtime/RESULTS.md#загрузка-потока-прокрутка-и-память)
+- [Как меняется память в 20 сессиях по 720 действий](reports/alpha-2-runtime/RESULTS.md#длинная-сессия)
+- [Обновление SDK без изменений приложения и проекты из генератора](reports/alpha-2-runtime/RESULTS.md#что-даёт-обновление-библиотеки)
+- [Данные и численные результаты](reports/alpha-2-runtime/README.md) · [Все действия и раунды](reports/alpha-2-runtime/response-details.md) · [Повторить сравнение](reports/alpha-2-runtime/RESULTS.md#проверить-и-повторить)
+
 ## Список под карточкой
+
+Здесь и ниже приведены предыдущие серии. В этой серии использована [версия 22fb83f](https://github.com/mnshkv/sloy/tree/22fb83f7b98987fd9a7bc5effec9c7a0797765ec/benchmarks/web).
 
 [Отчёт](reports/alpha-2-layer/README.md) · [Интерактивный HTML](https://github.com/mnshkv/sloy/raw/refs/heads/next/benchmarks/web/reports/alpha-2-layer/report.html) · [CSV](reports/alpha-2-layer/summary.csv) · [Размеры и SHA-256](reports/alpha-2-layer/budget.json) · [События](reports/alpha-2-layer/raw.json.gz) · [Проверка DOM](reports/alpha-2-layer/inputs.json.gz)
 
