@@ -1,7 +1,11 @@
 //! A virtual list whose offscreen rows stay in Rust. The host supplies
 //! viewport requests, so no platform geometry enters the application model.
 use crate::View;
+#[cfg(feature = "extended-ui")]
+mod anchor;
 mod selection;
+#[cfg(feature = "extended-ui")]
+pub use anchor::ListAnchor;
 pub use selection::Selection;
 use serde::{Deserialize, Serialize};
 
@@ -120,6 +124,8 @@ impl<M> View<M> {
         row_height.row_height = row_height.row_height.max(44);
         Self::LazyList {
             title: title.into(),
+            #[cfg(feature = "extended-ui")]
+            scroll_anchor: None,
             row_height,
             count,
             start: range.start,

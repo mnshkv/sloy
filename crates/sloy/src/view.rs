@@ -201,6 +201,9 @@ pub enum View<M> {
     },
     LazyList {
         title: String,
+        #[cfg(feature = "extended-ui")]
+        #[serde(rename = "scrollAnchor", skip_serializing_if = "Option::is_none")]
+        scroll_anchor: Option<Box<crate::ListAnchor>>,
         #[serde(flatten)]
         row_height: crate::RowHeight,
         count: usize,

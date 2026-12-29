@@ -21,6 +21,7 @@ import { colorHex, patchStyle, type StyleState, type ViewStyle } from './style.j
 import { connect, type ModuleSource } from './bridge.js'
 import { reconcileChildren } from './reconcile.js'
 import { createWindowRows, type WindowRows, type WindowSlice } from './window.js'
+import { readingHistory, type ListAnchor } from './reading.js'
 import { columnChanges, wireParts } from './retained.js'
 import {
   bindSegments,
@@ -60,6 +61,7 @@ type Primitive<M, P extends Profile = 'full'> =
   | {
       kind: 'lazyList'
       title: string
+      scrollAnchor?: P extends 'full' ? ListAnchor : never
       rowHeight: number
       measureRows?: boolean
       start: number
@@ -136,6 +138,7 @@ type ViewHost<M> = {
   scrollRoot?: HTMLElement
   options?: ViewOptions
   editors?: Editors
+  readings?: ReturnType<typeof readingHistory>
 }
 type Mounted<M> = {
   kind: NodeView<M>['kind'] | 'windowedList'
@@ -637,6 +640,7 @@ function patch<M>(
   const reuse =
     previous?.kind === kind &&
     previous.key === key &&
+    (view.kind !== 'lazyList' || previous.value === view.scrollAnchor?.id) &&
     (view.kind !== 'scroll' || previous.value === view.axis)
   const node = reuse ? previous : mountNode(kind, key, sink, host)
   const el = node.el
@@ -708,6 +712,7 @@ function patch<M>(
       break
     case 'lazyList': {
       if (!host.windowed) throw new TypeError('Lazy lists require createView or a scene')
+      node.value = view.scrollAnchor?.id
       if (node.text !== view.title) el.firstElementChild!.textContent = node.text = view.title
       host.windowed(
         el.lastElementChild as HTMLElement,
@@ -719,6 +724,7 @@ function patch<M>(
           start: view.start,
           count: view.count,
           focus: view.focus,
+          reading: view.scrollAnchor ? (host.readings ??= readingHistory())(view.scrollAnchor) : undefined,
           request: range => sink({ input: [node.on!, JSON.stringify(range)] }),
         },
         retained && last?.kind === 'lazyList' ? last.children : undefined,

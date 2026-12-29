@@ -1,4 +1,5 @@
 import { RowHeights } from './row-heights.js'
+import { rememberReading, type ReadingPosition } from './reading.js'
 import { h } from './dom.js'
 import { reconcileChildren, matches, type Stamp } from './reconcile.js'
 
@@ -26,12 +27,14 @@ type Render<T, K> = {
   release?: (node: HTMLElement) => void
 }
 
+type Request = { start: number; end: number; focus?: number; anchors?: string[]; focusKey?: string }
 export type WindowSlice = {
   start: number
   count: number
   /** One extra row at the end of the slice can keep a distant focus alive. */
   focus?: number
-  request: (range: { start: number; end: number; focus?: number }) => void
+  reading?: ReadingPosition
+  request: (range: Request) => void
 }
 
 type Slot = {
@@ -53,7 +56,10 @@ export function createWindowRows<T, K>(
 ) {
   let slots = new Map<K, Slot>()
   let currentSlice: WindowSlice | undefined
-  let pending: { start: number; end: number; focus?: number } | undefined
+  let pending: Request | undefined
+  let recovery: ReadingPosition | undefined
+  let restore = false
+  let hiddenUpdate = false
   let requested = ''
   let indexByKey = new Map<K, number>()
   let rows: readonly T[] = []
@@ -118,11 +124,23 @@ export function createWindowRows<T, K>(
     )
       throw new RangeError('Invalid lazy list slice')
     const absolute = (i: number) => (i + start === end ? slice!.focus! : i + start)
+    const reading = slice?.reading
+    if (
+      reading &&
+      reading === currentSlice?.reading &&
+      !recovery &&
+      !restore &&
+      reading.height === root.clientHeight &&
+      root.scrollTop !== reading.scroll
+    )
+      rememberReading(reading, root, slots, relativeTop(), rowOffset, false)
+    restore = !!reading
     // A filter can change every key without moving the viewport. Reuse a
     // complete, non-truncated range only when the incoming slice covers it.
     covered = !!(
       slice &&
       currentSlice &&
+      !reading &&
       stableSlots &&
       !measureRows &&
       rowHeight === stride &&
@@ -147,13 +165,28 @@ export function createWindowRows<T, K>(
       slice?.start !== currentSlice?.start
     )
       stableSlots = false
+    let reordered = false
     if (!aligned) {
       const positions = new Map<K, number>()
       for (let i = 0; i < items.length; i++) {
         const index = absolute(i)
         const key = render.key(items[i], index)
+        if (reading) {
+          if (typeof key !== 'string' || !key) throw new TypeError('Anchored rows need stable keys')
+          const old = indexByKey.get(key)
+          if (old !== undefined && old !== index) reordered = true
+        }
         if (positions.has(key)) throw new Error('Duplicate window row key: ' + String(key))
         positions.set(key, index)
+      }
+      // Two nonoverlapping key sets at the same indices can be an insertion
+      // larger than the entire slice. Never transfer measurements by index.
+      if (reading && currentSlice && !reordered) {
+        for (const [key, index] of indexByKey)
+          if (index >= start && index < end && !positions.has(key)) {
+            reordered = true
+            break
+          }
       }
       indexByKey = positions
     }
@@ -161,16 +194,21 @@ export function createWindowRows<T, K>(
       cells.classList.add('sl-window')
       cells.setAttribute('role', 'list')
     }
-    if (measureRows && measured && rowHeight === stride) {
+    if (measureRows && measured && rowHeight === stride && !reordered) {
       measured.resize(count)
     } else if (measureRows) {
       const heights = new RowHeights(count, rowHeight)
       rowObserver?.disconnect()
       rowObserver = new ResizeObserver(entries => measure(entries))
-      measured = heights
       cells.classList.add('sl-measured')
       viewportObserver.unobserve(cells)
-      for (const slot of slots.values()) rowObserver.observe(slot.el, { box: 'border-box' })
+      for (const [key, slot] of slots) {
+        const index = indexByKey.get(key)
+        if (index !== undefined && measured && slot.index < measured.count)
+          heights.measure(index, measured.offset(slot.index + 1) - measured.offset(slot.index))
+        rowObserver.observe(slot.el, { box: 'border-box' })
+      }
+      measured = heights
     } else if (!measureRows && measured) {
       stopMeasuring()
       viewportObserver.observe(cells)
@@ -192,14 +230,78 @@ export function createWindowRows<T, K>(
     measured = undefined
     cells.classList.remove('sl-measured')
   }
+  function alignReading(reading: ReadingPosition) {
+    if (reading.follow && reading.bottom) {
+      const bottom = Math.max(0, root.scrollHeight - root.clientHeight)
+      if (root.scrollTop !== bottom) root.scrollTop = bottom
+      return
+    }
+    for (const point of reading.points) {
+      const index = indexByKey.get(point.key as K)
+      if (index === undefined) continue
+      const delta = rowOffset(index) - relativeTop() - point.top
+      if (Math.abs(delta) > 0.5) root.scrollTop = Math.round(root.scrollTop + delta)
+      return
+    }
+    root.scrollTop = reading.scroll ?? 0
+  }
+  // A prepend can be larger than the entire slice. Resolve the visible keys
+  // once in the model, after it has acknowledged this frame. Never stream the
+  // intervening gap or infer the shift from a change in the total count.
+  function recover(reading: ReadingPosition) {
+    const slice = currentSlice!
+    if (recovery === reading) {
+      // Multiple synchronous scene updates can precede the request microtask.
+      // The outstanding lookup still belongs to the current destination.
+      if (pending?.anchors) return true
+      recovery = undefined
+      return false
+    }
+    if (
+      !slice.count ||
+      (reading.follow && reading.bottom) ||
+      !reading.points.length ||
+      indexByKey.has(reading.points[0].key as K) ||
+      indexByKey.size === slice.count
+    )
+      return false
+    const next: Request = {
+      start: slice.start,
+      end: Math.min(slice.count, slice.start + Math.min(512, Math.max(32, indexByKey.size))),
+      anchors: reading.points.map(point => point.key),
+    }
+    const active = activeControl()
+    if (active)
+      for (const [key, slot] of slots)
+        if (slot.el.contains(active) && typeof key === 'string') next.focusKey = key
+    recovery = reading
+    requested = ''
+    pending = next
+    queueMicrotask(() => {
+      if (!started || pending !== next) return
+      pending = undefined
+      currentSlice?.request(next)
+      // A retained frame may have no new rows if every candidate was
+      // deleted. Commit the clamped window even if set() was skipped.
+      if (started && recovery === reading) {
+        dirty = true
+        paint()
+      }
+    })
+    return true
+  }
   // Read border boxes in one delivery, then position the bounded set of
   // mounted rows. Keep the first visible row anchored as its predecessors
   // wrap, or the bottom edge when the user is reading the end of a feed.
   function measure(entries: ResizeObserverEntry[] | undefined, reveal?: number) {
     const heights = measured
-    if (!heights || !started) return
+    if (!heights || !started || recovery) return
+    const reading = currentSlice?.reading
+    if (reading && !root.clientHeight) return
     const top = relativeTop()
     const scroll = root.scrollTop
+    if (reading && reading.height === root.clientHeight && scroll !== reading.scroll)
+      rememberReading(reading, root, slots, top, rowOffset, false)
     const atEnd = scroll > 0 && root.scrollHeight - root.clientHeight - scroll <= 1
     const anchor = atEnd ? heights.count : heights.at(top)
     const before = heights.offset(anchor)
@@ -230,7 +332,10 @@ export function createWindowRows<T, K>(
       const y = heights.offset(slot.index) + 'px'
       if (slot.el.style.top !== y) slot.el.style.top = y
     }
-    if (delta) root.scrollTop = Math.round(scroll + delta)
+    if (reading && reveal === undefined) {
+      alignReading(reading)
+      rememberReading(reading, root, slots, relativeTop(), rowOffset, true)
+    } else if (delta) root.scrollTop = Math.round(scroll + delta)
     reflow(root)
   }
   function relativeTop() {
@@ -311,6 +416,10 @@ export function createWindowRows<T, K>(
     return slots.entries()
   }
   function paint(update = true) {
+    if (hiddenUpdate && root.clientHeight) {
+      hiddenUpdate = false
+      update = dirty = true
+    }
     const previousRows = appliedRows
     appliedRows = undefined
     // A retained parent skipped set(). Siblings may move the window, but its
@@ -331,6 +440,20 @@ export function createWindowRows<T, K>(
       viewportObserver.observe(root)
       if (!measured) viewportObserver.observe(cells)
     }
+    const reading = currentSlice?.reading
+    const realign = reading && (restore || reading.height !== root.clientHeight)
+    if (reading) {
+      if (!root.clientHeight) {
+        hiddenUpdate ||= update
+        return
+      }
+      if (recovery && !update) return
+      if (realign) {
+        if (recover(reading)) return
+        alignReading(reading)
+        restore = false
+      }
+    }
     let canReuse = !measured && !renderer.version && !renderer.release && currentSlice?.focus === undefined
     const count = currentSlice?.count ?? rows.length
     let from = firstRow,
@@ -348,9 +471,23 @@ export function createWindowRows<T, K>(
       to = Math.max(0, Math.min(count, end + overscanRows))
     }
     const sameRange = firstRow === from && endRow === to
-    if (!update && sameRange) return
+    const remember = () => {
+      if (reading)
+        rememberReading(
+          reading,
+          root,
+          slots,
+          relativeTop(),
+          rowOffset,
+          !!realign || reading.scroll === root.scrollTop,
+        )
+    }
+    if (!update && sameRange) return remember()
     if (currentSlice) requestRange(from, to)
-    if (sameRange && canReuse && stableSlots) return patchSlots(previousRows)
+    if (sameRange && canReuse && stableSlots) {
+      patchSlots(previousRows)
+      return remember()
+    }
     // A renderer can throw while creating a new range. Its coordinates
     // belong to the new slot map and must be published with that map.
     stableSlots = false
@@ -462,6 +599,7 @@ export function createWindowRows<T, K>(
     if (!boxes) reconcileChildren(cells, nodes)
     const previous = slots
     slots = next
+    remember()
     firstRow = from
     endRow = to
     stableSlots = canReuse && !pinned
@@ -485,6 +623,7 @@ export function createWindowRows<T, K>(
     started = false
     stableSlots = false
     pending = undefined
+    recovery = undefined
     currentSlice = undefined
     requested = ''
     const group = windows.get(root)

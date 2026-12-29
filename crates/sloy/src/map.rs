@@ -138,6 +138,8 @@ impl<M> View<M> {
             },
             LazyList {
                 title,
+                #[cfg(feature = "extended-ui")]
+                scroll_anchor,
                 row_height,
                 count,
                 start,
@@ -146,6 +148,8 @@ impl<M> View<M> {
                 children,
             } => LazyList {
                 title,
+                #[cfg(feature = "extended-ui")]
+                scroll_anchor,
                 row_height,
                 count,
                 start,

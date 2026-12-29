@@ -50,6 +50,8 @@ export const uiFiles = [
   'action-swipe.d.ts',
   'refreshable.js',
   'refreshable.d.ts',
+  'reading.js',
+  'reading.d.ts',
   'shortcuts.js',
   'shortcuts.d.ts',
   'base.css',
