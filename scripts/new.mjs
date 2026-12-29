@@ -126,6 +126,8 @@ export function bundledUI() {
 }
 
 const modelGuides = {
+  conversation:
+    '`Application` находится в `src/lib.rs`, экраны в `src/screens.rs`, тесты в `src/tests.rs`. `View::anchored_list` строит окно истории, `GrowingEditor` ведёт черновик, `anchored_menu` связывает действия со стабильным ключом. Данные существуют только в открытом приложении. Начни с `node agent.mjs test send_draft --json`.',
   app: '`src/lib.rs` задаёт `Application`, `Model` и `Action`. Экраны описаны в `src/screens/`, маршруты зарегистрированы в `src/screens/mod.rs`. Проверь `node add.mjs screen profile --title "Профиль" --dry-run --json`, `node add.mjs component profile_card --dry-run --json` или `node add.mjs modifier subtitle --dry-run --json`. Убери `--dry-run`, чтобы применить. Меняй созданный модуль. Проверь переходы через `sloy::testing::TestApp`.',
   tabs: '`Application`, события, запросы и записи находятся в `src/lib.rs`. Экраны и настройки разделены между `src/screens.rs` и `src/settings.rs`. Расширяй сценарии `TestApp` в `src/tests.rs`. При обновлении данных учитывай текущую вкладку и отмену старого запроса.',
   notes:
@@ -262,6 +264,7 @@ export function createApp(directory, options) {
     const model = {
       app: 'templates/project/lib.rs',
       tabs: 'templates/tabs/src/lib.rs',
+      conversation: 'templates/conversation/src/lib.rs',
       stack: 'templates/app/src/lib.rs',
       minimal: 'templates/minimal/lib.rs',
       split: 'templates/split/lib.rs',
@@ -285,6 +288,10 @@ export function createApp(directory, options) {
       for (const file of ['screens.rs', 'settings.rs', 'tests.rs'])
         copy('templates/tabs/src/' + file, 'src/' + file)
       copy('templates/tabs/public/sessions.json', 'public/sessions.json')
+    }
+    if (template === 'conversation') {
+      for (const file of ['screens.rs', 'tests.rs'])
+        copy('templates/conversation/src/' + file, 'src/' + file)
     }
     if (template === 'notes') {
       for (const file of ['library.rs', 'screens.rs']) copy('templates/notebook/' + file, 'src/' + file)

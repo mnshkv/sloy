@@ -96,6 +96,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
   for (const [template, target, profile, mount] of [
     ['app', 'web', 'full', 'mountApplication'],
     ['tabs', 'embedded', 'full', 'mountApplication'],
+    ['conversation', 'web', 'full', 'mountApplication'],
     ['notes', 'pwa', 'full', 'mountRecords'],
     ['minimal', 'pwa', 'page', 'mountLocal'],
     ['stack', 'web', 'stack', 'mountLocal'],

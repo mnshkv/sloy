@@ -15,6 +15,7 @@ for (const app of ['counter', 'packing', 'catalog']) {
 for (const [example, template, name] of [
   ['notebook', 'notes', 'Заметки'],
   ['tabs', 'tabs', 'День дизайна'],
+  ['conversation', 'conversation', 'Мастерская'],
 ]) {
   const scratch = mkdtempSync(resolve('examples/' + example + '/build-'))
   try {

@@ -11,6 +11,7 @@ const projects = [
   ['notes', 'Документы и локальное хранение', ['--notes']],
   ['minimal', 'Счётчик, полный набор компонентов', ['--minimal']],
   ['stack-full', 'Навигация, полный набор компонентов', ['--stack']],
+  ['conversation', 'Диалоги, длинная история и черновики', ['--conversation']],
 ]
 const themes = [
   ['hig', 'HIG'],

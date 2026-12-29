@@ -8,7 +8,7 @@ import { wizard } from './prompts.mjs'
 const help = `Sloy ${version}
 
   create-sloy [папка] [--yes]
-  create-sloy <папка> [--template app|tabs|minimal|stack|split|notes]
+  create-sloy <папка> [--template app|conversation|tabs|minimal|stack|split|notes]
                       [--theme hig|material3] [--name "Название"] [--shaders]
                       [--target pwa|web|embedded]
   create-sloy <папка> --compact [--stack] [--target pwa|web|embedded] [--theme hig|material3] [--name "Название"]

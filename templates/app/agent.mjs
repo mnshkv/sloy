@@ -10,6 +10,11 @@ export const starterInfo = {
     'mountApplication',
     'Несколько экранов, свои действия и данные. Есть генератор модулей.',
   ],
+  conversation: [
+    'Application',
+    'mountApplication',
+    'Две колонки, 10 000 местных записей, черновик и меню по удержанию.',
+  ],
   tabs: ['Application', 'mountApplication', 'Вкладки с независимой навигацией, HTTP и записями.'],
   minimal: ['UiApp + LocalState', 'mountLocal', 'Один экран с локальным состоянием.'],
   stack: ['UiApp + LocalState', 'mountLocal', 'Список и карточка с локальным состоянием.'],

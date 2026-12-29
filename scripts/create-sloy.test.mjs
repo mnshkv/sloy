@@ -164,7 +164,7 @@ async function answer(directory, values) {
   }
 }
 
-test('wizard choices generate all eight projects with both themes and all three launch targets', async () => {
+test('wizard choices generate all nine projects with both themes and all three launch targets', async () => {
   const choices = [
     ['app'],
     ['minimal', true],
@@ -174,6 +174,7 @@ test('wizard choices generate all eight projects with both themes and all three 
     ['notes'],
     ['minimal'],
     ['stack'],
+    ['conversation'],
   ]
   for (const [i, [template, compact]] of choices.entries()) {
     const name = 'demo-' + i

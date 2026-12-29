@@ -16,7 +16,7 @@ const usage = `Sloy ${version}
   sloy add screen <имя> [--title "Заголовок"]
   sloy add component <имя>
   sloy add modifier <имя>
-  sloy create <каталог> [--target pwa|web|embedded] [--template app|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
+  sloy create <каталог> [--target pwa|web|embedded] [--template app|conversation|tabs|minimal|stack|split|notes] [--name "Название"] [--theme hig|material3] [--shaders]
   sloy doctor [--json]
   sloy upgrade <каталог> [--dry-run] [--rollback] [--json]
   sloy agent context [--json]
