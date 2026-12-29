@@ -2197,6 +2197,12 @@ pub struct Alert<M> {
     pub dismiss: M,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dismiss_label: Option<String>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presentation_side: Option<crate::WindowSide>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action_anchor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<AlertAction<M>>,
     #[cfg(feature = "extended-ui")]
@@ -2246,6 +2252,10 @@ impl<M> Alert<M> {
             message: message.into(),
             dismiss,
             dismiss_label: None,
+            #[cfg(feature = "extended-ui")]
+            presentation_side: None,
+            #[cfg(feature = "extended-ui")]
+            action_anchor: None,
             action: None,
             #[cfg(feature = "extended-ui")]
             actions: Vec::new(),
@@ -2255,6 +2265,20 @@ impl<M> Alert<M> {
     }
     pub fn dismiss_label(mut self, label: impl Into<String>) -> Self {
         self.dismiss_label = Some(label.into());
+        self
+    }
+    /// Center the alert on one physical half of a folded inner display.
+    /// By default it inherits the presenting sheet's side.
+    #[cfg(feature = "extended-ui")]
+    pub fn presentation_side(mut self, side: crate::WindowSide) -> Self {
+        self.presentation_side = Some(side);
+        self
+    }
+    /// Present a list of actions near a unique [View::popover_anchor].
+    /// Prompts with fields or a primary confirmation stay centered.
+    #[cfg(feature = "extended-ui")]
+    pub fn action_anchor(mut self, name: impl Into<String>) -> Self {
+        self.action_anchor = Some(name.into());
         self
     }
     /// Set the primary action. The app decides when it is enabled.

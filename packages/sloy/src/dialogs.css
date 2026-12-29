@@ -124,6 +124,11 @@
   background: var(--sl-glass);
   text-align: center;
 }
+.sl-confirm.sl-alert[data-sl-popover='actions'] {
+  position: fixed;
+  inset: var(--sl-popover-y) auto auto var(--sl-popover-x);
+  margin: 0;
+}
 .sl-confirm h2 {
   padding: 22px 18px 4px;
   font-size: 18px;

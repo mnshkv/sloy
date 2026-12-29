@@ -4,9 +4,61 @@
     --sl-sheet-fill: var(--sl-panel);
     background: var(--sl-sheet-fill);
   }
-  .sl-sheet::backdrop,
-  .sl-confirm::backdrop {
+  .sl-sheet::backdrop {
     background: rgb(0 0 0 / 20%);
+  }
+  .sl-confirm::backdrop {
+    background: rgb(41 41 58 / 23%);
+  }
+  @media (min-width: 681px) {
+    .sl-alert[data-sl-popover='actions']::backdrop {
+      background: transparent;
+    }
+    :scope[data-sl-keyboard]:not([data-sl-duo]) .sl-alert:has(.sl-alert-fields) {
+      /* A tall keyboard can leave only the content below the toolbar. */
+      --sl-alert-inset: min(var(--sl-safe) + 44px, var(--sl-height) / 5);
+      top: calc(var(--sl-top) + var(--sl-alert-inset));
+      max-height: calc(var(--sl-height) - var(--sl-alert-inset) - 20px);
+    }
+  }
+  @media (max-width: 680px) and (orientation: portrait) {
+    :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-alert:has(.sl-alert-fields) {
+      /* Lift a short prompt toward the top safe area. Leave enough room
+         for longer text and wait for the actual keyboard before resizing. */
+      bottom: calc(var(--sl-covered, 0px) + min(2 * var(--sl-safe), 14dvh));
+      max-height: calc(var(--sl-height) - var(--sl-safe) - min(2 * var(--sl-safe), 14dvh) - 20px);
+    }
+  }
+  :scope[data-sl-duo] .sl-confirm {
+    width: min(320px, calc(var(--sl-width) - 36px));
+  }
+  :scope[data-sl-duo='outer'][data-sl-side-bar='shared']:not([data-sl-outer-landscape]) .sl-confirm,
+  :scope[data-sl-duo='paired'][data-sl-side-bar='shared'] .sl-confirm {
+    max-width: calc(var(--sl-width) - var(--sl-rail-width) - 20px);
+    right: var(--sl-rail-width);
+  }
+  :scope[data-sl-duo='paired'][data-sl-side-bar='shared'][data-sl-window-side='left'] .sl-confirm {
+    left: var(--sl-rail-width);
+    right: 0;
+  }
+  @media (orientation: landscape) {
+    :scope[data-sl-duo='inner'] .sl-confirm {
+      &[data-presentation-side='left'] {
+        right: 50%;
+      }
+      &[data-presentation-side='right'] {
+        left: 50%;
+      }
+      /* WebKit may reject indexed env() including its fallback. */
+      @media (horizontal-viewport-segments: 2) {
+        &[data-presentation-side='left'] {
+          right: calc(100% - env(viewport-segment-width 0 0));
+        }
+        &[data-presentation-side='right'] {
+          left: calc(100% - env(viewport-segment-width 1 0));
+        }
+      }
+    }
   }
   .sl-sheet-head {
     background: var(--sl-sheet-fill);

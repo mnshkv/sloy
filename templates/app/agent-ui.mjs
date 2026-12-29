@@ -342,6 +342,11 @@ const entries = {
   ),
   'Alert::destructive': alert('.destructive("Удалить", "delete".into())', 'подтверждение удаления'),
   'Alert::dismiss_label': alert('.dismiss_label("Закрыть")', 'закрыть диалог'),
+  'Alert::presentation_side': alert('.presentation_side(WindowSide::Right)', 'сторона диалога Duo'),
+  'Alert::action_anchor': alert(
+    '.actions([' + erase + ']).action_anchor("edit")',
+    'точка привязки действий|anchored action sheet',
+  ),
   'Alert::actions': alert(
     '.actions([' + erase + ', AlertAction::new("В архив", "archive".into())])',
     'confirmationDialog|список действий',
@@ -952,6 +957,8 @@ const interactions = {
   'BottomToolbar::center': 'app.fill("Поиск", "текст")?;',
   'BottomToolbar::trailing': 'app.tap("Добавить")?;',
   'Alert::new': 'app.tap("OK")?;',
+  'Alert::presentation_side': 'app.tap("OK")?;',
+  'Alert::action_anchor': 'app.tap("Удалить")?;',
   'Alert::field': 'app.fill("Имя", "Анна")?;',
   'Alert::confirm': 'app.tap("Сохранить")?;',
   'Alert::actions': 'app.tap("В архив")?;',

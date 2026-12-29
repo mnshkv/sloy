@@ -41,7 +41,8 @@ function set(el: HTMLElement, token: string, value: number | undefined) {
 export function bindPopover(
   el: HTMLDialogElement,
   root: HTMLElement,
-  present: (attached: boolean) => void,
+  present?: (attached: boolean) => void,
+  kind: 'sheet' | 'actions' = 'sheet',
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -71,7 +72,7 @@ export function bindPopover(
     if (el.dataset.slPopover) {
       delete el.dataset.slPopover
       for (const p of ['x', 'y', 'width', 'height', 'room', 'arrow']) set(el, p, undefined)
-      present(false)
+      present?.(false)
     }
   }
   const place = () => {
@@ -79,7 +80,9 @@ export function bindPopover(
     const vv = window.visualViewport
     const width = vv?.width || html.clientWidth
     const height = vv?.height || innerHeight
-    const next = width >= 681 && !html.dataset.slDuo ? source(root, model.anchor) : undefined
+    const compact = width < 681
+    const actions = kind === 'actions'
+    const next = (!compact || actions) && !html.dataset.slDuo ? source(root, model.anchor) : undefined
     if (next !== anchor) {
       if (anchor) observer.unobserve(anchor)
       visibility.disconnect()
@@ -92,8 +95,9 @@ export function bindPopover(
     }
     if (!anchor || clipped) return reset()
     const pos = anchor.getBoundingClientRect()
-    const left = (vv?.offsetLeft ?? 0) + 10
-    const right = left + width - 20
+    const gutter = actions && compact ? 4 : 10
+    const left = (vv?.offsetLeft ?? 0) + gutter
+    const right = left + width - 2 * gutter
     const safe = getComputedStyle(html)
     const top = (vv?.offsetTop ?? 0) + Math.max(10, parseFloat(safe.getPropertyValue('--sl-safe')) || 0)
     const bottom =
@@ -106,6 +110,19 @@ export function bindPopover(
       bottom - top < 148
     )
       return reset()
+    if (actions) {
+      // Action sheets cover the invoking control on a compact display.
+      // In regular width they open next to it and leave it visible.
+      if (el.offsetWidth > right - left || el.offsetHeight > bottom - top) return reset()
+      const x = clamp((pos.left + pos.right - el.offsetWidth) / 2, left, right - el.offsetWidth)
+      const below = compact ? pos.top : pos.bottom + 8
+      const above = (compact ? pos.bottom : pos.top - 8) - el.offsetHeight
+      const y = below + el.offsetHeight <= bottom || above < top ? below : above
+      el.dataset.slPopover = 'actions'
+      set(el, 'x', x)
+      set(el, 'y', clamp(y, top, bottom - el.offsetHeight))
+      return
+    }
     const rtl = getComputedStyle(anchor).direction === 'rtl'
     const edge = model.edge
     let side: Side =
@@ -133,7 +150,7 @@ export function bindPopover(
       return reset()
     if (!el.dataset.slPopover) {
       el.dataset.slPopover = side
-      present(true)
+      present?.(true)
     }
     set(el, 'width', w)
     set(el, 'height', h)

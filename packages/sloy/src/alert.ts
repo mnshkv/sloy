@@ -2,6 +2,8 @@ import { h } from './dom.js'
 import { surface } from './surfaces.js'
 import { createView, type UiEvent } from './view.js'
 import type { FormField } from './form-field.js'
+import { bindPopover } from './popover.js'
+import type { WindowSide } from './viewport.js'
 
 export type AlertAction<M> = {
   label: string
@@ -16,6 +18,8 @@ export type Alert<M> = {
   message: string
   dismiss: M
   dismissLabel?: string
+  presentationSide?: WindowSide
+  actionAnchor?: string
   action?: AlertAction<M>
   actions?: AlertAction<M>[]
   fields?: Omit<FormField<M>, 'kind'>[]
@@ -52,7 +56,10 @@ export function alertHost<M>(
 ) {
   let model = initial
   let disposing = true
+  let anchor: ReturnType<typeof bindPopover> | undefined
   const dialog = surface(initial.title, 'sl-confirm sl-alert', () => {
+    anchor?.dispose()
+    anchor = undefined
     if (!disposing && !signal?.aborted) sink({ action: model.dismiss })
   })
   const { el } = dialog
@@ -69,6 +76,11 @@ export function alertHost<M>(
   el.append(heading, message, actions)
   const update = (next: Alert<M>) => {
     model = next
+    const side = next.presentationSide ?? root.dataset.presentationSide
+    if (el.dataset.presentationSide !== side) {
+      if (side) el.dataset.presentationSide = side
+      else delete el.dataset.presentationSide
+    }
     if (heading.textContent !== next.title) {
       heading.textContent = next.title
       el.setAttribute('aria-label', next.title)
@@ -98,6 +110,13 @@ export function alertHost<M>(
       group = undefined
     }
     const count = next.actions?.length ?? 0
+    if (next.actionAnchor && count && !next.action && !group) {
+      anchor ??= bindPopover(el, root, undefined, 'actions')
+      anchor.update({ anchor: next.actionAnchor })
+    } else if (anchor) {
+      anchor.dispose()
+      anchor = undefined
+    }
     const choices = !!next.action || count > 0
     const label = next.dismissLabel ?? (choices ? 'Отмена' : 'OK')
     if (cancel.textContent !== label) cancel.textContent = label
@@ -129,6 +148,7 @@ export function alertHost<M>(
   const focus = group?.querySelector<HTMLInputElement>('input:enabled:not([readonly])') ?? cancel
   focus.autofocus = true
   dialog.show(root)
+  anchor?.place()
   disposing = false
   focus.focus({ preventScroll: true })
   return {

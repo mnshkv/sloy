@@ -1179,7 +1179,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       }
       if (alert) {
         if (prompt) prompt.update(alert)
-        else prompt = alertHost(alert, sink, root, options.signal)
+        else prompt = alertHost(alert, sink, forms.at(-1)?.el ?? root, options.signal)
       }
       back.refresh()
       changes?.commit()

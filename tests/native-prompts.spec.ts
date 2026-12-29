@@ -179,3 +179,160 @@ test('a short viewport and larger type keep every action reachable without scrol
   await expect(dialog).toHaveCount(0)
   expect(await state.evaluate(s => s.events())).toEqual([{ action: 'close' }])
 })
+
+async function anchoredPrompt(page: Page) {
+  await page.addStyleTag({ url: './themes.css' })
+  return page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const host = createScene<string>(document.querySelector('main')!, e => events.push(e))
+    type Side = 'left' | 'right' | 'full'
+    const render = ({
+      side,
+      parent,
+      duplicate = false,
+      edit = false,
+      rtl = false,
+      hide = false,
+    }: {
+      side?: Side
+      parent?: Side
+      duplicate?: boolean
+      edit?: boolean
+      rtl?: boolean
+      hide?: boolean
+    } = {}) => {
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr'
+      const anchor = {
+        kind: 'styled' as const,
+        style: { popoverAnchor: 'document' },
+        body: { kind: 'button' as const, text: 'Edit', on: 'open' },
+      }
+      const body = duplicate ? { kind: 'column' as const, children: [anchor, anchor] } : anchor
+      const base: Scene<string> = { kind: 'page', body, title: '' }
+      const source: Scene<string> = parent
+        ? {
+            kind: 'presented',
+            base,
+            sheet: {
+              id: 'sheet',
+              title: 'Details',
+              body,
+              detent: 'medium',
+              presentationSide: parent,
+              cancel: 'back',
+              confirm: 'save',
+            },
+          }
+        : base
+      const alert: Alert<string> = {
+        id: 'prompt',
+        title: 'Title',
+        message: 'A message should be a short, complete sentence.',
+        dismissLabel: 'Cancel',
+        dismiss: 'cancel',
+        actionAnchor: 'document',
+        presentationSide: side,
+        ...(edit
+          ? {
+              fields: [
+                { label: 'Title', value: 'Value', on: 'edit' },
+                { label: 'Note', value: '', on: 'note' },
+              ],
+              action: { label: 'Default', on: 'confirm' },
+            }
+          : {
+              actions: [
+                { label: 'Move', on: 'move' },
+                { label: 'Remove', on: 'delete', destructive: true },
+              ],
+            }),
+      }
+      host.update({
+        kind: 'themed',
+        theme: { name: 'hig' },
+        base: hide ? source : { kind: 'alert', base: source, alert },
+      })
+    }
+    return { render, events, dispose: host.dispose }
+  }, './index.js')
+}
+
+test.describe('folded inner display', () => {
+  const inner = { width: 951, height: 669 }
+  test.use({ viewport: inner, screen: inner })
+  test('alert inherits the sheet half, follows explicit side changes and retains selection', async ({
+    page,
+  }) => {
+    const api = await anchoredPrompt(page)
+    await api.evaluate(h => h.render({ parent: 'left', edit: true }))
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toHaveCSS('width', '320px')
+    await expect(dialog).toHaveCSS('height', '307px')
+    expect((await dialog.boundingBox())!.x).toBeCloseTo(77.75, 0)
+    expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(
+      'rgba(41, 41, 58, 0.23)',
+    )
+    const input = dialog.locator('input').first()
+    await input.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 3))
+    for (const [side, x] of [
+      ['right', 553.25],
+      ['full', 315.5],
+      ['left', 77.75],
+    ] as const) {
+      await api.evaluate((h, side) => h.render({ parent: 'left', side, edit: true, rtl: true }), side)
+      expect((await dialog.boundingBox())!.x).toBeCloseTo(x, 0)
+      await expect(input).toBeFocused()
+      expect(
+        await input.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd, e.value]),
+      ).toEqual([1, 3, 'Value'])
+    }
+    await api.evaluate(h => h.render({ parent: 'left', hide: true }))
+    await expect(dialog).toHaveCount(0)
+    expect(await api.evaluate(h => h.events)).toEqual([])
+    await api.evaluate(h => h.dispose())
+  })
+})
+
+for (const width of [466, 382])
+  test.describe('outer display ' + width, () => {
+    test.use({ viewport: { width, height: 678 }, screen: { width: 466, height: 678 } })
+    test('alert reserves the system strip exactly once', async ({ page }) => {
+      const api = await anchoredPrompt(page)
+      await api.evaluate(h => h.render({ edit: true }))
+      const dialog = page.getByRole('alertdialog')
+      await expect(dialog).toHaveCSS('width', '320px')
+      expect((await dialog.boundingBox())!.x).toBe(31)
+      await expect(dialog).not.toHaveAttribute('data-sl-popover')
+      await api.evaluate(h => h.dispose())
+    })
+  })
+
+test('an action sheet follows its current unique trigger, stays modal and falls back safely', async ({
+  page,
+}) => {
+  const api = await anchoredPrompt(page)
+  await api.evaluate(h => h.render())
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toHaveAttribute('data-sl-popover', 'actions')
+  await expect(dialog).toHaveCSS('height', '296px')
+  const trigger = page.locator('[data-sl-popover-anchor]')
+  expect((await dialog.boundingBox())!.y).toBe((await trigger.boundingBox())!.y)
+  await api.evaluate(h => h.render({ duplicate: true }))
+  await expect(dialog).not.toHaveAttribute('data-sl-popover')
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await api.evaluate(h => h.render())
+  await expect(dialog).toHaveAttribute('data-sl-popover', 'actions')
+  const b = (await trigger.boundingBox())!
+  expect((await dialog.boundingBox())!.y).toBe(b.y + b.height + 8)
+  expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(
+    'rgba(0, 0, 0, 0)',
+  )
+  await api.evaluate(h => h.render({ parent: 'full' }))
+  await expect(dialog).toHaveAttribute('data-sl-popover', 'actions')
+  await dialog.getByRole('button', { name: 'Move', exact: true }).tap()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(await api.evaluate(h => h.events)).toEqual([{ action: 'move' }, { action: 'cancel' }])
+  await api.evaluate(h => h.dispose())
+})
