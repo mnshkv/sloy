@@ -27,6 +27,7 @@ import { sheetHost, type Sheet } from './sheet-host.js'
 import { keyboardBar } from './keyboard-bar.js'
 export type { Sheet, SheetDetent } from './sheet-host.js'
 import { pageSearch, type Search } from './search.js'
+import { scrollEdges, type ScrollEdgeEffect } from './scroll-edges.js'
 import { createView, createViewHost, unsupportedView, type UiEvent, type View } from './view.js'
 import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
 
@@ -54,6 +55,8 @@ export interface Page<M> {
   inlineTitle?: boolean
   titleDisplayMode?: TitleDisplayMode
   sidebarStyle?: SidebarStyle
+  topEdge?: ScrollEdgeEffect
+  bottomEdge?: ScrollEdgeEffect
   subtitle?: string
   body: View<M>
   /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
@@ -335,8 +338,9 @@ type PageFeatures = {
   createView: typeof createView
   pageTools: typeof pageTools
   keyboardBar?: typeof keyboardBar
+  scrollEdges?: typeof scrollEdges
 }
-const fullPage: PageFeatures = { createView, pageTools, keyboardBar }
+const fullPage: PageFeatures = { createView, pageTools, keyboardBar, scrollEdges }
 
 function destinationKey<M>(view: View<M>) {
   const body = view.kind === 'transition' ? view.body : view
@@ -351,6 +355,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   let overlay: { el: HTMLElement; tree: typeof tree; key?: string } | undefined
   let bottom: { el: HTMLElement; tree: typeof tree } | undefined
   let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
+  let edges: ReturnType<typeof scrollEdges> | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
@@ -486,6 +491,13 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         scroll.insertBefore(search.el, content)
       }
       search?.update(page.search)
+      if (features?.scrollEdges && (page.topEdge || page.bottomEdge)) {
+        edges ??= features.scrollEdges(scroll, content, heading)
+        edges.update(page.topEdge, page.bottomEdge, page.search ? search?.el : undefined)
+      } else if (edges) {
+        edges.dispose()
+        edges = undefined
+      }
       // A keyed page body identifies a destination. A title edit, a
       // transition update or a resize alone must keep the reading position.
       const key = destinationKey(page.body)
@@ -557,6 +569,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     dispose() {
       stopFolding?.()
       bar?.dispose()
+      edges?.dispose()
       appear = undefined
       visibility?.disconnect()
       search?.dispose()

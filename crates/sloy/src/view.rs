@@ -1504,6 +1504,24 @@ pub enum SidebarStyle {
     Floating,
 }
 
+/// Physical ends of the page's vertical scrollport.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollEdge {
+    Top,
+    Bottom,
+    Both,
+}
+
+/// Height in logical points. A zero height clears that edge.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "style", content = "height", rename_all = "camelCase")]
+pub enum ScrollEdgeEffect {
+    Soft(u16),
+    Hard(u16),
+}
+
 #[derive(Debug, Serialize)]
 pub struct Page<M> {
     pub title: String,
@@ -1516,6 +1534,12 @@ pub struct Page<M> {
     #[cfg(feature = "extended-ui")]
     #[serde(rename = "sidebarStyle", skip_serializing_if = "Option::is_none")]
     pub sidebar_style: Option<SidebarStyle>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "topEdge", skip_serializing_if = "Option::is_none")]
+    pub top_edge: Option<ScrollEdgeEffect>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "bottomEdge", skip_serializing_if = "Option::is_none")]
+    pub bottom_edge: Option<ScrollEdgeEffect>,
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
@@ -1546,6 +1570,10 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             sidebar_style: None,
             #[cfg(feature = "extended-ui")]
+            top_edge: None,
+            #[cfg(feature = "extended-ui")]
+            bottom_edge: None,
+            #[cfg(feature = "extended-ui")]
             subtitle: None,
             body,
             overlay: None,
@@ -1564,6 +1592,23 @@ impl<M> Page<M> {
     #[cfg(feature = "extended-ui")]
     pub fn sidebar_style(mut self, style: SidebarStyle) -> Self {
         self.sidebar_style = Some(style);
+        self
+    }
+
+    /// Shade clipped content without intercepting taps or sending scroll
+    /// offsets through the model. The host hides each edge at rest.
+    #[cfg(feature = "extended-ui")]
+    pub fn scroll_edge_effect(mut self, edge: ScrollEdge, effect: ScrollEdgeEffect) -> Self {
+        let value = match effect {
+            ScrollEdgeEffect::Soft(0) | ScrollEdgeEffect::Hard(0) => None,
+            other => Some(other),
+        };
+        if edge != ScrollEdge::Bottom {
+            self.top_edge = value;
+        }
+        if edge != ScrollEdge::Top {
+            self.bottom_edge = value;
+        }
         self
     }
 

@@ -267,6 +267,12 @@ const entries = {
     undefined,
     'Page<String>',
   ],
+  'Page::scroll_edge_effect': [
+    'Page::new("Фотографии", View::text("Альбомы")).scroll_edge_effect(ScrollEdge::Top, ScrollEdgeEffect::Soft(44)).scroll_edge_effect(ScrollEdge::Bottom, ScrollEdgeEffect::Hard(24))',
+    'ScrollEdgeEffect|scrollEdgeEffectStyle|размытие при прокрутке|край прокрутки',
+    undefined,
+    'Page<String>',
+  ],
   'Page::subtitle': [
     'Page::new("Задачи", View::text("Список")).inline_title().subtitle("На сегодня")',
     'navigationSubtitle|подзаголовок экрана|две строки',
@@ -1108,6 +1114,7 @@ const apple = {
   'SidebarSplit::active': [null, 'BG'],
   'SidebarRow::new': [null, 'Sidebar Row'],
   'Page::sidebar_style': [null, 'Sidebar'],
+  'Page::scroll_edge_effect': [null, 'Scroll Edge Effect - Soft', 'Scroll Edge Effect - Hard'],
   sidebar_section: [null, 'Section Header'],
   swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
   menu: ['UIMenu', 'Menu'],

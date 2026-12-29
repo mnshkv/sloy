@@ -30,6 +30,10 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             sidebar_style: self.sidebar_style,
             #[cfg(feature = "extended-ui")]
+            top_edge: self.top_edge,
+            #[cfg(feature = "extended-ui")]
+            bottom_edge: self.bottom_edge,
+            #[cfg(feature = "extended-ui")]
             subtitle: self.subtitle,
             body: self.body.map_with(&mut f),
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
@@ -807,10 +811,13 @@ mod tests {
         assert!(first.get("overlay").is_none());
         assert!(first.get("subtitle").is_none());
         assert!(first.get("titleDisplayMode").is_none());
+        assert!(first.get("topEdge").is_none() && first.get("bottomEdge").is_none());
         #[cfg(feature = "extended-ui")]
         let page = page
             .inline_title()
             .title_display_mode(crate::TitleDisplayMode::InlineLeading)
+            .scroll_edge_effect(crate::ScrollEdge::Both, crate::ScrollEdgeEffect::Soft(36))
+            .scroll_edge_effect(crate::ScrollEdge::Bottom, crate::ScrollEdgeEffect::Hard(18))
             .subtitle("Private")
             .bottom_bar(
                 crate::BottomToolbar::new("Tools")
@@ -828,6 +835,8 @@ mod tests {
         #[cfg(feature = "extended-ui")]
         {
             assert_eq!(screen["titleDisplayMode"], "inlineLeading");
+            assert_eq!(screen["topEdge"], json!({"style":"soft","height":36}));
+            assert_eq!(screen["bottomEdge"], json!({"style":"hard","height":18}));
             assert_eq!(screen["subtitle"], "Private");
             assert!(screen.get("inlineTitle").is_none());
             let tools = &screen["bottomBar"];

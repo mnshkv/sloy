@@ -82,9 +82,10 @@ pub mod prelude {
         AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ColorPanel,
         ControlLabel, EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor,
         ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, Popover,
-        PopoverAlignment, PopoverEdge, RadioOption, RowLabel, SectionHeaderStyle, Shortcut,
-        SidebarRow, SidebarSplit, SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint, TabBar,
-        TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, Weekday, WindowSide,
+        PopoverAlignment, PopoverEdge, RadioOption, RowLabel, ScrollEdge, ScrollEdgeEffect,
+        SectionHeaderStyle, Shortcut, SidebarRow, SidebarSplit, SidebarStyle, SubmitLabel,
+        SwipeEdge, SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun,
+        TitleDisplayMode, Weekday, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -252,7 +253,9 @@ pub use view::{
     Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
 };
 #[cfg(feature = "extended-ui")]
-pub use view::{BottomToolbar, SidebarStyle, TitleDisplayMode, WindowSide};
+pub use view::{
+    BottomToolbar, ScrollEdge, ScrollEdgeEffect, SidebarStyle, TitleDisplayMode, WindowSide,
+};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

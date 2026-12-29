@@ -222,6 +222,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Tab Bar - iPad', 'Tabs::top_bar_on_wide'],
     ['Figma.Sheet - iPad', 'Sheet::presentation_detent'],
     ['Figma.Popovers (iPad Only)', 'Sheet::popover'],
+    ['Figma.Scroll Edge Effect - Hard', 'Page::scroll_edge_effect'],
     ['Figma.iPhone Duo/Sheets/Inner - Landscape - Folded', 'Sheet::presentation_side'],
     ['Figma.Toolbar - Bottom - iPhone', 'BottomToolbar::new'],
     ['Figma.Toolbar - Bottom - iPad', 'BottomToolbar::new'],

@@ -1,0 +1,68 @@
+/* Share the scrollport's grid cell. A moving page owns its edges, so the
+   material follows navigation without becoming part of the scroll height. */
+.sl-scroll-edge {
+  grid-area: body;
+  align-self: start;
+  position: relative;
+  min-width: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  --sl-edge-direction: to bottom;
+  --sl-edge-mask: 0.9;
+  background: linear-gradient(var(--sl-edge-direction), var(--sl-soft), transparent);
+}
+.sl-scroll-edge[hidden] {
+  display: none;
+}
+.sl-scroll-edge[data-edge='bottom'] {
+  align-self: end;
+  --sl-edge-direction: to top;
+  --sl-edge-mask: 0.81;
+}
+.sl-scroll-edge[data-effect='hard'] {
+  background: light-dark(rgb(255 255 255 / 85%), rgb(0 0 0 / 55%));
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
+  (mask-image: linear-gradient(black, transparent)) {
+  .sl-scroll-edge[data-effect='soft'] {
+    background: none;
+    /* Approximate the progressive 0–10 pt blur with a masked backdrop.
+       The second layer is the kit's 100 pt gradient-masked blur. */
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      mask-image: linear-gradient(var(--sl-edge-direction), black, transparent);
+    }
+    &::after {
+      /* A compositor can accept backdrop-filter but skip sampling the
+         background. Keep a visible cue even in that case. */
+      background: color-mix(in srgb, var(--sl-soft) 45%, transparent);
+      -webkit-backdrop-filter: blur(100px);
+      backdrop-filter: blur(100px);
+      mask-image: linear-gradient(var(--sl-edge-direction), rgb(0 0 0 / var(--sl-edge-mask)), transparent);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .sl-scroll-edge[data-effect] {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-top: 1px solid var(--sl-line);
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+  .sl-scroll-edge[data-edge='bottom'] {
+    border-top: none;
+    border-bottom: 1px solid var(--sl-line);
+  }
+}

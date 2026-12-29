@@ -93,6 +93,8 @@ function checkSDK(dir) {
     'packages/sloy/lib/accessory.js',
     'packages/sloy/lib/popover.js',
     'packages/sloy/lib/popover.css',
+    'packages/sloy/lib/scroll-edges.js',
+    'packages/sloy/lib/scroll-edges.css',
     'packages/sloy/lib/accessory.css',
     'packages/sloy/lib/calendar.js',
     'packages/sloy/lib/calendar.css',
