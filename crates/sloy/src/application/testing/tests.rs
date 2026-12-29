@@ -12,6 +12,15 @@ fn invalid_commands_reject_both_inventory_and_activation() {
             "requires a label",
         ),
         (
+            Page::new("Rows", row()).keyboard_bar(AccessoryBar::toolbar(" ", [action()])),
+            "accessible name",
+        ),
+        (
+            Page::new("Rows", row())
+                .keyboard_bar(AccessoryBar::toolbar("Edit", [action(), action()])),
+            "Duplicate action ID: pin",
+        ),
+        (
             Page::new(
                 "Rows",
                 row().context_menu("More", [ActionItem::new(" ", "Pin", "pin")]),

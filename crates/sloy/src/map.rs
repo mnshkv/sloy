@@ -35,6 +35,10 @@ impl<M> Page<M> {
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "extended-ui")]
             bottom_bar: self.bottom_bar.map(|view| Box::new(view.map_with(&mut f))),
+            #[cfg(feature = "extended-ui")]
+            keyboard_bar: self
+                .keyboard_bar
+                .map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "stack")]
             toolbar: self
                 .toolbar
@@ -104,6 +108,49 @@ impl<M> View<M> {
                 center: children_of(bar.center, f),
                 trailing: children_of(bar.trailing, f),
             })),
+            #[cfg(feature = "extended-ui")]
+            AccessoryBar(bar) => {
+                use crate::accessory::AccessoryLayout::*;
+                AccessoryBar(Box::new(crate::AccessoryBar {
+                    layout: match bar.layout {
+                        Toolbar { label } => Toolbar { label },
+                        Search { search } => Search {
+                            search: search.map_with(f),
+                        },
+                        Url { search } => Url {
+                            search: search.map_with(f),
+                        },
+                        Find {
+                            search,
+                            status,
+                            options,
+                        } => Find {
+                            search: search.map_with(f),
+                            status,
+                            options: options.map(|(label, choices)| {
+                                (
+                                    label,
+                                    choices.into_iter().map(|item| item.map(&mut *f)).collect(),
+                                )
+                            }),
+                        },
+                        Form {
+                            title,
+                            previous,
+                            next,
+                        } => Form {
+                            title,
+                            previous,
+                            next,
+                        },
+                    },
+                    items: bar
+                        .items
+                        .into_iter()
+                        .map(|item| item.map(&mut *f))
+                        .collect(),
+                }))
+            }
             Card { children } => Card {
                 children: children_of(children, f),
             },

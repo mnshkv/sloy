@@ -9,6 +9,7 @@ export type Page<M, V> = Omit<BasePage<M>, 'body' | 'overlay' | 'toolbar'> & {
   titleDisplayMode?: never
   subtitle?: never
   bottomBar?: never
+  keyboardBar?: never
   toolbar?: Tool<M>[]
 }
 export type Stack<M, V> = Omit<BaseStack<M>, 'pages'> & {

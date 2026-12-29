@@ -7,7 +7,13 @@ import type { UiEvent } from './view.js'
  * must not submit the whole query, and Escape never pops the underlying page. */
 export function bindSearch(
   input: HTMLInputElement,
-  actions: { change: (value: string) => void; submit?: (value: string) => void },
+  actions: {
+    change: (value: string) => void
+    submit?: (value: string) => void
+    /** In-content Find retains the insertion point while stepping through matches. */
+    navigate?: (previous: boolean) => void
+    dismiss?: () => void
+  },
 ) {
   const controller = new AbortController()
   const { signal } = controller
@@ -61,10 +67,15 @@ export function bindSearch(
       event.preventDefault()
       if (event.key === 'Escape') {
         if (input.value) clear()
+        else if (actions.dismiss) actions.dismiss()
         else input.blur()
         return
       }
       send()
+      if (actions.navigate) {
+        actions.navigate(event.shiftKey)
+        return
+      }
       input.blur()
       actions.submit?.(last)
     },
@@ -99,11 +110,13 @@ export function pageSearch<M>(
   clearLabel: string,
   placement: 'page' | 'inline' = 'page',
   icons?: IconAssets,
+  commands?: { address?: boolean; navigate?: (previous: boolean) => void; dismiss: () => void },
 ) {
   const input = h('input')
   let model: Search<M> | undefined
   let accessory: HTMLButtonElement | undefined
   const binding = bindSearch(input, {
+    ...commands,
     change: value => {
       updateActions()
       if (input.isConnected && model) sink({ input: [model.on, value] })
@@ -112,6 +125,13 @@ export function pageSearch<M>(
       if (input.isConnected && !input.disabled && model?.submit != null) sink({ action: model.submit })
     },
   })
+  if (commands?.address) {
+    input.type = 'text'
+    input.inputMode = 'url'
+    input.enterKeyHint = 'go'
+    input.setAttribute('autocapitalize', 'none')
+    input.setAttribute('autocomplete', 'url')
+  }
   const clear = button(
     clearLabel,
     h('span', { 'aria-hidden': 'true' }, '×'),
@@ -121,7 +141,10 @@ export function pageSearch<M>(
   clear.addEventListener('mousedown', event => event.preventDefault())
   const el = h(
     'div',
-    { class: placement === 'page' ? 'sl-search' : 'sl-inline-search', role: 'search' },
+    {
+      class: placement === 'page' ? 'sl-search' : 'sl-inline-search',
+      role: commands?.address ? 'group' : 'search',
+    },
     h(
       'div',
       'sl-search-field',

@@ -79,11 +79,11 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, BottomToolbar, CheckState, ControlLabel, EmptyStateStyle, FieldPurpose,
-        FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark, MenuAlignment, MenuPanel,
-        MenuStyle, MultiSelection, PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut,
-        SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint, TabBar, TextCapitalization,
-        TextReplacement, TextRun, TitleDisplayMode, WindowSide,
+        AccessoryBar, ActionItem, BottomToolbar, CheckState, ControlLabel, EmptyStateStyle,
+        FieldPurpose, FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark,
+        MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, RadioOption, RowLabel,
+        SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint,
+        TabBar, TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -133,6 +133,8 @@ macro_rules! wire_enum {
     };
 }
 
+#[cfg(feature = "extended-ui")]
+mod accessory;
 #[cfg(feature = "extended-ui")]
 mod actions;
 pub mod colors;
@@ -193,6 +195,8 @@ pub fn from_json<T: DeserializeOwned>(text: &str) -> Result<T, String> {
     wire::from_str(text)
 }
 
+#[cfg(feature = "extended-ui")]
+pub use accessory::AccessoryBar;
 #[cfg(feature = "extended-ui")]
 pub use actions::{
     ActionItem, MenuAlignment, MenuPanel, MenuStyle, Shortcut, SwipeEdge, SwipeTint,

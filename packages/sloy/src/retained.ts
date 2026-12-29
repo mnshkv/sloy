@@ -137,10 +137,11 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
     }
     return view
   }
-  const page = (p: Pick<Page<M>, 'body' | 'overlay' | 'bottomBar'>) => {
+  const page = (p: Pick<Page<M>, 'body' | 'overlay' | 'bottomBar' | 'keyboardBar'>) => {
     p.body = expand(p.body)
     if (p.overlay) p.overlay = expand(p.overlay)
     if (p.bottomBar) p.bottomBar = expand(p.bottomBar)
+    if (p.keyboardBar) p.keyboardBar = expand(p.keyboardBar)
   }
   const outer = frame.kind === 'themed' ? frame.base : frame
   const content = outer.kind === 'alert' ? outer.base : outer

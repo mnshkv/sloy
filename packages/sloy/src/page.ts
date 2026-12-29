@@ -22,6 +22,7 @@ export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body' | 'overlay'> & {
   titleDisplayMode?: never
   subtitle?: never
   bottomBar?: never
+  keyboardBar?: never
   toolbar?: never
 }
 type Screen<M> = { kind: 'page' } & Page<M>

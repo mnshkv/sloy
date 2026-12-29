@@ -1,4 +1,5 @@
 import type { IconAssets } from './symbol.js'
+import { bindAccessoryBar, type AccessoryBar } from './accessory.js'
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
@@ -121,6 +122,7 @@ type ExtendedView<M> =
   | ContentButton<M>
   | FormField<M>
   | { kind: 'bottomToolbar'; label: string; leading?: View<M>[]; center?: View<M>[]; trailing?: View<M>[] }
+  | ({ kind: 'accessoryBar' } & AccessoryBar<M>)
   | GrowingEditor<M>
   | { kind: 'glass'; material?: Glass; body: View<M> }
   | RichText<M>
@@ -205,6 +207,7 @@ type Mounted<M> = {
   menu?: (view: MenuView<M>, disabled?: boolean) => void
   actions?: ReturnType<typeof bindActions<M>>
   actionButton?: ReturnType<typeof bindActionButton<M>>
+  accessoryBar?: ReturnType<typeof bindAccessoryBar<M>>
   refresh?: ReturnType<typeof bindRefresh<M>>
   growing?: ReturnType<typeof bindGrowingEditor<M>>
   rich?: ReturnType<typeof bindRichText<M>>
@@ -245,9 +248,10 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'accessoryBar':
     case 'bottomToolbar': {
       const toolbar = h('div', {
-        class: 'sl-bottom-toolbar',
+        class: kind === 'accessoryBar' ? 'sl-accessory-bar' : 'sl-bottom-toolbar',
         role: 'toolbar',
         'aria-orientation': 'horizontal',
       })
@@ -1019,6 +1023,19 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'accessoryBar': {
+      const update = (node.accessoryBar ??= bindAccessoryBar<M>(
+        el,
+        event => {
+          if ('input' in event) nativeEdit(el)
+          sink(event)
+        },
+        host.options?.clearSearchLabel ?? 'Очистить поиск',
+        host.options?.icons,
+      ))
+      update(view, !!node.disabled)
+      break
+    }
     case 'bottomToolbar': {
       if (node.text !== view.label) el.setAttribute('aria-label', (node.text = view.label))
       // Always patch all three slots, including empty ones. A sibling

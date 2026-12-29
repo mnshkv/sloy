@@ -342,7 +342,14 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         self.candidate(label, Binding::Tap(on, None), false);
     }
     fn search(&mut self, search: &'a crate::Search<M>) {
-        self.field(&search.label, &search.on, search.submit.as_ref());
+        self.search_with_submit(search, None);
+    }
+    fn search_with_submit(&mut self, search: &'a crate::Search<M>, fallback: Option<&'a M>) {
+        self.field(
+            &search.label,
+            &search.on,
+            search.submit.as_ref().or(fallback),
+        );
         if search.value.is_empty()
             && let Some((label, _, on)) = &search.accessory
         {
@@ -430,6 +437,9 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                     sheet.disabled,
                 );
                 self.view(&sheet.body);
+                if let Some(bar) = &sheet.keyboard_bar {
+                    self.view(bar);
+                }
             }
             #[cfg(feature = "extended-ui")]
             Scene::Alert { alert, .. } => {
@@ -498,6 +508,10 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         self.view(&page.body);
         #[cfg(feature = "extended-ui")]
         if let Some(bar) = &page.bottom_bar {
+            self.view(bar);
+        }
+        #[cfg(feature = "extended-ui")]
+        if let Some(bar) = &page.keyboard_bar {
             self.view(bar);
         }
         if let Some(overlay) = &page.overlay {
@@ -651,6 +665,66 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 for child in bar.leading.iter().chain(&bar.center).chain(&bar.trailing) {
                     self.child(child);
                 }
+            }
+            #[cfg(feature = "extended-ui")]
+            AccessoryBar(bar) => {
+                use crate::accessory::AccessoryLayout;
+                let mut options = None;
+                let valid_labels = match &bar.layout {
+                    AccessoryLayout::Toolbar { label } => !label.trim().is_empty(),
+                    AccessoryLayout::Search { search } | AccessoryLayout::Url { search } => {
+                        !search.label.trim().is_empty()
+                    }
+                    AccessoryLayout::Find {
+                        search, options, ..
+                    } => {
+                        !search.label.trim().is_empty()
+                            && options
+                                .as_ref()
+                                .is_none_or(|(label, _)| !label.trim().is_empty())
+                    }
+                    AccessoryLayout::Form { previous, next, .. } => {
+                        !previous.trim().is_empty() && !next.trim().is_empty()
+                    }
+                };
+                if !valid_labels {
+                    self.error = Some("An accessory requires an accessible name".into());
+                    return;
+                }
+                match &bar.layout {
+                    AccessoryLayout::Search { search } | AccessoryLayout::Url { search } => {
+                        self.search(search)
+                    }
+                    AccessoryLayout::Find {
+                        search,
+                        options: choices,
+                        ..
+                    } => {
+                        options = choices.as_ref().map(|(_, items)| items);
+                        let next = bar.items.get(1).filter(|item| !item.disabled);
+                        self.search_with_submit(search, next.map(|item| &item.on));
+                    }
+                    _ => {}
+                }
+                let outer = self.test_id.take();
+                let mut ids = HashSet::new();
+                for item in bar.items.iter().chain(options.into_iter().flatten()) {
+                    self.action(
+                        Some(&mut ids),
+                        &item.label,
+                        &item.on,
+                        item.selected,
+                        item.disabled,
+                        ActionInfo {
+                            id: &item.id,
+                            destructive: item.destructive,
+                            placement: None,
+                            swipe: None,
+                            shortcut: item.shortcut,
+                        },
+                    );
+                }
+                self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
             IndexedList { body, .. } => self.child(body),

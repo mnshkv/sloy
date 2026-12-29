@@ -10,6 +10,7 @@ export {
   contextActions,
 } from './gestures.js'
 export type { ActionItem, SwipeEdge, SwipeTint } from './actions.js'
+export type { AccessoryBar } from './accessory.js'
 export type { MenuPanel } from './menu-panel.js'
 export type { MenuStyle } from './action-menu.js'
 export type { Glass } from './glass.js'

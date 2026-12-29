@@ -24,6 +24,7 @@ export type { BackResult } from './back.js'
 import { backSwipe, motionTarget } from './gestures.js'
 import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
 import { sheetHost, type Sheet } from './sheet-host.js'
+import { keyboardBar } from './keyboard-bar.js'
 export type { Sheet, SheetDetent } from './sheet-host.js'
 import { pageSearch, type Search } from './search.js'
 import { createView, createViewHost, unsupportedView, type UiEvent, type View } from './view.js'
@@ -59,6 +60,8 @@ export interface Page<M> {
   overlay?: View<M>
   /** Uses the actual space below this page's scrollport, including safe area. */
   bottomBar?: View<M>
+  /** Shown while an editable field in this page owns input. */
+  keyboardBar?: View<M>
   toolbar?: Tool<M>[]
   search?: Search<M>
   onAppear?: M
@@ -316,7 +319,12 @@ function pageTools<M>(
   }
 }
 
-const fullPage = { createView, pageTools }
+type PageFeatures = {
+  createView: typeof createView
+  pageTools: typeof pageTools
+  keyboardBar?: typeof keyboardBar
+}
+const fullPage: PageFeatures = { createView, pageTools, keyboardBar }
 
 function destinationKey<M>(view: View<M>) {
   const body = view.kind === 'transition' ? view.body : view
@@ -330,6 +338,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   const tree = mount(content)
   let overlay: { el: HTMLElement; tree: typeof tree; key?: string } | undefined
   let bottom: { el: HTMLElement; tree: typeof tree } | undefined
+  let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
@@ -414,6 +423,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       if (changed) syncFolding()
     },
     update(page: Page<M>) {
+      if (page.keyboardBar && !features?.keyboardBar) unsupportedView('keyboardBar')
       const detail = page.title && page.subtitle
       if (title !== page.title || (subtitle?.textContent ?? '') !== (detail || '')) {
         title = page.title
@@ -489,6 +499,16 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         scroll.removeAttribute('data-sl-docked')
       }
       tree.update(page.body)
+      if (page.keyboardBar && features?.keyboardBar) {
+        if (!keyboard) {
+          keyboard = features.keyboardBar<M>(el, mount)
+          ;(bottom?.el ?? scroll).after(keyboard.panel)
+        }
+        keyboard.update(page.keyboardBar)
+      } else if (keyboard) {
+        keyboard.dispose()
+        keyboard = undefined
+      }
       // Keep floating content out of the scroller's layout, but inside
       // the page's own motion / inert boundary, including during a pop.
       if (page.overlay) {
@@ -530,6 +550,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       search?.dispose()
       overlay?.tree.dispose()
       bottom?.tree.dispose()
+      keyboard?.dispose()
       tree.dispose()
       el.remove()
     },

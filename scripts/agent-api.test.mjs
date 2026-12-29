@@ -216,6 +216,11 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.iPhone Duo/Sheets/Inner - Landscape - Folded', 'Sheet::presentation_side'],
     ['Figma.Toolbar - Bottom - iPhone', 'BottomToolbar::new'],
     ['Figma.Toolbar - Bottom - iPad', 'BottomToolbar::new'],
+    ['Figma.Accessory Bar - iPhone/Toolbar', 'AccessoryBar::toolbar'],
+    ['Figma.Accessory Bar - iPhone/Find', 'AccessoryBar::find'],
+    ['Figma.Accessory Bar - iPhone/Web Form', 'AccessoryBar::form'],
+    ['Figma.Accessory Bar - iPhone/Search', 'AccessoryBar::search'],
+    ['Figma.Accessory Bar - iPhone/URL', 'AccessoryBar::url'],
     ['Toolbar - Top - iPhone Duo', 'ActionItem::toolbar'],
     ['Figma.Liquid Glass - Regular - Medium', 'Glass::regular'],
   ]) {
@@ -286,6 +291,8 @@ impl Application for Model {
               .map(item => {
                 if (item.exampleType === 'Alert<String>')
                   return `"${item.symbol}" => Scene::from(Page::<String>::new("Test", View::text(""))).alert(${item.example}),`
+                if (item.exampleType === 'Sheet<String>')
+                  return `"${item.symbol}" => Scene::from(Page::<String>::new("Test", View::text(""))).sheet(${item.example}),`
                 const page =
                   item.exampleType === 'Page<String>'
                     ? item.example

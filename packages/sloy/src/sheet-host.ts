@@ -1,4 +1,5 @@
 import { button, h } from './dom.js'
+import { keyboardBar } from './keyboard-bar.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
 import { confirmDiscard, sheetForm } from './surfaces.js'
 import { createView, type UiEvent, type View } from './view.js'
@@ -18,6 +19,7 @@ export interface Sheet<M> {
   accessory?: readonly [label: string, symbol: SymbolContent, on: M]
   confirmationProminent?: boolean
   body: View<M>
+  keyboardBar?: View<M>
   cancel: M
   confirm: M
   cancelLabel?: string
@@ -41,6 +43,7 @@ export function sheetHost<M>(
 ) {
   const content = h('div', 'sl-sheet-content')
   const tree = createView(content, sink, options)
+  let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
   let model = initial,
     disposing = true
   const dialog = sheetForm(initial.title, [content], {
@@ -148,9 +151,20 @@ export function sheetHost<M>(
       !next.destructive && !icons && !next.accessory && !next.navigation,
     )
     tree.update(next.body)
+    if (next.keyboardBar) {
+      if (!keyboard) {
+        keyboard = keyboardBar<M>(dialog.el, panel => createView(panel, sink, options))
+        dialog.form.append(keyboard.panel)
+      }
+      keyboard.update(next.keyboardBar)
+    } else if (keyboard) {
+      keyboard.dispose()
+      keyboard = undefined
+    }
   }
   const dispose = () => {
     disposing = true
+    keyboard?.dispose()
     dialog.close()
     tree.dispose()
   }

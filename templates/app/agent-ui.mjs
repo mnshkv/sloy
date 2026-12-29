@@ -96,6 +96,12 @@ const bottomTools = (call, aliases, events = 'Action') => [
   aliases,
   events,
 ]
+const formBar =
+  'AccessoryBar::form("Профиль", "Назад", "Вперёд", ActionItem::new("done", "Готово", "done".into()))'
+const findBar =
+  'AccessoryBar::find(Search::new("Найти", "", "query".into()), "", ActionItem::new("prev", "Выше", "prev".into()), ActionItem::new("next", "Ниже", "next".into()), ActionItem::new("close", "Готово", "close".into()))'
+const profileFields =
+  'View::column([View::field("Имя", "", "name".into()), View::field("Город", "", "city".into())])'
 const radio = call =>
   'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
   call +
@@ -150,6 +156,50 @@ const entries = {
     'Page::new("Разговор", View::text("Сегодня")).bottom_bar(' + input + '.height(24, 128))',
     'bottomBar|safeAreaInset|нижняя панель|над клавиатурой',
     'Input',
+    'Page<String>',
+  ],
+  'Page::keyboard_bar': [
+    'Page::new("Профиль", ' + profileFields + ').keyboard_bar(' + formBar + ')',
+    'inputAccessoryView|toolbar keyboard|панель ввода|над клавиатурой',
+    'Input,Action',
+    'Page<String>',
+  ],
+  'Sheet::keyboard_bar': [
+    'Sheet::new("edit", "Профиль", ' +
+      profileFields +
+      ', "back".into(), "save".into()).keyboard_bar(' +
+      formBar +
+      ')',
+    'панель ввода в шторке',
+    'Input,Action',
+    'Sheet<String>',
+  ],
+  'AccessoryBar::toolbar': [
+    'AccessoryBar::toolbar("Вставить", [ActionItem::new("photo", "Фото", "photo".into()).symbol(Icon::Photo)]).into()',
+    'keyboard toolbar|кнопки ввода',
+    'Action',
+  ],
+  'AccessoryBar::search': [
+    'AccessoryBar::search(Search::new("Поиск", "", "query".into()), ActionItem::new("close", "Закрыть", "close".into())).into()',
+    'search accessory|панель поиска',
+    'Input,Action',
+  ],
+  'AccessoryBar::find': [findBar + '.into()', 'find navigator|поиск в тексте|совпадения', 'Input,Action'],
+  'AccessoryBar::url': [
+    'AccessoryBar::url(Search::new("Ссылка", "", "url".into()).submit("apply".into()), ActionItem::new("close", "Закрыть", "close".into())).into()',
+    'address bar|ввод ссылки',
+    'Input,Action',
+  ],
+  'AccessoryBar::find_options': [
+    findBar +
+      '.find_options("Параметры", [ActionItem::new("words", "Целые слова", "words".into()).selected(true)]).into()',
+    'поиск целых слов|параметры поиска',
+    'Input,Action',
+  ],
+  'AccessoryBar::form': [
+    'Page::new("Профиль", ' + profileFields + ').keyboard_bar(' + formBar + ')',
+    'field navigation|между полями|следующее поле',
+    'Input,Action',
     'Page<String>',
   ],
   'BottomToolbar::new': bottomTools(
@@ -788,6 +838,14 @@ const interactions = {
   'FormSection::header_action': 'app.tap("Изменить")?;',
   'FormSection::footer': 'app.tap("Избранное")?;',
   'BottomToolbar::new': 'app.tap("Добавить")?;',
+  'Page::keyboard_bar': 'app.fill("Город", "Лима")?;',
+  'Sheet::keyboard_bar': 'app.fill("Город", "Лима")?;',
+  'AccessoryBar::form': 'app.tap("Готово")?;',
+  'AccessoryBar::toolbar': 'app.tap("Фото")?;',
+  'AccessoryBar::search': 'app.fill("Поиск", "дом")?;',
+  'AccessoryBar::url': 'app.submit("Ссылка")?;',
+  'AccessoryBar::find': 'app.submit("Найти")?;',
+  'AccessoryBar::find_options': 'app.tap("Целые слова")?;',
   'BottomToolbar::leading': 'app.tap("Назад")?;',
   'BottomToolbar::center': 'app.fill("Поиск", "текст")?;',
   'BottomToolbar::trailing': 'app.tap("Добавить")?;',
@@ -963,6 +1021,11 @@ const apple = {
   ],
   'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
   'BottomToolbar::new': ['UIToolbar', 'Toolbar - Bottom - iPhone', 'Toolbar - Bottom - iPad'],
+  'AccessoryBar::toolbar': ['UIResponder.inputAccessoryView', 'Accessory Bar - iPhone/Toolbar'],
+  'AccessoryBar::search': [null, 'Accessory Bar - iPhone/Search'],
+  'AccessoryBar::url': [null, 'Accessory Bar - iPhone/URL'],
+  'AccessoryBar::find': ['UIFindInteraction', 'Accessory Bar - iPhone/Find'],
+  'AccessoryBar::form': [null, 'Accessory Bar - iPhone/Web Form'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
   'Tabs::top_bar_on_wide': [null, 'Tab Bar - iPad'],
   empty_state_style: ['UIContentUnavailableConfiguration', 'Empty States'],

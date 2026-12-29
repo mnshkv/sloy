@@ -165,6 +165,8 @@ pub enum View<M> {
     },
     #[cfg(feature = "extended-ui")]
     BottomToolbar(Box<BottomToolbar<M>>),
+    #[cfg(feature = "extended-ui")]
+    AccessoryBar(Box<crate::AccessoryBar<M>>),
     Card {
         children: Vec<Self>,
     },
@@ -1512,6 +1514,9 @@ pub struct Page<M> {
     #[cfg(feature = "extended-ui")]
     #[serde(rename = "bottomBar", skip_serializing_if = "Option::is_none")]
     pub bottom_bar: Option<Box<View<M>>>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "keyboardBar", skip_serializing_if = "Option::is_none")]
+    pub keyboard_bar: Option<Box<View<M>>>,
     #[cfg(feature = "stack")]
     pub toolbar: Vec<ToolbarItem<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1535,6 +1540,8 @@ impl<M> Page<M> {
             overlay: None,
             #[cfg(feature = "extended-ui")]
             bottom_bar: None,
+            #[cfg(feature = "extended-ui")]
+            keyboard_bar: None,
             #[cfg(feature = "stack")]
             toolbar: vec![],
             search: None,
@@ -1582,6 +1589,14 @@ impl<M> Page<M> {
     #[cfg(feature = "extended-ui")]
     pub fn bottom_bar(mut self, view: impl Into<View<M>>) -> Self {
         self.bottom_bar = Some(Box::new(view.into()));
+        self
+    }
+    /// A local toolbar above the keyboard while a field in this page is
+    /// active. The host also supports physical keyboards. The bottom bar
+    /// (for example a message composer) keeps its own identity and focus.
+    #[cfg(feature = "extended-ui")]
+    pub fn keyboard_bar(mut self, bar: impl Into<View<M>>) -> Self {
+        self.keyboard_bar = Some(Box::new(bar.into()));
         self
     }
     #[cfg(feature = "stack")]
@@ -1925,6 +1940,9 @@ pub struct Sheet<M> {
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presentation_side: Option<crate::WindowSide>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyboard_bar: Option<Box<View<M>>>,
     pub body: View<M>,
     pub cancel: M,
     pub confirm: M,
@@ -1971,6 +1989,8 @@ impl<M> Sheet<M> {
             accessory: None,
             #[cfg(feature = "extended-ui")]
             presentation_side: None,
+            #[cfg(feature = "extended-ui")]
+            keyboard_bar: None,
             confirm,
             cancel_label: "Отмена".into(),
             confirm_label: "Готово".into(),
@@ -2045,6 +2065,13 @@ impl<M> Sheet<M> {
     #[cfg(feature = "extended-ui")]
     pub fn presentation_side(mut self, side: crate::WindowSide) -> Self {
         self.presentation_side = Some(side);
+        self
+    }
+    /// The accessory belongs to this sheet. It cannot navigate into a
+    /// field behind the modal or in another column.
+    #[cfg(feature = "extended-ui")]
+    pub fn keyboard_bar(mut self, bar: impl Into<View<M>>) -> Self {
+        self.keyboard_bar = Some(Box::new(bar.into()));
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
