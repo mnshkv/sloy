@@ -97,6 +97,10 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['локальная иконка', 'Symbol::asset'],
     ['Flutter.BottomNavigationBar', 'Tabs::bottom_bar'],
     ['меню с превью', 'View::anchored_menu'],
+    ['SwiftUI.glassEffect', 'View::glass_effect'],
+    ['жидкое стекло', 'View::glass_effect'],
+    ['Liquid Glass', 'View::glass_effect'],
+    ['преломление', 'Glass::refraction'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
@@ -109,6 +113,10 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   assert.deepEqual(page.unavailable.profiles, ['full'])
   for (const profile of ['page', 'stack', 'stack-images']) {
     const refresh = lookupUi({ root, profile, query: 'refreshable' })
+    const glass = lookupUi({ root, profile, query: 'жидкое стекло' })
+    assert.equal(glass.total, 0)
+    assert.equal(glass.alternative.symbol, 'View::surface')
+    assert.deepEqual(glass.unavailable.profiles, ['full'])
     assert.equal(refresh.total, 0)
     assert.deepEqual(refresh.unavailable.profiles, ['full'])
     const check = lookupUi({ root, profile, query: 'CheckboxListTile' })
@@ -158,6 +166,7 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   for (const [file, query] of [
     ['lazy/anchor', 'место чтения'],
     ['growing_editor', 'вставка файлов'],
+    ['glass', 'жидкое стекло'],
     ['rich_text', 'размеченный текст'],
     ['tab_bar', 'цвета вкладок'],
   ]) {
@@ -323,6 +332,7 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['ActionItem::new', 'ActionItem::new', 'actions.rs', 'pub fn new('],
     ['ListRange::anchored', 'ListRange::anchored', 'lazy/anchor.rs', 'pub fn anchored('],
     ['GrowingEditor::new', 'GrowingEditor::new', 'growing_editor.rs', 'pub fn new('],
+    ['Glass::interactive', 'Glass::interactive', 'glass.rs', 'pub fn interactive('],
     ['TextRun::mark', 'TextRun::mark', 'rich_text.rs', 'pub fn mark('],
     ['TabBar::colors', 'TabBar::colors', 'tab_bar.rs', 'pub fn colors('],
     ['Shortcut::primary', 'Shortcut::primary', 'actions.rs', 'pub fn primary('],
@@ -525,6 +535,9 @@ test('profile filtering follows method and impl cfg plus capabilities of the sel
       'DateMode',
       'View::date_picker',
       'View::mesh_gradient',
+      'Glass::regular',
+      'Glass::capsule',
+      'View::glass_effect',
       'ToolbarItem::editor_command',
       'View::document_editor',
       'Context::share',

@@ -453,6 +453,11 @@ impl<M> View<M> {
             #[cfg(feature = "extended-ui")]
             Avatar { name, size, source } => Avatar { name, size, source },
             #[cfg(feature = "extended-ui")]
+            Glass { material, body } => Glass {
+                material,
+                body: Box::new(body.map_with(f)),
+            },
+            #[cfg(feature = "extended-ui")]
             MeshGradient {
                 height,
                 colors,

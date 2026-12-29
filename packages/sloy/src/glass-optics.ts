@@ -1,0 +1,81 @@
+import { meshField } from './shader-common.js'
+
+// Geometry is in logical pixels. uv runs from the upper left to the lower right,
+// the same convention as CSS object-fit and the unflipped image texture.
+export const liquidGlass =
+  meshField +
+  `
+uniform vec2 extent;
+uniform float radius;
+uniform float strength;
+uniform vec4 contact; // local position, proximity, press
+uniform int sourceKind; // 0 CSS backdrop, 1 local image, 2 CSS mesh, 3 animated mesh
+uniform vec2 meshSize;
+uniform vec4 region;
+uniform sampler2D picture;
+uniform float softness;
+
+// Mirror controls.css's gradient stops and farthest-corner ellipses. A static
+// mesh must not jump to the animated palette positions inside the lens.
+vec3 staticMesh(vec2 point) {
+  const vec2 axis = vec2(0.9063078, 0.4226183);
+  float along = dot(point * meshSize, axis) / dot(meshSize, axis);
+  vec3 base = mix(colors[2], colors[3], clamp((along - 0.42) / 0.58, 0.0, 1.0));
+  float a = length((point - vec2(0.25, 0.0)) / vec2(0.75, 1.0));
+  float b = length((point - vec2(0.08, 0.85)) / vec2(0.92, 0.85));
+  vec3 wash = mix(colors[1], base, min(1.0, a / (1.414214 * 0.7)));
+  return mix(colors[0], wash, min(1.0, b / (1.414214 * 0.72)));
+}
+
+vec4 backdrop(vec2 point, float level) {
+  vec2 coord = clamp(region.xy + point * region.zw, 0.0, 1.0);
+  if (sourceKind == 1) return textureLod(picture, coord, level);
+  return vec4(sourceKind == 2 ? staticMesh(coord) : meshColor(coord), 1.0);
+}
+
+void main() {
+  vec2 p = (uv - 0.5) * extent;
+  vec2 q = abs(p) - 0.5 * extent + radius;
+  vec2 corner = max(q, 0.0);
+  float arc = length(corner);
+  float distanceIn = max(0.0, radius - arc - min(max(q.x, q.y), 0.0));
+  vec2 edge = sign(p) * (arc > 0.0001 ? corner / arc :
+    (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
+
+  // Round the perimeter in depth, then trace a ray from air into glass.
+  float bevel = min(min(extent.x, extent.y) * 0.42, clamp(radius * 0.85, 7.0, 22.0));
+  vec2 finger = (contact.xy - uv) * extent;
+  float nearLight = contact.z * (1.0 - smoothstep(0.0, 90.0, length(finger)));
+  float press = contact.w * nearLight;
+  float t = clamp(1.0 - distanceIn / (bevel * (1.0 + 0.28 * press)), 0.0, 1.0);
+  float slope = t * t;
+  vec3 normal = vec3(edge * slope, sqrt(max(0.0, 1.0 - slope * slope)));
+  vec3 ray = refract(vec3(0.0, 0.0, -1.0), normal, 1.0 / 1.48);
+  vec2 bend = ray.xy / max(0.1, -ray.z) * bevel * (1.6 + 0.5 * press);
+  vec2 delta = (bend - p * 0.023 + finger * press * 0.07) * strength / extent;
+
+  vec4 base = vec4(0.0);
+  if (sourceKind != 0) {
+    float level = max(0.0, softness - 2.6 * t);
+    base = backdrop(uv + delta, level);
+    // Chromatic dispersion only on the curved edge.
+    if (slope * strength > 0.04) {
+      base.r = min(base.a, backdrop(uv + delta * 1.045, level).r);
+      base.b = min(base.a, backdrop(uv + delta * 0.955, level).b);
+    }
+  }
+
+  // Premultiplied specular coat. With a DOM backdrop only this transparent
+  // coat is drawn; the browser composites and filters the real elements.
+  vec2 light = normalize(mix(vec2(-0.56, -0.83), finger / max(1.0, length(finger)), nearLight * 0.48));
+  float alignment = dot(light, edge);
+  float fresnel = pow(1.0 - normal.z, 2.0);
+  float streak = pow(max(0.0, alignment), 4.0) + 0.72 * pow(max(0.0, -alignment), 6.0);
+  float rim = 1.0 - smoothstep(0.1, 1.8, distanceIn);
+  float glint = clamp((0.19 * slope + 0.64 * rim + 0.3 * fresnel) * (0.35 + streak)
+    + (0.10 + 0.10 * contact.w + 0.24 * slope) * nearLight, 0.0, 0.94);
+  float shade = 0.52 * slope * (1.0 - t) * (1.0 - 0.5 * alignment);
+  vec3 gleam = mix(vec3(0.78, 0.90, 1.0), vec3(1.0), 0.55 + 0.42 * alignment);
+  vec4 shaded = mix(base, vec4(0.055, 0.10, 0.19, 1.0), shade);
+  result = mix(shaded, vec4(gleam, 1.0), glint);
+}`

@@ -97,6 +97,7 @@ export function scan(root, profile) {
       'multi_selection',
       'lazy/anchor',
       'growing_editor',
+      'glass',
       'rich_text',
       'tab_bar',
     ])

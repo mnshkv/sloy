@@ -133,7 +133,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
-    for (const name of ['forms', 'actions', 'refresh', 'selection', 'conversation', 'migration']) {
+    for (const name of ['forms', 'actions', 'refresh', 'selection', 'conversation', 'glass', 'migration']) {
       const file = 'docs/' + name + '.md'
       assert.equal(guide.includes(file), mount === 'mountApplication', file)
       assert.equal(existsSync(join(app, file)), mount === 'mountApplication', file)
@@ -151,6 +151,8 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'api', 'ActionItem::new']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Target::action_in']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Target::toolbar_action']).example, 'docs/actions.md')
+      assert.equal(run(app, ['agent.mjs', 'ui', 'жидкое стекло']).example, 'docs/glass.md')
+      assert.equal(run(app, ['agent.mjs', 'api', 'Glass::clear']).example, 'docs/glass.md')
       assert.equal(run(app, ['agent.mjs', 'ui', 'swipeActions']).example, 'docs/actions.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'Context::request_json']).example, 'docs/refresh.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'TestApp::reply_json']).example, 'docs/refresh.md')

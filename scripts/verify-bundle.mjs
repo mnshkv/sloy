@@ -71,6 +71,7 @@ function checkSDK(dir) {
     'templates/app/refresh.md',
     'templates/app/selection.md',
     'templates/app/conversation.md',
+    'templates/app/glass.md',
     'templates/app/migration.md',
     'crates/sloy/src/actions.rs',
     'crates/sloy/src/lazy/anchor.rs',
@@ -90,6 +91,14 @@ function checkSDK(dir) {
     'packages/sloy/lib/refreshable.js',
     'packages/sloy/lib/reading.js',
     'packages/sloy/lib/growing-editor.js',
+    'crates/sloy/src/glass.rs',
+    'packages/sloy/lib/glass.css',
+    'packages/sloy/lib/glass.js',
+    'packages/sloy/lib/shaders.js',
+    'packages/sloy/lib/shader-common.js',
+    'packages/sloy/lib/glass-shader.js',
+    'packages/sloy/lib/glass-program.js',
+    'packages/sloy/lib/glass-optics.js',
     'packages/sloy/lib/rich-text.js',
     'packages/sloy/lib/menu-panel.js',
     'packages/sloy/lib/shortcuts.js',
@@ -442,6 +451,7 @@ async function checkAgent(dir) {
     ['refresh', 'refresh_feed', '.refreshable(', 'app.fail('],
     ['selection', 'select_messages', 'MultiSelection', 'indeterminate'],
     ['conversation', 'reply_in_feed', 'ListRange::anchored(', 'GrowingEditor::new(', '.anchored_menu('],
+    ['glass', 'tap_through_glass', '.glass_effect(', 'Glass::regular()', '.interactive(true)'],
     ['migration', 'migrate_cards', 'StorageSnapshot', 'snapshot()?.open'],
   ]) {
     const code = example(name)
@@ -523,7 +533,7 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(
-      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|conversation\.md|migration\.md)$/.test(
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|conversation\.md|glass\.md|migration\.md)$/.test(
         path,
       ),
       path,

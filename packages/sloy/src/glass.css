@@ -1,0 +1,137 @@
+/* Only the decorative layer clips and filters. Never rasterize, transform
+   or clip the control, its focus outline, text selection or popup anchors. */
+.sl-glass {
+  --sl-glass-radius: var(--sl-radius, 20px);
+  --sl-glass-tint: transparent;
+  position: relative;
+  z-index: 0;
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sl-glass[data-glass] {
+  border-radius: var(--sl-glass-radius);
+}
+.sl-glass:has(> .sl-glass-content > .sl-icon-button) {
+  width: fit-content;
+}
+.sl-glass-content {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-radius: inherit;
+}
+.sl-glass[data-glass] > .sl-glass-content > :is(.sl-button:not([data-sl-button-style]), .sl-card) {
+  background: transparent;
+  border-radius: inherit;
+  color: inherit;
+}
+:is(.sl-page, .sl-sheet-content) .sl-glass-content > .sl-text {
+  color: inherit;
+}
+.sl-glass > sloy-glass {
+  --sl-lens-fill: 62%;
+  --sl-lens-blur: 14px;
+  --sl-lens-color: color-mix(in srgb, var(--sl-panel) var(--sl-lens-fill), transparent);
+  display: block;
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: var(--sl-panel);
+  box-shadow:
+    0 1px 3px #10132218,
+    0 7px 21px -5px #0c112a25,
+    0 0 0 0.5px #20223322;
+}
+.sl-glass[data-glass='clear'] > sloy-glass {
+  --sl-lens-fill: 12%;
+  --sl-lens-blur: 3px;
+}
+.sl-glass > sloy-glass[hidden] {
+  display: none;
+}
+.sl-glass > sloy-glass > canvas,
+.sl-glass > sloy-glass::before,
+.sl-glass > sloy-glass::after {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.sl-glass > sloy-glass::before,
+.sl-glass > sloy-glass::after {
+  content: '';
+}
+.sl-glass > sloy-glass::before {
+  z-index: 1;
+  background:
+    linear-gradient(143deg, #ffffff27, transparent 34% 63%, #ffffff13),
+    color-mix(in srgb, var(--sl-glass-tint) 19%, transparent);
+  box-shadow:
+    inset 0 1px 1px #ffffffad,
+    inset 0 -1px 1px #ffffff61,
+    inset 2px -3px 7px #17234212;
+}
+.sl-glass > sloy-glass::after {
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 1px;
+  background: linear-gradient(138deg, #fff, #ffffff15 25%, #ffffff35 64%, #ffffffc2 95%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .sl-glass > sloy-glass {
+    background: var(--sl-lens-color);
+    -webkit-backdrop-filter: blur(var(--sl-lens-blur)) saturate(142%);
+    backdrop-filter: blur(var(--sl-lens-blur)) saturate(142%);
+  }
+}
+/* With a sampled backdrop the shader does the softening. Its shaded
+   surface is still tinted by the native panel color. */
+.sl-glass > sloy-glass[data-sampled] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: transparent;
+}
+.sl-glass > sloy-glass[data-sampled]::before {
+  --sl-lens-coat: color-mix(in srgb, var(--sl-glass-tint) 19%, transparent);
+  background: linear-gradient(var(--sl-lens-coat), var(--sl-lens-coat)), var(--sl-lens-color);
+}
+.sl-glass > sloy-glass[data-ready]::before {
+  box-shadow: inset 0 0 0 0.5px #ffffff4a;
+}
+.sl-glass:has(> .sl-glass-content :is(button:active, :focus-visible)) > sloy-glass[data-interactive] {
+  box-shadow:
+    0 2px 10px #080d2824,
+    inset 0 0 0 1px #ffffffc4;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .sl-glass[data-glass] > sloy-glass {
+    background: var(--sl-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    border: 1px solid var(--sl-outline, currentColor);
+  }
+  .sl-glass[data-glass] > sloy-glass::before,
+  .sl-glass[data-glass] > sloy-glass::after,
+  .sl-glass[data-glass] > sloy-glass > canvas {
+    display: none;
+  }
+  .sl-glass[data-glass] > .sl-glass-content {
+    color: var(--sl-text);
+  }
+}

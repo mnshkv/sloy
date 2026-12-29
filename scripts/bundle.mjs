@@ -148,6 +148,7 @@ function copySource() {
     'tests/menu-panels.spec.ts',
     'tests/photos.spec.ts',
     'tests/shaders.spec.ts',
+    'tests/glass.spec.ts',
     'tests/application.spec.ts',
     'tests/conversation.spec.ts',
     'tests/framework.spec.ts',
@@ -319,8 +320,6 @@ try {
   }
   pack(resolve('packages/sloy/lib'), [
     ...uiFiles,
-    'shaders.js',
-    'shaders.d.ts',
     'worker.js',
     'shell.css',
     'controls.css',
@@ -333,6 +332,7 @@ try {
   pack(sdk, [
     'LICENSE',
     'crates/sloy/LICENSE',
+    'crates/sloy/src/glass.rs',
     ...references,
     'docs/APPLICATIONS.md',
     'docs/THEMING.md',
@@ -359,6 +359,7 @@ try {
     'templates/app/refresh.md',
     'templates/app/selection.md',
     'templates/app/conversation.md',
+    'templates/app/glass.md',
     'templates/app/migration.md',
     'crates/sloy/src/form.rs',
     'crates/sloy/src/row.rs',
@@ -389,8 +390,6 @@ try {
     'templates/app/gitignore',
     'templates/app/npm-lock.json',
     ...uiFiles.map(file => 'packages/sloy/lib/' + file),
-    'packages/sloy/lib/shaders.js',
-    'packages/sloy/lib/shaders.d.ts',
     'crates/sloy/src/state.rs',
     'crates/sloy/src/document.rs',
     'crates/sloy/src/document/order.rs',

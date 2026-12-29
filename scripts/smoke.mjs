@@ -899,6 +899,7 @@ async function checkPlatformGuide(cwd) {
     )
   const shader = shaderFiles()
   assert.equal(shader.length, 1)
+  assert(readFileSync(join(dist, 'assets', shader[0]), 'utf8').includes('refract('))
   assert(!readFileSync(join(dist, 'index.html'), 'utf8').includes(shader[0]))
   assert(readFileSync(join(dist, 'sw.js'), 'utf8').includes(shader[0]))
   await withBuild(dist, async url => {
@@ -918,7 +919,11 @@ async function checkPlatformGuide(cwd) {
         })
         await page.goto(url)
         const mesh = page.locator('sloy-mesh')
+        const glass = page.locator('sloy-glass[data-sampled] canvas')
+        const cover = page.getByRole('button', { name: 'Обложка', exact: true })
         await mesh.waitFor()
+        await cover.waitFor()
+        await page.waitForFunction(() => !!customElements.get('sloy-glass'))
         await page.waitForFunction(() => !!customElements.get('sloy-mesh'))
         const webgl = await page.evaluate(() => {
           const gl = document.createElement('canvas').getContext('webgl2')
@@ -928,14 +933,18 @@ async function checkPlatformGuide(cwd) {
         const pause = page.getByRole('switch', { name: 'Остановить анимацию' })
         if (webgl) {
           await mesh.locator('canvas').waitFor()
+          await glass.waitFor()
           await pause.waitFor()
           await page.emulateMedia({ reducedMotion: 'reduce' })
           await mesh.locator('canvas').waitFor({ state: 'detached' })
+          await glass.waitFor({ state: 'detached' })
+          await cover.waitFor()
           await pause.waitFor({ state: 'detached' })
           await page.emulateMedia({ reducedMotion: 'no-preference' })
           await mesh.locator('canvas').waitFor()
           await pause.check()
           await mesh.locator('canvas').waitFor({ state: 'detached' })
+          await glass.waitFor()
           await page.emulateMedia({ reducedMotion: 'reduce' })
           await pause.waitFor({ state: 'detached' })
           await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -947,7 +956,6 @@ async function checkPlatformGuide(cwd) {
         await mesh.locator('canvas').waitFor({ state: 'detached' })
         // Exercise the real Wasm command and the OS file input with a
         // local test image, without touching the user's camera or photos.
-        const cover = page.getByRole('button', { name: 'Обложка', exact: true })
         await cover.click()
         const [chooser] = await Promise.all([
           page.waitForEvent('filechooser'),
@@ -957,6 +965,7 @@ async function checkPlatformGuide(cwd) {
         const photo = page.getByRole('img', { name: 'Обложка экскурсии' })
         await photo.waitFor()
         await page.waitForFunction(() => !!document.querySelector('[data-loaded] img[src^="blob:"]'))
+        if (webgl) await glass.waitFor()
         assert.equal(await mesh.count(), 0)
         await cover.click()
         await page.getByRole('menuitem', { name: 'Вернуть градиент' }).click()
@@ -988,7 +997,10 @@ async function checkPlatformGuide(cwd) {
         await page.reload()
         await mesh.waitFor()
         await page.waitForFunction(() => !!customElements.get('sloy-mesh'))
-        if (webgl) await mesh.locator('canvas').waitFor()
+        if (webgl) {
+          await mesh.locator('canvas').waitFor()
+          await glass.waitFor()
+        }
         assert.deepEqual(errors, [])
       } finally {
         await browser.close()
@@ -1006,6 +1018,7 @@ async function checkPlatformGuide(cwd) {
       await page.goto(url)
       const mesh = page.locator('sloy-mesh')
       await mesh.waitFor({ timeout: 6000 })
+      await page.locator('sloy-glass').waitFor()
       assert((await mesh.evaluate(el => getComputedStyle(el).backgroundImage)).includes('radial-gradient'))
       assert.equal(await page.locator('canvas').count(), 0)
       await page.getByRole('button', { name: 'Включить HIG' }).click()

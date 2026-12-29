@@ -7,6 +7,7 @@ import { scan } from './agent-api.mjs'
 const title = 'View::text("Заголовок")'
 const row = 'View::row([View::text("A"), View::text("B")])'
 const button = 'View::button("Готово", "done".into())'
+const glass = (material, aliases) => [button + '.glass_effect(Glass::' + material + ')', aliases, 'Action']
 const box = 'View::column([View::text("A"), View::text("B")])'
 const date = 'View::date_picker("Дата", "2027-01-01", "date".into())'
 const document = 'View::document_editor("pages", "Текст", &sloy::Document::default(), "patch".into())'
@@ -373,6 +374,17 @@ const entries = {
   avatar: ['View::avatar("Анна Иванова", 48)', 'CircleAvatar|аватар'],
   avatar_image: ['View::avatar_image("Анна Иванова", "./avatar.jpg", 48)', 'аватар с фото'],
   mesh_gradient: ['View::mesh_gradient(160, [0x23184f, 0x15448b, 0xeb647e, 0xffbf84], false)', 'градиент'],
+  glass_effect: glass(
+    'regular().capsule().interactive(true)',
+    'LiquidGlass|жидкое стекло|стекло|glassmorphism',
+  ),
+  'Glass::regular': glass('regular()', 'Glass|матовое стекло'),
+  'Glass::clear': glass('clear()', 'прозрачное стекло'),
+  'Glass::interactive': glass('regular().interactive(true)', 'блик при касании'),
+  'Glass::tint': glass('regular().tint(ColorRole::Accent)', 'тонировка стекла'),
+  'Glass::radius': glass('regular().radius(18)', 'радиус стекла'),
+  'Glass::capsule': glass('regular().capsule()', 'стеклянная капсула'),
+  'Glass::refraction': glass('clear().refraction(75)', 'преломление'),
   progress: ['View::progress("Загрузка", 3, 10)', 'ProgressView|LinearProgressIndicator|прогресс'],
   stepper: ['View::stepper("Количество", 1, 0..=10, "count".into())', 'шаговый ввод', 'Input'],
   step: [
@@ -526,6 +538,7 @@ const interactions = {
   'ActionItem::shortcut': tapPin,
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
   button: 'app.tap("Готово")?;',
+  glass_effect: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
   navigation_link: 'app.tap("Настройки")?;',
   field: 'app.fill("Имя", "Ирина")?;',
@@ -553,6 +566,7 @@ const interactions = {
 // Profiles are determined from the installed declarations, including when
 // invoked from a newer SDK next to an older generated project.
 const replacements = {
+  glass_effect: 'surface',
   rich_text: 'text',
   content_button: 'button',
   content_row: 'button',

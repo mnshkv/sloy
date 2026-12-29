@@ -1,0 +1,133 @@
+//! Optical material behind live content. All sampling and animation belong
+//! to the optional host. Changing the material never changes the child's key.
+use crate::{ColorRole, View};
+use serde::Serialize;
+
+/// A translucent surface with optional refraction and a pressure highlight.
+/// The CSS fallback follows the same shape and system contrast preferences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Glass {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    clear: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tint: Option<ColorRole>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    radius: Option<u16>,
+    refraction: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    interactive: bool,
+}
+
+impl Default for Glass {
+    fn default() -> Self {
+        Self::regular()
+    }
+}
+
+impl Glass {
+    /// A light or dark backing for labels and controls.
+    pub fn regular() -> Self {
+        Self {
+            clear: false,
+            tint: None,
+            radius: None,
+            refraction: 65,
+            interactive: false,
+        }
+    }
+    /// A thinner material for imagery. Check foreground contrast on the
+    /// intended background, or choose regular for unpredictable content.
+    pub fn clear() -> Self {
+        Self {
+            clear: true,
+            refraction: 85,
+            ..Self::regular()
+        }
+    }
+    /// Use a role from the active theme, including any local overrides.
+    pub fn tint(mut self, role: ColorRole) -> Self {
+        self.tint = Some(role);
+        self
+    }
+    /// Corner radius in CSS pixels. By default use the theme radius.
+    pub fn radius(mut self, px: u16) -> Self {
+        self.radius = Some(px);
+        self
+    }
+    /// Fully round the shorter dimension, including circular buttons.
+    pub fn capsule(self) -> Self {
+        self.radius(u16::MAX)
+    }
+    /// Strength of the optical distortion, from 0 to 100.
+    pub fn refraction(mut self, percent: u8) -> Self {
+        self.refraction = percent.min(100);
+        self
+    }
+    /// Follow local touches and pointer motion without intercepting input.
+    pub fn interactive(mut self, enabled: bool) -> Self {
+        self.interactive = enabled;
+        self
+    }
+}
+
+impl<M> View<M> {
+    /// Put glass behind this view. Pass None to keep the same control and
+    /// focus while switching off the material. Use the full UI profile.
+    ///
+    /// ```
+    /// use sloy::prelude::*;
+    /// let send = View::icon_button("Send", Icon::Send, 1)
+    ///     .glass_effect(Glass::regular().interactive(true).capsule());
+    /// let card = View::mesh_gradient(180, [0x37508e, 0xffb08f, 0x9346cb, 0x54b1c6], false)
+    ///     .overlay(Anchor::Center, send).fill_width();
+    /// ```
+    pub fn glass_effect(self, material: impl Into<Option<Glass>>) -> Self {
+        self.wrap_layout(|body| Self::Glass {
+            material: material.into(),
+            body: Box::new(body),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::GrowingEditor;
+    use serde_json::json;
+
+    #[test]
+    fn glass_keeps_action_mapping_keys_and_child_bindings() {
+        let input: View<_> = GrowingEditor::new("Send", "Hello", 1).into();
+        let control = input
+            .key("input")
+            .glass_effect(
+                Glass::clear()
+                    .capsule()
+                    .tint(ColorRole::Accent)
+                    .refraction(255)
+                    .interactive(true),
+            )
+            .on_submit(2)
+            .map(|i| i + 10);
+        let wire = serde_json::to_value(control).unwrap();
+        assert_eq!(wire["key"], "input");
+        assert_eq!(wire["body"]["kind"], "glass");
+        assert_eq!(
+            wire["body"]["material"],
+            json!({
+                "clear": true, "tint": "accent", "radius": 65535, "refraction": 100, "interactive": true
+            })
+        );
+        assert_eq!(wire["body"]["body"]["on"], 11);
+        assert_eq!(wire["body"]["body"]["submit"], 12);
+        let plain = View::<()>::text("Text").glass_effect(None);
+        let wire = serde_json::to_value(plain).unwrap();
+        assert_eq!(wire["kind"], "glass");
+        assert!(wire.get("material").is_none());
+        assert_eq!(
+            serde_json::to_value(Glass::default()).unwrap(),
+            json!({"refraction":65})
+        );
+    }
+}

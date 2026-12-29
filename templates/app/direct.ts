@@ -35,8 +35,8 @@ async function launch() {
 
   if (import.meta.env.SLOY_SHADERS) {
     try {
-      const { enableMeshGradients } = await import('@sloy/ui/shaders')
-      enableMeshGradients()
+      const { enableShaders } = await import('@sloy/ui/shaders')
+      enableShaders()
     } catch {
       // Keep the static background if the optional chunk is unavailable.
     }

@@ -7,6 +7,7 @@ import { bindMenu, type MenuView } from './action-menu.js'
 import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
 import { bindRefresh } from './refreshable.js'
 import { bindGrowingEditor, growingElement, type GrowingEditor } from './growing-editor.js'
+import { glassElement, patchGlass, type Glass } from './glass.js'
 import { bindRichText, richElement, type RichText } from './rich-text.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 import {
@@ -106,6 +107,7 @@ type ExtendedView<M> =
   | ContentButton<M>
   | FormField<M>
   | GrowingEditor<M>
+  | { kind: 'glass'; material?: Glass; body: View<M> }
   | RichText<M>
   | Picture
   | MenuView<M>
@@ -214,6 +216,8 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'glass':
+      return glassElement()
     case 'refreshable':
       return h('div', { class: 'sl-refreshable', role: 'group' })
     case 'actionButton':
@@ -904,6 +908,9 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'glass':
+      patchChildren(patchGlass(el, view.material), node, [view.body], sink, host)
+      break
     case 'contentButton': {
       patchContentButton(el, view)
       const old = (node.slots ??= {})

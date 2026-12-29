@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
+const glassSymbol = /^(?:Glass(?:$|::)|View::(?:glass_effect|mesh_gradient)$)/
 const conversationSymbol =
   /^(?:(?:ListAnchor|GrowingEditor|TextReplacement|PastedFile|TextRun|ControlLabel|MenuPanel|TabBar)(?:$|::|\.)|ListRange::anchored$|View::(?:anchored_list|rich_text|push_to_end|list_style|content_row|content_button|anchored_menu)$|Page::(?:bottom_bar|inline_title)$|Tabs::bottom_bar$|Tab::indicator$|Symbol::asset$)/
 
@@ -125,6 +126,7 @@ function projectContext(directory, config, sdk) {
       'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
     'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
     'docs/selection.md': 'MultiSelection, check_row, выбор при фильтрации и групповые действия.',
+    'docs/glass.md': 'Жидкое стекло, градиент, настройка шейдеров и проверка действий.',
     'docs/conversation.md': 'История по ключам, ввод над клавиатурой и меню записи с реакциями.',
     'src/tests.rs': 'Сценарии модели.',
     'theme.css': 'Токены оформления и стили представлений.',
@@ -270,6 +272,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
               result.example = 'docs/refresh.md'
             if (symbol === 'View::check_row' && context.files?.['docs/selection.md'])
               result.example = 'docs/selection.md'
+            if (glassSymbol.test(symbol) && context.files?.['docs/glass.md'])
+              result.example = 'docs/glass.md'
             if (conversationSymbol.test(symbol) && context.files?.['docs/conversation.md'])
               result.example = 'docs/conversation.md'
             if (
@@ -347,6 +351,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           conversationSymbol.test(items[0]?.symbol)
         )
           result.example = 'docs/conversation.md'
+        if (profile === 'full' && context.files?.['docs/glass.md'] && glassSymbol.test(items[0]?.symbol))
+          result.example = 'docs/glass.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
     }

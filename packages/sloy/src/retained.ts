@@ -120,6 +120,7 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
       if (view.layer) view.layer = expand(view.layer)
     } else if (
       view.kind === 'transition' ||
+      view.kind === 'glass' ||
       view.kind === 'padding' ||
       view.kind === 'actions' ||
       view.kind === 'refreshable'

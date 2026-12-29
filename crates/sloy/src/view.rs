@@ -445,6 +445,12 @@ pub enum View<M> {
         source: Option<String>,
     },
     #[cfg(feature = "extended-ui")]
+    Glass {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        material: Option<crate::Glass>,
+        body: Box<Self>,
+    },
+    #[cfg(feature = "extended-ui")]
     MeshGradient {
         height: u16,
         colors: [u32; 4],
@@ -831,6 +837,7 @@ impl<M> View<M> {
             | Self::Overlay { body, .. } => body.control_mut(),
             #[cfg(feature = "extended-ui")]
             Self::Transition { body, .. }
+            | Self::Glass { body, .. }
             | Self::Actions { body, .. }
             | Self::Refreshable { body, .. } => body.control_mut(),
             Self::ZStack { children, .. } => match children.as_mut_slice() {

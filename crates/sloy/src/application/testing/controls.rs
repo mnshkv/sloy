@@ -479,7 +479,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 body: Some(body), ..
             } => self.view(body),
             #[cfg(feature = "extended-ui")]
-            Transition { body, .. } => self.view(body),
+            Transition { body, .. } | Glass { body, .. } => self.view(body),
             #[cfg(feature = "extended-ui")]
             Menu { items, .. } => {
                 let outer = self.test_id.take();

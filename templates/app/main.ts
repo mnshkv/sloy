@@ -8,8 +8,8 @@ const app = await launchApp(mountLocal, { key: 'sloy.example.v1', development: i
 // Vite removes this branch and the module from builds without --shaders.
 if (import.meta.env.SLOY_SHADERS && app) {
   try {
-    const { enableMeshGradients } = await import('@sloy/ui/shaders')
-    enableMeshGradients()
+    const { enableShaders } = await import('@sloy/ui/shaders')
+    enableShaders()
   } catch {
     // Static CSS backgrounds stay available offline, even without this chunk.
   }

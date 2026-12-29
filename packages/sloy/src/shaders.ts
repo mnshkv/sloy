@@ -1,4 +1,20 @@
 import { setMeshEnabled } from './display.js'
+import { bound, createProgram, meshField, meshFrames } from './shader-common.js'
+import { enableLiquidGlass, type GlassOptions } from './glass-shader.js'
+
+export { enableLiquidGlass, type GlassOptions }
+
+/** Activate the optional renderers. Both keep their CSS fallback until a successful draw. */
+export function enableShaders(options: { mesh?: MeshOptions | false; glass?: GlassOptions | false } = {}) {
+  const mesh = options.mesh === false ? undefined : enableMeshGradients(options.mesh)
+  const glass = options.glass === false ? undefined : enableLiquidGlass(options.glass)
+  return {
+    dispose() {
+      glass?.dispose()
+      mesh?.dispose()
+    },
+  }
+}
 
 /**
  * Optional host-side animation. No WebGL code is imported by the main entry.
@@ -13,82 +29,12 @@ export interface MeshOptions {
   onFrame?: (timestamp: number, submissionMs: number) => void
 }
 
-const vertex = `#version 300 es
-uniform float phase;
-out vec2 uv;
-out vec4 centers;
+const fragment =
+  meshField +
+  `
 void main() {
-  // One oversized triangle. Calculate the moving field centers per vertex.
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-  uv = vec2(p.x, 1.0 - p.y);
-  centers = vec4(0.27, 0.12, 0.12, 0.88) +
-            vec4(0.19, 0.12, 0.16, 0.17) * sin(phase * vec4(1.0, 1.3, 0.8, 1.2) + vec4(0, 3, 2, 1));
+  result = vec4(meshColor(uv), 1.0);
 }`
-const fragment = `#version 300 es
-precision highp float;
-in vec2 uv;
-in vec4 centers;
-uniform vec3 colors[4];
-out vec4 result;
-void main() {
-  vec2 a = (uv - centers.xy) * vec2(1.2, 0.88);
-  vec2 b = (uv - centers.zw) * vec2(1.1, 0.84);
-  float t = smoothstep(0.5, 1.24, uv.x + (uv.y - 0.5) * 0.38 + centers.x * 0.28);
-  vec3 base = mix(colors[2], colors[3], t);
-  vec3 wash = mix(colors[1], base, smoothstep(0.0, 0.64, dot(a, a)));
-  result = vec4(mix(colors[0], wash, smoothstep(0.0, 0.75, dot(b, b))), 1.0);
-}`
-
-function createProgram(gl: WebGL2RenderingContext) {
-  const program = gl.createProgram()
-  if (!program) return
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
-    const shader = gl.createShader(type)
-    if (!shader) {
-      gl.deleteProgram(program)
-      return
-    }
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-    gl.deleteShader(shader)
-  }
-  gl.linkProgram(program)
-  const parallel = gl.getExtension('KHR_parallel_shader_compile')
-  let phase: WebGLUniformLocation | null
-  let colors: WebGLUniformLocation | null
-  let lastPalette = ''
-  const stops = new Float32Array(12)
-  return {
-    prepare() {
-      if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return 'pending'
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return 'failed'
-      gl.useProgram(program)
-      phase = gl.getUniformLocation(program, 'phase')
-      colors = gl.getUniformLocation(program, 'colors[0]')
-      return 'ready'
-    },
-    draw(palette: string, seconds: number) {
-      if (palette !== lastPalette) {
-        for (let i = 0; i < 4; i++) {
-          const c = parseInt(palette.slice(i * 7 + 1, i * 7 + 7), 16)
-          stops[i * 3] = (c >> 16) / 255
-          stops[i * 3 + 1] = ((c >> 8) & 255) / 255
-          stops[i * 3 + 2] = (c & 255) / 255
-        }
-        gl.uniform3fv(colors, stops)
-        lastPalette = palette
-      }
-      gl.uniform1f(phase, seconds * 0.65)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
-    },
-    dispose: () => gl.deleteProgram(program),
-  }
-}
 
 interface Surface {
   el: HTMLElement
@@ -116,8 +62,6 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
   )
     return { dispose() {} }
 
-  const bound = (value: number | undefined, fallback: number, max: number) =>
-    value && Number.isFinite(value) ? Math.min(max, Math.max(1, Math.floor(value))) : fallback
   const maxPixels = bound(options.maxPixels, 96_000, 512_000)
   const interval = 1000 / bound(options.frameRate, 30, 60)
   const onFrame = options.onFrame
@@ -144,6 +88,10 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
   function stop() {
     if (request) cancelAnimationFrame(request)
     request = due = last = 0
+    if (current && current.el === meshFrames.source) {
+      meshFrames.source = undefined
+      meshFrames.changed?.(current.el)
+    }
     current = undefined
     canvas.remove()
   }
@@ -160,7 +108,7 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
           stencil: false,
           powerPreference: 'low-power',
         })
-        if (gl) program ??= createProgram(gl)
+        if (gl) program ??= createProgram(gl, fragment)
         const status = program?.prepare()
         if (status === 'pending') {
           request = requestAnimationFrame(frame)
@@ -196,7 +144,11 @@ export function enableMeshGradients(options: MeshOptions = {}): { dispose(): voi
     }
     if (last) elapsed += Math.min(now - last, 1000)
     last = now
-    program!.draw(current.palette, elapsed / 1000)
+    program!.setMesh(current.palette, elapsed / 1000)
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3)
+    meshFrames.source = current.el
+    meshFrames.seconds = elapsed / 1000
+    meshFrames.changed?.(current.el)
     if (canvas.parentElement !== current.el) current.el.append(canvas)
     onFrame?.(now, performance.now() - start)
   }

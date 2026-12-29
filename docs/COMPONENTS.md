@@ -38,6 +38,7 @@
 | EmptyState | `View::empty_state(title, detail, symbol, action)` | Поясняет, почему список пуст, и предлагает следующее действие |
 | Notice | `View::notice(text, symbol, action)` | Сообщение с ролью `status` и необязательной кнопкой, например для повтора запроса |
 | MeshGradient | `View::mesh_gradient(height, colors, animated)` | Декоративный фон из четырёх цветов. Движение включается в [настройках сборки](PLATFORM.md#анимация-градиента) |
+| Glass | `.glass_effect(Glass::regular().capsule().interactive(true))` | [Жидкое стекло](PLATFORM.md#жидкое-стекло) под обычным элементом. На фото и градиентах доступно преломление с `--shaders`. Передайте `None` для отключения |
 | Badge | `View::badge(n)` | Небольшой счётчик. У вкладок есть `tab.badge(n)` |
 | ActivityIndicator | `View::activity_indicator(label)` | Индикатор ожидания с доступным названием и учётом сокращения движения |
 | Progress | `View::progress(label, n, total)` | Значение от нуля до `total`. Нулевой предел включает неопределённый прогресс |
