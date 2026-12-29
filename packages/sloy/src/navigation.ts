@@ -27,7 +27,12 @@ export interface SplitOptions {
   onChange?: (traits: SceneTraits, previous: SceneTraits) => void
 }
 
-/** A three-column scene with one set of live views. The application owns its
+// A paired window reuses the content → detail transition and has no drawer.
+type MountedSplitOptions = Omit<SplitOptions, 'panes'> & {
+  panes: Pick<SplitOptions['panes'], 'content' | 'detail'> & { sidebar?: HTMLElement }
+}
+
+/** A two- or three-column scene with one set of live views. The application owns its
  * selection. Layout changes never destroy the views or modify the route. */
 export class NavigationSplitView {
   private readonly backdrop: HTMLButtonElement
@@ -51,7 +56,10 @@ export class NavigationSplitView {
   }
   get canGoBack() {
     return (
-      !this.disposed && (this.overlay || this.detailOnly || (this.stacked && this.current !== 'sidebar'))
+      !this.disposed &&
+      (this.overlay ||
+        this.detailOnly ||
+        (this.stacked && this.current !== (this.options.panes.sidebar ? 'sidebar' : 'content')))
     )
   }
   handleBack(): BackResult {
@@ -68,12 +76,13 @@ export class NavigationSplitView {
     return this.traits.axis === 'vertical'
   }
   constructor(
-    private readonly options: SplitOptions,
+    private readonly options: MountedSplitOptions,
     parent?: SceneTraits,
   ) {
     const { root, panes } = options
-    this.current = options.current
-    this.sidebar = options.sidebar ?? true
+    const drawer = panes.sidebar
+    this.current = options.current === 'sidebar' && !drawer ? 'content' : options.current
+    this.sidebar = !!drawer && (options.sidebar ?? true)
     const goBack = () => {
       this.handleBack()
       return this.pending
@@ -86,28 +95,32 @@ export class NavigationSplitView {
       el.classList.add('sl-pane')
       el.dataset.column = column
     }
-    root.replaceChildren(panes.sidebar, panes.content, panes.detail, this.backdrop)
+    if (drawer) root.replaceChildren(drawer, panes.content, panes.detail, this.backdrop)
+    else root.replaceChildren(panes.content, panes.detail)
     if (parent) this.updateFromParent(parent)
     else this.viewport = observeViewport(root, traits => this.applyTraits(traits), options)
     // History entries in standalone WebKit trigger a second, system-owned
     // edge animation. Route changes stay internal on that platform.
     this.cleanups.push(
       backSwipe(panes.detail, () => this.stacked && this.current === 'detail', goBack, panes.content),
-      backSwipe(panes.content, () => this.stacked && this.current === 'content', goBack, panes.sidebar),
-      panX(panes.sidebar, {
-        direction: 'left',
-        start: () => this.overlay,
-        move: dx => {
-          panes.sidebar.toggleAttribute('data-dragging', true)
-          panes.sidebar.style.transform = `translate3d(${Math.min(0, dx)}px,0,0)`
-        },
-        finish: (dx, v, cancel) => {
-          panes.sidebar.removeAttribute('data-dragging')
-          panes.sidebar.style.removeProperty('transform')
-          if (!cancel && this.overlay && (dx < -80 || v < -0.45)) goBack()
-        },
-      }),
     )
+    if (drawer)
+      this.cleanups.push(
+        backSwipe(panes.content, () => this.stacked && this.current === 'content', goBack, drawer),
+        panX(drawer, {
+          direction: 'left',
+          start: () => this.overlay,
+          move: dx => {
+            drawer.toggleAttribute('data-dragging', true)
+            drawer.style.transform = `translate3d(${Math.min(0, dx)}px,0,0)`
+          },
+          finish: (dx, v, cancel) => {
+            drawer.removeAttribute('data-dragging')
+            drawer.style.removeProperty('transform')
+            if (!cancel && this.overlay && (dx < -80 || v < -0.45)) goBack()
+          },
+        }),
+      )
     const reset = () => {
       for (const pane of Object.values(panes)) {
         if (pane.hasAttribute('data-dragging') || pane.hasAttribute('data-underlay')) {
@@ -159,12 +172,16 @@ export class NavigationSplitView {
     if (this.backdrop.hidden !== !this.overlay) this.backdrop.hidden = !this.overlay
     const contentInert = this.stacked ? this.current !== 'content' : this.overlay || this.detailOnly
     const detailInert = this.stacked ? this.current !== 'detail' : this.overlay
-    if (panes.sidebar.inert !== !sidebar) panes.sidebar.inert = !sidebar
+    if (panes.sidebar && panes.sidebar.inert !== !sidebar) panes.sidebar.inert = !sidebar
     if (panes.content.inert !== contentInert) panes.content.inert = contentInert
     if (panes.detail.inert !== detailInert) panes.detail.inert = detailInert
     this.back?.refresh()
   }
   select(column: Column, showSidebar = this.sidebar) {
+    if (!this.options.panes.sidebar) {
+      if (column === 'sidebar') column = 'content'
+      showSidebar = false
+    }
     if (this.current === column && this.sidebar === showSidebar && (!this.focused || column === 'detail'))
       return
     closeSwipe()

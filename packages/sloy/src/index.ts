@@ -88,6 +88,7 @@ export {
   type TabRole,
   type Tabs,
   type Split,
+  type SidebarSplit,
   type Tool,
   type Page,
   type TitleDisplayMode,

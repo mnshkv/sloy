@@ -197,6 +197,8 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Color Picker - iPad', 'ColorPanel::new'],
     ['Figma.Popup Button', 'View::picker'],
     ['Figma.Empty States', 'View::empty_state_style'],
+    ['Figma.Window with Sidebar', 'SidebarSplit::new'],
+    ['UISplitViewController', 'SidebarSplit::new'],
     ['Figma.Sidebar Row', 'SidebarRow::new'],
     ['Figma.Sidebar', 'Page::sidebar_style'],
     ['Figma.Quick Action', 'ActionItem::quick_action'],
@@ -300,7 +302,7 @@ impl Application for Model {
                 if (item.exampleType === 'Sheet<String>')
                   return `"${item.symbol}" => Scene::from(Page::<String>::new("Test", View::text(""))).sheet(${item.example}),`
                 const page =
-                  item.exampleType === 'Page<String>'
+                  item.exampleType === 'Page<String>' || item.exampleType === 'SidebarSplit<String>'
                     ? item.example
                     : `Page::<String>::new("Test", ${item.example})`
                 return `"${item.symbol}" => (${page}).into(),`

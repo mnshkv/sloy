@@ -29,6 +29,13 @@ const form = (call, aliases, events = 'Input') => [
   events,
 ]
 const labelRow = call => 'View::info_row(RowLabel::new("Обновления").' + call + ')'
+const pair = (call, aliases) => [
+  'SidebarSplit::new(Page::new("Медиатека", View::button("Альбомы", "open".into())), Page::new("Альбомы", View::button("Закрыть", "back".into())), "back".into())' +
+    call,
+  aliases,
+  'Action',
+  'SidebarSplit<String>',
+]
 const sidebar = (call, aliases, events = 'Action') => [
   'SidebarRow::new(RowLabel::new("Альбомы").symbol(Icon::Star).value(12), "albums".into())' +
     call +
@@ -727,6 +734,15 @@ const entries = {
   copyable_text: ['View::copyable_text("Текст", ' + copy + ')', 'копировать текст'],
   code: ['View::code("let x = 1;")', 'код'],
   copyable_code: ['View::copyable_code("let x = 1;", ' + copy + ')', 'копировать код'],
+  'SidebarSplit::new': pair(
+    '',
+    'NavigationSplitView|ListDetailPaneScaffold|две колонки|окно с боковой панелью',
+  ),
+  'SidebarSplit::show_detail': pair('.show_detail(true)', 'показать детали|компактный переход'),
+  'SidebarSplit::back_label': pair('.back_label("К альбомам")', 'подпись назад'),
+  'SidebarSplit::sidebar_width': pair('.sidebar_width(320)', 'ширина боковой панели'),
+  'SidebarSplit::windowed': pair('.windowed(true)', 'углы окна'),
+  'SidebarSplit::active': pair('.active(false)', 'активность окна|controlActiveState'),
   'SidebarRow::new': sidebar('', 'SidebarRow|пункт боковой панели'),
   'SidebarRow::selected': sidebar('.selected(true)', 'активный пункт боковой панели'),
   'SidebarRow::indent_level': sidebar('.indent_level(1)', 'уровень вложенности'),
@@ -978,6 +994,12 @@ const interactions = {
   empty_state_style: 'app.tap("Добавить")?;',
   notice: 'app.tap("Повторить")?;',
   destination: 'app.tap("Профиль")?;',
+  'SidebarSplit::new': 'app.tap("Альбомы")?;',
+  'SidebarSplit::show_detail': 'app.tap("Закрыть")?;',
+  'SidebarSplit::back_label': 'app.tap("Альбомы")?;',
+  'SidebarSplit::sidebar_width': 'app.tap("Альбомы")?;',
+  'SidebarSplit::windowed': 'app.tap("Альбомы")?;',
+  'SidebarSplit::active': 'app.tap("Альбомы")?;',
   'SidebarRow::new': 'app.tap("Альбомы")?;',
   'SidebarRow::selected': 'app.tap("Альбомы")?;',
   'SidebarRow::indent_level': 'app.tap("Альбомы")?;',
@@ -1046,6 +1068,8 @@ const apple = {
   'FormSection::footer': [null, 'Grouped Table Footer'],
   info_row: ['UITableViewCell', 'Row'],
   action_row: [null, 'Row - Button'],
+  'SidebarSplit::new': ['UISplitViewController', 'Window with Sidebar'],
+  'SidebarSplit::active': [null, 'BG'],
   'SidebarRow::new': [null, 'Sidebar Row'],
   'Page::sidebar_style': [null, 'Sidebar'],
   sidebar_section: [null, 'Section Header'],

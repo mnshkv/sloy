@@ -79,7 +79,19 @@ export type Split<M> = {
   back: M
   dismiss: M
 } & Record<Column, Page<M>>
-type BaseScene<M> = ({ kind: 'page' } & Page<M>) | Stack<M> | Tabs<M> | Split<M>
+export interface SidebarSplit<M> {
+  kind: 'sidebarSplit'
+  sidebar: Page<M>
+  detail: Page<M>
+  showDetail?: boolean
+  back: M
+  backLabel?: string
+  sidebarWidth?: number
+  windowed?: boolean
+  active?: boolean
+}
+export type SplitContent<M> = Split<M> | SidebarSplit<M>
+type BaseScene<M> = ({ kind: 'page' } & Page<M>) | Stack<M> | Tabs<M> | SplitContent<M>
 type Underlay<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
 type ContentScene<M> = Underlay<M> | { kind: 'alert'; base: Underlay<M>; alert: Alert<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
@@ -557,6 +569,19 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   }
 }
 
+function withBack<M>(page: Page<M>, route: { back: M; backLabel?: string }): Page<M> {
+  const items = page.toolbar ?? []
+  return items.some(t => t.placement === 'navigation')
+    ? page
+    : {
+        ...page,
+        toolbar: [
+          { placement: 'navigation', symbol: '‹', label: route.backLabel || 'Назад', on: route.back },
+          ...items,
+        ],
+      }
+}
+
 function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, features: typeof fullPage) {
   type Layer = {
     id: string
@@ -651,18 +676,7 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
         }
         const { host } = layers[i]
         if (host.el.inert !== !top) host.el.inert = !top
-        const tools = page.toolbar ?? []
-        host.update(
-          i === 0 || tools.some(t => t.placement === 'navigation')
-            ? page
-            : {
-                ...page,
-                toolbar: [
-                  { placement: 'navigation', symbol: '‹', label: next.backLabel || 'Назад', on: next.back },
-                  ...tools,
-                ],
-              },
-        )
+        host.update(i === 0 ? page : withBack(page, next))
       }
       const current = layers.at(-1)!
       if (returning && current.returnFocus?.isConnected && current.returnFocus.matches('button,a')) {
@@ -880,21 +894,39 @@ function splitHost<M>(
   root: HTMLElement,
   sink: Sink<M>,
   options: SceneOptions,
-  initial: Split<M>,
+  initial: SplitContent<M>,
   changed?: (traits: SceneTraits) => void,
   parent?: SceneTraits,
 ) {
   let scene = initial
+  const pair = initial.kind === 'sidebarSplit'
   const panes = {
-    sidebar: pageHost(sink, options, fullPage),
+    sidebar: pair ? undefined : pageHost(sink, options, fullPage),
     content: pageHost(sink, options, fullPage),
     detail: pageHost(sink, options, fullPage),
+  }
+  const current = (s: SplitContent<M>): Column =>
+    s.kind === 'split' ? s.current : s.showDetail ? 'detail' : 'content'
+  const detail = (small: boolean) =>
+    scene.kind === 'sidebarSplit' && small ? withBack(scene.detail, scene) : scene.detail
+  let wasStacked: boolean | undefined
+  let returnFocus: HTMLElement | undefined
+  const focusMaterial = () => {
+    if (scene.kind === 'sidebarSplit')
+      root.toggleAttribute('data-sl-window-inactive', !(scene.active ?? document.hasFocus()))
+  }
+  if (pair) {
+    root.setAttribute('data-sl-sidebar-split', '')
+    window.addEventListener('focus', focusMaterial)
+    window.addEventListener('blur', focusMaterial)
   }
   const layout = (traits: SceneTraits) => {
     const collapsed = traits.layout === 'stack'
     panes.detail.axis(traits.axis, collapsed)
     panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
-    panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+    panes.sidebar?.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+    if (pair && wasStacked !== undefined && collapsed !== wasStacked) panes.detail.update(detail(collapsed))
+    wasStacked = collapsed
     changed?.(traits)
   }
   const split = new NavigationSplitView(
@@ -902,18 +934,25 @@ function splitHost<M>(
       ...options,
       externalBack: true,
       root,
-      current: initial.current,
-      sidebar: initial.showSidebar,
-      panes: { sidebar: panes.sidebar.el, content: panes.content.el, detail: panes.detail.el },
+      current: current(initial),
+      sidebar: initial.kind === 'split' && initial.showSidebar,
+      panes: {
+        ...(panes.sidebar ? { sidebar: panes.sidebar.el } : {}),
+        content: panes.content.el,
+        detail: panes.detail.el,
+      },
       dismissLabel: options.dismissLabel ?? 'Скрыть боковую панель',
       onBack: () => sink({ action: scene.back }),
-      onDismissSidebar: () => sink({ action: scene.dismiss }),
+      onDismissSidebar: () => {
+        if (scene.kind === 'split') sink({ action: scene.dismiss })
+      },
       onChange: layout,
     },
     parent,
   )
   layout(split.traits)
   return {
+    kind: initial.kind,
     get canGoBack() {
       return split.canGoBack
     },
@@ -921,14 +960,46 @@ function splitHost<M>(
     refresh: () => split.refresh(),
     swapSide: () => split.swapSide(),
     layout: (traits: SceneTraits) => split.updateFromParent(traits),
-    update(next: Split<M>) {
+    update(next: SplitContent<M>) {
+      const changed = pair && split.stacked && current(next) !== current(scene)
+      if (changed && next.kind === 'sidebarSplit' && next.showDetail) {
+        const origin = document.activeElement
+        returnFocus =
+          origin instanceof HTMLElement && panes.content.el.contains(origin) ? origin : undefined
+      }
       scene = next
-      split.select(next.current, next.showSidebar)
-      for (const column of ['sidebar', 'content', 'detail'] as const) panes[column].update(next[column])
+      split.select(current(next), next.kind === 'split' && next.showSidebar)
+      if (next.kind === 'split') {
+        panes.sidebar!.update(next.sidebar)
+        panes.content.update(next.content)
+      } else {
+        focusMaterial()
+        root.toggleAttribute('data-sl-windowed', !!next.windowed)
+        const width = next.sidebarWidth
+        const size =
+          width && Number.isFinite(width) && width > 0 ? Math.min(65535, Math.trunc(width)) + 'px' : ''
+        if (root.style.getPropertyValue('--sl-pair-width') !== size)
+          root.style.setProperty('--sl-pair-width', size)
+        panes.content.update(next.sidebar)
+      }
+      panes.detail.update(detail(split.stacked))
+      if (changed && current(next) === 'content') {
+        if (returnFocus?.isConnected && returnFocus.matches('a,button'))
+          returnFocus.focus({ preventScroll: true })
+        returnFocus = undefined
+      }
     },
     dispose() {
+      if (pair) {
+        window.removeEventListener('focus', focusMaterial)
+        window.removeEventListener('blur', focusMaterial)
+        root.removeAttribute('data-sl-windowed')
+        root.removeAttribute('data-sl-window-inactive')
+        root.removeAttribute('data-sl-sidebar-split')
+        root.style.removeProperty('--sl-pair-width')
+      }
       split.dispose()
-      for (const pane of Object.values(panes)) pane.dispose()
+      for (const pane of Object.values(panes)) pane?.dispose()
     },
   }
 }
@@ -953,8 +1024,12 @@ function tabPanel<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
         stack?.axis(next.axis)
       }
     },
-    update(next: Stack<M> | Split<M>) {
-      if (next.kind === 'split') {
+    update(next: Stack<M> | SplitContent<M>) {
+      if (next.kind !== 'stack') {
+        if (split && split.kind !== next.kind) {
+          split.dispose()
+          split = undefined
+        }
         stack?.dispose()
         stack = undefined
         split ??= splitHost(root, sink, options, next, undefined, traits)

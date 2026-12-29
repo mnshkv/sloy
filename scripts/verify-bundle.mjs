@@ -77,6 +77,7 @@ function checkSDK(dir) {
     'crates/sloy/src/accessory.rs',
     'crates/sloy/src/calendar.rs',
     'crates/sloy/src/color_panel.rs',
+    'crates/sloy/src/sidebar_split.rs',
     'crates/sloy/src/lazy/anchor.rs',
     'crates/sloy/src/growing_editor.rs',
     'crates/sloy/src/rich_text.rs',

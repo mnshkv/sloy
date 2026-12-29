@@ -98,6 +98,7 @@ export function scan(root, profile) {
       'accessory',
       'calendar',
       'color_panel',
+      'sidebar_split',
       'multi_selection',
       'lazy/anchor',
       'growing_editor',

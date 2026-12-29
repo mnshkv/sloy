@@ -1,0 +1,193 @@
+import { expect, test, phone, duo, action, gesture, openRuntime } from './ui-fixtures'
+import type { Page } from '@playwright/test'
+import type { SidebarSplit, Split, Scene, UiEvent } from '@sloy/ui'
+
+test.use({ ...phone, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+test.beforeEach(async ({ page }) => {
+  await page.addStyleTag({ url: './themes.css' })
+})
+async function mount(page: Page) {
+  return page.evaluateHandle(async entry => {
+    const { createScene }: typeof import('@sloy/ui') = await import(entry)
+    const events: UiEvent<string>[] = []
+    const host = createScene<string>(document.querySelector('main')!, e => events.push(e), {
+      externalBack: true,
+    })
+    const initial: SidebarSplit<string> = {
+      kind: 'sidebarSplit',
+      back: 'close',
+      backLabel: 'All albums',
+      sidebar: {
+        title: 'Albums',
+        sidebarStyle: 'standard',
+        body: {
+          kind: 'column',
+          children: [
+            { kind: 'sidebarRow', title: 'Trips', symbol: { icon: 'star' }, on: 'open' },
+            ...Array.from({ length: 35 }, (_, i) => ({ kind: 'infoRow' as const, title: 'Album ' + i })),
+          ],
+        },
+      },
+      detail: { title: 'Trips', body: { kind: 'field', label: 'Where', value: 'Bolzano', on: 'edit' } },
+    }
+    function draw(
+      next: Partial<SidebarSplit<string>> = {},
+      container: 'root' | 'tab' | 'drawer' | 'home' = 'root',
+    ) {
+      const pair: SidebarSplit<string> = { ...initial, ...next }
+      const triple: Split<string> = {
+        kind: 'split',
+        sidebar: pair.sidebar,
+        detail: pair.detail,
+        current: 'content',
+        showSidebar: true,
+        dismiss: 'dismiss',
+        back: 'back',
+        content: { title: 'Library', body: { kind: 'button', text: 'Library', on: 'library' } },
+      }
+      const frame: Scene<string> =
+        container === 'home'
+          ? { kind: 'page', title: 'Home', body: { kind: 'text', text: 'Welcome' } }
+          : container === 'root'
+            ? pair
+            : {
+                kind: 'tabs',
+                selected: 'photos',
+                items: [{ label: 'Photos', symbol: { icon: 'star' }, id: 'photos', on: 'tab' }],
+                content: container === 'tab' ? pair : triple,
+              }
+      host.update({ kind: 'themed', theme: { name: 'hig', kitColors: true }, base: frame })
+    }
+    draw()
+    return { host, draw, events, initial }
+  }, './index.js')
+}
+test('compact sidebar is the root, detail alone gets Back, swipe and an up-to-date payload', async ({
+  page,
+}) => {
+  const h = await mount(page)
+  const root = page.locator('main')
+  await expect(root.locator('.sl-pane')).toHaveCount(2)
+  await expect(root.locator('.sl-scrim')).toHaveCount(0)
+  expect(await h.evaluate(s => s.host.handleBack())).toBe('unhandled')
+  const open = action(page, 'Trips')
+  await open.press('Enter')
+  await h.evaluate(s => s.draw({ showDetail: true }))
+  const close = action(page, 'All albums')
+  await expect(close).toBeVisible()
+  await expect(open).toHaveCount(0)
+  await close.tap()
+  await h.evaluate(s => s.draw())
+  await expect(open).toBeFocused()
+  await gesture(page.locator('[data-column=content]'), 248)
+  expect(await h.evaluate(s => s.events)).toEqual([{ action: 'open' }, { action: 'close' }])
+  await h.evaluate(s => s.draw({ showDetail: true, back: 'updated' }))
+  await gesture(page.locator('[data-column=detail]'), 240)
+  await expect.poll(() => h.evaluate(s => s.events.at(-1))).toEqual({ action: 'updated' })
+  expect(await h.evaluate(s => s.host.handleBack())).toBe('handled')
+  expect(await h.evaluate(s => s.events.length)).toBe(4)
+  await h.evaluate(s =>
+    s.draw({
+      showDetail: true,
+      detail: {
+        ...s.initial.detail,
+        toolbar: [{ placement: 'navigation', symbol: '×', label: 'Finish', on: 'finish' }],
+      },
+    }),
+  )
+  await expect(close).toHaveCount(0)
+  await action(page, 'Finish').tap()
+  expect(await h.evaluate(s => s.events.at(-1))).toEqual({ action: 'finish' })
+})
+test('the two-column frame retains live input, selection and independent sidebar scroll through a fold', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 400 })
+  const h = await mount(page)
+  await h.evaluate(s => s.draw({ showDetail: true, windowed: true, active: true }))
+  const root = page.locator('main')
+  const leading = page.locator('[data-column=content]')
+  const detail = page.locator('[data-column=detail]')
+  await expect(leading).toHaveCSS('width', '320px')
+  await expect(detail).toHaveCSS('width', '400px')
+  await expect(root).toHaveCSS('border-radius', '34px')
+  await expect(leading).toHaveCSS('background-color', 'rgb(219, 219, 220)')
+  await expect(action(page, 'All albums')).toHaveCount(0)
+  expect(await h.evaluate(s => s.host.handleBack())).toBe('unhandled')
+  const list = leading.locator('.sl-page-scroll')
+  await list.evaluate(e => (e.scrollTop = 180))
+  const field = page.getByRole('textbox', { name: 'Where' })
+  await field.focus()
+  const before = await field.evaluateHandle(el => {
+    ;(el as HTMLInputElement).setSelectionRange(1, 5)
+    return el
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(root).toHaveAttribute('data-layout', 'stack')
+  await expect(action(page, 'All albums')).toBeVisible()
+  await expect(field).toBeFocused()
+  await page.setViewportSize({ width: 1120, height: 740 })
+  await expect(root).toHaveAttribute('data-layout', 'columns')
+  await expect(action(page, 'All albums')).toHaveCount(0)
+  await expect(field).toBeFocused()
+  expect(
+    await before.evaluate(el => [
+      el === document.activeElement,
+      (el as HTMLInputElement).selectionStart,
+      (el as HTMLInputElement).selectionEnd,
+    ]),
+  ).toEqual([true, 1, 5])
+  expect(await list.evaluate(e => e.scrollTop)).toBe(180)
+  await h.evaluate(s => s.draw({ showDetail: true, sidebarWidth: 355, active: false }))
+  await expect(leading).toHaveCSS('width', '355px')
+  await expect(leading).toHaveCSS('background-color', 'rgb(238, 239, 240)')
+  await expect(root).toHaveCSS('border-radius', '0px')
+  await h.evaluate(s => s.draw({ sidebarWidth: 800 }))
+  await expect(leading).toHaveCSS('width', '560px')
+  await h.evaluate(s => s.draw({}, 'home'))
+  await expect(root).not.toHaveAttribute('data-sl-sidebar-split', '')
+  await expect(root).not.toHaveAttribute('data-sl-window-inactive', '')
+  expect(await root.evaluate(el => el.style.getPropertyValue('--sl-pair-width'))).toBe('')
+  expect(await h.evaluate(s => s.events)).toEqual([])
+})
+test('a retained tab can change between a paired and three-column split without leaving a back route', async ({
+  page,
+}) => {
+  const h = await mount(page)
+  await h.evaluate(s => s.draw({ showDetail: true }, 'tab'))
+  await expect(action(page, 'All albums')).toBeVisible()
+  expect(await h.evaluate(s => s.host.handleBack())).toBe('handled')
+  await h.evaluate(s => s.draw({}, 'drawer'))
+  await expect(page.locator('.sl-pane')).toHaveCount(3)
+  await expect(page.locator('[data-sl-sidebar-split]')).toHaveCount(0)
+  await action(page, 'Library').tap()
+  await h.evaluate(s => s.draw({}, 'tab'))
+  await expect(page.locator('.sl-pane')).toHaveCount(2)
+  expect(await h.evaluate(s => s.host.handleBack())).toBe('unhandled')
+  expect(await h.evaluate(s => s.events)).toEqual([{ action: 'close' }, { action: 'library' }])
+})
+test.describe('Duo', () => {
+  test.use({ ...duo, viewport: duo.screen })
+  test('the paired route owns one navigation command on either physical edge', async ({ page }) => {
+    await page.evaluate(() => Object.defineProperty(window, 'screenX', { value: 0, configurable: true }))
+    const h = await mount(page)
+    await h.evaluate(s => s.draw({ showDetail: true }))
+    const rail = page.locator('[data-column=detail] .sl-toolbar[aria-orientation=vertical]')
+    const close = action(rail, 'All albums')
+    await expect(close).toHaveCount(1)
+    await expect(close).toBeVisible()
+    expect((await close.boundingBox())!.x).toBeGreaterThan(350)
+    // The outer display has no sibling. Move to an actual paired viewport.
+    await h.evaluate(s => s.host.swapSide())
+    await expect(page.locator('html')).not.toHaveAttribute('data-sl-window-side', /.+/)
+    await page.setViewportSize({ width: 469, height: 669 })
+    await expect(page.locator('html')).toHaveAttribute('data-sl-window-side', 'left')
+    await expect.poll(async () => (await close.boundingBox())!.x).toBeLessThan(50)
+    await h.evaluate(s => s.host.swapSide())
+    await expect(page.locator('html')).toHaveAttribute('data-sl-window-side', 'right')
+    await expect.poll(async () => (await close.boundingBox())!.x).toBeGreaterThan(350)
+    await close.tap()
+    expect(await h.evaluate(s => s.events)).toEqual([{ action: 'close' }])
+  })
+})

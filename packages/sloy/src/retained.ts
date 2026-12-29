@@ -159,7 +159,7 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
   else if (scene.kind === 'stack') for (const layer of scene.pages) page(layer.page)
   else {
     page(scene.sidebar)
-    page(scene.content)
+    if (scene.kind === 'split') page(scene.content)
     page(scene.detail)
   }
   return next

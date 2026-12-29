@@ -441,6 +441,8 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             #[cfg(feature = "stack")]
             Scene::Stack(stack) => self.stack(stack),
             #[cfg(feature = "extended-ui")]
+            Scene::SidebarSplit(pair) => self.page(pair.current()),
+            #[cfg(feature = "extended-ui")]
             Scene::Split(split) => self.page(match split.current {
                 crate::Column::Sidebar => &split.sidebar,
                 crate::Column::Content => &split.content,
@@ -459,6 +461,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 match &tabs.content {
                     crate::TabContent::Page(page) => self.page(page),
                     crate::TabContent::Stack(stack) => self.stack(stack),
+                    crate::TabContent::SidebarSplit(pair) => self.page(pair.current()),
                     crate::TabContent::Split(split) => self.page(match split.current {
                         crate::Column::Sidebar => &split.sidebar,
                         crate::Column::Content => &split.content,

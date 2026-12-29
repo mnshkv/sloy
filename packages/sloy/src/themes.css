@@ -198,7 +198,28 @@
     height: 8px;
     border-color: var(--sl-tertiary-label);
   }
-  .sl-split:not([data-layout='stack']) [data-column='sidebar'] {
+  /* Window with Sidebar. This is the flat sRGB composite of the active
+     and inactive BG layers over a light window. Preserve the dark theme
+     and use opaque system surfaces for high contrast. */
+  .sl-split[data-sl-sidebar-split]:not([data-layout='stack']) {
+    & > .sl-pane[data-column='content'] {
+      background: light-dark(#dbdbdc, var(--sl-soft));
+    }
+    &[data-sl-window-inactive] > .sl-pane[data-column='content'] {
+      background: light-dark(#eeeff0, var(--sl-soft));
+    }
+    & > .sl-pane[data-column='detail'] {
+      background: var(--sl-panel);
+    }
+    @media (prefers-contrast: more), (forced-colors: active) {
+      &[data-sl-sidebar-split] > .sl-pane[data-column='content'] {
+        background: var(--sl-soft);
+        border-inline-end: 1px solid var(--sl-line);
+      }
+    }
+  }
+  .sl-split:not([data-layout='stack'])
+    :is([data-column='sidebar'], [data-sl-sidebar-split] > [data-column='content']) {
     & .sl-form-section > h2 {
       padding: 21px 12px 11px;
       font-weight: 400;

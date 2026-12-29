@@ -1,6 +1,6 @@
 import { h } from './dom.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
-import type { Stack, Page, Split } from './scene.js'
+import type { Stack, Page, SplitContent } from './scene.js'
 import type { SceneTraits } from './viewport.js'
 import { colorVariables, type ColorRole } from './roles.js'
 import { glassElement, patchGlass, type Glass } from './glass.js'
@@ -35,7 +35,7 @@ export type Tabs<M> = {
   selected: string
   label?: string
   items: readonly Tab<M>[]
-  content: Stack<M> | Split<M> | ({ kind: 'page' } & Page<M>)
+  content: Stack<M> | SplitContent<M> | ({ kind: 'page' } & Page<M>)
   bottomBar?: TabBar
   minimized?: boolean
   minimizeBehavior?: TabBarMinimizeBehavior
@@ -44,7 +44,7 @@ export type Tabs<M> = {
 }
 type Sink<M> = (event: UiEvent<M>) => void
 type Panel<M> = BackTarget & {
-  update(model: Stack<M> | Split<M>): void
+  update(model: Stack<M> | SplitContent<M>): void
   layout(value: SceneTraits): void
   suspend(): void
   dispose(): void

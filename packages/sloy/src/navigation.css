@@ -44,6 +44,14 @@
 .sl-split[data-layout='split'] {
   grid-template-columns: 0px var(--sl-split-size) minmax(0, 1fr);
 }
+/* Two real pages. The leading column uses the content lane so compact
+   Back and the moving detail share the standard split transition. */
+.sl-split[data-sl-sidebar-split]:not([data-layout='stack'], [data-expanded]) {
+  grid-template-columns: 0 min(var(--sl-pair-width, 320px), 50%) minmax(0, 1fr);
+}
+.sl-split[data-sl-windowed]:not([data-layout='stack']) {
+  border-radius: var(--sl-surface-radius, 34px);
+}
 .sl-split[data-expanded] {
   grid-template-columns: 0px 0px minmax(0, 1fr);
 }

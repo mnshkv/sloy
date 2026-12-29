@@ -1792,6 +1792,8 @@ pub enum TabContent<M> {
     Stack(Stack<M>),
     #[cfg(feature = "extended-ui")]
     Split(Box<Split<M>>),
+    #[cfg(feature = "extended-ui")]
+    SidebarSplit(Box<crate::SidebarSplit<M>>),
 }
 #[cfg(feature = "extended-ui")]
 impl<M> From<Split<M>> for TabContent<M> {
@@ -2231,6 +2233,8 @@ pub enum Scene<M> {
     Stack(Stack<M>),
     #[cfg(feature = "extended-ui")]
     Split(Box<Split<M>>),
+    #[cfg(feature = "extended-ui")]
+    SidebarSplit(Box<crate::SidebarSplit<M>>),
     #[cfg(feature = "extended-ui")]
     Tabs(Box<Tabs<M>>),
     #[cfg(feature = "extended-ui")]
