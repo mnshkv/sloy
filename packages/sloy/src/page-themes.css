@@ -61,6 +61,10 @@
    prioritizes small-label contrast. Keep system and author overrides. */
 @media not ((prefers-contrast: more) or (forced-colors: active)) {
   [data-sl-theme='hig'][data-sl-kit-colors] {
+    --sl-menu-heading: light-dark(#bfbfbf, #404040);
+    --sl-menu-disabled: light-dark(#bfbfbf, #404040);
+    --sl-menu-disabled-hint: light-dark(#d9d9d9, #262626);
+    --sl-menu-disabled-opacity: 1;
     --sl-on-accent: #fff;
     --sl-on-danger: #fff;
     --sl-action: var(--sl-accent);

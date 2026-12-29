@@ -5,7 +5,16 @@ import { menu, type Anchor, type Surface } from './surfaces.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import { activeScope, checkShortcut, runShortcut, shortcutText, type Shortcut } from './shortcuts.js'
 
+import type { RowLabel } from './list-row.js'
+export type MenuStyle = {
+  subtitle?: string
+  section?: string
+  path?: readonly Pick<RowLabel, 'title' | 'symbol' | 'subtitle'>[]
+  expanded?: boolean
+  control?: boolean
+}
 export type MenuAction<M> = {
+  menuStyle?: MenuStyle
   id?: string
   shortcut?: Shortcut
   label: string
@@ -31,6 +40,8 @@ function validate<M>(label: string, items: readonly MenuAction<M>[], contextual:
   if (contextual && !label.trim()) throw new TypeError('An action group requires a label')
   let ids: Set<string> | undefined
   for (const item of items) {
+    if (item.menuStyle?.path?.some(part => !part.title.trim()))
+      throw new TypeError('A submenu requires a label')
     if (contextual || item.id !== undefined) {
       const id = checkAction(item)
       if (ids?.has(id)) throw new TypeError('Duplicate action ID: ' + id)
@@ -39,6 +50,29 @@ function validate<M>(label: string, items: readonly MenuAction<M>[], contextual:
   }
 }
 
+function symbolChanged(a?: SymbolContent, b?: SymbolContent) {
+  return (
+    a !== b && (typeof a !== 'object' || typeof b !== 'object' || a.icon !== b.icon || a.asset !== b.asset)
+  )
+}
+function menuStyleChanged(a?: MenuStyle, b?: MenuStyle) {
+  return (
+    a !== b &&
+    (a?.section !== b?.section ||
+      a?.subtitle !== b?.subtitle ||
+      a?.control !== b?.control ||
+      a?.expanded !== b?.expanded ||
+      a?.path?.length !== b?.path?.length ||
+      !!a?.path?.some((part, i) => {
+        const next = b!.path![i]
+        return (
+          part.title !== next.title ||
+          part.subtitle !== next.subtitle ||
+          symbolChanged(part.symbol, next.symbol)
+        )
+      }))
+  )
+}
 /** Never compare the opaque event payload. A retained command can change its
  * binding while a menu or swipe tray is visible. */
 export function presentationChanged<M>(old: MenuAction<M>, item: MenuAction<M>) {
@@ -51,11 +85,8 @@ export function presentationChanged<M>(old: MenuAction<M>, item: MenuAction<M>) 
     old.shortcut?.key !== item.shortcut?.key ||
     old.shortcut?.shift !== item.shortcut?.shift ||
     old.shortcut?.alt !== item.shortcut?.alt ||
-    (old.symbol !== item.symbol &&
-      (typeof old.symbol !== 'object' ||
-        typeof item.symbol !== 'object' ||
-        old.symbol.icon !== item.symbol.icon ||
-        old.symbol.asset !== item.symbol.asset))
+    symbolChanged(old.symbol, item.symbol) ||
+    menuStyleChanged(old.menuStyle, item.menuStyle)
   )
 }
 
@@ -89,11 +120,25 @@ export function menuButton<M>(
     const owner = new MutationObserver(() => {
       if (!visibleTrigger(el)) open?.close()
     })
+    const symbol = (mark?: SymbolContent) => {
+      if (!mark) return
+      const icon = h('span', { class: 'sl-menu-symbol', 'aria-hidden': true })
+      setSymbol(icon, mark, icons)
+      return icon
+    }
     const choices = items.map((item, index) => {
-      const icon = item.symbol ? h('span', { class: 'sl-menu-symbol', 'aria-hidden': true }) : undefined
-      if (icon && item.symbol) setSymbol(icon, item.symbol, icons)
+      const style = item.menuStyle
       return {
-        icon,
+        icon: symbol(item.symbol),
+        subtitle: style?.subtitle,
+        expanded: style?.expanded,
+        section: style?.section,
+        control: style?.control,
+        path: style?.path?.map(part => ({
+          text: part.title,
+          subtitle: part.subtitle,
+          icon: symbol(part.symbol),
+        })),
         text: item.label,
         actionId: item.id,
         shortcut: item.shortcut,
@@ -132,7 +177,11 @@ export function menuButton<M>(
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     show()
-    const choices = open?.el.querySelectorAll<HTMLButtonElement>('.sl-menu > button:enabled')
+    const choices =
+      open &&
+      Array.from(open.el.querySelectorAll<HTMLButtonElement>('.sl-menu button:enabled')).filter(
+        entry => !entry.closest('[hidden]'),
+      )
     if (choices?.length) choices[event.key === 'ArrowUp' ? choices.length - 1 : 0].focus()
   }
   return {

@@ -156,21 +156,53 @@
     font-size: 1.0625rem;
     line-height: 1.25rem;
     letter-spacing: -0.43px;
-    gap: 8px;
+    gap: 6px;
     padding-block: 10px;
     padding-inline: 6px 8px;
     border-radius: 20px;
+  }
+  .sl-menu[data-sl-control-size='small'] button {
+    min-height: max(40px, calc(var(--sl-control-height) - 4px));
+  }
+  .sl-menu-section {
+    padding: 4px 8px 10px;
+    font-size: 0.8125rem;
+    line-height: 0.9375rem;
+    letter-spacing: -0.08px;
+    color: var(--sl-menu-heading, var(--sl-vibrant-secondary));
+  }
+  .sl-menu [data-sl-selection] > button:not([aria-checked='true']),
+  .sl-menu[data-sl-selection] > button:not([aria-checked='true']) {
+    padding-inline-start: 36px;
+  }
+  .sl-menu button:disabled {
+    opacity: var(--sl-menu-disabled-opacity, 0.5);
+    color: var(--sl-menu-disabled, inherit);
+    & small {
+      color: var(--sl-menu-disabled-hint, var(--sl-vibrant-secondary));
+    }
+  }
+  .sl-menu > button[aria-expanded='true'],
+  .sl-menu .sl-submenu > button[aria-expanded='true'] {
+    border-radius: 100px;
   }
   .sl-menu-symbol,
   .sl-menu button > .sl-icon {
     flex: none;
     width: 28px;
+    margin-inline-end: 2px;
     display: grid;
     place-items: center;
     letter-spacing: 0;
   }
+  .sl-menu-symbol > .sl-icon,
   .sl-menu button > .sl-icon {
-    padding-inline: 3px;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .sl-menu button > .sl-icon {
+    width: 28px;
+    padding-inline: 4px;
   }
   .sl-menu .sl-mark {
     order: -1;
@@ -178,7 +210,7 @@
     width: 24px;
     font-weight: 590;
     text-align: center;
-    color: inherit;
+    color: var(--sl-vibrant);
   }
   .sl-menu small {
     color: var(--sl-vibrant-secondary);
@@ -186,12 +218,31 @@
     font-size: 0.9375rem;
     letter-spacing: normal;
     overflow-wrap: anywhere;
-    min-width: 0;
     max-width: 45%;
+    min-width: min(29px, 45%);
+    text-align: end;
   }
   .sl-menu hr {
     background: light-dark(#e6e6e6, #1a1a1a);
-    margin-inline: 0;
+    margin: 10px 8px;
+  }
+  .sl-menu .sl-menu-controls {
+    margin-inline: -6px;
+    & > button {
+      border-radius: 20px;
+      min-height: max(56px, var(--sl-control-height));
+      padding: 6px 4px 5px;
+      gap: 5px;
+      font-weight: 510;
+      font-size: 0.75rem;
+      letter-spacing: 0;
+      line-height: 1.125rem;
+      & .sl-menu-symbol {
+        margin: 0;
+        height: 1.375rem;
+        font-size: 1.125rem;
+      }
+    }
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     .sl-bar-group,

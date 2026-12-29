@@ -320,6 +320,31 @@ fn routes(pinned: bool) -> Page<&'static str> {
 
 Используйте стабильный ключ строки и уникальные в группе непустые идентификаторы команд. Меняйте подпись при переводе, сохраняя идентификатор. [Полный пример с подтверждением и тестом](../templates/app/actions.md) в проекте с `Application` лежит в `docs/actions.md`.
 
+### Разделы и подменю
+
+В полном профиле `MenuStyle` задаёт представление обычной команды. `ActionItem::menu_style` работает в контекстном меню и сохраняется при вызове `.menu_item()`. Для отдельного пункта доступен `MenuAction::menu_style`. Пользователь выбирает команду в меню или вызывает её с клавиатуры, а модель получает одно действие с тем же идентификатором.
+
+```rust
+use sloy::prelude::*;
+
+fn sort_menu(by_date: bool) -> View<&'static str> {
+    let order = MenuStyle::new().submenu(RowLabel::new("Порядок").symbol(Icon::Sort));
+    View::menu("Параметры", [
+        ActionItem::new("pin", "Закрепить", "pin").symbol(Icon::Pin)
+            .menu_style(MenuStyle::new().control_group()).menu_item(),
+        ActionItem::new("share", "Поделиться", "share").symbol(Icon::Share)
+            .menu_style(MenuStyle::new().control_group()).menu_item(),
+        MenuAction::new("По дате", "date").selected(by_date)
+            .menu_style(order.clone().section("Сортировка").subtitle("Сначала новые")),
+        MenuAction::new("По названию", "title").selected(!by_date).menu_style(order),
+    ]).control_size(ControlSize::Small)
+}
+```
+
+Соседние команды с одинаковым путём объединяются. Повторите `.submenu(...)` для каждого уровня. Укажите `.initially_expanded(true)` на одной команде, чтобы при открытии восстановить путь до неё. Это сохраняет запрет на выбор отключённых действий. Стрелка в сторону чтения открывает уровень. Обратная стрелка, Escape или системная кнопка «Назад» возвращают на уровень выше. `.separator()` добавляет разделитель без заголовка. Обычные строки HIG имеют высоту от 44 точек, компактные через `ControlSize::Small` от 40. Длинные названия переносятся.
+
+Чтобы разместить превью и меню раздельно, добавьте `.alignment(MenuAlignment::Leading)` или `Trailing` к `MenuPanel::new().preview(view)`. В широком окне команды займут место сбоку от превью, в узком — под ним. Оба блока остаются внутри одного модального окна.
+
 ### Кнопка и отмена
 
 У команды `ActionItem` есть метод `.button()` для обычной кнопки с подписью и необязательным значком. Идентификатор, состояние выбора, запрет нажатия и клавиши сохраняются. Сочетание действует при фокусе на кнопке. Свайп относится к строке.
@@ -656,10 +681,12 @@ pub fn inbox() -> Tabs<String> {
 ```rust
 use sloy::prelude::*;
 
-let rows = ["Анна", "Артём", "Борис", "Вера"];
-let contacts: View<_> = View::windowed_list("", 52, rows.into_iter().enumerate()
-    .map(|(id, name)| View::button(name, id).key(id)))
-    .section_index("Имена", [("А", 0), ("Б", 2), ("В", 3)]);
+fn contacts() -> View<usize> {
+    let rows = ["Анна", "Артём", "Борис", "Вера"];
+    View::windowed_list("", 52, rows.into_iter().enumerate()
+        .map(|(id, name)| View::button(name, id).key(id)))
+        .section_index("Имена", [("А", 0), ("Б", 2), ("В", 3)])
+}
 ```
 
 Переход работает при касании, при движении пальца и с клавиатуры. Можно нажать первую букву, стрелки, `Home` или `End`. Скринридер получает один регулятор с текущей меткой. При недостатке высоты визуальный ряд сокращается, все метки остаются доступны. Пустой набор скрывает указатель.

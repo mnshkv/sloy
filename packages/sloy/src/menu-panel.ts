@@ -4,6 +4,7 @@ import { activeScope } from './shortcuts.js'
 import type { UiEvent, View } from './view.js'
 
 export type MenuPanel<M> = {
+  alignment?: 'leading' | 'trailing'
   preview?: View<M>
   accessory?: View<M>
 }
@@ -89,6 +90,11 @@ export function mountMenuPanel<M>(
   }
   const update = (panel: MenuPanel<M>) => {
     if (disposed) return
+    const alignment = panel.preview ? panel.alignment : undefined
+    if (alignment !== el.dataset.alignment) {
+      if (alignment) el.dataset.alignment = alignment
+      else delete el.dataset.alignment
+    }
     preview.hidden = !panel.preview
     if (panel.preview) (before ??= mount(preview, () => {})).update(panel.preview)
     else {

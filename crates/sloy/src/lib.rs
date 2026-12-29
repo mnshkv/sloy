@@ -80,10 +80,10 @@ pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
         ActionItem, BottomToolbar, CheckState, ControlLabel, EmptyStateStyle, FieldPurpose,
-        FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection,
-        PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle,
-        SubmitLabel, SwipeEdge, TabBar, TextCapitalization, TextReplacement, TextRun,
-        TitleDisplayMode,
+        FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark, MenuAlignment, MenuPanel,
+        MenuStyle, MultiSelection, PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut,
+        SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge, TabBar, TextCapitalization,
+        TextReplacement, TextRun, TitleDisplayMode,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -194,7 +194,7 @@ pub fn from_json<T: DeserializeOwned>(text: &str) -> Result<T, String> {
 }
 
 #[cfg(feature = "extended-ui")]
-pub use actions::{ActionItem, MenuPanel, Shortcut, SwipeEdge};
+pub use actions::{ActionItem, MenuAlignment, MenuPanel, MenuStyle, Shortcut, SwipeEdge};
 pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,

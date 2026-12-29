@@ -445,6 +445,7 @@ impl<M> View<M> {
                 items: items
                     .into_iter()
                     .map(|item| crate::MenuAction {
+                        menu_style: item.menu_style,
                         id: item.id,
                         shortcut: item.shortcut,
                         label: item.label,
@@ -486,6 +487,7 @@ impl<M> View<M> {
                 items: items.into_iter().map(|item| item.map(&mut *f)).collect(),
                 panel: panel.map(|slots| {
                     Box::new(crate::MenuPanel {
+                        alignment: slots.alignment,
                         preview: slots.preview.map(|view| view.map_with(f)),
                         accessory: slots.accessory.map(|view| view.map_with(f)),
                     })

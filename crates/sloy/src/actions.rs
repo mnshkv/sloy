@@ -1,6 +1,77 @@
 //! An action describes one model event, regardless of how a user invokes it.
-use crate::{MenuAction, Placement, Symbol, ToolbarItem, View};
+use crate::{MenuAction, Placement, RowLabel, Symbol, ToolbarItem, View};
 use serde::Serialize;
+
+/// How one command appears in a menu. A command still has one action ID
+/// and one event across the menu, swipe tray and keyboard.
+///
+/// ```
+/// use sloy::prelude::*;
+/// let order = MenuStyle::new().submenu(RowLabel::new("Sort").symbol(Icon::Sort));
+/// let menu = View::menu("More", [
+///     MenuAction::new("Title", 1).selected(true).menu_style(order.clone()),
+///     MenuAction::new("Date", 2).selected(false).menu_style(order),
+/// ]);
+/// ```
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct MenuStyle {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subtitle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<RowLabel>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expanded: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub control: bool,
+}
+impl MenuStyle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Secondary description below this command's primary label.
+    pub fn subtitle(mut self, text: impl Into<String>) -> Self {
+        self.subtitle = text.into();
+        self
+    }
+    /// Begin a new group before this command, with a localized heading.
+    pub fn section(mut self, title: impl Into<String>) -> Self {
+        self.section = Some(title.into());
+        self
+    }
+    /// Begin a new group without a heading.
+    pub fn separator(self) -> Self {
+        self.section("")
+    }
+    /// Adjacent commands with matching paths share their parent buttons.
+    /// Repeat from the outermost to the innermost submenu. The row's
+    /// title, subtitle and decorative symbol describe the parent.
+    pub fn submenu(mut self, label: impl Into<RowLabel>) -> Self {
+        self.path.push(label.into());
+        self
+    }
+    /// Open the first marked path when presenting the menu. The user can
+    /// still navigate back. Expansion never enables a disabled command.
+    pub fn initially_expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
+    }
+    /// Group consecutive commands in a horizontal row of controls.
+    pub fn control_group(mut self) -> Self {
+        self.control = true;
+        self
+    }
+}
+
+/// The menu aligns with the leading or trailing edge of its preview. It
+/// moves beside the preview when both fit in a wide window.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MenuAlignment {
+    Leading,
+    Trailing,
+}
 
 wire_enum! {
     /// The logical edge exposed by the gesture, mirrored in right-to-left layouts.
@@ -60,6 +131,8 @@ pub struct ActionItem<M> {
     pub id: String,
     pub label: String,
     pub on: M,
+    #[serde(rename = "menuStyle", skip_serializing_if = "Option::is_none")]
+    pub menu_style: Option<Box<MenuStyle>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbol: Option<Symbol>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,6 +153,7 @@ impl<M> ActionItem<M> {
             id: id.into(),
             label: label.into(),
             on,
+            menu_style: None,
             symbol: None,
             selected: None,
             disabled: false,
@@ -132,10 +206,17 @@ impl<M> ActionItem<M> {
         Box::new(self)
     }
 
+    /// Apply the same presentation in context menus and `menu_item`.
+    pub fn menu_style(mut self, style: MenuStyle) -> Self {
+        self.menu_style = Some(Box::new(style));
+        self
+    }
+
     /// Reuse this command in a standalone View::menu. Keep the binding,
     /// ID, shortcut and state. Swipe edges only apply to decorated rows.
     pub fn menu_item(self) -> MenuAction<M> {
         MenuAction {
+            menu_style: self.menu_style,
             id: Some(self.id),
             label: self.label,
             on: self.on,
@@ -164,6 +245,7 @@ impl<M> ActionItem<M> {
 
     pub(crate) fn map<N>(self, f: impl FnOnce(M) -> N) -> ActionItem<N> {
         ActionItem {
+            menu_style: self.menu_style,
             id: self.id,
             label: self.label,
             on: f(self.on),
@@ -182,6 +264,8 @@ impl<M> ActionItem<M> {
 #[derive(Debug, Serialize)]
 pub struct MenuPanel<M> {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<MenuAlignment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<View<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accessory: Option<View<M>>,
@@ -190,6 +274,7 @@ pub struct MenuPanel<M> {
 impl<M> Default for MenuPanel<M> {
     fn default() -> Self {
         Self {
+            alignment: None,
             preview: None,
             accessory: None,
         }
@@ -199,6 +284,13 @@ impl<M> Default for MenuPanel<M> {
 impl<M> MenuPanel<M> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Use a detached preview and align the commands to a logical edge.
+    /// Omit this setting for the original joined, scrolling panel.
+    pub fn alignment(mut self, alignment: MenuAlignment) -> Self {
+        self.alignment = Some(alignment);
+        self
     }
 
     pub fn preview(mut self, content: View<M>) -> Self {
@@ -446,6 +538,33 @@ mod tests {
         assert!(!app.model().0);
         assert!(app.tap(Target::action("undo")).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn menu_groups_are_presentation_only_and_preserve_action_ids() {
+        let style = MenuStyle::new()
+            .submenu(RowLabel::new("Sort").symbol(Icon::Sort))
+            .submenu("Date")
+            .section("Order")
+            .subtitle("First");
+        let item = ActionItem::new("new", "Newest", 4).menu_style(style);
+        let menu = View::menu("Actions", [item.clone().menu_item()]);
+        let wire = to_value(menu.map(|n| n * 2)).unwrap();
+        let action = &wire["items"][0];
+        assert_eq!(action["on"], 8);
+        assert_eq!(action["id"], "new");
+        assert_eq!(action["menuStyle"]["path"][1]["title"], "Date");
+        let row = View::text("Row").anchored_menu(
+            "id",
+            "Actions",
+            [item],
+            MenuPanel::new()
+                .alignment(MenuAlignment::Trailing)
+                .preview(View::text("Preview")),
+        );
+        let context = to_value(row.map(|n| n * 2)).unwrap();
+        assert_eq!(context["body"]["items"][0], *action);
+        assert_eq!(context["body"]["panel"]["alignment"], "trailing");
     }
 
     #[test]

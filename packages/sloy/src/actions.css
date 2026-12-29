@@ -429,3 +429,64 @@
   min-width: 44px;
   min-height: 44px;
 }
+/* A detached preview shares one modal, one scrollport and one dismissal
+   policy with the menu. Its logical side mirrors with the writing direction. */
+.sl-anchored-menu:has(> .sl-menu-stack > [data-alignment]) {
+  width: min(351px, var(--sl-popup-span, calc(100vw - 20px)));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  &::backdrop {
+    background: rgb(0 0 0 / 23%);
+  }
+  & > .sl-menu-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    &:has(> [data-alignment='trailing']) {
+      align-items: flex-end;
+    }
+    & > .sl-menu-panel {
+      width: 100%;
+      min-width: 0;
+      border-radius: 30px;
+      overflow: clip;
+      background: var(--sl-panel);
+      & > .sl-menu-preview {
+        padding: 0;
+        max-height: min(35dvh, calc(var(--sl-popup-room, 100vh) * 0.35));
+        &:has(+ [hidden]) {
+          border: none;
+        }
+      }
+    }
+    & > .sl-menu {
+      flex: none;
+      width: min(250px, 100%);
+      background: var(--sl-chrome-fill, var(--sl-panel));
+      border-radius: var(--sl-surface-radius, 34px);
+      -webkit-backdrop-filter: blur(var(--sl-chrome-blur, 16px));
+      backdrop-filter: blur(var(--sl-chrome-blur, 16px));
+    }
+  }
+  &[data-sl-wide-menu]:has(.sl-menu:not([hidden])) {
+    width: min(617px, var(--sl-popup-span, calc(100vw - 20px)));
+    & > .sl-menu-stack {
+      flex-direction: row;
+      align-items: flex-start;
+      &:has(> [data-alignment='leading']) {
+        flex-direction: row-reverse;
+      }
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    & > .sl-menu-stack > .sl-menu {
+      background: var(--sl-panel);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}

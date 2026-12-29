@@ -1,7 +1,8 @@
 import { button, h, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
 import { backOwner, type BackResult } from './back.js'
-import { runShortcut, shortcutText, type Shortcut } from './shortcuts.js'
+import { menuContent, type MenuItem } from './menu-content.js'
+export type { MenuItem } from './menu-content.js'
 export type DismissReason = 'button' | 'escape' | 'backdrop' | 'swipe'
 export type DismissGuard = (reason: DismissReason, signal: AbortSignal) => boolean | Promise<boolean>
 export type Surface = {
@@ -303,17 +304,6 @@ export function confirmDiscard(message: string, signal?: AbortSignal) {
   })
 }
 
-export type MenuItem = {
-  text: string
-  actionId?: string
-  shortcut?: Shortcut
-  icon?: Child
-  action: () => unknown
-  selected?: boolean
-  danger?: boolean
-  hint?: string
-  disabled?: boolean
-}
 export type Anchor = HTMLElement | { x: number; y: number; owner?: HTMLElement }
 export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = '', onClose?: () => void) {
   return openPopup(anchor, body, title, cls, onClose, surface)
@@ -376,6 +366,9 @@ function openPopup(
     if (anchored) {
       frame.el.style.setProperty('--sl-popup-room', Math.max(0, vh - 20) + 'px')
       frame.el.style.setProperty('--sl-popup-span', Math.max(0, right - left - 20) + 'px')
+      // A detached iPad preview, a 16pt gap and the action list must fit
+      // inside the active window, including the margin for the Duo rail.
+      frame.el.toggleAttribute('data-sl-wide-menu', right - left >= 696)
     }
     const { offsetWidth: w, offsetHeight: d } = frame.el
     const rail = anchor instanceof HTMLElement && anchor.closest('.sl-toolbar[aria-orientation=vertical]')
@@ -390,9 +383,7 @@ function openPopup(
           : pos.left
     const below = top + vh - pos.bottom - 18
     const above = pos.top - top - 16
-    const flip = anchored
-      ? d > below && above > below
-      : pos.bottom + 8 + d > top + vh - 12 && pos.top > d + top + 12
+    const flip = d > below && above > below
     if (anchored) frame.el.dataset.placement = flip ? 'above' : 'below'
     const y =
       roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - 8 : pos.bottom + 8
@@ -435,40 +426,10 @@ export function menu(
   panel?: HTMLElement,
 ) {
   const body = h('div', { class: 'sl-menu', role: 'menu', 'aria-label': title })
-  const choices: HTMLButtonElement[] = []
-  const shortcuts: { shortcut: Shortcut; disabled?: boolean; entry: HTMLButtonElement }[] = []
-  for (const item of items) {
-    if (!item) continue
-    if (item === 'line') {
-      body.append(h('hr'))
-      continue
-    }
-    const keys = item.shortcut && shortcutText(item.shortcut)
-    const entry = h(
-      'button',
-      {
-        type: 'button',
-        role: item.selected === undefined ? 'menuitem' : 'menuitemcheckbox',
-        'aria-label': item.text,
-        'aria-keyshortcuts': keys?.aria ?? item.hint?.replace('⌘', 'Meta+'),
-        'data-sl-action': item.actionId,
-        'aria-checked': item.selected === undefined ? null : String(item.selected),
-        class: item.danger ? 'sl-danger' : '',
-        disabled: item.disabled,
-        onclick: () => {
-          frame.close()
-          item.action()
-        },
-      },
-      item.icon,
-      h('span', 'sl-menu-text', item.text),
-      (keys || item.hint) && h('small', { dir: 'ltr' }, keys?.hint ?? item.hint),
-      item.selected && h('span', 'sl-mark', '✓'),
-    )
-    if (!item.disabled) choices.push(entry)
-    if (item.shortcut) shortcuts.push({ shortcut: item.shortcut, disabled: item.disabled, entry })
-    body.append(entry)
-  }
+  const owner = anchor instanceof HTMLElement ? anchor : anchor.owner
+  const small = owner?.closest<HTMLElement>('[data-sl-control-size]')?.dataset.slControlSize === 'small'
+  if (small) body.dataset.slControlSize = 'small'
+  const content = menuContent(body, items, () => frame.close())
   if (panel && !body.childElementCount) body.hidden = true
   const frame = openPopup(
     anchor,
@@ -476,26 +437,16 @@ export function menu(
     title,
     panel ? 'sl-anchored-menu' : '',
     onClose,
-    dialog,
+    (name, cls, done) =>
+      dialog(name, cls, done, () => ({
+        mayDismiss: reason => (reason === 'escape' && content.back() ? 'pending' : true),
+        dispose: () => {},
+      })),
     !!panel,
   )
   frame.el.onkeydown = e => {
     if (e.defaultPrevented || (panel && e.target instanceof Element && panel.contains(e.target))) return
-    if (shortcuts.length) runShortcut(e, shortcuts, command => command.entry.click())
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
-    e.preventDefault()
-    let n = choices.indexOf(document.activeElement as HTMLButtonElement)
-    n =
-      e.key === 'Home'
-        ? 0
-        : e.key === 'End'
-          ? choices.length - 1
-          : n < 0
-            ? e.key === 'ArrowDown'
-              ? 0
-              : choices.length - 1
-            : (n + (e.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length
-    choices[n]?.focus()
+    content.keydown(e)
   }
   return frame
 }

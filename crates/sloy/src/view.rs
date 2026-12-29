@@ -65,6 +65,9 @@ pub enum DateMode {
 #[derive(Debug, Serialize)]
 pub struct MenuAction<M> {
     #[cfg(feature = "extended-ui")]
+    #[serde(rename = "menuStyle", skip_serializing_if = "Option::is_none")]
+    pub menu_style: Option<Box<crate::MenuStyle>>,
+    #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[cfg(feature = "extended-ui")]
@@ -85,6 +88,8 @@ impl<M> MenuAction<M> {
     pub fn new(label: impl Into<String>, on: M) -> Self {
         Self {
             #[cfg(feature = "extended-ui")]
+            menu_style: None,
+            #[cfg(feature = "extended-ui")]
             id: None,
             #[cfg(feature = "extended-ui")]
             shortcut: None,
@@ -95,6 +100,12 @@ impl<M> MenuAction<M> {
             disabled: false,
             destructive: false,
         }
+    }
+    /// Add a subtitle, section, control group or submenu to this command.
+    #[cfg(feature = "extended-ui")]
+    pub fn menu_style(mut self, style: crate::MenuStyle) -> Self {
+        self.menu_style = Some(Box::new(style));
+        self
     }
     pub fn symbol(mut self, symbol: impl Into<crate::Symbol>) -> Self {
         self.symbol = Some(symbol.into());

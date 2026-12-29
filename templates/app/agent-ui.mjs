@@ -46,6 +46,8 @@ const command = (call, aliases) => [
   'Action',
 ]
 const tapPin = 'app.tap(sloy::testing::Target::action_in("trip", "pin"))?;'
+const menuStyle = (call, aliases) =>
+  command('symbol(Icon::Pin).menu_style(MenuStyle::new()' + call + ')', aliases)
 const input = 'GrowingEditor::new("Сообщение", "", "draft".into())'
 const growing = (call, aliases, events = 'Input') => [input + call + '.into()', aliases, events]
 const rich = (run, aliases, events) => [
@@ -460,6 +462,29 @@ const entries = {
   'ActionItem::swipe': command('swipe(SwipeEdge::Leading)', 'SwipeEdge|край свайпа'),
   anchored_menu: anchoredMenu(preview + accessory, 'меню с превью|меню по ключу|context menu preview'),
   'MenuPanel::new': anchoredMenu('', 'MenuPanel|панель контекстного меню'),
+  'MenuPanel::alignment': anchoredMenu(
+    preview + '.alignment(MenuAlignment::Trailing)',
+    'MenuAlignment|отдельное превью меню',
+  ),
+  'ActionItem::menu_style': menuStyle('.subtitle("Только здесь")', 'оформление действия'),
+  'MenuAction::menu_style': [
+    'View::menu("Документ", [MenuAction::new("Удалить", "delete".into()).destructive().menu_style(MenuStyle::new().section("Файл"))])',
+    'оформление команды меню',
+    'Action',
+  ],
+  'MenuStyle::new': menuStyle('', 'MenuStyle|оформление меню'),
+  'MenuStyle::control_group': menuStyle('.control_group()', 'горизонтальная группа действий'),
+  'MenuStyle::initially_expanded': menuStyle(
+    '.submenu("Порядок").initially_expanded(true)',
+    'раскрыть подменю при открытии',
+  ),
+  'MenuStyle::submenu': menuStyle(
+    '.submenu(RowLabel::new("Порядок").symbol(Icon::Sort))',
+    'подменю|submenu',
+  ),
+  'MenuStyle::subtitle': menuStyle('.subtitle("Только здесь")', 'описание пункта меню'),
+  'MenuStyle::section': menuStyle('.section("Маршрут")', 'заголовок группы меню'),
+  'MenuStyle::separator': menuStyle('.separator()', 'разделитель пунктов меню'),
   'MenuPanel::preview': anchoredMenu(preview, 'предпросмотр меню'),
   'MenuPanel::accessory': anchoredMenu(accessory, 'реакции|полоса действий'),
   'ActionItem::button': [
@@ -752,6 +777,15 @@ const interactions = {
   content_row: 'app.tap("Поездка")?;',
   content_button: 'app.tap("Поездка")?;',
   anchored_menu: tapPin,
+  'MenuPanel::alignment': tapPin,
+  'ActionItem::menu_style': tapPin,
+  'MenuStyle::new': tapPin,
+  'MenuStyle::control_group': tapPin,
+  'MenuStyle::initially_expanded': tapPin,
+  'MenuStyle::submenu': tapPin,
+  'MenuStyle::subtitle': tapPin,
+  'MenuStyle::section': tapPin,
+  'MenuStyle::separator': tapPin,
   'MenuPanel::accessory': 'app.tap("Нравится")?;',
   search_field: 'app.fill("Фильтр", "Чай")?;',
   'Search::accessory': 'app.tap("Фильтры")?;',
@@ -867,7 +901,7 @@ const apple = {
   activity_indicator: ['UIActivityIndicatorView', 'Progress Bar - Indeterminate Circular ("Spinner")'],
   page_control: ['UIPageControl', 'Page Control'],
   section_index: [null, 'Index Bar'],
-  section: [null, 'Section Title'],
+  section: [null, 'Section Title · List'],
   'FormSection::header_action': [null, 'Header'],
   'FormSection::footer': [null, 'Grouped Table Footer'],
   info_row: ['UITableViewCell', 'Row'],
@@ -878,6 +912,9 @@ const apple = {
   swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
   menu: ['UIMenu', 'Menu'],
   'ActionItem::menu_item': ['UIAction', 'Menu Items'],
+  'MenuStyle::submenu': [null, 'Menu Items - Submenus'],
+  'MenuStyle::separator': [null, 'Separator'],
+  'MenuStyle::section': [null, 'Section Title'],
   context_menu: ['UIContextMenuInteraction', 'Context Menu'],
   'Alert::new': ['UIAlertController', 'Alert'],
   'Alert::actions': ['UIAlertController.Style.actionSheet', 'Action Sheet'],
