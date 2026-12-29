@@ -218,15 +218,16 @@ impl<T: RecordState> App for Stored<T> {
         })
     }
 }
+// Changes have the same wire representation in both cases. Keep a single
+// frame so growing the scene does not require a separate heap allocation.
 #[derive(Serialize)]
-#[serde(untagged)]
-enum StoredUpdate<M, R> {
-    Scene(RecordFrame<M, R>),
-    Delta {
-        unchanged: bool,
-        #[serde(skip_serializing_if = "Changes::is_empty")]
-        changes: Changes<R>,
-    },
+struct StoredUpdate<M, R> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scene: Option<Scene<M>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unchanged: bool,
+    #[serde(skip_serializing_if = "Changes::is_empty")]
+    changes: Changes<R>,
 }
 impl<T: RecordState> RetainedApp for Stored<T> {
     fn render(
@@ -235,16 +236,12 @@ impl<T: RecordState> RetainedApp for Stored<T> {
         retained: &Retained,
     ) -> Result<impl Serialize, String> {
         let changes = self.apply(event)?;
-        if changes.preserve_scene && retained.scene {
-            return Ok(StoredUpdate::Delta {
-                unchanged: true,
-                changes,
-            });
-        }
-        Ok(StoredUpdate::Scene(RecordFrame {
-            scene: self.0.body_with(retained),
+        let unchanged = changes.preserve_scene && retained.scene;
+        Ok(StoredUpdate {
+            scene: (!unchanged).then(|| self.0.body_with(retained)),
+            unchanged,
             changes,
-        }))
+        })
     }
 }
 
@@ -290,6 +287,22 @@ mod tests {
             self.restore(rows)
         }
     }
+    #[test]
+    fn only_an_acknowledged_scene_can_be_omitted_from_a_retained_frame() {
+        let mut app = Stored::<Model>::default();
+        let mut retained = Retained::default();
+        app.0.changes.preserve_scene();
+        let full = to_value(app.render(RecordMessage::Idle, &retained).unwrap()).unwrap();
+        assert!(full.get("scene").is_some());
+        assert!(full.get("unchanged").is_none());
+        assert!(full.get("changes").is_none());
+        retained.scene = true;
+        app.0.changes.preserve_scene();
+        app.0.changes.load("notes");
+        let delta = to_value(app.render(RecordMessage::Idle, &retained).unwrap()).unwrap();
+        assert_eq!(delta, json!({"unchanged":true,"changes":{"load":"notes"}}));
+    }
+
     #[test]
     fn output_contains_only_accepted_changes_and_requested_pages() {
         let mut app = Stored::<Model>::default();
