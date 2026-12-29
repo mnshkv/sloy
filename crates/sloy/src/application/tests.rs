@@ -324,6 +324,30 @@ fn storage_is_opt_in_and_serialization_failure_keeps_the_previous_batch() -> App
 }
 
 #[test]
+fn tracked_tests_keep_tasks_and_recover_after_record_errors() -> AppResult {
+    use testing::ViewUpdate;
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    app.fire("work")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
+    assert_eq!(app.request("work").unwrap().url(), "./item");
+    app.reply_json("work", &7)?;
+    // This model uses ordinary fields, so it projects a complete scene.
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Scene));
+    assert_eq!(app.model().number, 7);
+
+    let mut notes = TestApp::<Notebook>::with_storage(vec![], Environment::default())?;
+    notes.track_updates()?;
+    notes.action(Edit::Save)?;
+    assert!(notes.action(Edit::InvalidBatch).is_err());
+    assert_eq!(notes.view_update(), None);
+    assert_eq!(notes.records("notes")?, [("id".into(), Row::Number(4))]);
+    notes.action(Edit::Save)?;
+    assert_eq!(notes.view_update(), Some(&ViewUpdate::Scene));
+    Ok(())
+}
+
+#[test]
 fn only_last_task_per_key_starts_and_cancel_is_final() -> AppResult {
     let mut app = TestApp::<Model>::start()?;
     app.action(Action::Save)?;

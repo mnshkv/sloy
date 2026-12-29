@@ -952,6 +952,13 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['Context::share', 'Context::share', 'application/platform.rs', 'pub fn share('],
     ['Context.records', 'Context.records', 'application.rs', 'pub records:'],
     ['TestApp', 'testing::TestApp', 'application/testing.rs', 'pub struct TestApp<'],
+    [
+      'app.track_updates',
+      'testing::TestApp::track_updates',
+      'application/testing.rs',
+      'pub fn track_updates(',
+    ],
+    ['app.view_update', 'testing::TestApp::view_update', 'application/testing.rs', 'pub fn view_update('],
     ['FormField::new', 'FormField::new', 'form.rs', 'pub fn new('],
     ['FieldPurpose::Email', 'FieldPurpose::Email', 'form.rs', 'Email,'],
     ['app.tap', 'testing::TestApp::tap', 'application/testing.rs', 'pub fn tap<'],

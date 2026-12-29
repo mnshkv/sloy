@@ -1,3 +1,4 @@
+use crate::testing::{TestApp, ViewUpdate};
 use crate::{
     AppResult, Application, Bridge, Context, Observation, Page, Runtime, Scene, State, UiEvent,
     View,
@@ -175,6 +176,63 @@ impl Host {
         let m = &self.bridge.app.model;
         [m.calls.get(), m.draws[0].get(), m.draws[1].get()]
     }
+}
+
+#[test]
+fn tracked_test_app_runs_one_event_and_acknowledges_regions_without_reading_controls() -> AppResult
+{
+    use ViewUpdate::*;
+    let mut app = TestApp::<Model>::with_storage(vec![], Default::default())?;
+    assert_eq!(app.view_update(), None);
+    app.track_updates()?;
+    assert_eq!(app.view_update(), Some(&Scene));
+    let calls = app.model().calls.get();
+    app.action("noop".into())?;
+    assert_eq!(app.view_update(), Some(&Unchanged));
+    app.action("save".into())?;
+    assert_eq!(app.toasts().collect::<Vec<_>>(), ["saved"]);
+    assert_eq!(app.records("")?, [("hidden".to_owned(), 1)]);
+    app.action("first".into())?;
+    assert_eq!(app.view_update(), Some(&Regions(vec!["row:0".into()])));
+    assert!(app.frame().scene.is_none());
+    app.action("both".into())?;
+    assert_eq!(
+        app.view_update(),
+        Some(&Regions(vec!["row:0".into(), "row:1".into()]))
+    );
+    app.input("edit".into(), "rejected")?;
+    assert_eq!(app.view_update(), Some(&Reconcile));
+    assert_eq!(app.model().calls.get(), calls);
+    app.action("plain".into())?;
+    assert_eq!(app.view_update(), Some(&Scene));
+    assert_eq!(app.model().calls.get(), calls + 1);
+    app.restart()?;
+    assert_eq!(app.view_update(), Some(&Scene));
+    assert_eq!(app.records("")?, [("hidden".to_owned(), 1)]);
+    app.action("first".into())?;
+    assert_eq!(app.view_update(), Some(&Regions(vec!["row:0".into()])));
+    Ok(())
+}
+
+#[test]
+fn tracked_test_app_recovers_from_failed_updates_and_isolates_other_mounts() -> AppResult {
+    let mut left = TestApp::<Model>::start()?;
+    let mut right = TestApp::<Model>::start()?;
+    left.track_updates()?;
+    right.track_updates()?;
+    assert_eq!(left.action("reject".into()), Err("rejected".into()));
+    assert_eq!(left.view_update(), None);
+    assert_eq!(right.view_update(), Some(&ViewUpdate::Scene));
+    right.action("first".into())?;
+    assert_eq!(
+        right.view_update(),
+        Some(&ViewUpdate::Regions(vec!["row:0".into()]))
+    );
+    left.action("first".into())?;
+    assert_eq!(left.view_update(), Some(&ViewUpdate::Scene));
+    left.action("noop".into())?;
+    assert_eq!(left.view_update(), Some(&ViewUpdate::Unchanged));
+    Ok(())
 }
 
 #[test]

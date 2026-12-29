@@ -127,7 +127,7 @@ function projectContext(directory, config, sdk) {
     'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
     'docs/selection.md': 'MultiSelection, check_row, выбор при фильтрации и групповые действия.',
     'docs/reactivity.md':
-      'TRACK_VIEW, Application::region, Application::select_value, Application::select_region, State и View::select для обновления экрана по частям.',
+      'TRACK_VIEW, Application::region, Application::select_value, Application::select_region, State, View::select и проверка через TestApp::track_updates.',
     'docs/glass.md': 'Жидкое стекло, градиент, настройка шейдеров и проверка действий.',
     'docs/conversation.md': 'История по ключам, ввод над клавиатурой и меню записи с реакциями.',
     'src/tests.rs': 'Сценарии модели.',
@@ -374,7 +374,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (
         profile === 'full' &&
         context.files?.['docs/reactivity.md'] &&
-        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|select_region|select_value)$|Context::invalidate_view$)/.test(
+        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|select_region|select_value)$|Context::invalidate_view$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update))$)/.test(
           result.items?.[0]?.symbol,
         )
       )

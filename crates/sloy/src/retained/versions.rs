@@ -36,6 +36,14 @@ impl Entry {
 pub(crate) struct ViewVersions(Vec<Entry>);
 
 impl ViewVersions {
+    pub(crate) fn from_sorted<'a>(versions: impl Iterator<Item = (&'a str, &'a str)>) -> Self {
+        Self(
+            versions
+                .map(|(name, token)| Entry::new(name, token))
+                .collect(),
+        )
+    }
+
     pub(crate) fn get(&self, name: &str) -> Option<&str> {
         let i = self.0.partition_point(|row| row.parts().0 < name);
         let (key, version) = self.0.get(i)?.parts();

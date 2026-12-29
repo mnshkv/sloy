@@ -268,6 +268,14 @@ pub(crate) fn outside_view() -> impl Drop {
 }
 
 impl Observation {
+    /// Successful automatic components are stored in path order. The Rust
+    /// test host can acknowledge them without serializing any user actions.
+    pub(crate) fn versions(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.saved
+            .iter()
+            .map(|(name, part)| (name.as_str(), part.version.as_str()))
+    }
+
     pub(crate) fn project<T>(
         &mut self,
         retained: &Retained,

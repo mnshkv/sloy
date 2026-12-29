@@ -2,6 +2,7 @@
 //! No network, browser, database, sleeping or task IDs in app tests.
 use super::*;
 use crate::store::Change;
+use std::cell::OnceCell;
 mod controls;
 use controls::Binding;
 #[cfg(test)]
@@ -91,12 +92,73 @@ impl StorageSnapshot {
     }
 }
 
+/// What the reactive host receives for one successful update.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ViewUpdate {
+    /// The scene was projected from the root.
+    Scene,
+    /// Only the named regions changed, in registration order.
+    Regions(Vec<String>),
+    /// Reapply the acknowledged controls after an unaccepted native edit.
+    Reconcile,
+    /// No scene or region was sent. Effects and record writes can still run.
+    Unchanged,
+}
+
+struct Tracking<M> {
+    cache: crate::Observation,
+    root: Option<String>,
+    update: Option<ViewUpdate>,
+    // Control lookup needs typed actions from a complete, current model.
+    // Direct events and inspections of the update never request this scene.
+    controls: OnceCell<Scene<M>>,
+}
+
+impl<M> Tracking<M> {
+    fn reset(&mut self) {
+        self.root = None;
+        self.update = None;
+        self.cache = crate::Observation::default();
+        self.controls.take();
+    }
+
+    fn accept<R>(&mut self, frame: &Frame<M, R>) {
+        self.update = Some(if let Some(patches) = &frame.regions {
+            if patches.is_empty() {
+                ViewUpdate::Reconcile
+            } else {
+                let ids = patches
+                    .iter()
+                    .map(|patch| {
+                        let View::Retained { name, .. } = patch else {
+                            unreachable!("region patch must be a retained view")
+                        };
+                        // A direct region's entire key follows its first length prefix.
+                        name.split_once(':').unwrap().1.to_owned()
+                    })
+                    .collect();
+                ViewUpdate::Regions(ids)
+            }
+        } else if frame.unchanged {
+            ViewUpdate::Unchanged
+        } else {
+            ViewUpdate::Scene
+        });
+        // preserve_scene can accept the browser's edit without sending it back.
+        self.controls.take();
+        if !frame.unchanged {
+            self.root = Some(frame.root.clone().unwrap_or_default());
+        }
+    }
+}
+
 pub struct TestApp<A: Application> {
     runtime: Runtime<A>,
     last: Frame<A::Action, A::Record>,
     // Keep just pending requests and timers, not a history of model snapshots.
     pending: BTreeMap<u32, Command>,
     storage: Option<Box<StorageSnapshot>>,
+    tracking: Option<Box<Tracking<A::Action>>>,
 }
 
 impl<A: Application> TestApp<A> {
@@ -108,12 +170,37 @@ impl<A: Application> TestApp<A> {
             last,
             pending: BTreeMap::new(),
             storage: None,
+            tracking: None,
         };
         app.collect();
         Ok(app)
     }
     pub fn start() -> Result<Self, String> {
         Self::launch(vec![], Environment::default())
+    }
+
+    /// Mount the current model in a test host that acknowledges reactive
+    /// frames. Does not replay startup, commands or writes. Call once before
+    /// the events under test. A restart reestablishes the tracked baseline.
+    pub fn track_updates(&mut self) -> AppResult {
+        let mut cache = crate::Observation::default();
+        let ack = Retained::for_test_host(&cache, None);
+        let root = cache.project(&ack, || {
+            Ok(root::project(self.model(), &ack, false, true, false).root)
+        })?;
+        self.tracking = Some(Box::new(Tracking {
+            cache,
+            root: Some(root.unwrap_or_default()),
+            update: Some(ViewUpdate::Scene),
+            controls: OnceCell::new(),
+        }));
+        Ok(())
+    }
+
+    /// Last reactive frame. Returns None before track_updates or after a
+    /// failed event. Control lookup builds its own complete scene on demand.
+    pub fn view_update(&self) -> Option<&ViewUpdate> {
+        self.tracking.as_ref()?.update.as_ref()
     }
     /// Launch with an in-memory index and retain writes from every successful
     /// frame, including startup. Record values round-trip through JSON. Files,
@@ -136,12 +223,19 @@ impl<A: Application> TestApp<A> {
         mut storage: Box<StorageSnapshot>,
         environment: Environment,
     ) -> Result<Self, String> {
-        let mut app = Self::restore(&mut storage, environment)?;
+        let mut app = Self::restore(&mut storage, environment, false)?;
         app.storage = Some(storage);
         Ok(app)
     }
-    fn restore(storage: &mut StorageSnapshot, environment: Environment) -> Result<Self, String> {
-        let app = Self::launch(storage.read("")?, environment)?;
+    fn restore(
+        storage: &mut StorageSnapshot,
+        environment: Environment,
+        track: bool,
+    ) -> Result<Self, String> {
+        let mut app = Self::launch(storage.read("")?, environment)?;
+        if track {
+            app.track_updates()?;
+        }
         storage.commit(&app.last.changes)?;
         Ok(app)
     }
@@ -151,7 +245,11 @@ impl<A: Application> TestApp<A> {
     /// Requires [`Self::with_storage`].
     pub fn restart(&mut self) -> AppResult {
         let storage = self.storage.as_mut().ok_or(STORAGE_REQUIRED)?;
-        let mut next = Self::restore(storage, self.runtime.context.environment())?;
+        let mut next = Self::restore(
+            storage,
+            self.runtime.context.environment(),
+            self.tracking.is_some(),
+        )?;
         next.storage = self.storage.take();
         *self = next;
         Ok(())
@@ -174,8 +272,19 @@ impl<A: Application> TestApp<A> {
     pub fn model(&self) -> &A {
         &self.runtime.model
     }
+    /// The latest raw runtime frame. In tracked mode a partial update can
+    /// omit the scene or reuse acknowledged bodies. See [Self::view_update].
     pub fn frame(&self) -> &Frame<A::Action, A::Record> {
         &self.last
+    }
+    fn control_scene(&self) -> Option<&Scene<A::Action>> {
+        match &self.tracking {
+            Some(views) => Some(views.controls.get_or_init(|| {
+                let _isolate = crate::state::outside_view();
+                self.model().view_with(&Retained::default())
+            })),
+            None => self.last.scene.as_ref(),
+        }
     }
     pub fn toasts(&self) -> impl Iterator<Item = &str> {
         self.last.commands.iter().filter_map(|c| match c {
@@ -247,10 +356,28 @@ impl<A: Application> TestApp<A> {
         }
     }
     fn send(&mut self, message: Message<A::Action, A::Record>) -> AppResult {
-        self.last = self.runtime.update(message)?;
+        self.last = if let Some(views) = &mut self.tracking {
+            let ack = Retained::for_test_host(&views.cache, views.root.as_deref());
+            // An error cannot acknowledge an event. Recover with a complete
+            // scene on the next successful dispatch.
+            views
+                .cache
+                .project(&ack, || self.runtime.apply(message, &ack))
+                .inspect_err(|_| views.reset())?
+        } else {
+            self.runtime.update(message)?
+        };
         self.collect();
-        if let Some(storage) = &mut self.storage {
-            storage.commit(&self.last.changes)?;
+        if let Some(storage) = &mut self.storage
+            && let Err(error) = storage.commit(&self.last.changes)
+        {
+            if let Some(views) = &mut self.tracking {
+                views.reset();
+            }
+            return Err(error);
+        }
+        if let Some(views) = &mut self.tracking {
+            views.accept(&self.last);
         }
         Ok(())
     }
@@ -505,9 +632,7 @@ impl<A: Application> TestApp<A> {
     ) -> Result<(Binding<'_, A::Action>, bool), String> {
         let at = std::panic::Location::caller();
         let scene = self
-            .last
-            .scene
-            .as_ref()
+            .control_scene()
             .ok_or_else(|| format!("{at}: No active scene"))?;
         controls::find(scene, kind, target).map_err(|message| format!("{at}: {message}"))
     }
@@ -527,9 +652,7 @@ impl<A: Application> TestApp<A> {
     pub fn controls(&self) -> Result<Vec<ControlInfo<'_>>, String> {
         let at = std::panic::Location::caller();
         let scene = self
-            .last
-            .scene
-            .as_ref()
+            .control_scene()
             .ok_or_else(|| format!("{at}: No active scene"))?;
         controls::list(scene).map_err(|message| format!("{at}: {message}"))
     }

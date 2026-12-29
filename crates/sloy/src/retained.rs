@@ -29,6 +29,17 @@ pub struct Retained {
 }
 
 impl Retained {
+    pub(crate) fn for_test_host(cache: &crate::Observation, root: Option<&str>) -> Self {
+        Self {
+            views: Some(ViewVersions::from_sorted(cache.versions())),
+            scene: root.is_some(),
+            root: Some(root.unwrap_or_default().into()),
+            row_changes: true,
+            keyed_changes: true,
+            ..Self::default()
+        }
+    }
+
     /// Use a unique name within the scene. Change the revision whenever any
     /// visible data OR action captured by the subtree changes.
     pub fn view<M>(

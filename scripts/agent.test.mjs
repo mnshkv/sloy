@@ -230,6 +230,9 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
         ['api', 'Application::TRACK_VIEW'],
         ['api', 'Application::region'],
         ['api', 'Application::select_value'],
+        ['api', 'TestApp::track_updates'],
+        ['api', 'app.view_update'],
+        ['api', 'testing::ViewUpdate'],
         ['api', 'Application::select_region'],
         ['api', 'Context::invalidate_view'],
       ]) {
