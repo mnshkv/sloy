@@ -75,10 +75,15 @@ try {
         assert(plan.ok, plan.conflicts.join(', '))
         assert.equal(plan.migrationChain[0], from)
         assert.equal(plan.migrationChain.at(-1), plan.toVersion)
+        const oldEntry = before.get('main.ts').toString()
+        const meshOnly = oldEntry.includes('enableMeshGradients()')
+        const differences = meshOnly ? ['main.ts'] : []
+        if (from === '0.2.0-alpha.3' && opts.template === 'app') differences.push('src/lib.rs')
         assert.deepEqual(
           plan.userDiffs.map(d => d.path),
-          from === '0.2.0-alpha.3' && opts.template === 'app' ? ['src/lib.rs'] : [],
+          differences,
         )
+        if (meshOnly) assert.match(plan.userDiffs[0].hint, /enableShaders/)
         assert(plan.files.length > 0, 'Expected a previous version')
         cmp(tree(app), before)
         const migrate = upgradeProject(app)
@@ -93,6 +98,13 @@ try {
         mkdirSync(folder)
         const fresh = createApp(join(folder, 'My project'), v)
         const expected = tree(fresh)
+        if (meshOnly) {
+          assert.equal(
+            expected.get('main.ts').toString(),
+            oldEntry.replaceAll('enableMeshGradients', 'enableShaders'),
+          )
+          expected.set('main.ts', before.get('main.ts'))
+        }
         // App-owned code always keeps the original tests and comments,
         // including for starters whose examples changed between releases.
         for (const [path, bytes] of before) if (path.startsWith('src/')) expected.set(path, bytes)

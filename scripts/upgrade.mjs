@@ -325,6 +325,7 @@ export function upgrade(args) {
               diff.templateLines
             : [diff.scripts, diff.dependencies, diff.devDependencies].flat().filter(Boolean).join(', ')
     console.log('Файл приложения ' + diff.path + ' · ' + details)
+    if (diff.hint) console.log('  ' + diff.hint)
   }
   if (report.error) console.log(report.error.message)
   for (const path of report.conflicts) console.log('! ' + path)

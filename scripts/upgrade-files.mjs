@@ -110,7 +110,23 @@ export function projectDifferences(starter, read, manifest) {
     if (!local) result.push({ path, status: 'missing' })
     else if (!local.equals(template)) {
       const range = lineRange(template, local)
-      if (range) result.push({ path, status: 'modified', ...range })
+      if (range) {
+        // Only recognize the unmodified old scaffold. A custom bootstrap
+        // can have its own renderer lifecycle and must remain private.
+        const meshOnly =
+          path === 'main.ts' &&
+          template.includes('enableShaders()') &&
+          local.toString().replaceAll('\r\n', '\n') ===
+            template.toString().replaceAll('enableShaders', 'enableMeshGradients')
+        result.push({
+          path,
+          status: 'modified',
+          ...range,
+          ...(meshOnly && {
+            hint: 'Для преломления стекла замените enableMeshGradients на enableShaders в импорте и вызове. Существующий запуск градиента продолжит работать.',
+          }),
+        })
+      }
     }
   }
   return result.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))

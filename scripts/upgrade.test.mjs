@@ -65,6 +65,24 @@ function fixture(t) {
   return { file, root, parent, update, older }
 }
 
+test('only a stock mesh bootstrap gets a glass hint, and it stays app-owned', t => {
+  const { file, update, older } = fixture(t)
+  const run = older()
+  update('main.ts', text => text.replaceAll('enableShaders', 'enableMeshGradients').replaceAll('\n', '\r\n'))
+  const previous = readFileSync(file('main.ts'))
+  const preview = run({ dryRun: true })
+  assert(preview.ok)
+  assert.match(preview.userDiffs.find(diff => diff.path === 'main.ts').hint, /enableShaders/)
+  assert(!preview.files.includes('main.ts'))
+  appendFileSync(file('main.ts'), '// custom-renderer-key')
+  const custom = run({ dryRun: true })
+  assert.equal(custom.userDiffs.find(diff => diff.path === 'main.ts').hint, undefined)
+  assert(!JSON.stringify(custom).includes('custom-renderer-key'))
+  writeFileSync(file('main.ts'), previous)
+  assert(run({}).ok)
+  assert.deepEqual(readFileSync(file('main.ts')), previous)
+})
+
 test('preview, apply and rollback preserve app code, storage, custom dependencies and guides', t => {
   const { file, root, update, older } = fixture(t)
   const run = older()
