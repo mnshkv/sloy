@@ -179,7 +179,8 @@ export function observeViewport(
     pending = 0
     // WebKit can resize a fixed layer before it extends hit testing to the
     // same edge. Constrain both the scene and its overlays to the intersection.
-    const w = Math.min(probe.offsetWidth || innerWidth, html.clientWidth || innerWidth)
+    const cssWidth = html.clientWidth || innerWidth
+    const w = Math.min(probe.offsetWidth || innerWidth, cssWidth)
     // Safari may shrink the layout and visual viewports together a frame
     // before the fixed layer. Browser bars aren't a software keyboard.
     const fixedHeight = probe.offsetHeight || html.clientHeight || innerHeight
@@ -188,28 +189,31 @@ export function observeViewport(
     const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
     if (zoom && previous && layoutWidth === w) return
     const focused = editable(document.activeElement)
-    const measured = vv && !zoom && vv.height > 0
-    let visible = measured ? Math.min(h, vv.height) : h
-    // After a fold with a focused input, WebKit can report a zero or negative
-    // visual height and leave the root scrolled beyond its *zero* scroll range.
-    // Only correct an impossible offset on a screen-sized scene. Keep real
-    // keyboard panning, pinch zoom and the panes' own scroll positions intact.
+    // During a fold, WebKit may report the new layout width together with
+    // the old panel's window and visual viewport. Its positive height is
+    // just as unreliable as the negative heights in the following frames.
+    const editing = !!vv && !zoom && focused && editingHeight > 0
+    const mixed = editing && Math.abs(vv.width - cssWidth) > 3 && Math.abs(innerWidth - cssWidth) > 3
+    const measured = vv && !zoom && !mixed && vv.height > 0
+    let keepKeyboard = editing && !measured
+    // A zero height with a stale pan can remain after keyboard dismissal.
+    // A negative height with a live keyboard can instead last until Return.
+    // Never reset that pan or discard the last usable editor height.
     if (
       vv &&
       !zoom &&
-      visible === h &&
+      !mixed &&
+      (!keepKeyboard || vv.height === 0) &&
+      (!measured || vv.height >= h) &&
       window.scrollY > 0 &&
       html.scrollHeight <= h + 1 &&
       getComputedStyle(root).position === 'fixed'
     ) {
       window.scrollTo({ top: 0, behavior: 'instant' })
-      editingHeight = 0
+      keepKeyboard = false
       baseline = h
     }
-    // A fold can also leave height negative for the entire editing session.
-    // Keep the last usable space, never the old width or an invalid pan.
-    const keepKeyboard = !!vv && !zoom && !measured && focused && editingHeight > 0
-    if (keepKeyboard) visible = Math.min(h, editingHeight)
+    const visible = Math.min(h, keepKeyboard ? editingHeight : measured ? vv.height : h)
     const top = measured ? Math.max(0, Math.min(vv.offsetTop, h - visible)) : 0
     if (!focused || layoutWidth !== w || !baseline) baseline = h
     else baseline = Math.max(baseline, h)

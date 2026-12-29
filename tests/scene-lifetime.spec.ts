@@ -561,6 +561,53 @@ test('@webkit-gtk Duo keeps a live keyboard through invalid fold heights until b
   await model.dispose()
 })
 
+test('@webkit-gtk an editing WKWebView ignores mixed panel sizes and transient pans during a fold', async ({
+  page,
+}) => {
+  const model = await duoViewport(page)
+  const frames = await model.evaluate(async m => {
+    m.input.focus()
+    const trace = []
+    const html = document.documentElement
+    let corrections = 0
+    window.scrollTo = () => {
+      corrections++
+    }
+    const metric = (target: object, name: string, value: number) =>
+      Object.defineProperty(target, name, { value, configurable: true })
+    // Each row is one WebKit sample, including the orientationchange where
+    // the visual viewport still belongs to the previous panel.
+    for (const [w, h, cssW, cssH, y, visible, top] of [
+      [466, 525, 466, 596, 71, 224, 71],
+      [466, 525, 951, 587, 62, 439, 71],
+      [466, 584, 951, 587, 12, -82, 12],
+      [951, 567, 951, 587, 20, -82, 20],
+      [951, 587, 951, 587, 0, -82, 0],
+    ]) {
+      metric(window, 'innerWidth', w)
+      metric(window, 'innerHeight', h)
+      metric(window, 'scrollY', y)
+      metric(html, 'clientWidth', cssW)
+      metric(html, 'clientHeight', cssH)
+      metric(html, 'scrollHeight', cssH)
+      metric(visualViewport!, 'width', w)
+      m.probe.style.width = cssW + 'px'
+      m.probe.style.height = cssH + 'px'
+      m.resize(visible, top)
+      await new Promise(requestAnimationFrame)
+      const state = m.read()
+      trace.push([state.keyboard, state.height])
+    }
+    return { trace, corrections }
+  })
+  expect(frames.trace).toEqual(Array(5).fill([true, '224px']))
+  expect(frames.corrections).toBe(0)
+  await model.evaluate(m => m.resize(587, 0))
+  await expect.poll(() => model.evaluate(m => m.read())).toMatchObject({ keyboard: false, height: '587px' })
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
+
 test('@webkit-gtk an impossible fixed-page offset clears the keyboard fallback without losing focus', async ({
   page,
 }) => {
