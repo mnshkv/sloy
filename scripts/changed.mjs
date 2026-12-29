@@ -1,5 +1,4 @@
-// Local checks are an aid to iteration. GitHub runs the complete functional
-// suite even when a path has no known test or the local checkout is clean.
+// Local checks never schedule a full suite or dispatch a GitHub Actions job.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
@@ -19,7 +18,7 @@ export function changedFiles(base, cwd = process.cwd()) {
 
 // Names that differ between a source file and its nearest regression test.
 const related = new Map([
-  ['.github/workflows/functional.yml', 'scripts/ci.test.mjs'],
+  ['playwright.config.ts', 'scripts/ci.test.mjs'],
   ['scripts/check-api.mjs', 'scripts/agent-api.test.mjs'],
   ['scripts/check-links.mjs', 'scripts/changed.test.mjs'],
   ['scripts/distribution.mjs', 'scripts/changed.test.mjs'],
@@ -78,6 +77,10 @@ export function changedChecks(files, exists = existsSync) {
     }
     if (file === 'scripts/check-reactivity.mjs' && exists(file)) {
       wire = true
+      continue
+    }
+    if (file === 'scripts/check-runner.mjs' && exists(file)) {
+      commands.push(['node', file])
       continue
     }
     const source = /^packages\/sloy\/src\/([\w-]+)\.(ts|css)$/.exec(file)

@@ -189,7 +189,7 @@ Page::new("Мой проект", counter).into()
 
 ## Сборка и тесты
 
-В Git-клоне фреймворка начните с `npm run test:changed -- --dry-run`. Команда `npm run test:changed` проверит затронутые модули и сообщит, для каких файлов нужно выбрать тест вручную. [GitHub Actions](https://github.com/mnshkv/sloy/actions/workflows/functional.yml) запускает полную функциональную проверку для `next`, `main` и pull request. [Как выбрать тесты](https://github.com/mnshkv/sloy/blob/next/docs/CHECKS.md).
+В Git-клоне фреймворка начните с `npm run test:changed -- --dry-run`. Команда `npm run test:changed` проверит затронутые модули и сообщит, для каких файлов нужно выбрать тест вручную. Сопровождающие запускают общую проверку вручную через GitHub Actions на собственном раннере. [Как выбрать тесты](https://github.com/mnshkv/sloy/blob/next/docs/CHECKS.md).
 
 Для тестов браузеров один раз выполните `npx playwright install webkit chromium`. Для проверки Rust установите `rustup component add rustfmt clippy`.
 

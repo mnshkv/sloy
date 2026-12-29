@@ -3,7 +3,7 @@ const baseURL = 'http://127.0.0.1:14976/'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  workers: 2,
+  workers: process.env.SLOY_SERIAL_BROWSER_TESTS === '1' ? 1 : 2,
   retries: 0,
   timeout: 30000,
   expect: { timeout: 5000 },

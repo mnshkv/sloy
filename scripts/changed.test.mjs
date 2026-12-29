@@ -52,7 +52,7 @@ test('module filters and adjacent tests are deduplicated without widening to the
     'templates/conversation/src/screens.rs',
     'scripts/ci.mjs',
     './scripts/ci.test.mjs',
-    '.github/workflows/functional.yml',
+    'playwright.config.ts',
     'scripts/changed.mjs',
   ])
   assert.deepEqual(unmatched, [])

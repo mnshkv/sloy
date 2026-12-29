@@ -7,9 +7,11 @@ import { npmCommand } from './npm.mjs'
 import { changedChecks, changedFiles } from './changed.mjs'
 
 const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--functional] [--dry-run]
+node scripts/ci.mjs runner [--dry-run]
 node scripts/ci.mjs changed [--base REF | FILE...] [--offline] [--dry-run]
 
   changed  Локальные тесты изменённых файлов. Без аргументов учитывает рабочее дерево и индекс
+  runner   Проверка Rust, Wasm, WebKit и Chromium без сборки фреймворка
   pr    Проверки исходников, Rust, WebKit и Chromium (по умолчанию)
   sdk   Архивы, проекты, CLI и обновление PWA
   site  Сборка сайта, документация и Playground
@@ -33,8 +35,10 @@ function main() {
   if (values.base !== undefined && (!local || positionals.length > 1 || !values.base))
     throw new Error('Укажите --base REF только для changed без списка файлов.')
   const stages = new Set(local ? [] : positionals.length ? positionals : ['pr'])
+  if (stages.has('runner') && stages.size > 1) throw new Error('Запускайте проверку раннера отдельно.')
   for (const name of stages) {
-    if (!['pr', 'sdk', 'site', 'all'].includes(name)) throw new Error('Неизвестный этап «' + name + '».')
+    if (!['runner', 'pr', 'sdk', 'site', 'all'].includes(name))
+      throw new Error('Неизвестный этап «' + name + '».')
   }
   if (values.help) return console.log(usage)
   if (resolve(import.meta.dirname, '..') !== realpathSync('.'))
@@ -42,6 +46,7 @@ function main() {
 
   const selected = stage => stages.has(stage) || stages.has('all')
   const commands = []
+  if (stages.has('runner')) commands.push(['node', 'scripts/check-runner.mjs'])
   if (local) {
     const files = positionals.length > 1 ? positionals.slice(1) : changedFiles(values.base)
     const plan = changedChecks(files)

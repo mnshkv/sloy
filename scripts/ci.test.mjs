@@ -104,18 +104,45 @@ test('functional mode keeps SDK, web, embedded and browser flows separate from p
   assert(!commands.some(x => /bench|test:wire|test:mini-catalog|^npm test$/.test(x)))
 })
 
-test('GitHub jobs cover the functional stages on independent checkouts', () => {
-  const workflow = readFileSync('.github/workflows/functional.yml', 'utf8')
-  const jobs = [...workflow.matchAll(/^\s+stages: (.+)$/gm)].map(match => match[1].split(' '))
-  assert.deepEqual(jobs, [['pr'], ['sdk', 'site']])
-  assert(workflow.includes('run: node scripts/ci.mjs ${{ matrix.stages }} --functional'))
-  const [framework, distribution] = jobs.map(stages => plan(...stages, '--functional'))
-  // The SDK job prepares its own build instead of reusing the PR job's disk.
+test('one functional job reuses the framework build for SDK and site', () => {
+  const framework = plan('pr', '--functional')
+  const distribution = plan('sdk', 'site', '--functional')
   assert.equal(distribution[0], 'npm run bundle')
   assert.deepEqual(
     [...framework, 'node scripts/bundle.mjs', ...distribution.slice(1)],
     plan('all', '--functional'),
   )
+})
+
+test('the runner probe stays separate from framework, SDK and website builds', () => {
+  const probe = 'node scripts/check-runner.mjs'
+  assert.deepEqual(plan('runner', '--functional'), [probe])
+  assert.deepEqual(plan('changed', 'scripts/check-runner.mjs'), [probe])
+  assert(!plan('all', '--functional').includes(probe))
+  assert.equal(run(['runner', 'pr', '--dry-run']).status, 2)
+})
+
+test('the ARM runner can serialize Playwright without changing the local default', () => {
+  for (const [serial, workers] of [
+    ['1', 1],
+    ['', 2],
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--input-type=module',
+        '-e',
+        "import config from './playwright.config.ts'; console.log(config.workers)",
+      ],
+      {
+        env: { ...process.env, SLOY_SERIAL_BROWSER_TESTS: serial },
+        encoding: 'utf8',
+      },
+    )
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout.trim(), String(workers))
+  }
 })
 
 test('local mode accepts an explicit scope without adding any general CI steps', () => {
