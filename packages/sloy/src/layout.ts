@@ -16,6 +16,7 @@ export type Length = 'fill' | number
 export type Insets = readonly [top: number, end: number, bottom: number, start: number]
 export type Layout = {
   gap?: number
+  listRowInsets?: readonly [leading: number, trailing: number]
   align?: Align
   alignSelf?: Align
   pushToEnd?: boolean
@@ -125,6 +126,10 @@ export function layoutBinding(el: HTMLElement) {
     const max = px(maxWidth)
     const min = px(layout.minWidth)
     apply(gapProperty, px(gap))
+    const row = layout.listRowInsets
+    apply('--sl-list-leading', px(row?.[0]))
+    apply('--sl-list-trailing', px(row?.[1]))
+    role(el, 'data-sl-row-insets', row ? 'custom' : undefined)
     apply('align-items', align && Object.hasOwn(alignment, align) ? alignment[align] : undefined)
     const self = layout.alignSelf
     apply('align-self', self && Object.hasOwn(alignment, self) ? alignment[self] : undefined)

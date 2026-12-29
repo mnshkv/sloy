@@ -130,7 +130,11 @@ const entries = {
   list: ['View::list([View::text("Запись")])', 'ListView|список'],
   list_style: [
     'View::list([View::text("Запись")]).list_style(ListStyle::Plain)',
-    'PlainListStyle|стиль списка|список без разделителей',
+    'PlainListStyle|InsetGroupedListStyle|FullWidth|стиль списка|список без разделителей|список во всю ширину',
+  ],
+  list_row_insets: [
+    'View::list([View::text("Глава").list_row_insets(36, 16)]).list_style(ListStyle::InsetGrouped)',
+    'listRowInsets|отступ строки|отступ разделителя',
   ],
   push_to_end: [
     'View::flow([View::text("Ответы"), View::text("12:30").push_to_end()])',

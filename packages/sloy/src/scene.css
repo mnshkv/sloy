@@ -201,7 +201,7 @@
 }
 .sl-form-list > * + *,
 .sl-form-body > * + * {
-  border-top: 1px solid var(--sl-line);
+  border-top: 1px solid var(--sl-table-line, var(--sl-line));
 }
 :is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style] {
   display: block;
@@ -252,7 +252,8 @@
   }
   .sl-form-list,
   .sl-form-body {
-    padding-inline: min(12px, var(--sl-group-inset, 12px));
+    --sl-group-inset: 12px;
+    padding-inline: var(--sl-group-inset);
   }
 }
 @media (forced-colors: active) {
@@ -516,7 +517,7 @@
   min-height: 0;
 }
 .sl-form-body.sl-window > .sl-window-row:not([aria-posinset='1']) {
-  border-top: 1px solid var(--sl-line);
+  border-top: 1px solid var(--sl-table-line, var(--sl-line));
 }
 .sl-form-body.sl-window.sl-measured > .sl-window-row {
   min-height: max(44px, var(--sl-control-height, 48px));
@@ -740,6 +741,34 @@
 }
 .sl-toolbar > .sl-inline-title:is([data-sl-title='inlineLeading'], [data-sl-title='inlineLarge']) {
   text-align: start;
+}
+/* The list reserves its regular content margin once. Explicit per-row
+   insets move the separator with the content, including mirrored rows. */
+:is(.sl-form-list, .sl-form-body:not(.sl-window), .sl-form-body.sl-window > .sl-window-row)
+  > [data-sl-row-insets] {
+  --sl-row-default: var(--sl-group-inset, 16px);
+  --sl-row-limit: max(var(--sl-row-default), 50% - 44px);
+  --sl-leading-shift: calc(
+    min(var(--sl-list-leading, var(--sl-row-default)), var(--sl-row-limit)) - var(--sl-row-default)
+  );
+  --sl-trailing-shift: calc(
+    min(var(--sl-list-trailing, var(--sl-row-default)), var(--sl-row-limit)) - var(--sl-row-default)
+  );
+  margin-inline: var(--sl-leading-shift) var(--sl-trailing-shift);
+  width: calc(100% - var(--sl-leading-shift) - var(--sl-trailing-shift));
+  max-width: none;
+}
+:is(.sl-form-list, .sl-form-section, .sl-column)[data-sl-list-style='fullWidth'] {
+  &.sl-form-list,
+  &.sl-form-section > .sl-form-body,
+  &.sl-column > .sl-form-section:not([data-sl-list-style]) > .sl-form-body {
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  &.sl-column {
+    gap: 0;
+  }
 }
 .sl-form-list[data-sl-list-style='plain'],
 .sl-form-section[data-sl-list-style='plain'] > .sl-form-body {

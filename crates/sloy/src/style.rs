@@ -119,6 +119,10 @@ wire_enum! {
     pub enum ListStyle {
         Grouped,
         Plain,
+        /// A detached table with room for its section headings.
+        InsetGrouped,
+        /// Contiguous rows and separators reaching the safe area of a page.
+        FullWidth,
     }
 }
 

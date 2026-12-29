@@ -322,6 +322,17 @@
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   /* The inset belongs to the moving content, not to the revealed commands.
      Keep the row's outer box stable from pointer down through dismissal. */
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(
+      .sl-window,
+      [data-sl-list-style='plain'],
+      [data-sl-list-style='plain'] > .sl-form-body
+    )
+    > *
+    + .sl-actions {
+    /* The interactive front already fills the native row height. */
+    border-top: 0;
+    box-shadow: inset 0 1px var(--sl-table-line, var(--sl-line));
+  }
   :is(.sl-form-list, .sl-form-body):not(.sl-window) > .sl-actions {
     --sl-swipe-inset: var(--sl-group-inset, 16px);
     margin-inline: calc(-1 * var(--sl-swipe-inset));

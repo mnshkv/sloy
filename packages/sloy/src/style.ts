@@ -37,7 +37,7 @@ export type Theme = {
   controlHeight?: number
   colors?: Partial<Record<ColorRole, ColorPair>>
 }
-export type ListStyle = 'plain' | 'grouped'
+export type ListStyle = 'plain' | 'grouped' | 'insetGrouped' | 'fullWidth'
 export type ControlSize = 'small' | 'medium' | 'large'
 export type EmptyStateStyle = 'largeSymbol' | 'symbolInCircle' | 'titleAndSubtitle'
 export type ButtonRole = 'normal' | 'destructive'
@@ -130,6 +130,7 @@ export function createThemeScope(el: HTMLElement) {
           valid(pair) ? 'light-dark(' + colorHex(pair[0]) + ', ' + colorHex(pair[1]) + ')' : undefined,
         )
       }
+      property('--sl-table-line', valid(colors?.divider) ? 'var(--sl-line)' : undefined)
       hasColors = !!colors
     }
   }

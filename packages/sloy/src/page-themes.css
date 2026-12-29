@@ -46,6 +46,7 @@
   --sl-on-secondary: var(--sl-action);
   --sl-radius: 16px;
   --sl-group-radius: 26px;
+  --sl-table-line: initial;
   --sl-card-radius: var(--sl-radius);
   --sl-card-shadow: none;
   --sl-spacing: 16px;
@@ -72,6 +73,7 @@
    prioritizes small-label contrast. Keep system and author overrides. */
 @media not ((prefers-contrast: more) or (forced-colors: active)) {
   [data-sl-theme='hig'][data-sl-kit-colors] {
+    --sl-table-line: light-dark(#e6e6e6, #1a1a1a);
     --sl-menu-heading: light-dark(#bfbfbf, #404040);
     --sl-menu-disabled: light-dark(#bfbfbf, #404040);
     --sl-menu-disabled-hint: light-dark(#d9d9d9, #262626);
@@ -121,6 +123,7 @@
   --sl-critical: var(--sl-danger);
   --sl-radius: 24px;
   --sl-group-radius: var(--sl-radius);
+  --sl-table-line: initial;
   --sl-card-radius: min(12px, var(--sl-radius));
   --sl-card-shadow: inset 0 0 0 1px var(--sl-line);
   --sl-spacing: 20px;
@@ -379,10 +382,99 @@
       > .sl-page-scroll
       > .sl-page-body:has(
         > :is(.sl-form-section, .sl-form-list, .sl-calendar),
-        > .sl-column > :is(.sl-form-section, .sl-form-list, .sl-calendar)
+        > :where(.sl-column) > :is(.sl-form-section, .sl-form-list, .sl-calendar)
       ) {
       padding-inline: 4px;
       max-width: 656px;
+    }
+    & > .sl-page-scroll > .sl-page-body:has(> [data-sl-list-style='insetGrouped']) {
+      padding-inline: 8px;
+      padding-block-start: 16px;
+      max-width: 664px;
+      @container sl-page (min-width: 696px) {
+        /* The large iPad title already supplies part of the top inset. */
+        padding-block-start: 3px;
+      }
+    }
+    /* Extend the scrolling surface through the page's 12px gutter. A
+       larger physical safe area and the Duo rail remain reserved. */
+    &:has(> .sl-page-scroll > .sl-page-body > [data-sl-list-style='fullWidth']) {
+      --sl-page-fill: var(--sl-panel);
+      & > .sl-page-scroll {
+        margin-inline: -12px;
+        & > .sl-page-title,
+        & > .sl-search {
+          padding-inline: 16px;
+        }
+        & > .sl-page-body {
+          max-width: none;
+          padding-inline: 0;
+          padding-top: 16px;
+        }
+        &:has(> :is(.sl-page-title[data-sl-title='large'], .sl-title-threshold)) > .sl-page-body {
+          padding-top: 26px;
+        }
+      }
+    }
+  }
+  :where(:scope, :scope *)[data-sl-list-style='insetGrouped'] {
+    &.sl-form-list,
+    &.sl-form-section > .sl-form-body,
+    &.sl-column > .sl-form-section:not([data-sl-list-style]) > .sl-form-body {
+      & > button.sl-list-row:not([data-sl-navigation]) .sl-row-value {
+        color: var(--sl-action);
+      }
+      @media (forced-colors: none) {
+        & > .sl-picker:has(> select:enabled) {
+          & select {
+            color: var(--sl-muted);
+            font-size: 1.0625rem;
+            padding-inline-end: 32px;
+          }
+          &::before,
+          &::after {
+            content: '';
+            position: absolute;
+            inset-inline-end: 17px;
+            top: 50%;
+            width: 7px;
+            height: 7px;
+            border: solid var(--sl-muted);
+            border-width: 0 1.5px 1.5px 0;
+            pointer-events: none;
+          }
+          &::before {
+            transform: translateY(-6px) rotate(225deg);
+          }
+          &::after {
+            transform: translateY(-1px) rotate(45deg);
+          }
+        }
+      }
+    }
+    &.sl-column {
+      gap: 10px;
+    }
+    &.sl-form-section > .sl-section-header,
+    &.sl-column > .sl-form-section:not([data-sl-list-style]) > .sl-section-header {
+      margin-bottom: 10px;
+    }
+    &.sl-form-list > .sl-button:not([data-sl-button-style]),
+    &.sl-form-section > .sl-form-body > .sl-button:not([data-sl-button-style]) {
+      text-align: center;
+    }
+  }
+  :where(:scope, :scope *)[data-sl-list-style='fullWidth'] {
+    &.sl-form-section > h2:not(:empty),
+    &.sl-column > .sl-form-section:not([data-sl-list-style]) > h2:not(:empty) {
+      position: relative;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0 var(--sl-group-inset, 16px);
+        border-block: 1px solid var(--sl-table-line, var(--sl-line));
+        pointer-events: none;
+      }
     }
   }
   :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(.sl-window)

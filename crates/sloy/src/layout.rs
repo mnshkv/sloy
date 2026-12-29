@@ -168,6 +168,8 @@ pub struct Layout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gap: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_row_insets: Option<[u16; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align_self: Option<Align>,
@@ -356,6 +358,11 @@ impl<M> View<M> {
     fn modify(self, edit: impl FnOnce(&mut Layout)) -> Self {
         self.styled(|style| edit(style.layout.get_or_insert_with(Box::default)))
     }
+    /// Leading and trailing distances from the list edge, including the
+    /// separator. The renderer limits the indent in narrow columns.
+    pub fn list_row_insets(self, leading: u16, trailing: u16) -> Self {
+        self.modify(|layout| layout.list_row_insets = Some([leading, trailing]))
+    }
     pub fn gap(self, px: u16) -> Self {
         self.modify(|layout| layout.gap = Some(px))
     }
@@ -487,6 +494,21 @@ impl<M> View<M> {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn list_edges_and_individual_insets_are_a_single_mappable_view() {
+        use crate::ListStyle;
+        let row = View::button("Details", 1).list_row_insets(92, 16);
+        let list = View::list([row])
+            .list_style(ListStyle::InsetGrouped)
+            .map(|value| value + 1);
+        let wire = to_value(list).unwrap();
+        assert_eq!(wire["style"]["listStyle"], "insetGrouped");
+        let row = &wire["body"]["children"][0];
+        assert_eq!(row["style"]["layout"]["listRowInsets"], json!([92, 16]));
+        assert_eq!(row["body"]["on"], 2);
+        assert_eq!(to_value(ListStyle::FullWidth).unwrap(), "fullWidth");
+    }
 
     #[test]
     fn custom_and_conditional_modifiers_keep_one_boundary_and_key() {
