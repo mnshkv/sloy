@@ -82,6 +82,34 @@
   flex-shrink: 0;
   min-width: 0;
 }
+.sl-sheet .sl-sheet-body[hidden] {
+  display: none;
+}
+.sl-sheet .sl-sheet-head .sl-sheet-toggle {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  touch-action: none;
+  cursor: pointer;
+}
+.sl-sheet[data-detent='small'] .sl-sheet-head {
+  touch-action: none;
+}
+.sl-sheet[data-detent='fullScreen'] {
+  inset: var(--sl-top) 0 auto;
+  margin: 0;
+  width: var(--sl-width);
+  max-width: none;
+  height: var(--sl-height);
+  max-height: var(--sl-height);
+  padding-block: var(--sl-safe) var(--sl-bottom);
+  border-radius: 0;
+}
 .sl-error {
   font-size: 14px;
   color: var(--sl-critical, var(--sl-danger));
@@ -370,7 +398,7 @@
    actions in view while the body scrolls independently. The keyboard
    temporarily uses the available height without replacing the form. */
 @media (max-width: 680px) {
-  .sl-sheet[data-detent] {
+  .sl-sheet[data-detent]:where(:not([data-detent='fullScreen'])) {
     --sl-detent-room: calc(var(--sl-height) - max(var(--sl-safe), 12px));
     --sl-detent-size: calc(var(--sl-height) - max(62px, var(--sl-safe)));
     height: min(var(--sl-detent-size), var(--sl-detent-room));
@@ -379,6 +407,9 @@
   }
   .sl-sheet[data-detent='medium'] {
     --sl-detent-size: calc(var(--sl-height) / 2 + 22px);
+  }
+  .sl-sheet[data-detent='small'] {
+    --sl-detent-size: calc(80px + var(--sl-bottom));
   }
   :root:is([data-sl-keyboard], [data-sl-outer-landscape]) .sl-sheet[data-detent] {
     --sl-detent-size: var(--sl-detent-room);
@@ -397,4 +428,12 @@
     scroll-padding: 10px;
     overscroll-behavior: contain;
   }
+}
+.sl-sheet[data-detent='fullScreen'] .sl-sheet-head,
+.sl-sheet[data-detent='fullScreen'] .sl-sheet-head h2 {
+  touch-action: auto;
+  cursor: auto;
+}
+.sl-sheet[data-detent='fullScreen'] .sl-grabber {
+  visibility: hidden;
 }

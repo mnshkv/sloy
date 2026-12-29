@@ -349,7 +349,7 @@ const entries = {
   ],
   'Sheet::presentation_detent': sheet(
     '',
-    'SheetDetent|presentationDetents|UISheetPresentationController|Sheet - iPhone|высота шторки',
+    'SheetDetent|presentationDetents|fullScreenCover|UISheetPresentationController|Sheet - iPhone|Small Detent|Full Screen|высота шторки',
   ),
   'Sheet::sheet': sheet(
     '.sheet(Sheet::new("city", "Город", View::text("Выбор города"), "return".into(), "apply".into()).presentation_detent(SheetDetent::Large))',

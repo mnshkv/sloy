@@ -289,3 +289,96 @@ test.describe('Duo inner display', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-sl-duo', /.+/)
   })
 })
+
+const duoDetents = [
+  ['Duo inner folded', 951, 669, 'left', [149, 561, 653, 80], [8, 305, 468, 356], [8, 82, 468, 587]],
+  ['Duo inner open', 951, 669, 'full', [149, 561, 653, 80], [149, 305, 653, 356], [149, 82, 653, 587]],
+  ['Duo portrait', 669, 951, 'full', [28, 843, 613, 80], [8, 587, 653, 356], [8, 82, 653, 869]],
+  ['Duo outside landscape', 678, 466, 'full', [114, 358, 410, 80], [8, 8, 662, 458], [8, 8, 662, 458]],
+  ['Duo outside portrait', 466, 678, 'full', [28, 568, 410, 80], [8, 314, 450, 356], [8, 8, 450, 670]],
+] as const
+for (const [name, width, height, presentationSide, small, medium, large] of duoDetents) {
+  test.describe(name, () => {
+    const viewport = { width, height }
+    test.use({ viewport, screen: viewport })
+    test('four sheet presentations share one editor and match the display geometry', async ({ page }) => {
+      const model = await present(page, { detent: 'small', presentationSide })
+      const dlg = page.getByRole('dialog')
+      const body = dlg.locator('.sl-sheet-body')
+      const field = await body.locator('input').elementHandle()
+      const expand = dlg.getByRole('button', { name: 'Draft' })
+      await expect(expand).toHaveAttribute('aria-expanded', 'false')
+      await expect(body).toBeHidden()
+      expect(await box(dlg)).toEqual(small)
+      expect(await box(dlg.locator('.sl-cancel'), dlg)).toEqual([16, 16, 48, 48])
+      expect(await box(dlg.locator('.sl-accept'), dlg)).toEqual([small[2] - 64, 16, 48, 48])
+      for (const button of [expand, dlg.locator('.sl-cancel'), dlg.locator('.sl-accept')]) {
+        const [x, y, w, h] = await box(button, dlg)
+        expect(x).toBeGreaterThanOrEqual(0)
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(x + w).toBeLessThanOrEqual(small[2])
+        expect(y + h).toBeLessThanOrEqual(small[3])
+      }
+      await expand.tap()
+      await expect(body).toBeVisible()
+      await expect(expand).toHaveAttribute('aria-expanded', 'true')
+      expect(await box(dlg)).toEqual(medium)
+      await model.evaluate(m => m.draw({ title: 'Draft 2' }))
+      await expect(body).toBeVisible()
+      await dlg.locator('.sl-sheet-toggle').press('Space')
+      await expect(body).toBeHidden()
+      for (const [detent, rect] of [
+        ['medium', medium],
+        ['large', large],
+        ['fullScreen', [0, 0, width, height]],
+      ] as const) {
+        await model.evaluate((m, detent) => m.draw({ detent }), detent)
+        await expect(body).toBeVisible()
+        expect(await box(dlg)).toEqual(rect)
+        if (detent === 'fullScreen') {
+          const top = width === 951 ? 119 : width === 466 ? 169 : 24
+          const vertical = width !== 669
+          expect(await box(dlg.locator('.sl-cancel'))).toEqual([vertical ? width - 72 : 20, top, 48, 48])
+          expect(await box(dlg.locator('.sl-accept'))).toEqual([
+            vertical ? width - 72 : width - 182,
+            top + (vertical ? 60 : 0),
+            48,
+            48,
+          ])
+        }
+        expect(await field!.evaluate(node => node.isConnected)).toBe(true)
+        await expect(dlg.locator('.sl-sheet-toggle')).toHaveCount(0)
+      }
+      await dlg.locator('.sl-accept').tap()
+      expect(await model.evaluate(m => m.events)).toEqual([{ action: 'save' }])
+      await model.evaluate(m => m.host.dispose())
+    })
+  })
+}
+
+test('small sheet expands on a pull without dismissing, and a full screen editor resists pull-down', async ({
+  page,
+}) => {
+  const model = await present(page, { detent: 'small', interactiveDismissDisabled: true })
+  const dlg = page.getByRole('dialog'),
+    title = dlg.locator('h2')
+  const pull = async (dy: number) => {
+    const rect = (await title.boundingBox())!
+    const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + dy, { steps: 8 })
+    await page.mouse.up()
+  }
+  await pull(-60)
+  await expect(dlg).toHaveAttribute('data-detent', 'medium')
+  await pull(145)
+  await expect(dlg).toHaveAttribute('data-detent', 'small')
+  await model.evaluate(m => m.draw({ detent: 'fullScreen', interactiveDismissDisabled: false }))
+  await pull(160)
+  await expect(dlg).toBeVisible()
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await dlg.getByRole('button', { name: 'Cancel' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'close' }])
+  await model.evaluate(m => m.host.dispose())
+})

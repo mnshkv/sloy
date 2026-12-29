@@ -6,7 +6,7 @@ import { createView, type UiEvent, type View } from './view.js'
 import type { SceneOptions, TitleDisplayMode } from './scene.js'
 import type { WindowSide } from './viewport.js'
 
-export type SheetDetent = 'medium' | 'large'
+export type SheetDetent = 'small' | 'medium' | 'large' | 'fullScreen'
 export interface Sheet<M> {
   id: string
   title: string
@@ -46,10 +46,21 @@ export function sheetHost<M>(
   let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
   let model = initial,
     disposing = true
+  let toggle: HTMLButtonElement | undefined
+  function resizeSheet(expanded: boolean) {
+    if (!toggle || toggle.getAttribute('aria-expanded') === String(expanded)) return false
+    // A collapsed form must not leave a keyboard or a hidden tab stop behind.
+    if (!expanded && content.contains(document.activeElement)) toggle.focus({ preventScroll: true })
+    toggle.setAttribute('aria-expanded', String(expanded))
+    dialog.el.dataset.detent = expanded ? 'medium' : 'small'
+    body.hidden = !expanded
+    return true
+  }
   const dialog = sheetForm(initial.title, [content], {
     label: initial.confirmLabel || 'Готово',
     cancel: initial.cancelLabel,
     danger: initial.destructive,
+    resizeSheet,
     beforeDismiss: (reason, signal) => {
       if (model.interactiveDismissDisabled && reason !== 'button') return false
       return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
@@ -62,6 +73,7 @@ export function sheetHost<M>(
     e.preventDefault()
     if (!model.disabled && !disposing) sink({ action: model.confirm })
   }
+  const body = content.parentElement!
   const title = h('span', 'sl-sheet-title', initial.title)
   dialog.heading.replaceChildren(title)
   let subtitle: HTMLElement | undefined
@@ -106,7 +118,7 @@ export function sheetHost<M>(
     if (next.subtitle) {
       if (!subtitle) {
         subtitle = h('span', 'sl-sheet-subtitle')
-        dialog.heading.append(subtitle)
+        ;(toggle ?? dialog.heading).append(subtitle)
       }
       if (subtitle.textContent !== next.subtitle) subtitle.textContent = next.subtitle
     } else if (subtitle) {
@@ -140,9 +152,29 @@ export function sheetHost<M>(
     navigation()
     dialog.ok.toggleAttribute('data-neutral', next.confirmationProminent === false)
     dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
-    if (next.detent !== dialog.el.dataset.detent) {
-      if (next.detent === 'medium' || next.detent === 'large') dialog.el.dataset.detent = next.detent
-      else delete dialog.el.dataset.detent
+    if (next.detent === 'small') {
+      if (!toggle) {
+        toggle = h('button', { class: 'sl-sheet-toggle', type: 'button' })
+        toggle.onclick = () => resizeSheet(toggle?.getAttribute('aria-expanded') !== 'true')
+        toggle.append(...dialog.heading.childNodes)
+        dialog.heading.append(toggle)
+        dialog.el.setAttribute('data-collapsible', '')
+        resizeSheet(!!next.autofocus)
+      }
+    } else {
+      if (toggle) {
+        body.hidden = false
+        if (document.activeElement === toggle) dialog.el.focus({ preventScroll: true })
+        toggle.onclick = null
+        toggle.replaceWith(...toggle.childNodes)
+        toggle = undefined
+        dialog.el.removeAttribute('data-collapsible')
+      }
+      if (next.detent !== dialog.el.dataset.detent) {
+        if (next.detent === 'medium' || next.detent === 'large' || next.detent === 'fullScreen')
+          dialog.el.dataset.detent = next.detent
+        else delete dialog.el.dataset.detent
+      }
     }
     if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
     dialog.ok.classList.toggle('sl-danger', !!next.destructive)

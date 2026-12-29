@@ -118,6 +118,7 @@ export function surface(
   cls = '',
   onClose?: () => void,
   beforeDismiss?: DismissGuard,
+  resizeSheet?: (expanded: boolean) => boolean,
 ): Dialog {
   return dialog(title, cls, onClose, (el, close, swipe) => {
     const owner = new AbortController()
@@ -157,7 +158,9 @@ export function surface(
         })
       return 'pending'
     }
-    const detach = el.classList.contains('sl-sheet') ? sheetGesture(el, swipe, close) : undefined
+    const detach = el.classList.contains('sl-sheet')
+      ? sheetGesture(el, swipe, close, resizeSheet)
+      : undefined
     return {
       mayDismiss,
       dispose() {
@@ -180,11 +183,18 @@ export type SheetOptions = {
   cls?: string
   onClose?: () => void
   beforeDismiss?: DismissGuard
+  resizeSheet?: (expanded: boolean) => boolean
 }
 /** Shared form structure for imperative dialogs and state-driven Rust sheets.
  * The owner attaches the submit handler before showing the dialog. */
 export function sheetForm(title: string, content: Child[], options: SheetOptions = {}) {
-  const dialog = surface(title, 'sl-sheet ' + (options.cls || ''), options.onClose, options.beforeDismiss)
+  const dialog = surface(
+    title,
+    'sl-sheet ' + (options.cls || ''),
+    options.onClose,
+    options.beforeDismiss,
+    options.resizeSheet,
+  )
   const error = h('div', { class: 'sl-error', role: 'alert' })
   const submit = options.label || 'Готово'
   const ok = h(

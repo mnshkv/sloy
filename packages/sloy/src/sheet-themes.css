@@ -141,7 +141,7 @@
         grid-row: 1;
       }
     }
-    &:not([data-dismiss-disabled]) {
+    &:not([data-dismiss-disabled], [data-detent='fullScreen']) {
       & .sl-sheet-head,
       & .sl-sheet-head h2,
       & .sl-grabber {
@@ -192,7 +192,7 @@
   /* Sheet – iPad. Preserve the standard centered, content-sized panel on
      short landscape windows. */
   @media (min-width: 681px) {
-    :scope:not([data-sl-duo]) .sl-sheet[data-detent] {
+    :scope:not([data-sl-duo]) .sl-sheet:is([data-detent='medium'], [data-detent='large']) {
       --sl-sheet-inset: 10px;
       height: min(852px, calc(var(--sl-height) - var(--sl-safe) - var(--sl-bottom) - 40px));
       border-radius: 32px;
@@ -205,7 +205,7 @@
 
   /* Inner and outer displays share the 8 pt outer margin. A pane belongs
      to this window. Never extend a dialog into an unavailable system strip. */
-  :scope[data-sl-duo] .sl-sheet[data-detent] {
+  :scope[data-sl-duo] .sl-sheet:where([data-detent]) {
     --sl-sheet-button: 48px;
     --sl-sheet-handle: 10px;
     --sl-sheet-margin: 8px;
@@ -256,7 +256,7 @@
   :scope[data-sl-duo]:not([data-sl-keyboard], [data-sl-outer-landscape]) .sl-sheet[data-detent='medium'] {
     --sl-detent-size: 356px;
   }
-  :scope[data-sl-duo='inner'] .sl-sheet[data-detent] {
+  :scope[data-sl-duo='inner'] .sl-sheet:is([data-detent='medium'], [data-detent='large']) {
     max-width: 653px;
     @media (orientation: landscape) {
       &:is([data-presentation-side='left'], [data-presentation-side='right']) {
@@ -279,9 +279,10 @@
       }
     }
   }
-  :scope[data-sl-outer-landscape] .sl-sheet[data-detent] {
+  :scope[data-sl-outer-landscape] .sl-sheet:is([data-detent='medium'], [data-detent='large']) {
     --sl-sheet-margin: 0px;
     --sl-sheet-handle: 0px;
+    --sl-detent-size: var(--sl-sheet-space);
     border-radius: 40px 40px 20px 20px;
     & .sl-grabber {
       visibility: hidden;
@@ -290,7 +291,9 @@
 
   /* The vertical action column is physical, even in RTL. Its origin is
      relative to the display when the clock occupies part of the web view. */
-  :scope:is([data-sl-duo='outer'], [data-sl-duo='paired']) .sl-sheet[data-detent] {
+  :scope:is([data-sl-duo='outer'], [data-sl-duo='paired'])
+    .sl-sheet[data-detent]:where(:not([data-detent='small'])),
+  :scope[data-sl-duo='inner'][data-sl-axis='vertical'] .sl-sheet[data-detent='fullScreen'] {
     --sl-sheet-left: 16px;
     --sl-sheet-right: 76px;
     --sl-sheet-rail-left: auto;
@@ -363,13 +366,122 @@
       --sl-sheet-rail-top: 16px;
     }
   }
-  :scope[data-sl-duo='outer'][data-sl-outer-landscape] .sl-sheet[data-detent] {
+  :scope[data-sl-duo='outer'][data-sl-outer-landscape]
+    .sl-sheet[data-detent]:where(:not([data-detent='small'])) {
     --sl-sheet-left: 20px;
     &.sl-sheet-icons .sl-sheet-head {
       padding-top: 24px;
       min-height: 84px;
       --sl-sheet-rail-top: 24px;
     }
+  }
+
+  /* A large Duo sheet reaches the bottom edge. The 82 pt band belongs
+     to the inner display, including the two half-width presentations. */
+  :scope[data-sl-duo] .sl-sheet[data-detent='large'] {
+    --sl-sheet-margin: 0px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: none;
+  }
+  :scope[data-sl-duo='inner']:not([data-sl-keyboard]) .sl-sheet[data-detent='large'] {
+    --sl-detent-size: calc(var(--sl-height) - max(82px, var(--sl-safe)));
+  }
+
+  /* The collapsed presentation is one row of commands with a tappable
+     title. Its contents stay mounted while hidden. */
+  :scope .sl-sheet[data-detent='small'] {
+    --sl-sheet-margin: max(28px, var(--sl-bottom));
+    --sl-sheet-peek: 410px;
+    inset: auto 0 calc(var(--sl-covered, 0px) + var(--sl-sheet-margin));
+    margin: 0 auto;
+    height: min(80px, calc(var(--sl-height) - var(--sl-sheet-margin)));
+    width: min(var(--sl-sheet-peek), calc(var(--sl-width) - 56px));
+    max-width: none;
+    border-radius: 40px;
+    padding: 0;
+    box-shadow: var(--sl-glass-panel-shadow);
+    & .sl-sheet-head {
+      display: grid;
+      min-height: 0;
+      align-items: center;
+      padding: 16px 16px 12px;
+      & > button {
+        position: static;
+        margin: 0;
+      }
+      & h2 {
+        grid-column: auto;
+        grid-row: auto;
+        text-align: start;
+        font-size: 1.0625rem;
+        line-height: 1.375rem;
+        padding: 0;
+      }
+    }
+  }
+  :scope[data-sl-duo='inner'] .sl-sheet[data-detent='small'] {
+    --sl-sheet-peek: 653px;
+  }
+  :scope[data-sl-duo='outer']:not([data-sl-outer-landscape]) .sl-sheet[data-detent='small'] {
+    --sl-sheet-margin: max(30px, var(--sl-bottom));
+  }
+  :scope[data-sl-outer-landscape] .sl-sheet[data-detent='small'] {
+    right: 40px;
+    width: min(410px, calc(var(--sl-width) - 96px));
+  }
+  :scope .sl-sheet[data-detent='fullScreen'] {
+    --sl-sheet-margin: 0px;
+    height: var(--sl-height);
+    max-height: var(--sl-height);
+    width: var(--sl-width);
+    max-width: none;
+    inset: var(--sl-top) 0 auto;
+    margin: 0;
+    border-radius: 0;
+    padding-block: var(--sl-safe) var(--sl-bottom);
+    box-shadow: none;
+    & .sl-sheet-head {
+      padding-top: var(--sl-sheet-inset);
+    }
+  }
+  :scope[data-sl-duo] .sl-sheet[data-detent='fullScreen'] {
+    --sl-sheet-inset: 24px;
+    & .sl-sheet-head {
+      min-height: 84px;
+      padding-left: 20px;
+    }
+  }
+  :scope[data-sl-duo][data-sl-axis='vertical'] .sl-sheet[data-detent='fullScreen'] {
+    --sl-sheet-rail-right: 24px;
+    --sl-sheet-left: 20px;
+    --sl-sheet-right: 84px;
+    & .sl-sheet-head {
+      padding-right: var(--sl-sheet-right);
+    }
+  }
+  :scope[data-sl-duo='paired'][data-sl-window-side='left'] .sl-sheet[data-detent='fullScreen'] {
+    --sl-sheet-rail-right: auto;
+    --sl-sheet-rail-left: 24px;
+    --sl-sheet-left: 84px;
+    --sl-sheet-right: 20px;
+    & .sl-sheet-head {
+      padding-left: 84px;
+    }
+  }
+  :scope[data-sl-duo='inner'][data-sl-axis='horizontal']
+    .sl-sheet[data-detent='fullScreen']
+    .sl-sheet-head {
+    /* 98 pt status group, 12 pt gap, 24 pt trailing margin. */
+    padding-right: 134px;
+  }
+  :scope[data-sl-duo='inner'][data-sl-axis='vertical'] .sl-sheet[data-detent='fullScreen'] .sl-sheet-head {
+    --sl-sheet-rail-top: 119px;
+  }
+  :scope[data-sl-duo='outer'][data-sl-side-bar='shared']:not([data-sl-outer-landscape], [data-sl-keyboard])
+    .sl-sheet:is([data-detent='fullScreen'], [data-detent='large'])
+    .sl-sheet-head {
+    --sl-sheet-rail-top: 169px;
   }
 
   /* WebKit without the transparency preference treats its negation as
@@ -382,7 +494,8 @@
         backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
       }
     }
-    :scope[data-sl-duo='inner'] .sl-sheet[data-detent='medium'] {
+    :scope[data-sl-duo='inner'] .sl-sheet[data-detent='medium'],
+    :scope .sl-sheet[data-detent='small'] {
       --sl-sheet-fill: var(--sl-sheet-opaque, var(--sl-glass-panel-fill));
       -webkit-backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
       backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));

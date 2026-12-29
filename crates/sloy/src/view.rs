@@ -1905,14 +1905,19 @@ impl<M> From<Tabs<M>> for Scene<M> {
     }
 }
 
-/// Preferred resting height of a sheet on a compact display.
-/// Wide windows keep the centered presentation. The host can expand a
-/// medium sheet for the keyboard without changing the model's selection.
+/// Presentation of a modal sheet. The host can expand the sheet for the
+/// keyboard without changing the model's selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SheetDetent {
+    /// Start with the title and commands. Activate the title or pull up to
+    /// reveal the same form at medium height. Autofocus starts it expanded.
+    Small,
     Medium,
     Large,
+    /// Cover the app's visible window. Keep explicit Cancel and Back, but
+    /// don't let a downward swipe dismiss a full-screen editor.
+    FullScreen,
 }
 
 /// Physical window position, independent of text direction.
@@ -2105,7 +2110,7 @@ impl<M> Sheet<M> {
         self.discard_message = Some(message.into());
         self
     }
-    /// Use a compact presentation height. Pass None to return to content
+    /// Set the preferred presentation. Pass None to return to content
     /// sizing. Updating the detent with the same sheet id preserves edits.
     pub fn presentation_detent(mut self, detent: impl Into<Option<SheetDetent>>) -> Self {
         self.detent = detent.into();
@@ -2538,6 +2543,17 @@ mod tests {
         };
         let page: Scene<_> = Page::new("Список", View::list([])).into();
         assert!(to_value(form()).unwrap().get("detent").is_none());
+        for (height, wire) in [
+            (SheetDetent::Small, "small"),
+            (SheetDetent::Medium, "medium"),
+            (SheetDetent::Large, "large"),
+            (SheetDetent::FullScreen, "fullScreen"),
+        ] {
+            assert_eq!(
+                to_value(form().presentation_detent(height)).unwrap()["detent"],
+                wire
+            );
+        }
         assert!(
             to_value(
                 form()
