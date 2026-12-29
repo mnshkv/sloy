@@ -98,7 +98,7 @@ impl<M> ControlLabel<M> {
     }
 }
 
-/// A row title with an optional leading symbol, second line and trailing value.
+/// A row title with optional leading and trailing symbols, a second line and a value.
 /// Use plain text in a row constructor when only the title is needed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RowLabel {
@@ -109,6 +109,8 @@ pub struct RowLabel {
     pub value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbol: Option<Symbol>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<Symbol>,
 }
 
 impl RowLabel {
@@ -118,6 +120,7 @@ impl RowLabel {
             subtitle: String::new(),
             value: String::new(),
             symbol: None,
+            accessory: None,
         }
     }
     pub fn subtitle(mut self, text: impl Into<String>) -> Self {
@@ -130,6 +133,12 @@ impl RowLabel {
     }
     pub fn symbol(mut self, symbol: impl Into<Symbol>) -> Self {
         self.symbol = Some(symbol.into());
+        self
+    }
+    /// Add a decorative symbol after the value, before a switch or disclosure.
+    /// Use the value or subtitle for information that needs to be announced.
+    pub fn accessory(mut self, symbol: impl Into<Symbol>) -> Self {
+        self.accessory = Some(symbol.into());
         self
     }
 }
@@ -272,7 +281,10 @@ mod tests {
 
     #[test]
     fn row_metadata_survives_action_mapping_and_empty_slots_are_omitted() {
-        let appearance = RowLabel::new("Theme").symbol(Icon::Palette).value("Auto");
+        let appearance = RowLabel::new("Theme")
+            .symbol(Icon::Palette)
+            .value("Auto")
+            .accessory(Icon::Star);
         let rows = View::list([
             View::info_row(RowLabel::new("Files").value(5)),
             View::action_row("Refresh", 0),
@@ -291,7 +303,7 @@ mod tests {
             json!([
                 {"kind":"infoRow","title":"Files","value":"5"},
                 {"kind":"actionRow","title":"Refresh","on":40},
-                {"kind":"actionRow","title":"Theme","symbol":{"icon":"palette"},"value":"Auto","navigation":true,"on":41},
+                {"kind":"actionRow","title":"Theme","symbol":{"icon":"palette"},"value":"Auto","accessory":{"icon":"star"},"navigation":true,"on":41},
                 {"kind":"switchRow","title":"Send","subtitle":"Over Wi-Fi","checked":false,"on":42},
                 {"kind":"checkRow","title":"All","value":"2/3","state":"mixed","on":43},
                 {"kind":"checkRow","title":"One","state":"checked","on":44}

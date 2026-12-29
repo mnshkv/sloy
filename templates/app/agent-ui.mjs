@@ -332,6 +332,11 @@ const entries = {
     'NavigationListTile|строка настроек|строка перехода',
     'Action',
   ],
+  'RowLabel::accessory': [
+    'View::navigation_row(RowLabel::new("Альбом").value("Избранное").accessory(Icon::Star), "open".into())',
+    'accessoryView|trailingIcon|значок справа|аксессуар строки',
+    'Action',
+  ],
   check_row: [
     'View::check_row(RowLabel::new("Выбрать все").value("2/3"), CheckState::Mixed, "all".into())',
     'CheckboxListTile|TriStateCheckbox|select all|выбрать все|частичный выбор|строка с флажком',

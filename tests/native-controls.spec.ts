@@ -583,3 +583,67 @@ test('Header and Grouped Table Footer keep their own actions, measurements and i
     { action: '0' },
   ])
 })
+
+test('a trailing row accessory stays between the detail and the disclosure in either direction', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.width = '332px'
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(main, e => events.push(e))
+    const draw = (show: boolean, rtl = false) => {
+      main.dir = rtl ? 'rtl' : 'ltr'
+      const accessory = show ? ({ icon: 'star' } as const) : undefined
+      view.update({
+        kind: 'section',
+        title: 'Places',
+        children: [
+          { kind: 'actionRow', navigation: true, title: 'Title', value: 'Detail', accessory, on: 'open' },
+          {
+            kind: 'actionRow',
+            navigation: true,
+            title: 'Second',
+            value: 'Detail',
+            subtitle: 'Subtitle',
+            on: 'edit',
+          },
+          { kind: 'switchRow', title: 'Alerts', checked: false, accessory, on: 'alert' },
+        ],
+      })
+    }
+    draw(true)
+    return { draw, events: () => events }
+  }, './index.js')
+  const row = page.getByRole('button', { name: 'Title', exact: true })
+  const control = page.getByRole('switch', { name: 'Alerts' })
+  const mark = row.locator('.sl-row-accessory')
+  await expect(row).toHaveAccessibleDescription('Detail')
+  await expect(row).toHaveCSS('height', '52px')
+  await expect(page.getByRole('button', { name: 'Second' })).toHaveCSS('height', '68px')
+  await expect(mark).toHaveAttribute('aria-hidden', 'true')
+  const measure = () =>
+    row.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const value = el.querySelector('.sl-row-value')!.getBoundingClientRect()
+      const icon = el.querySelector('.sl-row-accessory')!.getBoundingClientRect()
+      return [
+        icon.width,
+        icon.height,
+        Math.max(value.left - icon.right, icon.left - value.right),
+        Math.min(box.right - icon.right, icon.left - box.left),
+      ]
+    })
+  expect(await measure()).toEqual([22, 22, 16, 24])
+  await mark.tap()
+  const original = await control.elementHandle()
+  await control.focus()
+  await model.evaluate(s => s.draw(false))
+  await expect(page.locator('.sl-row-accessory')).toHaveCount(0)
+  await model.evaluate(s => s.draw(true, true))
+  expect(await measure()).toEqual([22, 22, 16, 24])
+  expect(await original!.evaluate(n => document.activeElement === n)).toBe(true)
+  await control.press('Space')
+  expect(await model.evaluate(s => s.events())).toEqual([{ action: 'open' }, { toggle: ['alert', true] }])
+})

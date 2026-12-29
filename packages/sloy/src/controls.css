@@ -15,7 +15,8 @@
   color: var(--sl-text);
   overflow-wrap: anywhere;
 }
-.sl-row-symbol {
+.sl-row-symbol,
+.sl-row-accessory {
   display: grid;
   place-items: center;
   flex: none;
@@ -23,7 +24,7 @@
   font-size: 21px;
   color: var(--sl-action, var(--sl-accent));
 }
-.sl-row-symbol > .sl-icon {
+:is(.sl-row-symbol, .sl-row-accessory) > .sl-icon {
   width: 1em;
   height: 1em;
 }

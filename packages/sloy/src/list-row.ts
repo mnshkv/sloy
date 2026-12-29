@@ -82,6 +82,8 @@ export type RowLabel = {
   subtitle?: string
   value?: string
   symbol?: SymbolContent
+  /** Decorative, after the value and before the interactive control. */
+  accessory?: SymbolContent
 }
 export type CheckState = 'checked' | 'unchecked' | 'mixed'
 
@@ -143,6 +145,13 @@ export function patchListRow<M>(el: HTMLElement, view: ListRow<M>, icons?: IconA
   optional(value, view.value)
   setSymbol(symbol, view.symbol ?? '', icons)
   if (symbol.hidden !== !view.symbol) symbol.hidden = !view.symbol
+  const next = content.nextElementSibling
+  const accessory = next !== control ? next : null
+  if (view.accessory) {
+    const mark = accessory ?? h('span', { class: 'sl-row-accessory', 'aria-hidden': 'true' })
+    setSymbol(mark, view.accessory, icons)
+    if (!accessory) content.after(mark)
+  } else accessory?.remove()
   const description = view.subtitle
     ? view.value
       ? detail.id + ' ' + value.id
