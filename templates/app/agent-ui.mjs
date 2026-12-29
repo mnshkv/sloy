@@ -483,6 +483,10 @@ const entries = {
     'Action',
   ],
   'ActionItem::swipe': command('swipe(SwipeEdge::Leading)', 'SwipeEdge|край свайпа'),
+  'ActionItem::swipe_tint': command(
+    'symbol(Icon::Pin).swipe(SwipeEdge::Leading).swipe_tint(SwipeTint::Warning)',
+    'SwipeTint|цвет действия свайпа',
+  ),
   anchored_menu: anchoredMenu(preview + accessory, 'меню с превью|меню по ключу|context menu preview'),
   'MenuPanel::new': anchoredMenu('', 'MenuPanel|панель контекстного меню'),
   'MenuPanel::alignment': anchoredMenu(
@@ -828,6 +832,7 @@ const interactions = {
   context_menu: tapPin,
   swipe_actions: 'app.tap(sloy::testing::Target::action_in("trip", "archive"))?;',
   'ActionItem::swipe': tapPin,
+  'ActionItem::swipe_tint': tapPin,
   'ActionItem::menu_item': tapPin,
   'ActionItem::button': tapPin,
   snackbar: 'app.tap(sloy::testing::Target::action("undo"))?;',

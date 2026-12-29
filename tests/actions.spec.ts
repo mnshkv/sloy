@@ -1024,7 +1024,21 @@ test('HIG uses the three swipe variants and folds excess commands into the two-s
     [60, 68],
   ])
   await expect(action(tray(row), 'Delete')).toHaveText('Delete')
-  await expect(action(tray(row), 'Delete')).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  const tall = action(tray(row), 'Delete')
+  await expect(tall).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(tall.locator('.sl-swipe-symbol')).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  expect(
+    await tall.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      return Array.from(el.children, child => {
+        const b = child.getBoundingClientRect()
+        return [b.y - r.y, b.width, b.height]
+      })
+    }),
+  ).toEqual([
+    [6, 60, 38],
+    [49, 60, 15],
+  ])
   await page.keyboard.press('Escape')
   await model.evaluate(m => m.render({ appearance: 'hig', compactRow: true }))
   await pan(row, 150)
@@ -1069,4 +1083,102 @@ test('HIG uses the three swipe variants and folds excess commands into the two-s
   await action(tray(row), 'Actions a').tap()
   await page.getByRole('menuitem', { name: 'Extra 4' }).tap()
   expect(await model.evaluate(m => m.events)).toEqual(['delete.a.1', 'extra4'])
+})
+
+test('HIG swipe tints are independent of selection and retain their commands in symbol-only rows', async ({
+  page,
+}) => {
+  // Leave room for all three labelled targets even in the second render.
+  await page.setViewportSize({ width: 402, height: 874 })
+  await page.addStyleTag({ url: './themes.css' })
+  const model = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const sent: string[] = []
+    const host = createScene<string>(document.querySelector('main')!, event => {
+      if ('action' in event) sent.push(event.action)
+    })
+    const draw = (hidden: boolean, flip = false) => {
+      const items: ActionItem<string>[] = [
+        {
+          id: 'a',
+          label: 'Later',
+          symbol: { icon: 'clock' },
+          swipeTint: 'neutral',
+          selected: true,
+          swipe: 'trailing',
+          on: 'a',
+        },
+        {
+          id: 'b',
+          label: 'Send',
+          symbol: { icon: 'send' },
+          swipeTint: flip ? 'warning' : 'accent',
+          swipe: 'trailing',
+          on: 'b',
+        },
+        {
+          id: 'c',
+          label: 'Done',
+          symbol: { icon: 'done' },
+          swipeTint: 'success',
+          swipe: 'trailing',
+          on: 'c',
+          destructive: flip,
+        },
+      ]
+      host.update({
+        kind: 'themed',
+        theme: { name: 'hig', kitColors: true },
+        base: {
+          kind: 'page',
+          title: '',
+          body: {
+            kind: 'section',
+            title: '',
+            children: [
+              {
+                kind: 'styled',
+                style: { labelsHidden: hidden },
+                body: {
+                  kind: 'actions',
+                  label: 'Tasks',
+                  items,
+                  body: { kind: 'actionRow', title: 'Title', on: 'open' },
+                },
+              },
+            ],
+          },
+        },
+      })
+    }
+    draw(true)
+    return { draw, sent }
+  }, './index.js')
+  const row = page.locator('.sl-actions')
+  const start = await row.boundingBox()
+  expect(start!.width).toBeGreaterThanOrEqual(326)
+  await pan(row, -330)
+  const panel = tray(row)
+  await expect(panel).toHaveAttribute('data-layout', 'symbol')
+  const later = action(panel, 'Later'),
+    send = action(panel, 'Send'),
+    done = action(panel, 'Done')
+  await expect(later).toHaveAttribute('aria-pressed', 'true')
+  await expect(send).not.toHaveAttribute('aria-pressed', /.+/)
+  await expect(later).toHaveCSS('background-color', 'rgb(174, 174, 178)')
+  await expect(send).toHaveCSS('background-color', 'rgb(0, 136, 255)')
+  await expect(done).toHaveCSS('background-color', 'rgb(52, 199, 89)')
+  await expect(send).toHaveText('')
+  expect(await row.boundingBox()).toEqual(start)
+  expect((await panel.boundingBox())!.height).toBe(44)
+  const stale = await done.elementHandle()
+  await model.evaluate(m => m.draw(false, true))
+  await expect(panel).toHaveCount(0)
+  await stale!.evaluate(n => (n as HTMLButtonElement).click())
+  await pan(row, -330)
+  await expect(panel).toHaveAttribute('data-layout', 'label')
+  await expect(send).toHaveCSS('background-color', 'rgb(255, 141, 40)')
+  await expect(done).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  await send.tap()
+  expect(await model.evaluate(m => m.sent)).toEqual(['b'])
 })

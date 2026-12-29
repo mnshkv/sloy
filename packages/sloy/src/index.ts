@@ -9,7 +9,7 @@ export {
   backSwipe,
   contextActions,
 } from './gestures.js'
-export type { ActionItem, SwipeEdge } from './actions.js'
+export type { ActionItem, SwipeEdge, SwipeTint } from './actions.js'
 export type { MenuPanel } from './menu-panel.js'
 export type { MenuStyle } from './action-menu.js'
 export type { Glass } from './glass.js'

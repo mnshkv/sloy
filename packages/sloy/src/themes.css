@@ -1121,7 +1121,8 @@
     overflow-wrap: anywhere;
   }
   .sl-alert-fields {
-    padding: 24px 0 0;
+    margin-top: 24px;
+    padding: 0 0 19px;
   }
   .sl-alert-fields > .sl-column {
     gap: 0;
@@ -1158,12 +1159,12 @@
     padding: 0 16px 10px;
   }
   .sl-alert-fields + .sl-confirm-actions {
-    padding-top: 19px;
+    margin-top: 0;
   }
   .sl-confirm-actions {
     gap: 8px;
     border: none;
-    padding-top: 24px;
+    margin-top: 24px;
     flex-wrap: wrap;
   }
   .sl-confirm-actions button {

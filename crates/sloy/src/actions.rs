@@ -82,6 +82,18 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// Semantic color for a swipe button. The destructive role always takes
+    /// precedence. Changing a tint never changes selection or the event.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SwipeTint {
+        Neutral,
+        Accent,
+        Success,
+        Warning,
+    }
+}
+
 /// A letter or digit with Command on Apple platforms or Control elsewhere.
 /// Add Shift or Alt explicitly. Shortcuts never consume text editor input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -143,6 +155,8 @@ pub struct ActionItem<M> {
     pub destructive: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub swipe: Option<SwipeEdge>,
+    #[serde(rename = "swipeTint", skip_serializing_if = "Option::is_none")]
+    pub swipe_tint: Option<SwipeTint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcut: Option<Shortcut>,
 }
@@ -159,6 +173,7 @@ impl<M> ActionItem<M> {
             disabled: false,
             destructive: false,
             swipe: None,
+            swipe_tint: None,
             shortcut: None,
         }
     }
@@ -186,6 +201,13 @@ impl<M> ActionItem<M> {
     /// Reveal a button on this edge. A swipe alone never submits the event.
     pub fn swipe(mut self, edge: SwipeEdge) -> Self {
         self.swipe = Some(edge);
+        self
+    }
+
+    /// Choose an appearance for the revealed button independently of its
+    /// selected state. The same action in a context menu keeps its menu style.
+    pub fn swipe_tint(mut self, tint: SwipeTint) -> Self {
+        self.swipe_tint = Some(tint);
         self
     }
 
@@ -254,6 +276,7 @@ impl<M> ActionItem<M> {
             disabled: self.disabled,
             destructive: self.destructive,
             swipe: self.swipe,
+            swipe_tint: self.swipe_tint,
             shortcut: self.shortcut,
         }
     }

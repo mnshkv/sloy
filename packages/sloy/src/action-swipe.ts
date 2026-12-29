@@ -142,11 +142,13 @@ export function bindActionSwipe<M>(
     // narrow trays. A command without a symbol always keeps its label.
     const layout = !hig
       ? undefined
-      : row.clientHeight >= 68
-        ? 'tall'
-        : room >= slots * (84 + gap)
-          ? 'label'
-          : 'symbol'
+      : row.closest('[data-sl-labels-hidden]')?.getAttribute('data-sl-labels-hidden') === 'true'
+        ? 'symbol'
+        : row.clientHeight >= 68
+          ? 'tall'
+          : room >= slots * (84 + gap)
+            ? 'label'
+            : 'symbol'
     size = Math.min(room, hig ? slots * ((layout === 'label' ? 84 : 60) + gap) : slots * 76 + gap)
     const panel = (tray = h('div', {
       class: 'sl-action-tray',
@@ -173,9 +175,11 @@ export function bindActionSwipe<M>(
         'sl-swipe-button',
       )
       entry.dataset.slAction = id
-      if (layout && item.symbol && layout !== 'symbol') {
+      if (item.swipeTint) entry.dataset.swipeTint = item.swipeTint
+      if (layout && item.symbol) {
         icon.className = 'sl-swipe-symbol'
-        entry.append(h('span', { class: 'sl-swipe-label', 'aria-hidden': 'true' }, item.label))
+        if (layout !== 'symbol')
+          entry.append(h('span', { class: 'sl-swipe-label', 'aria-hidden': 'true' }, item.label))
       }
       entry.disabled = !!item.disabled
       entry.toggleAttribute('data-destructive', !!item.destructive)

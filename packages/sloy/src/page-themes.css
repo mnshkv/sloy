@@ -37,6 +37,7 @@
   --sl-on-danger: #000;
   --sl-on-swipe-neutral: light-dark(#000, #fff);
   --sl-on-swipe-selected: #000;
+  --sl-swipe-caption: var(--sl-muted);
   --sl-outline: #8e8e93;
   --sl-secondary: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-panel));
   /* Preserve system blue/red for fills. Small labels need more contrast. */
@@ -71,6 +72,7 @@
     --sl-critical: var(--sl-danger);
     --sl-on-swipe-neutral: #fff;
     --sl-on-swipe-selected: #fff;
+    --sl-swipe-caption: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 60%));
   }
 }
 @media (prefers-contrast: more) {

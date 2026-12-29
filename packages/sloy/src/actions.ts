@@ -8,9 +8,11 @@ import { mountMenuPanel, type MenuPanel, type PanelMount } from './menu-panel.js
 import type { UiEvent } from './view.js'
 
 export type SwipeEdge = 'leading' | 'trailing'
+export type SwipeTint = 'neutral' | 'accent' | 'success' | 'warning'
 export type ActionItem<M> = MenuAction<M> & {
   id: string
   swipe?: SwipeEdge
+  swipeTint?: SwipeTint
 }
 export type ActionGroup<M> = { label: string; items: readonly ActionItem<M>[]; panel?: MenuPanel<M> }
 
@@ -105,7 +107,9 @@ export function bindActions<M>(
       }
       const changed =
         menu.update(group.label, group.items, disabled, extra) ||
-        items.some((old, i) => old.swipe !== group.items[i].swipe)
+        items.some(
+          (old, i) => old.swipe !== group.items[i].swipe || old.swipeTint !== group.items[i].swipeTint,
+        )
       if (panel) active?.update(panel)
       items = group.items
       if (!changed) return
