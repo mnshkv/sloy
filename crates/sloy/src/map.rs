@@ -314,6 +314,12 @@ impl<M> View<M> {
                 value,
                 on: f(on),
             },
+            #[cfg(feature = "extended-ui")]
+            ColorWell { label, value, on } => ColorWell {
+                label,
+                value,
+                on: f(on),
+            },
             Picker {
                 label,
                 value,

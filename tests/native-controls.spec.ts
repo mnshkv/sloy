@@ -864,3 +864,102 @@ test('sidebar search gives Clear and its custom action one trailing slot and nev
   expect(await original!.evaluate(n => n.isConnected)).toBe(true)
   expect(await model.evaluate(x => x.events())).toEqual([])
 })
+
+test('color well paints four faces, announces its name and commits a selected black only once', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, e => events.push(e))
+    const draw = (controlSize: ControlSize, value?: number, disabled = false) =>
+      view.update({
+        kind: 'styled',
+        style: { controlSize, disabled },
+        body: { kind: 'colorWell', label: 'Tint', value, on: controlSize },
+      })
+    draw('small')
+    return { draw, events: () => events.splice(0) }
+  }, './index.js')
+  const well = page.locator('input[type=color]')
+  await expect(page.locator('input')).toHaveCount(1)
+  await expect(well).toHaveAccessibleName('Tint')
+  const choose = (value: string) =>
+    well.evaluate((el, value) => {
+      const input = el as HTMLInputElement
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      input.dispatchEvent(new Event('change'))
+    }, value)
+  const shape = () =>
+    well.evaluate(el => {
+      const c = getComputedStyle(el)
+      const { width, height } = el.getBoundingClientRect()
+      return [
+        width,
+        height,
+        width - 2 * parseFloat(c.borderLeftWidth),
+        c.backgroundImage.includes('conic-gradient'),
+        c.backgroundImage.includes('radial-gradient'),
+      ]
+    })
+  await well.focus()
+  const original = await well.elementHandle()
+  for (const size of ['small', 'large'] as const) {
+    await state.evaluate((s, n) => s.draw(n), size)
+    await expect(well).toHaveAttribute('data-sl-empty', '')
+    const width = size === 'small' ? 28 : 36
+    expect(await shape()).toEqual([44, 44, width, true, true])
+    await choose('#000000')
+    await choose('#000000')
+    expect(await state.evaluate(s => s.events())).toEqual([{ input: [size, '#000000'] }])
+    await state.evaluate((s, n) => s.draw(n, 0xaf52de), size)
+    await expect(well).toHaveValue('#af52de')
+    await expect(well).not.toHaveAttribute('data-sl-empty')
+    expect(await shape()).toEqual([44, 44, width, true, false])
+  }
+  expect(await original!.evaluate(n => n === document.activeElement)).toBe(true)
+  await state.evaluate(s => s.draw('small', 0, true))
+  await expect(well).toBeDisabled()
+  await choose('#0088ff')
+  expect(await state.evaluate(s => s.events())).toEqual([])
+})
+test('compact popup button uses the native options and mirrored disclosure without a second label', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, e => events.push(e))
+    const draw = (disabled = false, labelsHidden = true) =>
+      view.update({
+        kind: 'styled',
+        style: { disabled, labelsHidden },
+        body: {
+          kind: 'picker',
+          label: 'Mode',
+          options: [
+            ['one', 'Label'],
+            ['two', 'Other'],
+          ],
+          value: 'one',
+          on: 'mode',
+        },
+      })
+    draw()
+    return { draw, events: () => events }
+  }, './index.js')
+  const popup = page.getByRole('combobox', { name: 'Mode' })
+  await expect(popup).toHaveCSS('height', '44px')
+  await expect(popup).toHaveCSS('font-size', '18px')
+  await expect(popup).toHaveCSS('padding-inline-end', '17px')
+  await popup.selectOption('two')
+  expect(await state.evaluate(s => s.events())).toEqual([{ input: ['mode', 'two'] }])
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await state.evaluate(s => s.draw(true))
+  await expect(popup).toBeDisabled()
+  await expect(popup).toHaveCSS('color', 'rgba(60, 60, 67, 0.3)')
+  expect(await popup.evaluate(el => getComputedStyle(el.parentElement!, '::before').left)).toBe('3px')
+  await state.evaluate(s => s.draw(false, false))
+  await expect(page.getByText('Mode', { exact: true })).toHaveCSS('clip-path', 'none')
+})

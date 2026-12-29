@@ -211,6 +211,9 @@ impl Application for Demo {
                 .key("boxes")
                 .map(str::to_owned),
                 View::icon_button("Share", Icon::Share, "share".to_owned()),
+                View::color_picker("Color", 0x442211, "color".to_owned()),
+                View::color_well("Tint", None, "tint").map(str::to_owned),
+                View::color_well("Locked", 0xffffff, "blocked".to_owned()).disabled(true),
                 View::toggle_icon_button("Star", Icon::Star, true, "star".to_owned()),
             ]);
             content.push(View::divider());
@@ -514,6 +517,23 @@ fn inherited_availability_applies_to_only_the_current_subtree() -> AppResult {
         app.model().events,
         ["saving", "ready", "edit", "pick", "send"]
     );
+    Ok(())
+}
+
+#[cfg(feature = "extended-ui")]
+#[test]
+fn a_color_input_distinguishes_an_empty_well_from_black() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("choices".to_owned())?;
+    assert_eq!(app.control("Tint")?.color, None);
+    assert_eq!(app.control("Color")?.color, Some(0x442211));
+    app.set_color("Tint", 0)?;
+    assert_eq!(app.model().name, "#000000");
+    app.set_color("Color", 0x442211)?;
+    assert!(app.set_color("Locked", 0).is_err());
+    app.set_color("Color", 0xab0088ff)?;
+    assert_eq!(app.model().name, "#0088ff");
+    assert_eq!(app.model().events, ["choices", "tint", "color"]);
     Ok(())
 }
 

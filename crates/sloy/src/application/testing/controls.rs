@@ -16,6 +16,8 @@ impl Kind {
             Self::Choice => "choice",
             Self::Slider => "slider",
             Self::Stepper => "stepper",
+            #[cfg(feature = "extended-ui")]
+            Self::Color => "color",
         }
     }
 }
@@ -85,6 +87,8 @@ impl Options<'_> {
 pub(super) enum Binding<'a, M> {
     Tap(&'a M, Option<bool>),
     #[cfg(feature = "extended-ui")]
+    Color(&'a M, Option<u32>),
+    #[cfg(feature = "extended-ui")]
     Action(&'a M, Option<bool>, ActionInfo<'a>),
     Field {
         on: &'a M,
@@ -111,7 +115,7 @@ impl<M> Binding<'_, M> {
     pub(super) fn action(&self) -> &M {
         match self {
             #[cfg(feature = "extended-ui")]
-            Self::Action(on, ..) => on,
+            Self::Action(on, ..) | Self::Color(on, ..) => on,
             Self::Tap(on, _)
             | Self::Check(on, _)
             | Self::Number { on, .. }
@@ -124,6 +128,8 @@ impl<M> Binding<'_, M> {
             Self::Tap(..) => Kind::Button,
             #[cfg(feature = "extended-ui")]
             Self::Action(..) => Kind::Button,
+            #[cfg(feature = "extended-ui")]
+            Self::Color(..) => Kind::Color,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Toggle,
             Self::Number { kind, .. } => *kind,
@@ -671,6 +677,14 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 label, on, pressed, ..
             } => {
                 self.candidate(label, Binding::Tap(on, *pressed), false);
+            }
+            #[cfg(feature = "extended-ui")]
+            ColorPicker { label, value, on } => {
+                self.candidate(label, Binding::Color(on, Some(*value)), false)
+            }
+            #[cfg(feature = "extended-ui")]
+            ColorWell { label, value, on } => {
+                self.candidate(label, Binding::Color(on, *value), false)
             }
             Picker {
                 label,

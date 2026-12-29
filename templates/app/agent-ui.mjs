@@ -268,6 +268,11 @@ const entries = {
     'Input',
   ],
   color_picker: ['View::color_picker("Цвет", 0x0088ff, "color".into())', 'цвет', 'Input'],
+  color_well: [
+    'View::color_well("Оттенок", None, "tint".into()).control_size(ControlSize::Small)',
+    'colorWell|палитра|выбор оттенка',
+    'Input',
+  ],
   picker: ['View::picker(' + options + ')', 'DropdownButton|DropdownMenu|выпадающий список|выбор', 'Input'],
   page_control: [
     'View::page_control("Слайды", 0, 6, "slide".into())',
@@ -584,6 +589,7 @@ const entries = {
   button_role: [
     'View::button("Удалить", "delete".into()).button_role(ButtonRole::Destructive).button_style(ButtonStyle::Bordered)',
     'buttonRole|ButtonRole|роль кнопки|деструктивное действие',
+    'Action',
   ],
   labels_hidden: [
     'View::switch("Уведомления", true, "notify".into()).labels_hidden(true)',
@@ -674,6 +680,8 @@ const interactions = {
   switch: 'app.set_checked("Уведомления", false)?;',
   text_editor: 'app.fill("Описание", "Новый текст")?;',
   picker: 'app.choose("Период", "week")?;',
+  color_picker: 'app.set_color("Цвет", 0xaf52de)?;',
+  color_well: 'app.set_color("Оттенок", 0x0088ff)?;',
   page_control: 'app.set_slider("Слайды", 2)?;',
   segmented: 'app.choose("Период", "week")?;',
   radio_group: 'app.choose("Доставка", "courier")?;',
@@ -729,7 +737,9 @@ const apple = {
   slider: ['UISlider', 'Sliders'],
   stepper: ['UIStepper', 'Stepper'],
   date_picker: ['UIDatePicker', 'Date and time - Collapsed'],
-  color_picker: ['UIColorWell', 'Picker Button'],
+  color_well: ['UIColorWell', 'Picker Button'],
+  color_picker: ['UIColorPickerViewController', 'Color Picker - iPhone', 'Color Picker - iPad'],
+  picker: [null, 'Popup Button'],
   form_field: ['UITextField', 'Text Field'],
   search_field: ['UISearchBar', 'Sidebar Search Field'],
   progress: ['UIProgressView', 'Progress Bar - Determinate Linear'],

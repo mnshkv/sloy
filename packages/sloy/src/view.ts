@@ -129,6 +129,7 @@ type ExtendedView<M> =
       animated: boolean
     }
   | { kind: 'colorPicker'; label: string; value: number; on: M }
+  | { kind: 'colorWell'; label: string; value?: number; on: M }
 type NodeView<M> = Primitive<M> | ExtendedView<M>
 export type View<M> = Tree<NodeView<M>>
 type Sink<M> = (event: UiEvent<M>) => void
@@ -289,6 +290,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       el.setAttribute('aria-hidden', 'true')
       return el
     }
+    case 'colorWell':
+      return h('input', { type: 'color', class: 'sl-color-well' })
     case 'colorPicker':
       return h(
         'div',
@@ -528,6 +531,7 @@ function mountNode<M>(
     case 'pageControl':
     case 'segmented':
     case 'disclosure':
+    case 'colorWell':
     case 'colorPicker': {
       const node = { kind, key, el }
       extensions!.bind(node, sink)
@@ -570,6 +574,17 @@ function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
       const header = el.firstElementChild as HTMLButtonElement
       header.onclick = () => {
         if (!node.disabled) sink({ toggle: [node.on!, !node.selected] })
+      }
+      break
+    }
+    case 'colorWell': {
+      const well = el as HTMLInputElement
+      well.oninput = () => {
+        if (well.disabled || !well.isConnected || well.value === node.value) return
+        nativeEdit(el)
+        well.removeAttribute('data-sl-empty')
+        node.value = well.value
+        sink({ input: [node.on!, well.value] })
       }
       break
     }
@@ -1109,6 +1124,15 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       patchChildren(el, node, [view.body], sink, host)
       if (play) reveal(el, view.effect)
       node.value = view.value
+      break
+    }
+    case 'colorWell': {
+      const well = el as HTMLInputElement
+      if (node.text !== view.label) well.setAttribute('aria-label', (node.text = view.label))
+      const rgb = view.value == null ? undefined : colorHex(view.value)
+      well.toggleAttribute('data-sl-empty', rgb === undefined)
+      if (well.value !== (rgb ?? '#000000')) well.value = rgb ?? '#000000'
+      node.value = rgb
       break
     }
     case 'colorPicker': {

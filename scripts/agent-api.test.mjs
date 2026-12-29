@@ -189,6 +189,8 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Button - Liquid Glass - Symbol', 'Glass::prominent'],
     ['iOS and iPadOS 27/Toggle - Switch', 'View::switch'],
     ['UISegmentedControl', 'View::segmented'],
+    ['UIColorWell', 'View::color_well'],
+    ['Figma.Popup Button', 'View::picker'],
     ['Figma.Row', 'View::info_row'],
     ['Figma.Header', 'FormSection::header_action'],
     ['Grouped Table Footer', 'FormSection::footer'],
@@ -292,6 +294,7 @@ ${items
       increment: 'Input',
       decrement: 'Input',
       set_slider: 'Input',
+      set_color: 'Input',
       set_checked: 'Toggle',
     }[method]
     if (method !== 'control') assert(events.includes(event), symbol)

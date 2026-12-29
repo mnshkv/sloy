@@ -336,6 +336,13 @@ pub enum View<M> {
         value: u32,
         on: M,
     },
+    #[cfg(feature = "extended-ui")]
+    ColorWell {
+        label: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<u32>,
+        on: M,
+    },
     Picker {
         label: String,
         value: String,
@@ -703,6 +710,16 @@ impl<M> View<M> {
         Self::ColorPicker {
             label: label.into(),
             value: value & 0xffffff,
+            on,
+        }
+    }
+    /// A compact, named native color input without the separate hex editor.
+    /// Pass None for the unselected state. Input delivers lowercase #rrggbb.
+    #[cfg(feature = "extended-ui")]
+    pub fn color_well(label: impl Into<String>, value: impl Into<Option<u32>>, on: M) -> Self {
+        Self::ColorWell {
+            label: label.into(),
+            value: value.into().map(|rgb| rgb & 0xffffff),
             on,
         }
     }

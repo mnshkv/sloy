@@ -406,6 +406,8 @@ pub enum ControlKind {
     Choice,
     Slider,
     Stepper,
+    #[cfg(feature = "extended-ui")]
+    Color,
 }
 
 /// Reachable integer bounds after applying View::step. The actual selection
@@ -484,6 +486,9 @@ pub struct ControlState<'a> {
     pub max_length: Option<u16>,
     /// Value displayed by a slider or stepper, on its configured step.
     pub number: Option<i32>,
+    /// Selected sRGB, including black. None for an empty well.
+    #[cfg(feature = "extended-ui")]
+    pub color: Option<u32>,
     pub range: Option<ControlRange>,
 }
 
@@ -545,6 +550,8 @@ impl<A: Application> TestApp<A> {
             read_only: false,
             max_length: None,
             number: None,
+            #[cfg(feature = "extended-ui")]
+            color: None,
             range: None,
         };
         match binding {
@@ -562,6 +569,8 @@ impl<A: Application> TestApp<A> {
                 }
             }
             Binding::Choice { value, .. } => state.selection = Some(value),
+            #[cfg(feature = "extended-ui")]
+            Binding::Color(_, color) => state.color = color,
             Binding::Number { value, range, .. } => {
                 state.number = Some(value);
                 state.range = Some(range);
@@ -620,6 +629,21 @@ impl<A: Application> TestApp<A> {
             ));
         }
         self.input(decode(on)?, value)
+    }
+
+    /// Select an sRGB color in a color picker or compact well. Mirrors the
+    /// browser's single input event and the framework's 24-bit color format.
+    #[cfg(feature = "extended-ui")]
+    #[track_caller]
+    pub fn set_color<'a>(&mut self, target: impl Into<Target<'a>>, rgb: u32) -> AppResult {
+        let Binding::Color(on, selected) = self.binding(ControlKind::Color, target.into())? else {
+            unreachable!()
+        };
+        let rgb = rgb & 0xffffff;
+        if selected == Some(rgb) {
+            return Ok(());
+        }
+        self.input(decode(on)?, format!("#{rgb:06x}"))
     }
 
     /// Move a slider to an exact reachable value. An unchanged value sends

@@ -297,6 +297,43 @@
         padding-block: 0;
         min-height: max(52px, var(--sl-control-height));
       }
+      /* Popup Button. The full 44px face remains the native select. */
+      @media (forced-colors: none) {
+        &.sl-picker {
+          color: var(--sl-action);
+          &:has(select:disabled) {
+            color: var(--sl-tertiary-label);
+          }
+          & select {
+            field-sizing: content;
+            color: inherit;
+            padding-inline-end: 17px;
+            font-size: 1.125rem;
+            font-weight: 590;
+            line-height: 1.125rem;
+            opacity: 1;
+          }
+          &::before,
+          &::after {
+            content: '';
+            position: absolute;
+            inset-inline-end: 3px;
+            top: 50%;
+            width: 8px;
+            height: 8px;
+            border: solid currentColor;
+            border-width: 0 2px 2px 0;
+            border-radius: 1px;
+            pointer-events: none;
+          }
+          &::before {
+            transform: translateY(-9px) rotate(225deg);
+          }
+          &::after {
+            transform: translateY(1px) rotate(45deg);
+          }
+        }
+      }
     }
   }
   /* Keep the larger label hit area even when using the Mac control size. */
