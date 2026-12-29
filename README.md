@@ -2,11 +2,11 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-В ветке `next` идёт разработка **0.2 · Alpha 6**. [Действия и жесты](docs/COMPONENTS.md#действия-и-жесты) связывают одно событие Rust с контекстным меню, свайпом, сочетанием клавиш и адаптивной панелью. В полном профиле есть примеры с [отменой удаления](templates/app/actions.md), [групповым выбором](templates/app/selection.md) и [обновлением списка](templates/app/refresh.md). Для приложения на Alpha 5 доступны [предпросмотр обновления и откат SDK](docs/SDK.md#переход-с-alpha-5-на-alpha-6). Команда [`node agent.mjs verify --json`](docs/SDK.md#проверить-приложение-одной-командой) проверяет проект и его сборку. Ссылки для скачивания ведут на опубликованную Alpha 5.
+**[Sloy 0.2 · Alpha 6](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.6)** позволяет связать одну [команду Rust](docs/COMPONENTS.md#действия-и-жесты) с контекстным меню, свайпом, сочетанием клавиш и адаптивной панелью. В полном профиле есть примеры с [отменой удаления](templates/app/actions.md), [групповым выбором](templates/app/selection.md) и [обновлением списка](templates/app/refresh.md).
 
-В **[Sloy 0.2 · Alpha 5](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.5)** [адаптивная группа](docs/COMPONENTS.md#строка-или-колонка-по-ширине-панели) подстраивается под ширину панели. Для форм добавлены [строки настроек](docs/COMPONENTS.md#строки-настроек), [встроенный поиск](docs/COMPONENTS.md#поиск-внутри-компонента) и [перевод фокуса](docs/COMPONENTS.md#перевод-фокуса). Один [идентификатор элемента](docs/APPLICATIONS.md#одна-цель-в-rust-и-браузере) работает в тесте Rust и в браузере. [Переход с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.6/docs/releases/v0.2.0-alpha.6.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
 
-[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.5/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.5/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.5/docs/releases/v0.2.0-alpha.5.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+Для приложения на Alpha 5 начните с [предпросмотра обновления SDK](docs/SDK.md#переход-с-alpha-5-на-alpha-6). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -182,7 +182,7 @@ Page::new("Мой проект", counter).into()
 
 Для упаковки нужны `zip` и `unzip`, для проверки архивов также `tar`. Изолированные исходники и SDK не включают зависимости [дополнительного примера интеграции](https://github.com/mnshkv/sloy/tree/v0.2.0-alpha.2/apps/notes).
 
-[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.5/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
+[Как собирается и проверяется выпуск](https://github.com/mnshkv/sloy/blob/main/docs/INFRASTRUCTURE.md) · [Обновление SDK](docs/SDK.md)
 
 ## Статус
 
