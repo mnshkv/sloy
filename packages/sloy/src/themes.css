@@ -230,6 +230,75 @@
       background: transparent;
     }
   }
+  /* Sidebar Row and Section Header keep their own metrics also when
+     lifted from a split view into a single compact page. */
+  .sl-page[data-sl-sidebar] {
+    --sl-sidebar-top: 32px;
+    &[data-sl-sidebar='floating'] {
+      --sl-sidebar-top: 10px;
+    }
+    &:not([data-bar='vertical']) {
+      padding: max(var(--sl-safe), var(--sl-sidebar-top)) max(10px, env(safe-area-inset-right)) 0
+        max(10px, env(safe-area-inset-left));
+    }
+    & > .sl-toolbar[aria-orientation='horizontal'] {
+      margin-inline: 0;
+      --sl-group-gap: 12px;
+    }
+    & > .sl-page-scroll > .sl-search {
+      padding: 0 0 20px;
+    }
+    & > .sl-page-scroll > .sl-page-body {
+      padding: 0;
+      & > .sl-column {
+        gap: 0;
+      }
+    }
+  }
+  :where(:scope, :scope *).sl-sidebar-row {
+    border-radius: 100px;
+    & > .sl-list-row {
+      min-height: max(44px, var(--sl-control-height));
+      padding-block: 0;
+      font-weight: 400;
+      font-size: 1.0625rem;
+      line-height: 1.375rem;
+      gap: 4px;
+      letter-spacing: -0.43px;
+      & > .sl-row-symbol {
+        color: var(--sl-accent);
+        font-size: inherit;
+        width: 34px;
+      }
+      & .sl-row-content {
+        column-gap: 8px;
+      }
+      & .sl-row-copy {
+        flex-basis: min(6em, 100%);
+      }
+      & .sl-row-value {
+        color: var(--sl-vibrant-secondary);
+        margin-inline-start: auto;
+      }
+    }
+    @media (forced-colors: none) and (prefers-contrast: no-preference) {
+      & > button:disabled {
+        opacity: 0.5;
+      }
+    }
+  }
+  :where(:scope, :scope *).sl-disclosure[data-sidebar] > button {
+    padding: 21px 12px 11px;
+    font-size: 1.0625rem;
+    font-weight: 400;
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    &::after {
+      color: var(--sl-text);
+      border-color: currentColor;
+      margin-inline: 4px 5px;
+    }
+  }
   /* Color Picker / Picker Button. Both swatch sizes keep the same
      native <input type=color> and the accessible 44px target. */
   @media (forced-colors: none) {

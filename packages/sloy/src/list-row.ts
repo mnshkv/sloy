@@ -106,6 +106,67 @@ export type RowLabel = {
 }
 export type CheckState = 'checked' | 'unchecked' | 'mixed'
 
+export type SidebarRow<M> = RowLabel & {
+  kind: 'sidebarRow'
+  on: M
+  selected?: boolean
+  indentLevel?: number
+  disclosure?: readonly [label: string, expanded: boolean, on: M]
+}
+
+// Keep the navigation and expansion targets separate. A nested button would
+// also select the destination when expanding a branch with a screen reader.
+export function bindSidebarRow<M>(el: HTMLElement, sink: (event: UiEvent<M>) => void) {
+  const main = listRowElement('actionRow') as HTMLButtonElement
+  const disclosure = h('button', { type: 'button', class: 'sl-sidebar-toggle', hidden: true })
+  el.append(main, disclosure)
+  let current: SidebarRow<M>
+  main.onclick = () => {
+    if (main.isConnected && !main.disabled) sink({ action: current.on })
+  }
+  disclosure.onclick = () => {
+    const state = current.disclosure
+    if (state && disclosure.isConnected && !disclosure.disabled) sink({ toggle: [state[2], !state[1]] })
+  }
+  return (row: SidebarRow<M>, disabled: boolean, icons?: IconAssets) => {
+    current = row
+    patchListRow(main, row, icons)
+    const indent = row.indentLevel === 1 ? '1' : (row.indentLevel ?? 0) >= 2 ? '2' : '0'
+    if (el.dataset.indent !== indent) el.dataset.indent = indent
+    if (row.selected) {
+      if (!main.hasAttribute('aria-current')) main.setAttribute('aria-current', 'page')
+    } else main.removeAttribute('aria-current')
+    if (main.disabled !== disabled) main.disabled = disclosure.disabled = disabled
+    const state = row.disclosure
+    if (!state && disclosure === document.activeElement && !disabled) main.focus({ preventScroll: true })
+    if (disclosure.hidden === !!state) disclosure.hidden = !state
+    if (state) {
+      if (disclosure.getAttribute('aria-label') !== state[0])
+        disclosure.setAttribute('aria-label', state[0])
+      if (disclosure.getAttribute('aria-expanded') !== String(state[1]))
+        disclosure.setAttribute('aria-expanded', String(state[1]))
+    }
+  }
+}
+
+export function patchDisclosureLabel(button: HTMLButtonElement, label: string, detail?: string) {
+  const el = button.parentElement!
+  el.toggleAttribute('data-sidebar', detail !== undefined)
+  if (detail === undefined) {
+    if (button.firstElementChild || button.textContent !== label) button.textContent = label
+    button.removeAttribute('aria-label')
+    button.removeAttribute('aria-description')
+    return
+  }
+  if (!button.firstElementChild) button.replaceChildren(h('span'), h('span'))
+  if (button.firstElementChild!.textContent !== label) button.firstElementChild!.textContent = label
+  optional(button.lastElementChild as HTMLElement, detail)
+  if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label)
+  if (!detail) button.removeAttribute('aria-description')
+  else if (button.getAttribute('aria-description') !== detail)
+    button.setAttribute('aria-description', detail)
+}
+
 export type ListRow<M> = RowLabel &
   (
     | { kind: 'infoRow' }
@@ -152,7 +213,7 @@ function optional(el: HTMLElement, value?: string) {
   if (el.hidden !== !value) el.hidden = !value
 }
 
-export function patchListRow<M>(el: HTMLElement, view: ListRow<M>, icons?: IconAssets) {
+export function patchListRow<M>(el: HTMLElement, view: ListRow<M> | SidebarRow<M>, icons?: IconAssets) {
   const symbol = el.firstElementChild as HTMLElement
   const content = el.children[1]
   const title = content.firstElementChild!.firstElementChild!

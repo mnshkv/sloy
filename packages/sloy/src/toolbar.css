@@ -45,6 +45,24 @@
 .sl-toolbar[aria-orientation='horizontal'] > .sl-bar-space {
   margin: 0 calc(var(--sl-group-gap) / -2);
 }
+.sl-toolbar .sl-bar-group > button[data-sl-text-item] {
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 0.8125rem;
+  border-radius: 100px;
+  & > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.sl-toolbar[aria-orientation='horizontal'] .sl-bar-group > button[data-sl-text-item] {
+  width: max-content;
+  min-width: max(60px, var(--sl-button-size));
+  max-width: 160px;
+  padding-inline: 14px;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+}
 .sl-bar-group > button {
   display: grid;
   place-content: center;

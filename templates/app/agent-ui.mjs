@@ -19,6 +19,13 @@ const form = (call, aliases, events = 'Input') => [
   events,
 ]
 const labelRow = call => 'View::info_row(RowLabel::new("Обновления").' + call + ')'
+const sidebar = (call, aliases, events = 'Action') => [
+  'SidebarRow::new(RowLabel::new("Альбомы").symbol(Icon::Star).value(12), "albums".into())' +
+    call +
+    '.into()',
+  aliases,
+  events,
+]
 const group = (call, aliases) => [
   'FormSection::new("Альбомы", [View::navigation_row("Избранное", "open".into())])' + call + '.into()',
   aliases,
@@ -157,6 +164,18 @@ const entries = {
     'Page::new("Разговор", View::text("Сегодня")).inline_title()',
     'navigationBarTitleDisplayMode|закрепить заголовок',
     undefined,
+    'Page<String>',
+  ],
+  'Page::sidebar_style': [
+    'Page::new("", View::column([SidebarRow::new("Входящие", "inbox".into()).into()])).sidebar_style(SidebarStyle::Standard)',
+    'SidebarStyle|плавающая боковая панель|боковая колонка',
+    'Action',
+    'Page<String>',
+  ],
+  'ToolbarItem::text': [
+    'Page::new("", View::text("Список")).toolbar([ToolbarItem::text(Placement::Navigation, "Править", "edit".into())])',
+    'текстовая кнопка панели|текст команды',
+    'Action',
     'Page<String>',
   ],
   'Page::title_display_mode': [
@@ -563,6 +582,19 @@ const entries = {
   copyable_text: ['View::copyable_text("Текст", ' + copy + ')', 'копировать текст'],
   code: ['View::code("let x = 1;")', 'код'],
   copyable_code: ['View::copyable_code("let x = 1;", ' + copy + ')', 'копировать код'],
+  'SidebarRow::new': sidebar('', 'SidebarRow|пункт боковой панели'),
+  'SidebarRow::selected': sidebar('.selected(true)', 'активный пункт боковой панели'),
+  'SidebarRow::indent_level': sidebar('.indent_level(1)', 'уровень вложенности'),
+  'SidebarRow::disclosure': sidebar(
+    '.disclosure("Список альбомов", false, "expand".into())',
+    'раскрытие строки',
+    'Action,Toggle',
+  ),
+  sidebar_section: [
+    'View::sidebar_section("Медиатека", 4, false, "library".into(), [SidebarRow::new("Фото", "photos".into()).into()])',
+    'группа боковой панели|раздел с раскрытием',
+    'Toggle',
+  ],
   destination: [
     'View::destination("Профиль", "Настройки", Icon::Person, false, "open".into())',
     'ListTile|пункт меню',
@@ -767,6 +799,13 @@ const interactions = {
   empty_state_style: 'app.tap("Добавить")?;',
   notice: 'app.tap("Повторить")?;',
   destination: 'app.tap("Профиль")?;',
+  'SidebarRow::new': 'app.tap("Альбомы")?;',
+  'SidebarRow::selected': 'app.tap("Альбомы")?;',
+  'SidebarRow::indent_level': 'app.tap("Альбомы")?;',
+  'SidebarRow::disclosure': 'app.set_checked("Список альбомов", true)?;',
+  sidebar_section: 'app.set_checked("Медиатека", true)?;',
+  'Page::sidebar_style': 'app.tap("Входящие")?;',
+  'ToolbarItem::text': 'app.tap("Править")?;',
   disclosure: 'app.set_checked("Подробнее", true)?;',
   disabled: 'assert!(!app.control("Готово")?.enabled);',
 }
@@ -826,7 +865,9 @@ const apple = {
   'FormSection::footer': [null, 'Grouped Table Footer'],
   info_row: ['UITableViewCell', 'Row'],
   action_row: [null, 'Row - Button'],
-  navigation_link: [null, 'Sidebar Row'],
+  'SidebarRow::new': [null, 'Sidebar Row'],
+  'Page::sidebar_style': [null, 'Sidebar'],
+  sidebar_section: [null, 'Section Header'],
   swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
   menu: ['UIMenu', 'Menu'],
   'ActionItem::menu_item': ['UIAction', 'Menu Items'],

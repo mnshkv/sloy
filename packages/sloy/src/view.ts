@@ -12,6 +12,9 @@ import { bindRichText, richElement, type RichText } from './rich-text.js'
 import { clearOnEscape, formFieldElement, patchFormField, syncClear, type FormField } from './form-field.js'
 import {
   bindSection,
+  bindSidebarRow,
+  type SidebarRow,
+  patchDisclosureLabel,
   type SectionHeaderStyle,
   listRowElement,
   patchListRow,
@@ -112,6 +115,7 @@ export type ImageView<M> = Tree<Primitive<M, 'images'> | Extract<Picture, { kind
 type ExtendedView<M> =
   | Control<M>
   | ListRow<M>
+  | SidebarRow<M>
   | ContentButton<M>
   | FormField<M>
   | { kind: 'bottomToolbar'; label: string; leading?: View<M>[]; center?: View<M>[]; trailing?: View<M>[] }
@@ -125,7 +129,14 @@ type ExtendedView<M> =
   | { kind: 'refreshable'; refreshing: boolean; item: ActionItem<M>; body: View<M> }
   | ({ kind: 'actions'; body: View<M> } & ActionGroup<M>)
   | DocumentView<M>
-  | { kind: 'disclosure'; label: string; expanded: boolean; on: M; children: View<M>[] }
+  | {
+      kind: 'disclosure'
+      label: string
+      sidebarDetail?: string
+      expanded: boolean
+      on: M
+      children: View<M>[]
+    }
   | { kind: 'transition'; effect: Transition; value: string; body: View<M> }
   | {
       kind: 'meshGradient'
@@ -180,6 +191,7 @@ type Mounted<M> = {
   slots?: Partial<Record<(typeof slots)[number], Mounted<M>>>
   text?: string
   section?: ReturnType<typeof bindSection<M>>
+  sidebar?: ReturnType<typeof bindSidebarRow<M>>
   selected?: boolean
   on?: M
   submit?: M | null
@@ -275,6 +287,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return h('div', 'sl-snackbar')
     case 'actions':
       return h('div', { class: 'sl-actions', role: 'group' })
+    case 'sidebarRow':
+      return h('div', 'sl-sidebar-row')
     case 'actionRow':
     case 'checkRow':
     case 'switchRow':
@@ -1084,6 +1098,11 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       group.update(view, !!node.children![0].disabled)
       break
     }
+    case 'sidebarRow': {
+      const update = (node.sidebar ??= bindSidebarRow<M>(el, sink))
+      update(view, !!node.disabled, host.options?.icons)
+      break
+    }
     case 'actionRow':
     case 'checkRow':
     case 'switchRow':
@@ -1163,7 +1182,11 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       const button = el.firstElementChild as HTMLButtonElement
       if (button.disabled !== !!node.disabled) button.disabled = !!node.disabled
       const panel = el.lastElementChild as HTMLElement
-      if (node.text !== view.label) button.textContent = node.text = view.label
+      if (node.text !== view.label || node.value !== view.sidebarDetail) {
+        patchDisclosureLabel(button, view.label, view.sidebarDetail)
+        node.text = view.label
+        node.value = view.sidebarDetail
+      }
       if (node.selected !== view.expanded) {
         if (!view.expanded && panel.contains(document.activeElement)) button.focus({ preventScroll: true })
         button.setAttribute('aria-expanded', String(view.expanded))

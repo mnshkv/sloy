@@ -524,8 +524,12 @@ pub enum View<M> {
         on: M,
     },
     #[cfg(feature = "extended-ui")]
+    SidebarRow(Box<crate::SidebarRow<M>>),
+    #[cfg(feature = "extended-ui")]
     Disclosure {
         label: String,
+        #[serde(rename = "sidebarDetail", skip_serializing_if = "Option::is_none")]
+        sidebar_detail: Option<String>,
         expanded: bool,
         on: M,
         children: Vec<Self>,
@@ -1123,6 +1127,25 @@ impl<M> View<M> {
     ) -> Self {
         Self::Disclosure {
             label: label.into(),
+            sidebar_detail: None,
+            expanded,
+            on,
+            children: children.into_iter().collect(),
+        }
+    }
+    /// A collapsible sidebar section with a trailing detail such as a count.
+    /// The heading sends `Toggle`. Collapsed descendants are kept inert.
+    #[cfg(feature = "extended-ui")]
+    pub fn sidebar_section(
+        label: impl Into<String>,
+        detail: impl ToString,
+        expanded: bool,
+        on: M,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::Disclosure {
+            label: label.into(),
+            sidebar_detail: Some(detail.to_string()),
             expanded,
             on,
             children: children.into_iter().collect(),
@@ -1233,6 +1256,13 @@ pub struct ToolbarItem<M> {
     pub destructive: bool,
 }
 impl<M> ToolbarItem<M> {
+    /// A localized command such as “Edit”. Horizontal toolbars measure its
+    /// text before assigning overflow. The label remains its accessible name.
+    pub fn text(placement: Placement, label: impl Into<String>, on: M) -> Self {
+        let label = label.into();
+        Self::new(placement, label.clone(), label, on)
+    }
+
     pub fn new(
         placement: Placement,
         label: impl Into<String>,
@@ -1410,6 +1440,15 @@ pub enum TitleDisplayMode {
     Inline,
 }
 
+/// Insets for a sidebar page, selected by the container that owns the window.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SidebarStyle {
+    Standard,
+    Floating,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Page<M> {
     pub title: String,
@@ -1419,6 +1458,9 @@ pub struct Page<M> {
     #[cfg(feature = "extended-ui")]
     #[serde(rename = "titleDisplayMode", skip_serializing_if = "Option::is_none")]
     pub title_display_mode: Option<TitleDisplayMode>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "sidebarStyle", skip_serializing_if = "Option::is_none")]
+    pub sidebar_style: Option<SidebarStyle>,
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
@@ -1444,6 +1486,8 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             title_display_mode: None,
             #[cfg(feature = "extended-ui")]
+            sidebar_style: None,
+            #[cfg(feature = "extended-ui")]
             subtitle: None,
             body,
             overlay: None,
@@ -1455,6 +1499,14 @@ impl<M> Page<M> {
             on_appear: None,
         }
     }
+    /// Lay out a column of sidebar rows and sections below this page's
+    /// toolbar and search field. System window controls belong to the host.
+    #[cfg(feature = "extended-ui")]
+    pub fn sidebar_style(mut self, style: SidebarStyle) -> Self {
+        self.sidebar_style = Some(style);
+        self
+    }
+
     /// Center a nonmodal view above the scrollport. The body stays mounted
     /// and receives input outside the overlay. Omit it to dismiss the view.
     pub fn overlay(mut self, view: View<M>) -> Self {

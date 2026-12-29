@@ -822,6 +822,13 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             #[cfg(feature = "extended-ui")]
             Destination { title, on, .. } => self.tap(title, on),
             #[cfg(feature = "extended-ui")]
+            SidebarRow(row) => {
+                self.tap(&row.label.title, &row.on);
+                if let Some((label, expanded, on)) = &row.disclosure {
+                    self.candidate(label, Binding::Check(on, Some(*expanded)), false);
+                }
+            }
+            #[cfg(feature = "extended-ui")]
             EmptyState {
                 action: Some((label, on)),
                 ..
@@ -836,6 +843,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 children,
                 label,
                 on,
+                ..
             } => {
                 self.candidate(label, Binding::Check(on, Some(*expanded)), false);
                 if *expanded {

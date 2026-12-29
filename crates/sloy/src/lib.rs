@@ -81,8 +81,9 @@ pub mod prelude {
     pub use crate::{
         ActionItem, BottomToolbar, CheckState, ControlLabel, EmptyStateStyle, FieldPurpose,
         FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection,
-        PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut, SubmitLabel, SwipeEdge,
-        TabBar, TextCapitalization, TextReplacement, TextRun, TitleDisplayMode,
+        PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle,
+        SubmitLabel, SwipeEdge, TabBar, TextCapitalization, TextReplacement, TextRun,
+        TitleDisplayMode,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -214,7 +215,7 @@ pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use multi_selection::{CheckState, MultiSelection};
 pub use retained::Retained;
 #[cfg(feature = "extended-ui")]
-pub use row::{ControlLabel, FormSection, RowLabel, SectionHeaderStyle};
+pub use row::{ControlLabel, FormSection, RowLabel, SectionHeaderStyle, SidebarRow};
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 #[cfg(feature = "extended-ui")]
@@ -228,7 +229,7 @@ pub use view::{
     Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
 };
 #[cfg(feature = "extended-ui")]
-pub use view::{BottomToolbar, TitleDisplayMode};
+pub use view::{BottomToolbar, SidebarStyle, TitleDisplayMode};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

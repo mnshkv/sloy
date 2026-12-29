@@ -28,6 +28,8 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             title_display_mode: self.title_display_mode,
             #[cfg(feature = "extended-ui")]
+            sidebar_style: self.sidebar_style,
+            #[cfg(feature = "extended-ui")]
             subtitle: self.subtitle,
             body: self.body.map_with(&mut f),
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
@@ -572,13 +574,23 @@ impl<M> View<M> {
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]
+            SidebarRow(row) => SidebarRow(Box::new(crate::SidebarRow {
+                label: row.label,
+                on: f(row.on),
+                selected: row.selected,
+                indent_level: row.indent_level,
+                disclosure: row.disclosure.map(|(name, open, msg)| (name, open, f(msg))),
+            })),
+            #[cfg(feature = "extended-ui")]
             Disclosure {
                 label,
+                sidebar_detail,
                 expanded,
                 on,
                 children,
             } => Disclosure {
                 label,
+                sidebar_detail,
                 expanded,
                 on: f(on),
                 children: children_of(children, f),

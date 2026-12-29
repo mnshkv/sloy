@@ -91,6 +91,65 @@ impl<M> From<FormSection<M>> for View<M> {
     }
 }
 
+/// A destination with an optional **separate** disclosure target. The main
+/// button sends `Action`. The disclosure sends `Toggle` and never selects
+/// the row. Keep expanded branches and the current path in the model.
+///
+/// ```
+/// use sloy::prelude::*;
+/// let row: View<_> = SidebarRow::new(RowLabel::new("Photos").value(12), "photos")
+///     .selected(true).indent_level(1)
+///     .disclosure("Photo albums", false, "expand").into();
+/// ```
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarRow<M> {
+    #[serde(flatten)]
+    pub label: RowLabel,
+    pub on: M,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected: bool,
+    pub indent_level: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disclosure: Option<(String, bool, M)>,
+}
+
+impl<M> SidebarRow<M> {
+    pub fn new(label: impl Into<RowLabel>, on: M) -> Self {
+        Self {
+            label: label.into(),
+            on,
+            selected: false,
+            indent_level: 0,
+            disclosure: None,
+        }
+    }
+
+    /// Expose the current destination to assistive technology.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// Sidebar Row has three levels. Deeper trees keep the last inset.
+    pub fn indent_level(mut self, level: u8) -> Self {
+        self.indent_level = level.min(2);
+        self
+    }
+
+    /// Provide an accessible name distinct from the destination title.
+    pub fn disclosure(mut self, label: impl Into<String>, expanded: bool, on: M) -> Self {
+        self.disclosure = Some((label.into(), expanded, on));
+        self
+    }
+}
+
+impl<M> From<SidebarRow<M>> for View<M> {
+    fn from(row: SidebarRow<M>) -> Self {
+        Self::SidebarRow(Box::new(row))
+    }
+}
+
 /// Visual content for one native control. The three slots are decorative:
 /// use the accessible label to describe the item once, including relevant
 /// state such as unread counts. Put independent actions outside the slots.
@@ -258,6 +317,31 @@ mod tests {
     use super::*;
     use crate::Icon;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn sidebar_maps_selection_and_expansion_independently() {
+        let child: View<_> = SidebarRow::new(RowLabel::new("Albums").value(12), 2)
+            .indent_level(200)
+            .selected(true)
+            .disclosure("Contents", false, 3)
+            .into();
+        let section = View::sidebar_section("Library", 6, true, 1, [child]);
+        let wire = to_value(section.map(|n| n + 10)).unwrap();
+        assert_eq!(
+            wire,
+            json!({
+                "kind":"disclosure","label":"Library","sidebarDetail":"6","on":11,"expanded":true,
+                "children":[{"kind":"sidebarRow","title":"Albums","value":"12","on":12,
+                    "selected":true,"indentLevel":2,"disclosure":["Contents",false,13]}]
+            })
+        );
+        assert!(
+            to_value(View::disclosure("Library", false, 1, []))
+                .unwrap()
+                .get("sidebarDetail")
+                .is_none()
+        );
+    }
 
     #[test]
     fn form_section_maps_its_header_and_rows_without_changing_window_indexes() {

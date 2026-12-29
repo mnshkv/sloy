@@ -353,6 +353,93 @@
 .sl-disclosure-clip > .sl-column {
   padding: 8px 3px 10px;
 }
+.sl-sidebar-row {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  border-radius: var(--sl-control-radius, 12px);
+  --sl-sidebar-indent: 0px;
+  &[data-indent='1'] {
+    --sl-sidebar-indent: 20px;
+  }
+  &[data-indent='2'] {
+    --sl-sidebar-indent: 40px;
+  }
+  &:has(> [aria-current]) {
+    background: var(--sl-vibrant-fill, color-mix(in srgb, var(--sl-accent) 14%, transparent));
+  }
+  & > .sl-list-row {
+    flex: 1;
+    padding-inline: calc(10px + var(--sl-sidebar-indent)) 16px;
+    border-radius: inherit;
+  }
+  &:has(> .sl-sidebar-toggle:not([hidden])) > .sl-list-row {
+    /* Detail ends 34pt before the edge. Its padding may overlap the
+       44pt target, but each individual button still owns its full box. */
+    padding-inline-end: 0;
+    margin-inline-end: -10px;
+  }
+}
+.sl-sidebar-toggle {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  border-radius: inherit;
+  position: relative;
+  color: var(--sl-vibrant-secondary, var(--sl-muted));
+  &::after {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+    transition: transform 0.24s var(--sl-ease);
+  }
+  &:dir(rtl)::after {
+    transform: rotate(-135deg);
+  }
+  &[aria-expanded='true']::after {
+    transform: rotate(135deg);
+  }
+  &:dir(rtl)[aria-expanded='true']::after {
+    transform: rotate(-225deg);
+  }
+}
+.sl-disclosure[data-sidebar] {
+  & > button {
+    align-items: center;
+    gap: 8px;
+    text-align: start;
+    padding: 12px;
+    color: var(--sl-muted);
+    & > span:first-child {
+      flex: 1;
+      min-width: 0;
+    }
+    & > span:last-child {
+      min-width: 0;
+      max-width: 50%;
+    }
+  }
+  & > .sl-disclosure-panel > .sl-disclosure-clip > .sl-column {
+    padding: 0;
+    gap: 0;
+  }
+}
+@media (forced-colors: active) {
+  .sl-sidebar-row:has(> [aria-current]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-sidebar-toggle::after {
+    transition: none;
+  }
+}
 .sl-transition {
   min-width: 0;
 }

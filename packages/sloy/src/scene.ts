@@ -46,10 +46,12 @@ export interface Tool<M> {
   destructive?: boolean
 }
 export type TitleDisplayMode = 'large' | 'inlineLarge' | 'inlineLeading' | 'inline'
+export type SidebarStyle = 'standard' | 'floating'
 export interface Page<M> {
   title: string
   inlineTitle?: boolean
   titleDisplayMode?: TitleDisplayMode
+  sidebarStyle?: SidebarStyle
   subtitle?: string
   body: View<M>
   /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
@@ -256,6 +258,7 @@ function pageTools<M>(
         return (
           tool.id !== old.id ||
           tool.label !== old.label ||
+          (tool.symbol === tool.label) !== (old.symbol === old.label) ||
           tool.placement !== old.placement ||
           tool.group !== old.group ||
           tool.priority !== old.priority ||
@@ -275,6 +278,7 @@ function pageTools<M>(
         if (old === null) throw new Error('Duplicate toolbar action: ' + tool.label)
         available.set(id, null)
         const control = old ?? controlFor(tool)
+        control.button.toggleAttribute('data-sl-text-item', tool.symbol === tool.label)
         control.placement = tool.placement
         if (control.label !== tool.label) {
           control.button.setAttribute('aria-label', tool.label)
@@ -512,6 +516,10 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         }
         el.setAttribute('aria-label', title)
         bar?.el.setAttribute('aria-label', title)
+      }
+      if (el.dataset.slSidebar !== page.sidebarStyle) {
+        if (page.sidebarStyle) el.dataset.slSidebar = page.sidebarStyle
+        else delete el.dataset.slSidebar
       }
       const nextMode = page.titleDisplayMode ?? (page.inlineTitle ? 'inline' : undefined)
       const modeChanged = mode !== nextMode

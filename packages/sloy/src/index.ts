@@ -24,6 +24,7 @@ export type {
   ControlLabel,
   ListRow,
   RowLabel,
+  SidebarRow,
   SectionHeaderStyle,
 } from './list-row.js'
 export {
@@ -86,6 +87,7 @@ export {
   type Tool,
   type Page,
   type TitleDisplayMode,
+  type SidebarStyle,
   type Sheet,
   type SheetDetent,
   type Stack,

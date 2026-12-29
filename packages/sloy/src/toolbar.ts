@@ -214,11 +214,24 @@ export class Toolbar {
       .sort((a, b) => (a.priority ?? defaults[a.placement]) - (b.priority ?? defaults[b.placement]))
     const visible = new Set(sorted.map(item => item.button))
     if (this.config.menu || sorted.length < this.items.length) visible.add(this.more)
+    // Reconsider overflowed labels as the bar grows. Unhide all candidates
+    // before the first read, then commit visibility below in the same frame.
+    // Icon-only toolbars keep the fixed-slot fast path.
+    const labels = vertical ? [] : sorted.filter(({ button }) => button.hasAttribute('data-sl-text-item'))
+    for (const { button } of labels) {
+      if (button.hidden) button.hidden = false
+      if (button.parentElement!.hidden) button.parentElement!.hidden = false
+    }
+    const widths = labels.length
+      ? new Map(labels.map(({ button }) => [button, button.getBoundingClientRect().width - size]))
+      : undefined
+    let extra = 0
     // Only the first or last visible button in a group changes its outer gap.
     // More may share a group with the commands it replaces.
     const counts = new Map<HTMLElement, number>()
     const adjust = (button: HTMLButtonElement, delta: number) => {
       const group = button.parentElement!
+      if (widths) extra += delta * (widths.get(button) ?? 0)
       const count = (counts.get(group) ?? 0) + delta
       if (count) counts.set(group, count)
       else counts.delete(group)
@@ -227,7 +240,7 @@ export class Toolbar {
     for (const { button } of sorted) {
       const n = visible.size,
         groups = counts.size
-      if (size * n + (groups - 1) * between + (n - groups) * within + reserve <= length) break
+      if (size * n + extra + (groups - 1) * between + (n - groups) * within + reserve <= length) break
       if (visible.delete(button)) adjust(button, -1)
       if (!visible.has(this.more)) {
         visible.add(this.more)
@@ -239,7 +252,7 @@ export class Toolbar {
       // wide tab strip. Roomier toolbars use their own row.
       let leading = 0
       for (const button of visible) if (button.dataset.placement === 'navigation') leading++
-      this.el.toggleAttribute('data-sl-own-row', leading > 2 || visible.size - leading > 2)
+      this.el.toggleAttribute('data-sl-own-row', extra > 0 || leading > 2 || visible.size - leading > 2)
     }
     if (this.heading && !vertical) {
       // Center the title in the page even with an unequal number of
@@ -251,7 +264,10 @@ export class Toolbar {
         if (child === this.heading) leading = false
         const count = counts.get(child as HTMLElement)
         if (!count) continue
-        const width = count * size + (count - 1) * within + between
+        let width = count * size + (count - 1) * within + between
+        if (widths)
+          for (const [button, more] of widths)
+            if (button.parentElement === child && visible.has(button)) width += more
         if (leading) start += width
         else end += width
       }
