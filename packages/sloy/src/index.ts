@@ -68,6 +68,7 @@ export {
   type ButtonStyle,
   type ButtonRole,
   type ControlSize,
+  type EmptyStateStyle,
 } from './style.js'
 export { bindSearch, type Search } from './search.js'
 export {

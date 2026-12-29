@@ -191,6 +191,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['UISegmentedControl', 'View::segmented'],
     ['UIColorWell', 'View::color_well'],
     ['Figma.Popup Button', 'View::picker'],
+    ['Figma.Empty States', 'View::empty_state_style'],
     ['Figma.Row', 'View::info_row'],
     ['Figma.Header', 'FormSection::header_action'],
     ['Grouped Table Footer', 'FormSection::footer'],

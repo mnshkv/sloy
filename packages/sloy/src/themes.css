@@ -812,6 +812,50 @@
     scrollbar-width: none;
     overscroll-behavior-x: contain;
   }
+  :where(:scope, :scope *).sl-empty-state[data-sl-empty] {
+    gap: 0;
+    & > .sl-status-symbol {
+      margin-bottom: 16px;
+      font-weight: 590;
+    }
+    &[data-sl-empty='largeSymbol'] > .sl-status-symbol {
+      font-size: 2.5625rem;
+      height: 3.0625rem;
+    }
+    & [data-sl-icon='star'] .sl-icon {
+      fill: currentColor;
+    }
+    & > :is(h2, p) {
+      font-size: 1.375rem;
+      line-height: 1.625rem;
+      letter-spacing: normal;
+    }
+    & > h2 {
+      font-weight: 590;
+    }
+    & > p {
+      font-weight: 510;
+    }
+    & > .sl-button[data-sl-button-style] {
+      border-radius: 100px;
+      min-height: max(52px, var(--sl-control-height));
+      padding: 16px 20px;
+      font-size: 1.0625rem;
+      line-height: 1.25rem;
+      font-weight: 510;
+      background: var(--sl-accent);
+      color: var(--sl-on-accent);
+      box-shadow:
+        inset 0 1px 1px #fff6,
+        inset 0 -1px 2px #fff4;
+    }
+    @media (forced-colors: active), (prefers-contrast: more) {
+      & > .sl-button[data-sl-button-style] {
+        box-shadow: none;
+        border: 1px solid currentColor;
+      }
+    }
+  }
   .sl-bottom-toolbar {
     & > .sl-row {
       flex-wrap: nowrap;

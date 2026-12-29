@@ -803,6 +803,61 @@ input.sl-color-well {
 .sl-empty-state .sl-icon {
   stroke-width: 1.55;
 }
+/* The compact message remains usable inside a stack. Only a page whose
+   entire body is an empty state reserves the unused space for the action. */
+.sl-page:has(> .sl-page-scroll > .sl-page-body > .sl-empty-state[data-sl-empty]):not(
+    :has(.sl-toolbar:not([hidden]), .sl-inline-title, .sl-page-title:not(:empty), .sl-search:not([hidden]))
+  ) {
+  padding-top: var(--sl-safe);
+}
+.sl-page-scroll:has(> .sl-page-body > .sl-empty-state[data-sl-empty]) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(36px, var(--sl-panel-inset, var(--sl-bottom)));
+  & > * {
+    flex-shrink: 0;
+  }
+  & > .sl-page-body {
+    display: flex;
+    flex: 1 0 auto;
+    padding: 0 24px;
+  }
+}
+.sl-empty-state[data-sl-empty] {
+  flex: 1 1 auto;
+  padding: 0;
+  &::before,
+  &::after {
+    content: '';
+    flex: 1 0 26px;
+  }
+  & > :is(h2, p) {
+    padding-inline: 16px;
+    max-width: 100%;
+  }
+  & > .sl-status-symbol {
+    color: var(--sl-accent);
+  }
+  &[data-sl-empty='titleAndSubtitle'] > .sl-status-symbol,
+  & > .sl-status-symbol:empty {
+    display: none;
+  }
+  &[data-sl-empty='symbolInCircle'] > .sl-status-symbol {
+    border-radius: 50%;
+    width: 3.125rem;
+    height: 3.125rem;
+    font-size: 1.375rem;
+    background: color-mix(in srgb, currentColor 15%, transparent);
+  }
+  & > .sl-button {
+    order: 1;
+    flex: none;
+    width: 100%;
+    margin: 0;
+    background: var(--sl-accent);
+    color: var(--sl-on-accent);
+  }
+}
 .sl-notice {
   display: flex;
   align-items: center;

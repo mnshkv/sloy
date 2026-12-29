@@ -36,7 +36,7 @@
 | Label | `View::label(text, Icon::Star)` | Значок с подписью |
 | Image | `View::image(source, alt, height, ImageFit::Cover)` | Зарезервированная рамка, отложенная загрузка, текст при ошибке. `ImageFit::Contain` показывает изображение целиком |
 | Avatar | `View::avatar(name, size)` и `View::avatar_image(name, source, size)` | Инициалы по имени и последнему слову. Фотография заменяет их после загрузки |
-| EmptyState | `View::empty_state(title, detail, symbol, action)` | Поясняет, почему список пуст, и предлагает следующее действие |
+| EmptyState | `View::empty_state(title, detail, symbol, action)` | Внутри списка показывает компактное сообщение. Для целой страницы используйте `.empty_state_style(EmptyStateStyle::LargeSymbol)`, `SymbolInCircle` или `TitleAndSubtitle`. Тогда кнопка остаётся у нижнего края и прокручивается вместе с длинным текстом. Цвет задаёт `ColorRole::Accent` |
 | Notice | `View::notice(text, symbol, action)` | Сообщение с ролью `status` и необязательной кнопкой, например для повтора запроса |
 | MeshGradient | `View::mesh_gradient(height, colors, animated)` | Декоративный фон из четырёх цветов. Движение включается в [настройках сборки](PLATFORM.md#анимация-градиента) |
 | Glass | `.glass_effect(Glass::regular().capsule().interactive(true))` | [Жидкое стекло](PLATFORM.md#жидкое-стекло) под обычным элементом. На фото и градиентах доступно преломление с `--shaders`. Передайте `None` для отключения |

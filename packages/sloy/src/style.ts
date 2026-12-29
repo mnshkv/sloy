@@ -39,6 +39,7 @@ export type Theme = {
 }
 export type ListStyle = 'plain' | 'grouped'
 export type ControlSize = 'small' | 'medium' | 'large'
+export type EmptyStateStyle = 'largeSymbol' | 'symbolInCircle' | 'titleAndSubtitle'
 export type ButtonRole = 'normal' | 'destructive'
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
 export type ViewStyle = {
@@ -48,6 +49,7 @@ export type ViewStyle = {
   buttonStyle?: ButtonStyle
   buttonRole?: ButtonRole
   controlSize?: ControlSize
+  emptyStateStyle?: EmptyStateStyle
   labelsHidden?: boolean
   listStyle?: ListStyle
   theme?: Theme
@@ -141,6 +143,7 @@ export type StyleState = {
   buttonStyle?: ButtonStyle
   buttonRole?: ButtonRole
   controlSize?: ControlSize
+  emptyStateStyle?: EmptyStateStyle
   labelsHidden?: string
   listStyle?: ListStyle
   scope?: ReturnType<typeof createThemeScope>
@@ -190,6 +193,7 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
   state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
   state.buttonRole = modifier(el, 'data-sl-button-role', state.buttonRole, style?.buttonRole)
   state.controlSize = modifier(el, 'data-sl-control-size', state.controlSize, style?.controlSize)
+  state.emptyStateStyle = modifier(el, 'data-sl-empty', state.emptyStateStyle, style?.emptyStateStyle)
   state.labelsHidden = modifier(
     el,
     'data-sl-labels-hidden',

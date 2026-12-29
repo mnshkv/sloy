@@ -506,6 +506,11 @@ const entries = {
     'ContentUnavailableView|пустое состояние',
     'Action',
   ],
+  empty_state_style: [
+    'View::empty_state("Избранное", "Добавьте запись", Icon::Star, Some(("Добавить", "add".into()))).empty_state_style(EmptyStateStyle::SymbolInCircle)',
+    'EmptyStateStyle|пустой экран|круглый символ',
+    'Action',
+  ],
   notice: [
     'View::notice("Ошибка", Icon::Refresh, Some(("Повторить", "retry".into())))',
     'Banner|сообщение|ошибка',
@@ -759,6 +764,7 @@ const interactions = {
   toggle_icon_button: 'app.tap("Избранное")?;',
   filter_chips: 'app.set_checked("Горячее", true)?;',
   empty_state: 'app.tap("Добавить")?;',
+  empty_state_style: 'app.tap("Добавить")?;',
   notice: 'app.tap("Повторить")?;',
   destination: 'app.tap("Профиль")?;',
   disclosure: 'app.set_checked("Подробнее", true)?;',
@@ -832,6 +838,7 @@ const apple = {
   'BottomToolbar::new': ['UIToolbar', 'Toolbar - Bottom - iPhone', 'Toolbar - Bottom - iPad'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
   'Tabs::top_bar_on_wide': [null, 'Tab Bar - iPad'],
+  empty_state_style: ['UIContentUnavailableConfiguration', 'Empty States'],
   'Glass::regular': ['UIGlassEffect', 'Liquid Glass - Regular - Medium', 'Liquid Glass - Regular - Small'],
   'Glass::clear': [null, 'Liquid Glass - Clear'],
   glass_effect: [null, 'Button - Liquid Glass - Text'],

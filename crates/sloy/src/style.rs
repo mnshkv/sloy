@@ -133,6 +133,15 @@ wire_enum! {
     }
 }
 
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum EmptyStateStyle {
+    LargeSymbol,
+    SymbolInCircle,
+    TitleAndSubtitle,
+}
+
 wire_enum! {
     /// The intent of a button is independent from its fill and border.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +179,9 @@ pub struct ViewStyle {
     pub button_role: Option<ButtonRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_size: Option<ControlSize>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub empty_state_style: Option<EmptyStateStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels_hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -286,6 +298,13 @@ impl<M> View<M> {
     /// The control keeps its action, focus, key and minimum hit area.
     pub fn control_size(self, size: ControlSize) -> Self {
         self.styled(|style| style.control_size = Some(size))
+    }
+
+    /// Select a full-page empty state. Omit this for a compact message in
+    /// a stack. The illustration and primary action share the local accent.
+    #[cfg(feature = "extended-ui")]
+    pub fn empty_state_style(self, value: EmptyStateStyle) -> Self {
+        self.styled(|style| style.empty_state_style = Some(value))
     }
 
     /// Show controls without captions, retaining their accessible names.
