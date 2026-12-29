@@ -202,6 +202,9 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['UIAlertController.Style.actionSheet', 'Alert::actions'],
     ['Action Sheet', 'Alert::actions'],
     ['Figma.Tab Bar - iPhone Duo', 'Tabs::new'],
+    ['Figma.Tab Bar - iPad', 'Tabs::top_bar_on_wide'],
+    ['Figma.Toolbar - Bottom - iPhone', 'BottomToolbar::new'],
+    ['Figma.Toolbar - Bottom - iPad', 'BottomToolbar::new'],
     ['Toolbar - Top - iPhone Duo', 'ActionItem::toolbar'],
     ['Figma.Liquid Glass - Regular - Medium', 'Glass::regular'],
   ]) {

@@ -114,6 +114,7 @@ type ExtendedView<M> =
   | ListRow<M>
   | ContentButton<M>
   | FormField<M>
+  | { kind: 'bottomToolbar'; label: string; leading?: View<M>[]; center?: View<M>[]; trailing?: View<M>[] }
   | GrowingEditor<M>
   | { kind: 'glass'; material?: Glass; body: View<M> }
   | RichText<M>
@@ -227,6 +228,43 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'bottomToolbar': {
+      const toolbar = h('div', {
+        class: 'sl-bottom-toolbar',
+        role: 'toolbar',
+        'aria-orientation': 'horizontal',
+      })
+      toolbar.onkeydown = event => {
+        const button = event.target
+        if (
+          !(button instanceof HTMLButtonElement) ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        )
+          return
+        const key = event.key
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return
+        const targets = Array.from(
+          toolbar.querySelectorAll<HTMLElement>(
+            'button:enabled,input:enabled,select:enabled,textarea:enabled',
+          ),
+        ).filter(x => !x.closest('[hidden],[inert]') && x.getClientRects().length > 0)
+        const i = targets.indexOf(button)
+        if (i < 0) return
+        const step = (key === 'ArrowRight') !== toolbar.matches(':dir(rtl)') ? 1 : -1
+        const next =
+          key === 'Home'
+            ? 0
+            : key === 'End'
+              ? targets.length - 1
+              : (i + step + targets.length) % targets.length
+        event.preventDefault()
+        targets[next].focus()
+      }
+      return toolbar
+    }
     case 'glass':
       return glassElement()
     case 'refreshable':
@@ -960,6 +998,23 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'bottomToolbar': {
+      if (node.text !== view.label) el.setAttribute('aria-label', (node.text = view.label))
+      // Always patch all three slots, including empty ones. A sibling
+      // entering or leaving must not replace an active search or its IME.
+      patchChildren(
+        el,
+        node,
+        [
+          { kind: 'row', children: view.leading ?? [] },
+          { kind: 'row', children: view.center ?? [] },
+          { kind: 'row', children: view.trailing ?? [] },
+        ],
+        sink,
+        host,
+      )
+      break
+    }
     case 'glass':
       patchChildren(patchGlass(el, view.material), node, [view.body], sink, host)
       break

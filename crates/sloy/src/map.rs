@@ -95,6 +95,13 @@ impl<M> View<M> {
             Row { children } => Row {
                 children: children_of(children, f),
             },
+            #[cfg(feature = "extended-ui")]
+            BottomToolbar(bar) => BottomToolbar(Box::new(crate::BottomToolbar {
+                label: bar.label,
+                leading: children_of(bar.leading, f),
+                center: children_of(bar.center, f),
+                trailing: children_of(bar.trailing, f),
+            })),
             Card { children } => Card {
                 children: children_of(children, f),
             },
@@ -720,7 +727,13 @@ mod tests {
         let page = page
             .inline_title()
             .title_display_mode(crate::TitleDisplayMode::InlineLeading)
-            .subtitle("Private");
+            .subtitle("Private")
+            .bottom_bar(
+                crate::BottomToolbar::new("Tools")
+                    .leading(V::icon_button("Back", crate::Icon::Back, "back"))
+                    .center(Search::new("Query", "", "find"))
+                    .trailing(V::icon_button("Close", crate::Icon::Close, "close")),
+            );
         let page = page
             .overlay(V::button("Undo", "discard"))
             .overlay(V::button("Undo", "undo"));
@@ -733,6 +746,11 @@ mod tests {
             assert_eq!(screen["titleDisplayMode"], "inlineLeading");
             assert_eq!(screen["subtitle"], "Private");
             assert!(screen.get("inlineTitle").is_none());
+            let tools = &screen["bottomBar"];
+            assert_eq!(tools["kind"], "bottomToolbar");
+            assert_eq!(tools["leading"][0]["on"], json!([42, "back"]));
+            assert_eq!(tools["center"][0]["on"], json!([42, "find"]));
+            assert_eq!(tools["trailing"][0]["on"], json!([42, "close"]));
         }
         assert_eq!(screen.get("toolbar").is_some(), cfg!(feature = "stack"));
         assert_eq!(screen["overlay"]["on"], json!([42, "undo"]));

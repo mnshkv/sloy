@@ -152,6 +152,8 @@ pub enum View<M> {
     Row {
         children: Vec<Self>,
     },
+    #[cfg(feature = "extended-ui")]
+    BottomToolbar(Box<BottomToolbar<M>>),
     Card {
         children: Vec<Self>,
     },
@@ -1345,6 +1347,54 @@ impl<M> Search<M> {
 impl<M> From<Search<M>> for View<M> {
     fn from(search: Search<M>) -> Self {
         Self::SearchField(Box::new(search))
+    }
+}
+
+/// Three stable groups of views in a bottom bar. Removing a command on one
+/// side does not recreate a focused field in the middle. Use with Page::bottom_bar.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Serialize)]
+pub struct BottomToolbar<M> {
+    pub label: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub leading: Vec<View<M>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub center: Vec<View<M>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trailing: Vec<View<M>>,
+}
+
+#[cfg(feature = "extended-ui")]
+impl<M> BottomToolbar<M> {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            leading: Vec::new(),
+            center: Vec::new(),
+            trailing: Vec::new(),
+        }
+    }
+    /// Add one item at the reading start of the bar.
+    pub fn leading(mut self, view: impl Into<View<M>>) -> Self {
+        self.leading.push(view.into());
+        self
+    }
+    /// Add an item to the central group. A search field fills the free space.
+    pub fn center(mut self, view: impl Into<View<M>>) -> Self {
+        self.center.push(view.into());
+        self
+    }
+    /// Add one item at the reading end of the bar.
+    pub fn trailing(mut self, view: impl Into<View<M>>) -> Self {
+        self.trailing.push(view.into());
+        self
+    }
+}
+
+#[cfg(feature = "extended-ui")]
+impl<M> From<BottomToolbar<M>> for View<M> {
+    fn from(value: BottomToolbar<M>) -> Self {
+        Self::BottomToolbar(Box::new(value))
     }
 }
 

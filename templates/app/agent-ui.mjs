@@ -74,6 +74,11 @@ const tabs =
   tab +
   ', Tab::new("saved", "Избранное", Icon::Bookmark, "saved".into())], Page::new("Входящие", View::text("Писем нет")))'
 const tabBar = (call, aliases) => ['TabBar::new().' + call, aliases, undefined, 'TabBar']
+const bottomTools = (call, aliases, events = 'Action') => [
+  'BottomToolbar::new("Просмотр").' + call + '.into()',
+  aliases,
+  events,
+]
 const radio = call =>
   'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
   call +
@@ -130,6 +135,24 @@ const entries = {
     'Input',
     'Page<String>',
   ],
+  'BottomToolbar::new': bottomTools(
+    'leading(View::icon_button("Папки", Icon::Folder, "folders".into())).center(View::page_control("Страница", 1, 3, "page".into())).trailing(View::icon_button("Добавить", Icon::Plus, "add".into()))',
+    'BottomAppBar|группы команд внизу',
+    'Action,Input',
+  ),
+  'BottomToolbar::leading': bottomTools(
+    'leading(View::icon_button("Назад", Icon::Back, "back".into()))',
+    'начало нижней панели',
+  ),
+  'BottomToolbar::center': bottomTools(
+    'center(Search::new("Поиск", "", "find".into()))',
+    'нижний поиск|нижний индикатор страниц',
+    'Input',
+  ),
+  'BottomToolbar::trailing': bottomTools(
+    'trailing(View::icon_button("Добавить", Icon::Plus, "add".into()))',
+    'конец нижней панели',
+  ),
   'Page::inline_title': [
     'Page::new("Разговор", View::text("Сегодня")).inline_title()',
     'navigationBarTitleDisplayMode|закрепить заголовок',
@@ -670,6 +693,10 @@ const interactions = {
   'FormSection::subtitle': 'app.tap("Избранное")?;',
   'FormSection::header_action': 'app.tap("Изменить")?;',
   'FormSection::footer': 'app.tap("Избранное")?;',
+  'BottomToolbar::new': 'app.tap("Добавить")?;',
+  'BottomToolbar::leading': 'app.tap("Назад")?;',
+  'BottomToolbar::center': 'app.fill("Поиск", "текст")?;',
+  'BottomToolbar::trailing': 'app.tap("Добавить")?;',
   'Alert::new': 'app.tap("OK")?;',
   'Alert::field': 'app.fill("Имя", "Анна")?;',
   'Alert::confirm': 'app.tap("Сохранить")?;',
@@ -802,7 +829,7 @@ const apple = {
   'Alert::actions': ['UIAlertController.Style.actionSheet', 'Action Sheet'],
   'Sheet::presentation_detent': ['UISheetPresentationController', 'Sheet - iPhone'],
   'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
-  'Page::bottom_bar': ['UIToolbar', 'Toolbar - Bottom - iPhone'],
+  'BottomToolbar::new': ['UIToolbar', 'Toolbar - Bottom - iPhone', 'Toolbar - Bottom - iPad'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
   'Tabs::top_bar_on_wide': [null, 'Tab Bar - iPad'],
   'Glass::regular': ['UIGlassEffect', 'Liquid Glass - Regular - Medium', 'Liquid Glass - Regular - Small'],

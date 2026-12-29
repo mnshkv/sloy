@@ -127,6 +127,57 @@
   background: var(--sl-secondary, var(--sl-hover));
   color: var(--sl-on-secondary, var(--sl-accent));
 }
+/* Three independent slots. The outer columns balance around a compact
+   center, but give a search field all the unused space between actions. */
+.sl-bottom-toolbar {
+  --sl-bottom-button: max(48px, var(--sl-control-height, 44px));
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  min-width: 0;
+  & > .sl-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 12px;
+    &:empty {
+      display: none;
+    }
+    &:first-child {
+      grid-column: 1;
+      justify-self: start;
+    }
+    &:nth-child(2) {
+      grid-column: 2;
+      justify-self: center;
+    }
+    &:last-child {
+      grid-column: 3;
+      justify-self: end;
+    }
+    & > .sl-icon-button:not([data-sl-control-size]) {
+      min-width: var(--sl-bottom-button);
+      min-height: var(--sl-bottom-button);
+      padding: 0;
+      border-radius: 50%;
+    }
+    & > .sl-page-control,
+    & > .sl-inline-search .sl-search-field {
+      min-height: var(--sl-bottom-button);
+    }
+  }
+  &:has(> .sl-row:nth-child(2) > .sl-inline-search) {
+    display: flex;
+    & > .sl-row {
+      flex: none;
+      &:nth-child(2) {
+        flex: 1;
+        min-width: 134px;
+      }
+    }
+  }
+}
 .sl-radios {
   min-width: 0;
   overflow-wrap: anywhere;

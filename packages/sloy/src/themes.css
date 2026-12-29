@@ -806,6 +806,57 @@
       }
     }
   }
+  .sl-page-bottom:has(> .sl-bottom-toolbar) {
+    --sl-tools-bottom: 32px;
+    padding: 4px 16px max(var(--sl-tools-bottom), var(--sl-panel-inset, var(--sl-bottom)));
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .sl-bottom-toolbar {
+    & > .sl-row {
+      flex-wrap: nowrap;
+      gap: 12px;
+    }
+    & .sl-page-control > span {
+      padding-inline: 24px;
+    }
+    & .sl-icon-button:not([data-sl-button-style], [aria-pressed='true']) {
+      color: var(--sl-vibrant);
+      & .sl-icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    & .sl-search-field {
+      color: var(--sl-vibrant);
+      gap: 4px;
+      & .sl-search-icon {
+        margin-inline: 3px 9px;
+      }
+      & input {
+        font-weight: 510;
+        letter-spacing: -0.43px;
+      }
+      & button {
+        color: var(--sl-vibrant-secondary);
+      }
+    }
+  }
+  @container sl-page (min-width: 696px) {
+    .sl-page-bottom:has(> .sl-bottom-toolbar) {
+      --sl-tools-bottom: 10px;
+      width: 100%;
+      max-width: 500px;
+      margin-inline: auto;
+      padding-inline: 10px;
+      & > .sl-bottom-toolbar {
+        --sl-bottom-button: max(44px, var(--sl-control-height));
+      }
+    }
+  }
+  :scope[data-sl-keyboard] .sl-page-bottom:has(> .sl-bottom-toolbar) {
+    --sl-tools-bottom: 6px;
+  }
   /* iPad places the label strip between page commands. Wider command
      groups and split columns get a full row below it. */
   .sl-tabs[data-dock='top'] {

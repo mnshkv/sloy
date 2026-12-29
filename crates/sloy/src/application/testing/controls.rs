@@ -636,6 +636,12 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                     self.child(child);
                 }
             }
+            #[cfg(feature = "extended-ui")]
+            BottomToolbar(bar) => {
+                for child in bar.leading.iter().chain(&bar.center).chain(&bar.trailing) {
+                    self.child(child);
+                }
+            }
             Column { children }
             | Row { children }
             | Card { children }

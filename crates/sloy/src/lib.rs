@@ -79,8 +79,8 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, FormSection, Glass,
-        GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection, PastedFile, RadioOption,
+        ActionItem, BottomToolbar, CheckState, ControlLabel, FieldPurpose, FormField, FormSection,
+        Glass, GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection, PastedFile, RadioOption,
         RowLabel, SectionHeaderStyle, Shortcut, SubmitLabel, SwipeEdge, TabBar, TextCapitalization,
         TextReplacement, TextRun, TitleDisplayMode,
     };
@@ -220,13 +220,13 @@ pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Store
 pub use style::{
     ButtonRole, ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle,
 };
-#[cfg(feature = "extended-ui")]
-pub use view::TitleDisplayMode;
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
     Search, Sheet, SheetDetent, Split, Stack, Tab, TabBarMinimizeBehavior, TabContent, TabRole,
     Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
 };
+#[cfg(feature = "extended-ui")]
+pub use view::{BottomToolbar, TitleDisplayMode};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
