@@ -267,6 +267,12 @@ const entries = {
     undefined,
     'Page<String>',
   ],
+  'Page::background': [
+    'Page::new("Документ", View::text("Текст")).background(ColorRole::Panel)',
+    'фон экрана|фон страницы|page background',
+    undefined,
+    'Page<String>',
+  ],
   'Page::scroll_edge_effect': [
     'Page::new("Фотографии", View::text("Альбомы")).scroll_edge_effect(ScrollEdge::Top, ScrollEdgeEffect::Soft(44)).scroll_edge_effect(ScrollEdge::Bottom, ScrollEdgeEffect::Hard(24))',
     'ScrollEdgeEffect|scrollEdgeEffectStyle|размытие при прокрутке|край прокрутки',

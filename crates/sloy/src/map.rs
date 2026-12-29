@@ -47,6 +47,8 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             sidebar_style: self.sidebar_style,
             #[cfg(feature = "extended-ui")]
+            background: self.background,
+            #[cfg(feature = "extended-ui")]
             top_edge: self.top_edge,
             #[cfg(feature = "extended-ui")]
             bottom_edge: self.bottom_edge,

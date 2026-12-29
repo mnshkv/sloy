@@ -114,3 +114,34 @@ test('sticky search, large extents, high contrast, resized and short content', a
   await m.evaluate(m => m.host.dispose())
   await expect(page.locator('.sl-scroll-edge')).toHaveCount(0)
 })
+
+test('page background and soft edges follow the theme without changing the body controls', async ({
+  page,
+}) => {
+  const api = await mount(page)
+  const root = page.locator('.sl-page')
+  const scroll = page.locator('.sl-page-scroll')
+  await scroll.evaluate(el => (el.scrollTop = 300))
+  const edge = page.locator('[data-edge=top]')
+  await expect(edge).toBeVisible()
+  const snapshot = () =>
+    root.evaluate(el => [
+      getComputedStyle(el).backgroundColor,
+      getComputedStyle(el.querySelector('[data-edge=top]')!, '::after').backgroundColor,
+      getComputedStyle(el.querySelector('.sl-page-body button')!).backgroundColor,
+      el.querySelector('.sl-page-scroll')!.scrollTop,
+    ])
+  const before = await snapshot()
+  await api.evaluate(a => a.draw({ background: 'panel' }))
+  const after = await snapshot()
+  expect(after[0]).toBe('rgb(255, 255, 255)')
+  expect(after[0]).not.toEqual(before[0])
+  expect(after[1]).not.toEqual(before[1])
+  expect(after.slice(2)).toEqual(before.slice(2))
+  await page.locator('html').evaluate(el => el.setAttribute('data-theme', 'dark'))
+  await expect(root).not.toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.locator('html').evaluate(el => el.removeAttribute('data-theme'))
+  await api.evaluate(a => a.draw())
+  expect(await snapshot()).toEqual(before)
+  await api.evaluate(a => a.host.dispose())
+})

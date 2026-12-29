@@ -10,7 +10,7 @@
   -webkit-user-select: none;
   --sl-edge-direction: to bottom;
   --sl-edge-mask: 0.9;
-  background: linear-gradient(var(--sl-edge-direction), var(--sl-soft), transparent);
+  background: linear-gradient(var(--sl-edge-direction), var(--sl-page-fill, var(--sl-soft)), transparent);
 }
 .sl-scroll-edge[hidden] {
   display: none;
@@ -43,7 +43,7 @@
     &::after {
       /* A compositor can accept backdrop-filter but skip sampling the
          background. Keep a visible cue even in that case. */
-      background: color-mix(in srgb, var(--sl-soft) 45%, transparent);
+      background: color-mix(in srgb, var(--sl-page-fill, var(--sl-soft)) 45%, transparent);
       -webkit-backdrop-filter: blur(100px);
       backdrop-filter: blur(100px);
       mask-image: linear-gradient(var(--sl-edge-direction), rgb(0 0 0 / var(--sl-edge-mask)), transparent);

@@ -28,6 +28,7 @@ import { keyboardBar } from './keyboard-bar.js'
 export type { Sheet, SheetDetent } from './sheet-host.js'
 import { pageSearch, type Search } from './search.js'
 import { scrollEdges, type ScrollEdgeEffect } from './scroll-edges.js'
+import { colorVariables, type ColorRole } from './roles.js'
 import { createView, createViewHost, unsupportedView, type UiEvent, type View } from './view.js'
 import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
 
@@ -55,6 +56,7 @@ export interface Page<M> {
   inlineTitle?: boolean
   titleDisplayMode?: TitleDisplayMode
   sidebarStyle?: SidebarStyle
+  background?: ColorRole
   topEdge?: ScrollEdgeEffect
   bottomEdge?: ScrollEdgeEffect
   subtitle?: string
@@ -339,8 +341,9 @@ type PageFeatures = {
   pageTools: typeof pageTools
   keyboardBar?: typeof keyboardBar
   scrollEdges?: typeof scrollEdges
+  colors?: typeof colorVariables
 }
-const fullPage: PageFeatures = { createView, pageTools, keyboardBar, scrollEdges }
+const fullPage: PageFeatures = { createView, pageTools, keyboardBar, scrollEdges, colors: colorVariables }
 
 function destinationKey<M>(view: View<M>) {
   const body = view.kind === 'transition' ? view.body : view
@@ -356,6 +359,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   let bottom: { el: HTMLElement; tree: typeof tree } | undefined
   let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
   let edges: ReturnType<typeof scrollEdges> | undefined
+  let fill: ColorRole | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
@@ -441,6 +445,14 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     },
     update(page: Page<M>) {
       if (page.keyboardBar && !features?.keyboardBar) unsupportedView('keyboardBar')
+      if (fill !== page.background) {
+        const colors = features?.colors
+        if (page.background && !colors) unsupportedView('page background')
+        fill = page.background
+        if (colors && fill && Object.hasOwn(colors, fill))
+          el.style.setProperty('--sl-page-fill', 'var(' + colors[fill] + ')')
+        else el.style.removeProperty('--sl-page-fill')
+      }
       const detail = page.title && page.subtitle
       if (title !== page.title || (subtitle?.textContent ?? '') !== (detail || '')) {
         title = page.title

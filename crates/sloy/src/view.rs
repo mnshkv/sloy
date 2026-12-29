@@ -1540,6 +1540,9 @@ pub struct Page<M> {
     #[serde(rename = "sidebarStyle", skip_serializing_if = "Option::is_none")]
     pub sidebar_style: Option<SidebarStyle>,
     #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<crate::ColorRole>,
+    #[cfg(feature = "extended-ui")]
     #[serde(rename = "topEdge", skip_serializing_if = "Option::is_none")]
     pub top_edge: Option<ScrollEdgeEffect>,
     #[cfg(feature = "extended-ui")]
@@ -1575,6 +1578,8 @@ impl<M> Page<M> {
             #[cfg(feature = "extended-ui")]
             sidebar_style: None,
             #[cfg(feature = "extended-ui")]
+            background: None,
+            #[cfg(feature = "extended-ui")]
             top_edge: None,
             #[cfg(feature = "extended-ui")]
             bottom_edge: None,
@@ -1597,6 +1602,14 @@ impl<M> Page<M> {
     #[cfg(feature = "extended-ui")]
     pub fn sidebar_style(mut self, style: SidebarStyle) -> Self {
         self.sidebar_style = Some(style);
+        self
+    }
+
+    /// Fill the entire page, including the toolbar and scroll edges, using
+    /// the selected theme role. Child controls keep their own colors.
+    #[cfg(feature = "extended-ui")]
+    pub fn background(mut self, role: crate::ColorRole) -> Self {
+        self.background = Some(role);
         self
     }
 
