@@ -236,7 +236,7 @@ export function bindAccessoryBar<M>(
               )
               const input = field.el.querySelector('input')!
               input.type = 'text'
-              input.enterKeyHint = 'go'
+              input.setAttribute('enterkeyhint', 'go')
               input.setAttribute('autocapitalize', 'none')
               field.el.setAttribute('role', 'group')
               field.el.classList.add('sl-replace-field')

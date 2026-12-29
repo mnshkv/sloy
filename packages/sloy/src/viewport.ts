@@ -133,11 +133,14 @@ export function observeViewport(
     html = document.documentElement
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')
-  // The border box tracks the viewport. Encode the two side insets on
-  // different axes of the observed content box so swapping equal insets
-  // still delivers a resize, without a layout read on every tap.
+  // Keep the fixed border box at the full viewport size. Encode the two
+  // insets on separate axes. WebKitGTK can miss padding-only changes on
+  // this box, so observe the actual size of its contents as well.
   probe.style.cssText =
     'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px) 0 0'
+  const insetProbe = document.createElement('div')
+  insetProbe.style.cssText = 'width:100%;height:100%'
+  probe.append(insetProbe)
   document.body.append(probe)
   const media = matchMedia('(pointer:coarse)')
   const segments = matchMedia('(horizontal-viewport-segments: 2)')
@@ -325,6 +328,7 @@ export function observeViewport(
   )
   const observer = new ResizeObserver(request)
   observer.observe(probe)
+  observer.observe(insetProbe)
   observer.observe(html)
   measure()
   return {

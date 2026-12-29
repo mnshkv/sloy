@@ -428,7 +428,7 @@ test('a sheet owns its form controls, preserves the parent input and scrolls to 
   expect(await h.evaluate(h => h.events)).toEqual([])
 })
 
-test('the link bar requests a URL keyboard, preserves raw input and never navigates', async ({ page }) => {
+test('@webkit-gtk URL keyboard keeps input intact and never navigates', async ({ page }) => {
   const h = await start(
     page,
     base(

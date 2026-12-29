@@ -18,7 +18,8 @@ export function bindSearch(
   const controller = new AbortController()
   const { signal } = controller
   input.type = 'search'
-  input.enterKeyHint = 'search'
+  // Some WebKit ports accept the attribute but don't reflect the JS property.
+  input.setAttribute('enterkeyhint', 'search')
   input.spellcheck = false
   input.autocomplete = 'off'
   input.setAttribute('autocorrect', 'off')
@@ -134,7 +135,7 @@ export function pageSearch<M>(
   if (commands?.address) {
     input.type = 'text'
     input.inputMode = 'url'
-    input.enterKeyHint = 'go'
+    input.setAttribute('enterkeyhint', 'go')
     input.setAttribute('autocapitalize', 'none')
     input.setAttribute('autocomplete', 'url')
   }

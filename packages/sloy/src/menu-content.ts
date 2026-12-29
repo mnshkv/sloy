@@ -74,14 +74,21 @@ export function menuContent(
     Array.from(level.querySelectorAll<HTMLButtonElement>('button:enabled')).filter(
       button => button.closest('[role=menu]') === level,
     )
+  function focusItem(item?: HTMLButtonElement) {
+    if (!item) return
+    // WebKit can move focus without revealing an inline submenu in a
+    // scrolling dialog. Reveal just the active item, including on Home/End.
+    item.focus({ preventScroll: true })
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
   function collapse(restore: boolean) {
     const branch = opened.pop()
     if (!branch) return false
     branch.trigger.setAttribute('aria-expanded', 'false')
-    if (restore) branch.trigger.focus({ preventScroll: true })
     branch.menu.hidden = true
     inline(branch.menu)
     place()
+    if (restore) focusItem(branch.trigger)
     return true
   }
   function open(branch: Branch, focus: boolean, restoring = false) {
@@ -93,7 +100,7 @@ export function menuContent(
       opened.push(branch)
       place()
     }
-    if (focus) choices(branch.menu)[0]?.focus()
+    if (focus) focusItem(choices(branch.menu)[0])
   }
   function section(level: HTMLElement, name?: string) {
     if (name === undefined) return
@@ -215,7 +222,7 @@ export function menuContent(
       if (forward && branch && branch.trigger === target) open(branch, true)
       else if (controls) {
         const buttons = Array.from(controls.querySelectorAll<HTMLButtonElement>('button:enabled'))
-        buttons[(buttons.indexOf(target) + (forward ? 1 : -1) + buttons.length) % buttons.length]?.focus()
+        focusItem(buttons[(buttons.indexOf(target) + (forward ? 1 : -1) + buttons.length) % buttons.length])
       } else if (!forward && (parent || (branch && !branch.menu.hidden))) {
         const group = branch && !branch.menu.hidden ? branch : parent
         while (opened.length && opened.at(-1) !== group) collapse(false)
@@ -239,7 +246,7 @@ export function menuContent(
               ? 0
               : enabled.length - 1
             : (current + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length
-    enabled[n].focus()
+    focusItem(enabled[n])
   }
   return { keydown, back: () => collapse(true), place: parents.size ? place : undefined }
 }

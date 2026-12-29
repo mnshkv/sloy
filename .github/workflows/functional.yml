@@ -16,15 +16,18 @@ concurrency:
 jobs:
   check:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Framework, WebKit and Chromium
+          # HIG checks use Apple's system fonts and the macOS compositor.
+          - name: Framework, WebKit and Chromium (macOS)
+            runner: macos-26
             stages: pr
-          - name: SDK and website
+          - name: SDK and website (Linux)
+            runner: ubuntu-24.04
             stages: sdk site
     env:
       SLOY_SITE_URL: https://mnshkv.github.io/sloy/
@@ -52,6 +55,9 @@ jobs:
         run: node_modules/.bin/playwright install --with-deps webkit chromium
       - name: Run functional checks
         run: node scripts/ci.mjs ${{ matrix.stages }} --functional
+      - name: Check WebKitGTK keyboard, scrolling and paired windows
+        if: runner.os == 'Linux'
+        run: npm run test:e2e -- --project=WebKit --grep @webkit-gtk
       - name: Save browser diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

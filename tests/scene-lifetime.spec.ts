@@ -372,7 +372,7 @@ for (const entry of ['./index.js', './stack.js']) {
   })
 }
 
-test('unchanged Duo taps skip measurement while insets, physical edges and inputs stay live', async ({
+test('@webkit-gtk Duo taps skip measurement while insets, physical edges and inputs stay live', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 469, height: 669 })

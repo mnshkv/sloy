@@ -85,9 +85,15 @@ test('only selected browser specs run, with fresh fixtures after source changes'
     () => true,
   )
   assert.deepEqual(plan.commands, [
-    build,
+    ['npm', 'run', 'build:ui'],
     ['node', 'scripts/check-reactivity.mjs', '--functional'],
     browser,
+  ])
+  const model = changedChecks(['templates/conversation/src/lib.rs', spec], () => true)
+  assert.deepEqual(model.commands.slice(-2), [build, browser])
+  assert.deepEqual(changedChecks(['packages/sloy/src/viewport.ts'], () => true).commands, [
+    ['npm', 'run', 'build:ui'],
+    ['npm', 'run', 'test:e2e', '--', 'tests/scene-lifetime.spec.ts'],
   ])
 })
 

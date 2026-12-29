@@ -34,6 +34,20 @@ const related = new Map([
   ['packages/sloy/src/retained.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/bridge.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
+  ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
+  ['packages/sloy/src/search.ts', 'tests/accessory.spec.ts'],
+  ['packages/sloy/src/viewport.ts', 'tests/scene-lifetime.spec.ts'],
+])
+
+// openRuntime serves these tests straight from the UI library. Changes to
+// that library alone don't require recompiling the example Wasm modules.
+const runtimeSpecs = new Set([
+  'tests/accessory.spec.ts',
+  'tests/material-surfaces.spec.ts',
+  'tests/native-menus.spec.ts',
+  'tests/reactivity.spec.ts',
+  'tests/runtime.spec.ts',
+  'tests/scene-lifetime.spec.ts',
 ])
 
 export function changedChecks(files, exists = existsSync) {
@@ -84,12 +98,19 @@ export function changedChecks(files, exists = existsSync) {
   // Playwright starts one server per example. Rebuild shared fixtures on
   // source changes, but reuse them when iterating on just a test.
   const fixtures = ['catalog', 'conversation', 'counter', 'notebook', 'packing', 'tabs']
-  const sources = paths.some(path => /^(crates|examples|templates|packages)\//.test(path))
+  const sources = paths.filter(path => /^(crates|examples|templates|packages)\//.test(path))
   const missing = fixtures.some(name => !exists('examples/' + name + '/dist/index.html'))
+  const uiOnly =
+    sources.every(path => path.startsWith('packages/sloy/src/')) &&
+    [...specs].every(spec => runtimeSpecs.has(spec))
   if (node.has('scripts/create-sloy.test.mjs')) commands.push(['npm', 'run', 'bundle'])
-  else if ((wire || specs.size) && (missing || sources || !exists('packages/sloy/lib/index.js')))
+  else if ((wire || specs.size) && (missing || (sources.length && !uiOnly)))
     commands.push(['npm', 'run', 'build'])
-  else if (node.has('scripts/agent.test.mjs') || node.has('scripts/upgrade.test.mjs'))
+  else if (
+    ((wire || specs.size) && (sources.length || !exists('packages/sloy/lib/index.js'))) ||
+    node.has('scripts/agent.test.mjs') ||
+    node.has('scripts/upgrade.test.mjs')
+  )
     commands.push(['npm', 'run', 'build:ui'])
 
   if (node.size) commands.push(['node', '--test', ...node])

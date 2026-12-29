@@ -293,7 +293,7 @@ test('Menu Standard has six full-width targets and inset state layers, and skips
   expect(await app.evaluate(m => m.events)).toEqual([{ action: 'pin' }])
 })
 
-test('grouped menus keep full names and keyboard navigation in narrow RTL windows', async ({ page }) => {
+test('@webkit-gtk narrow RTL menus keep names and keyboard navigation', async ({ page }) => {
   const app = await mount(page)
   const label = 'Подробности'.repeat(28)
   await app.evaluate(
