@@ -1,0 +1,64 @@
+name: Functional checks
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Framework, WebKit and Chromium
+            stages: pr
+          - name: SDK and website
+            stages: sdk site
+    env:
+      SLOY_SITE_URL: https://mnshkv.github.io/sloy/
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            templates/app/package-lock.json
+            website/package-lock.json
+      - name: Prepare the pinned Rust toolchain
+        run: |
+          rustup target add wasm32-unknown-unknown
+          rustup component add rustfmt clippy
+      - run: npm ci --no-audit --no-fund
+      - if: matrix.stages == 'sdk site'
+        run: npm run site:setup
+      - name: Install Playwright browsers and system libraries
+        run: node_modules/.bin/playwright install --with-deps webkit chromium
+      - name: Run functional checks
+        run: node scripts/ci.mjs ${{ matrix.stages }} --functional
+      - name: Save browser diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ strategy.job-index }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            test-results/**/trace.zip
+            test-results/**/*.png

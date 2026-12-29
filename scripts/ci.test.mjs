@@ -96,11 +96,32 @@ test('functional mode keeps SDK, web, embedded and browser flows separate from p
   const commands = plan('all', '--offline', '--functional')
   assert(commands.includes('npm run test:agent'))
   assert(commands.includes('npm run test:e2e'))
+  assert(commands.includes('node scripts/check-reactivity.mjs --functional'))
   assert(commands.includes('npm run verify:bundle -- --offline --functional'))
   assert(commands.includes('npm run test:sdk -- --functional'))
   assert(commands.includes('node scripts/check-offline.mjs'))
   assert(commands.includes('node examples/mini-catalog/check.mjs --functional'))
   assert(!commands.some(x => /bench|test:wire|test:mini-catalog|^npm test$/.test(x)))
+})
+
+test('GitHub jobs cover the functional stages on independent checkouts', () => {
+  const workflow = readFileSync('.github/workflows/functional.yml', 'utf8')
+  const jobs = [...workflow.matchAll(/^\s+stages: (.+)$/gm)].map(match => match[1].split(' '))
+  assert.deepEqual(jobs, [['pr'], ['sdk', 'site']])
+  assert(workflow.includes('run: node scripts/ci.mjs ${{ matrix.stages }} --functional'))
+  const [framework, distribution] = jobs.map(stages => plan(...stages, '--functional'))
+  // The SDK job prepares its own build instead of reusing the PR job's disk.
+  assert.equal(distribution[0], 'npm run bundle')
+  assert.deepEqual(
+    [...framework, 'node scripts/bundle.mjs', ...distribution.slice(1)],
+    plan('all', '--functional'),
+  )
+})
+
+test('local mode accepts an explicit scope without adding any general CI steps', () => {
+  assert.deepEqual(plan('changed', 'scripts/ci.mjs'), ['node --test scripts/ci.test.mjs'])
+  assert.equal(run(['changed', '--base', 'HEAD', 'scripts/ci.mjs', '--dry-run']).status, 2)
+  assert.equal(run(['pr', '--base', 'HEAD', '--dry-run']).status, 2)
 })
 
 test('a UI rebuild keeps the last library readable until the new exports are complete', t => {

@@ -101,7 +101,7 @@ export function frameworkManifest(manifest) {
         !name.includes('site:') &&
         !name.includes('create-sloy') &&
         !name.startsWith('notes:') &&
-        !['test:all', 'install:mac', 'bench:library'].includes(name),
+        !['test:all', 'test:changed', 'install:mac', 'bench:library'].includes(name),
     ),
   )
   return { ...manifest, scripts }

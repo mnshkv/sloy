@@ -4,9 +4,12 @@ import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { npmCommand } from './npm.mjs'
+import { changedChecks, changedFiles } from './changed.mjs'
 
 const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--functional] [--dry-run]
+node scripts/ci.mjs changed [--base REF | FILE...] [--offline] [--dry-run]
 
+  changed  Локальные тесты изменённых файлов. Без аргументов учитывает рабочее дерево и индекс
   pr    Проверки исходников, Rust, WebKit и Chromium (по умолчанию)
   sdk   Архивы, проекты, CLI и обновление PWA
   site  Сборка сайта, документация и Playground
@@ -19,13 +22,17 @@ function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      base: { type: 'string' },
       offline: { type: 'boolean' },
       functional: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
-  const stages = new Set(positionals.length ? positionals : ['pr'])
+  const local = positionals[0] === 'changed'
+  if (values.base !== undefined && (!local || positionals.length > 1 || !values.base))
+    throw new Error('Укажите --base REF только для changed без списка файлов.')
+  const stages = new Set(local ? [] : positionals.length ? positionals : ['pr'])
   for (const name of stages) {
     if (!['pr', 'sdk', 'site', 'all'].includes(name)) throw new Error('Неизвестный этап «' + name + '».')
   }
@@ -35,9 +42,19 @@ function main() {
 
   const selected = stage => stages.has(stage) || stages.has('all')
   const commands = []
+  if (local) {
+    const files = positionals.length > 1 ? positionals.slice(1) : changedFiles(values.base)
+    const plan = changedChecks(files)
+    commands.push(...plan.commands)
+    if (plan.unmatched.length)
+      console.error(
+        'Без локального соответствия, проверьте в CI или укажите файл теста:\n' + plan.unmatched.join('\n'),
+      )
+    if (!commands.length) console.log(files.length ? 'Нет выбранных тестов.' : 'Нет изменений.')
+  }
   if (selected('pr')) {
     commands.push(
-      ['node', '--test', 'scripts/ci.test.mjs', 'scripts/release.test.mjs'],
+      ['node', '--test', 'scripts/ci.test.mjs', 'scripts/changed.test.mjs', 'scripts/release.test.mjs'],
       ['npm', 'run', 'format:check'],
       ['npm', 'run', 'lint'],
       ['node', 'scripts/rust.mjs', 'test', '--locked', '-p', 'sloy', '--features', 'serde-json-input'],
@@ -45,6 +62,7 @@ function main() {
         ? [
             ['npm', 'run', 'test:rust'],
             ['npm', 'run', 'build'],
+            ['node', 'scripts/check-reactivity.mjs', '--functional'],
             ['npm', 'run', 'test:e2e'],
           ]
         : [['npm', 'test']]),

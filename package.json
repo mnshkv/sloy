@@ -29,6 +29,7 @@
     "check": "tsc --noEmit",
     "lint": "npm run check && node scripts/rust.mjs fmt --all --check && node scripts/rust.mjs clippy --locked --workspace --all-targets -- -D warnings",
     "test:profiles": "node scripts/rust.mjs test --locked -p sloy --no-default-features && node scripts/rust.mjs test --locked -p sloy --no-default-features --features stack",
+    "test:changed": "node scripts/ci.mjs changed",
     "test:rust": "node scripts/rust.mjs test --locked --workspace && npm run test:profiles",
     "test:e2e": "playwright test",
     "test:wire": "node scripts/check-reactivity.mjs && node scripts/check-records.mjs && node scripts/check-application.mjs",
