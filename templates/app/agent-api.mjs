@@ -90,7 +90,16 @@ export function scan(root, profile) {
   // Earlier SDKs may lack these modules. An external CLI must reflect the
   // actual vendored sources, even when its own SDK is newer.
   if (profile === 'full')
-    for (const name of ['form', 'row', 'actions', 'multi_selection'])
+    for (const name of [
+      'form',
+      'row',
+      'actions',
+      'multi_selection',
+      'lazy/anchor',
+      'growing_editor',
+      'rich_text',
+      'tab_bar',
+    ])
       if (existsSync(join(root, name + '.rs'))) files.push(name)
   const available = symbol =>
     (profile === 'full' || !extended.has(symbol)) &&

@@ -621,13 +621,15 @@ impl<M> View<M> {
         Self::SearchField(Box::new(Search::new(label, value, on)))
     }
     /// Replace the Return action of a single-line field, inline search or
-    /// FormField. Other views, including multiline editors, are unchanged.
+    /// FormField or GrowingEditor. Plain text_editor keeps its line breaks.
     pub fn on_submit(mut self, action: M) -> Self {
         match self.control_mut() {
             Some(Self::Field { submit, .. }) => *submit = Some(action),
             Some(Self::SearchField(search)) => search.submit = Some(action),
             #[cfg(feature = "extended-ui")]
             Some(Self::FormField(field)) => field.submit = Some(action),
+            #[cfg(feature = "extended-ui")]
+            Some(Self::GrowingEditor(editor)) => editor.submit = Some(action),
             _ => {}
         }
         self
@@ -1480,7 +1482,7 @@ impl<M> From<Stack<M>> for TabContent<M> {
     }
 }
 
-/// Project only the selected page or stack. Keep each tab's path and data
+/// Project only the selected page, stack or split. Keep each tab's path and data
 /// in Rust. The host retains visited panels for native scroll restoration.
 #[derive(Debug, Serialize)]
 pub struct Tabs<M> {

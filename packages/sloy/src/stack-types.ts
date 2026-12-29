@@ -5,6 +5,7 @@ export type Tool<M> = Omit<BaseTool<M>, 'editorCommand'> & { editorCommand?: nev
 export type Page<M, V> = Omit<BasePage<M>, 'body' | 'overlay' | 'toolbar'> & {
   body: V
   overlay?: V
+  inlineTitle?: never
   bottomBar?: never
   toolbar?: Tool<M>[]
 }

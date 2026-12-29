@@ -305,11 +305,19 @@ export function createApp(directory, options) {
     const modelGuide = modelGuides[template]
     const application = host === 'mountApplication'
     if (application) {
-      for (const topic of ['records', 'forms', 'actions', 'refresh', 'selection', 'migration'])
+      for (const topic of [
+        'records',
+        'forms',
+        'actions',
+        'refresh',
+        'selection',
+        'conversation',
+        'migration',
+      ])
         copy('templates/app/' + topic + '.md', 'docs/' + topic + '.md')
     }
     const storage = application
-      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. Перед изменением схемы записи проверь прежнюю версию через `StorageSnapshot` по примеру `docs/migration.md`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. В `docs/actions.md` одна команда связана с меню, свайпом, клавиатурой и панелью. В `docs/refresh.md` список обновляется через `refreshable` и `cx.request_json` с повтором после ошибки. В `docs/selection.md` показаны `MultiSelection`, общий флажок и команда для выбранных записей. Для проверки привязок активной сцены вызови `app.controls()?`.'
+      ? 'Хост сохраняет записи в IndexedDB. В `docs/records.md` есть пример `cx.records` и тест перезапуска через `TestApp::with_storage`. Перед изменением схемы записи проверь прежнюю версию через `StorageSnapshot` по примеру `docs/migration.md`. В `docs/forms.md` показаны `FormField`, `View::adaptive_stack`, возврат фокуса после ошибки и тест по подписи или `Target::id`. В `docs/actions.md` одна команда связана с меню, свайпом, клавиатурой и панелью. В `docs/refresh.md` список обновляется через `refreshable` и `cx.request_json` с повтором после ошибки. В `docs/selection.md` показаны `MultiSelection`, общий флажок и команда для выбранных записей. В `docs/conversation.md` показано, как связать историю по ключам, поле ввода и меню записи. Для проверки привязок активной сцены вызови `app.controls()?`.'
       : host === 'mountRecords'
         ? '`Stored` сохраняет индекс, документы и вложения локально в IndexedDB.'
         : '`LocalState` хранит небольшой снимок в localStorage в открытом виде.'

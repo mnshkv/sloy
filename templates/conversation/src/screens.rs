@@ -67,12 +67,12 @@ impl Model {
             .gap(3);
             View::content_row(
                 ControlLabel::new(room.title(), body)
-                    .leading(avatar)
-                    .trailing(View::badge(history.ids.len()))
+                    .leading(avatar.padding(Insets::new(0, 0, 0, 8)))
+                    .trailing(View::badge(history.ids.len()).padding(Insets::new(0, 8, 0, 0)))
                     .selected(room == self.room),
                 Action::Select(room),
             )
-            .padding(8)
+            .min_height(60)
             .corner_radius(14)
             .key(room.id())
         });

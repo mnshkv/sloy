@@ -85,6 +85,7 @@ try {
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/conversation.md',
     'templates/app/migration.md',
   ]) {
     assert.equal(read(join(pkg, file)), read(file), 'Stale SDK file ' + file)

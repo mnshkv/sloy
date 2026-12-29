@@ -11,6 +11,8 @@
 
 ## Ориентиры
 
+- Для длинной ленты и ввода в соседней колонке есть шаблон `--template conversation`. В `templates/app/conversation.md` описаны `ListRange::anchored`, `Page::bottom_bar` и проверка через `TestApp`. В созданном проекте с `Application` открой `docs/conversation.md`. Хост сам обрабатывает клавиатуру и жест удержания.
+
 - Для перехода с Alpha 3–6 запусти в новом SDK `node scripts/sloy.mjs upgrade ../MyApp --dry-run --json`. Сверь `migrationChain`, `userDiffs`, `conflicts` и `preserved`, для обновления повтори без `--dry-run`. Сохраняй `upgrade.sloy.json` до проверки сборки. Для отката есть `--rollback`. Данные приложения и их схему проверяй отдельно.
 - `node scripts/sloy.mjs agent ui --json` перечисляет представления и модификаторы. Запрос `node scripts/sloy.mjs agent ui HStack --json` показывает пример Rust. В созданном проекте используй `node agent.mjs ui`, чтобы учесть местную версию и профиль.
 - `node scripts/sloy.mjs agent api View::button --json` ищет в установленной версии Rust. Добавь `--profile page`, если выбираешь компактный Page.

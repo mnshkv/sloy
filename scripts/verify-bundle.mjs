@@ -62,13 +62,21 @@ function checkSDK(dir) {
     'scripts/upgrade-files.mjs',
     'scripts/upgrade-releases.json',
     'templates/app/agent-guide.md',
+    'templates/conversation/src/lib.rs',
+    'templates/conversation/src/screens.rs',
+    'templates/conversation/src/tests.rs',
     'templates/app/records.md',
     'templates/app/forms.md',
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/conversation.md',
     'templates/app/migration.md',
     'crates/sloy/src/actions.rs',
+    'crates/sloy/src/lazy/anchor.rs',
+    'crates/sloy/src/growing_editor.rs',
+    'crates/sloy/src/rich_text.rs',
+    'crates/sloy/src/tab_bar.rs',
     'crates/sloy/src/row.rs',
     'crates/sloy/src/multi_selection.rs',
     'crates/sloy/src/form.rs',
@@ -80,6 +88,10 @@ function checkSDK(dir) {
     'packages/sloy/lib/actions.css',
     'packages/sloy/lib/action-swipe.js',
     'packages/sloy/lib/refreshable.js',
+    'packages/sloy/lib/reading.js',
+    'packages/sloy/lib/growing-editor.js',
+    'packages/sloy/lib/rich-text.js',
+    'packages/sloy/lib/menu-panel.js',
     'packages/sloy/lib/shortcuts.js',
     'templates/app/agent-api.mjs',
     'templates/app/agent-ui.mjs',
@@ -268,6 +280,8 @@ function checkDirectTypes(dir, sdk) {
     `
 import {startWeb,startEmbedded,webViewTransport, type AppSession} from '@sloy/ui/host'
 import type {ActionItem, Shortcut, SwipeEdge, View} from '@sloy/ui'
+import {retryLaunch, type MenuPanel, type ControlLabel, type ListAnchor, type GrowingEditor,
+  type RichText, type Tabs, type IconAssets, type Page as FullPage} from '@sloy/ui'
 import * as Page from '@sloy/ui/page'
 import * as Stack from '@sloy/ui/stack'
 import * as Images from '@sloy/ui/stack-images'
@@ -297,6 +311,30 @@ const group:View<string>={kind:'actions',label:'Actions',items:[pin],body:panel}
 const unsupported:Stack.View<string>=group
 // @ts-expect-error a stable ID is required
 const incomplete:ActionItem<string>={label:'Pin',on:'pin'}
+const retry: Promise<void> = retryLaunch(document.createElement('button'))
+const icons: IconAssets={paperclip:'./paperclip.svg'}
+const draft:GrowingEditor<string>={kind:'growingEditor',label:'Draft',value:'',on:'edit',
+  minHeight:24,maxHeight:128,submit:'send',onReplace:'editRange',onPasteFiles:'paste'}
+const message:RichText<string>={kind:'richText',runs:[{text:'@Jane',on:'profile',marks:['bold']}],
+  trailing:{kind:'text',text:'15:20'}}
+const label:ControlLabel<string>={label:'Like',leading:{kind:'icon',symbol:{icon:'heart'}},body:{kind:'text',text:'Like'}}
+const context:MenuPanel<string>={preview:message,accessory:{kind:'contentButton',on:'like',...label}}
+const anchor:ListAnchor={id:'room',followEnd:true}
+const feed:View<string>={kind:'lazyList',title:'',scrollAnchor:anchor,rowHeight:80,measureRows:true,
+  count:1,start:0,on:'range',children:[{kind:'keyed',key:'one',body:{
+    kind:'actions',label:'Post',items:[pin],body:message,panel:context}}]}
+const chat:FullPage<string>={title:'Room',inlineTitle:true,body:feed,bottomBar:draft}
+const sections:Tabs<string>={kind:'tabs',selected:'room',items:[
+  {id:'room',label:'Room',symbol:{asset:'paperclip'},on:'open',badge:'Unread',dot:true}],
+  bottomBar:{buttonSize:64,iconSize:24,gap:12,padding:12,blur:true}, content:{...chat,kind:'page'}}
+// @ts-expect-error compact pages do not implement a composer
+const noPanel:Page.Page<string>={title:'',body:panel,bottomBar:draft}
+// @ts-expect-error compact navigation does not offer pinned titles
+const noTitle:Stack.Page<string>={title:'Room',body:panel,inlineTitle:true}
+// @ts-expect-error stable-key recovery is a full-profile list option
+const noAnchor:Stack.View<string>={kind:'lazyList',title:'',scrollAnchor:anchor,rowHeight:64,start:0,count:0,on:'window',children:[]}
+// @ts-expect-error compact lists cannot hide rich content inside a row
+const noRich:Images.View<string>={kind:'keyed',key:'item',body:message}
 const page:Images.Page<string>={title:'Пример',body:row}
 const path:Images.Scene<string>={kind:'stack',pages:[{id:'home',page}],back:'back'}
 const opts={root:document.body,initial:'Start',source:'./app.wasm',key:'catalog.v1'}
@@ -403,6 +441,7 @@ async function checkAgent(dir) {
     ['actions', 'route_actions', 'Target::action_in(', 'SwipeEdge::Trailing'],
     ['refresh', 'refresh_feed', '.refreshable(', 'app.fail('],
     ['selection', 'select_messages', 'MultiSelection', 'indeterminate'],
+    ['conversation', 'reply_in_feed', 'ListRange::anchored(', 'GrowingEditor::new(', '.anchored_menu('],
     ['migration', 'migrate_cards', 'StorageSnapshot', 'snapshot()?.open'],
   ]) {
     const code = example(name)
@@ -484,7 +523,7 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(
-      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|migration\.md)$/.test(
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|conversation\.md|migration\.md)$/.test(
         path,
       ),
       path,

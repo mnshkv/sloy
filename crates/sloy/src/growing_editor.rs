@@ -136,6 +136,13 @@ mod tests {
     use crate::Page;
 
     #[test]
+    fn on_submit_rebinds_an_editor_inside_styled_content() {
+        let field: View<_> = GrowingEditor::new("Message", "", 1).submit(2).into();
+        let value = serde_json::to_value(field.weight(1).on_submit(3)).unwrap();
+        assert_eq!(value["body"]["submit"], 3);
+    }
+
+    #[test]
     fn panel_maps_every_binding_and_decodes_utf16_edits_and_files() {
         let panel = GrowingEditor::new("Message", "", 1)
             .height(28, 12)

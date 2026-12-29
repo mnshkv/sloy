@@ -892,6 +892,11 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
+/* Descriptive page text defaults to muted. Labels need the button's own
+   foreground, especially on selected rows and prominent actions. */
+:is(.sl-page, .sl-sheet-content) .sl-content-label .sl-text {
+  color: inherit;
+}
 .sl-content-label > [data-slot='body'] {
   flex: 1 1 auto;
 }

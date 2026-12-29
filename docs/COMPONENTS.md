@@ -571,6 +571,75 @@ let view: View<Action> = controls(*self.amount.get()).map(Action::Edit);
 
 Для команд задайте роль `Placement`, название для вспомогательных технологий и значок. Размер окна и доступные отступы определяют сторону панели. Обработчик приложения получает то же действие в любом расположении. [Подробности о навигации, хранении и обмене](FRAMEWORK.md).
 
+## История и поле ввода
+
+Ветка разработки после Alpha 6. Полный пример с `Application::update` и тестом ответа находится в [руководстве для проекта](../templates/app/conversation.md). Готовый шаблон `conversation` связывает эти компоненты в [двух колонках](../templates/conversation/src/screens.rs). Для поиска по API используйте `node agent.mjs ui "место чтения" --json`.
+
+```rust
+use sloy::prelude::*;
+
+pub fn chat(records: &[(u64, String)], range: ListRange, draft: &str) -> Page<String> {
+    let history = View::anchored_list(
+        "",
+        ListAnchor::new("studio").follow_end(),
+        RowHeight::estimated(74),
+        records.len(),
+        range,
+        "window".into(),
+        |i| {
+            let (id, text) = &records[i];
+            let author = TextRun::new("Анна ").mark(Mark::Bold).action("profile".into());
+            let time = View::text("12:30").text_style(TextStyle::Caption);
+            View::rich_text([author, TextRun::new(text)], time)
+                .padding(12)
+                .surface(Surface::Panel)
+                .anchored_menu(
+                    *id,
+                    format!("Запись {id}"),
+                    [ActionItem::new("reply", "Ответить", format!("reply/{id}"))],
+                    MenuPanel::new().preview(View::text(text))
+                        .accessory(View::button("Нравится", format!("like/{id}"))),
+                )
+        },
+    ).list_style(ListStyle::Plain);
+    Page::new("Мастерская", history)
+        .inline_title()
+        .bottom_bar(GrowingEditor::new("Сообщение", draft, "draft".into())
+            .height(24, 128)
+            .submit("send".into())
+            .on_replace("replace".into())
+            .on_paste_files("files".into()))
+}
+```
+
+При `Input("window", data)` обновите диапазон через `ListRange::anchored(&data, count, locate)`. Функция `locate` находит индекс **в текущем наборе**. Хост запрашивает ключи, когда не находит видимую строку в полученном диапазоне. Один `ListAnchor` относится к одному списку в области прокрутки. Уникальный ключ `anchored_menu` одновременно служит ключом строки. С обычным меню задайте `.key(id)` явно.
+
+`Page::inline_title` оставляет заголовок над прокручиваемым содержимым. По горизонтали он делит место с командами, при боковой панели получает отдельную строку. `Page::bottom_bar` занимает ширину колонки и передаёт оставшуюся высоту списку через разметку страницы. Файл `docs/conversation.md` в приложении с `Application` объясняет срок жизни URL вложения и координаты замены текста в UTF-16.
+
+У `View::rich_text` последнее представление переносится на свою строку, если текст занимает всё место. В качестве последнего аргумента можно передать `None`, а статус поместить рядом с реакциями в `View::flow` с модификатором `push_to_end()`. Для ссылки используйте `TextRun::link`, для перехода внутри приложения — `TextRun::action`. Назначьте фрагменту `label`, если его видимого текста недостаточно.
+
+### Произвольные подписи и нижние вкладки
+
+```rust
+use sloy::prelude::*;
+
+pub fn inbox() -> Tabs<String> {
+    let label = ControlLabel::new("Разработка, три новых", View::text("Разработка").line_limit(1))
+        .leading(View::icon(Symbol::asset("team")))
+        .trailing(View::badge(3))
+        .selected(true);
+    let row = View::content_row(label, "open".into());
+    let items = [
+        Tab::new("inbox", "Входящие", Icon::List, "inbox".into()).indicator("Новые сообщения"),
+        Tab::new("saved", "Избранное", Icon::Bookmark, "saved".into()),
+    ];
+    Tabs::new("inbox", items, Page::new("Входящие", View::list([row])))
+        .bottom_bar(TabBar::new().button_size(64).gap(12).padding(12).icon_size(24).blur(true))
+}
+```
+
+В `View::content_button` и `View::content_row` область нажатия и доступное имя принадлежат одной кнопке. Вложенные элементы подписи служат оформлением. `selected` задаёт нажатое состояние кнопки или текущую строку. Значок `team` укажите в параметрах хоста через `icons: { team: new URL('./team.svg', import.meta.url).href }`. Путь должен вести к файлу приложения. Маска принимает текущий цвет. При передаче `Split` во вкладку храните её выбранную колонку и данные в модели. Хост сохраняет посещённые панели, фокус и прокрутку при изменении ширины.
+
 ## Списки с загрузкой по мере прокрутки
 
 Для `lazy_list` сохраните в модели `range: sloy::ListRange` с начальным значением `Default::default()`. В обработчике `UiEvent::Input(Action::Range, payload)` присвойте `self.range = sloy::ListRange::parse(&payload)?`. При смене поиска можно сбросить диапазон в начальное состояние. Отдавайте стабильный ключ записи через `.key(id)`. Полный пример есть в каталоге в разделе LazyList.

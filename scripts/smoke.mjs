@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
 import { webkit, chromium } from '@playwright/test'
 import { createServer } from 'vite'
@@ -22,6 +23,7 @@ import { checkDev } from './check-dev.mjs'
 import { buildOffline } from '../packages/sloy/offline.mjs'
 
 const palettes = {
+  conversation: 'material3',
   tabs: 'material3',
   app: 'material3',
   minimal: 'material3',
@@ -36,6 +38,41 @@ const [npmFile, ...npmArgs] = npmCommand()
 const runNpm = (cwd, ...args) =>
   execFileSync(npmFile, [...npmArgs, ...args], { cwd, env, stdio: 'inherit' })
 if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
+
+// Inspect the actual generated Wasm contract. A stable DOM alone would not
+// detect a host that received the entire conversation on each draft edit.
+async function checkConversationRange(directory) {
+  const { openBridge } = await import(pathToFileURL(join(directory, 'vendor/ui/bridge.js')).href)
+  const module = await WebAssembly.compile(readFileSync(join(directory, 'dist/app.wasm')))
+  const wire = await openBridge(module)
+  let previous
+  function step(event) {
+    const views = previous ? { [previous.name]: previous.version } : {}
+    const frame = wire.send(event, { views, scene: !!previous })
+    const component = frame.scene.content.detail.body.body
+    assert.equal(component.kind, 'retained')
+    previous = component
+    return component
+  }
+  const initial = step({ launch: [[], { online: true, visible: true }] }).body.body
+  assert.equal(initial.count, 10_000)
+  assert.equal(initial.children.length, 32)
+  const range = extra => step({ input: [initial.on, JSON.stringify({ start: 4994, end: 5006, ...extra })] })
+  const focused = range({ focus: 20 })
+  const keys = focused.body.body.children.map(row => row.key)
+  assert.deepEqual(keys, [...Array.from({ length: 12 }, (_, i) => String(4995 + i)), '21'])
+  const draft = step({ input: ['Draft', 'Ответ'] })
+  assert.equal(draft.version, focused.version)
+  assert(!Object.hasOwn(draft, 'body'))
+  const sync = step({ action: 'Sync' }).body.body
+  assert.equal(sync.count, 10_051)
+  assert.equal(sync.children.length, 13)
+  const restored = range({ anchors: ['5000'], focusKey: '21' }).body.body
+  assert.equal(restored.children.length, 13)
+  assert.equal(restored.children.at(-1).key, '21')
+  assert.equal(restored.start + restored.children.findIndex(row => row.key === '5000'), 5049)
+  console.log('Generated Wasm returns the requested rows and focused key, and reuses history while typing.')
+}
 
 async function checkBrowser(engine, url, template, directory, compact) {
   const browser = await engine.launch()
@@ -120,7 +157,12 @@ async function checkBrowser(engine, url, template, directory, compact) {
     let row
     const progress = page.getByRole('progressbar')
     const checkSaved = async () => {
-      if (template === 'tabs') {
+      if (template === 'conversation') {
+        // This starter intentionally keeps messages in memory only.
+        await page.getByRole('textbox', { name: 'Сообщение' }).waitFor()
+        assert.equal(await page.getByRole('textbox', { name: 'Сообщение' }).inputValue(), '')
+        await page.locator('.sl-actions[data-key="10000"]').waitFor()
+      } else if (template === 'tabs') {
         await page.getByRole('tab', { name: 'Мой план, 1' }).tap()
         await page.getByRole('tabpanel').getByText('Тихие интерфейсы', { exact: true }).waitFor()
       } else if (template === 'app') {
@@ -135,7 +177,19 @@ async function checkBrowser(engine, url, template, directory, compact) {
         assert(await row.isChecked())
       } else assert(await row.isChecked())
     }
-    if (template === 'tabs') {
+    if (template === 'conversation') {
+      await checkSaved()
+      const send = page.getByRole('textbox', { name: 'Сообщение' })
+      await send.fill('Привет из проекта')
+      await send.press('Enter')
+      await page.locator('.sl-actions[data-key="10001"]').getByText('Привет из проекта').waitFor()
+      await page.getByRole('button', { name: 'Действия записи 10001', exact: true }).tap()
+      await page.getByRole('button', { name: 'Нравится', exact: true }).tap()
+      await page
+        .locator('.sl-actions[data-key="10001"]')
+        .getByRole('button', { name: 'Нравится' })
+        .waitFor()
+    } else if (template === 'tabs') {
       await page.getByRole('tabpanel').getByText('Тихие интерфейсы', { exact: true }).tap()
       await page.getByRole('button', { name: 'Добавить в план' }).tap()
       await page.getByRole('button', { name: 'Назад' }).tap()
@@ -318,7 +372,9 @@ async function checkBrowser(engine, url, template, directory, compact) {
       engine.name(),
       template,
       compact ? 'compact' : 'full',
-      'installed, typed, saved, updated and reopened offline',
+      template === 'conversation'
+        ? 'composed a message, reacted, updated and reopened offline'
+        : 'installed, typed, saved, updated and reopened offline',
     )
   } finally {
     await browser.close()
@@ -1171,6 +1227,7 @@ function checkTargets(run) {
     assert.deepEqual(stack.model, old.model)
     assert(stack.entry.includes("from '@sloy/ui/stack'"))
     for (const [template, mount] of [
+      ['conversation', 'mountApplication'],
       ['tabs', 'mountApplication'],
       ['notes', 'mountRecords'],
       ['minimal', 'mountLocal'],
@@ -1373,6 +1430,7 @@ async function smoke() {
     runNpm(cwd, 'ci', '--no-audit', '--no-fund', '--prefer-offline')
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
+    if (template === 'conversation') await checkConversationRange(cwd)
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
     if (template === 'stack' && !process.argv.includes('--functional')) {
       const { groups } = JSON.parse(run(cwd, 'size', '--json'))

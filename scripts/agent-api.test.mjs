@@ -86,6 +86,17 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['обновить список', 'View::refreshable'],
     ['кнопка команды', 'ActionItem::button'],
     ['Shortcut::alt', 'Shortcut::alt'],
+    ['SwiftUI.scrollPosition', 'View::anchored_list'],
+    ['место чтения', 'View::anchored_list'],
+    ['SwiftUI.safeAreaInset', 'Page::bottom_bar'],
+    ['растущее поле', 'GrowingEditor::new'],
+    ['вставка файлов', 'GrowingEditor::on_paste_files'],
+    ['Compose.AnnotatedString', 'View::rich_text'],
+    ['Flutter.TextSpan', 'TextRun::new'],
+    ['строка с аватаром', 'View::content_row'],
+    ['локальная иконка', 'Symbol::asset'],
+    ['Flutter.BottomNavigationBar', 'Tabs::bottom_bar'],
+    ['меню с превью', 'View::anchored_menu'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
@@ -104,6 +115,15 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     assert.equal(check.total, 0)
     assert.equal(check.alternative.symbol, 'View::toggle')
     assert.equal(find('MultiSelection::state', { profile }).total, 0)
+    for (const query of [
+      'ListRange::anchored',
+      'TabBar::new',
+      'TextRun::new',
+      'MenuPanel::accessory',
+      'GrowingEditor::new',
+    ])
+      assert.equal(find(query, { profile }).total, 0, query)
+    assert.equal(lookupUi({ root, profile, query: 'размеченный текст' }).alternative.symbol, 'View::text')
   }
   assert.deepEqual(lookupUi({ root, profile: 'stack', query: 'image' }).unavailable.profiles, [
     'full',
@@ -135,6 +155,15 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   rmSync(join(tmp, 'actions.rs'))
   assert.equal(lookupUi({ root: tmp, query: 'swipeActions' }).total, 0)
   assert.equal(lookupUi({ root: tmp, query: 'keyboardShortcut' }).total, 0)
+  for (const [file, query] of [
+    ['lazy/anchor', 'место чтения'],
+    ['growing_editor', 'вставка файлов'],
+    ['rich_text', 'размеченный текст'],
+    ['tab_bar', 'цвета вкладок'],
+  ]) {
+    rmSync(join(tmp, file + '.rs'))
+    assert.equal(lookupUi({ root: tmp, query }).total, 0, query)
+  }
 })
 
 test('actions are full-profile commands with typed receivers and stable TestApp selectors', () => {
@@ -292,6 +321,10 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['sloy::prelude::View::button()', 'View::button', 'view.rs', 'pub fn button('],
     ['button', 'View::button', 'view.rs', 'pub fn button('],
     ['ActionItem::new', 'ActionItem::new', 'actions.rs', 'pub fn new('],
+    ['ListRange::anchored', 'ListRange::anchored', 'lazy/anchor.rs', 'pub fn anchored('],
+    ['GrowingEditor::new', 'GrowingEditor::new', 'growing_editor.rs', 'pub fn new('],
+    ['TextRun::mark', 'TextRun::mark', 'rich_text.rs', 'pub fn mark('],
+    ['TabBar::colors', 'TabBar::colors', 'tab_bar.rs', 'pub fn colors('],
     ['Shortcut::primary', 'Shortcut::primary', 'actions.rs', 'pub fn primary('],
     ['View::swipe_actions', 'View::swipe_actions', 'actions.rs', 'pub fn swipe_actions('],
     ['Page', 'Page', 'view.rs', 'pub struct Page<M>'],

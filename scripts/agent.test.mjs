@@ -133,7 +133,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
-    for (const name of ['forms', 'actions', 'refresh', 'selection', 'migration']) {
+    for (const name of ['forms', 'actions', 'refresh', 'selection', 'conversation', 'migration']) {
       const file = 'docs/' + name + '.md'
       assert.equal(guide.includes(file), mount === 'mountApplication', file)
       assert.equal(existsSync(join(app, file)), mount === 'mountApplication', file)
@@ -157,6 +157,15 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'ui', 'RefreshIndicator']).example, 'docs/refresh.md')
       assert.equal(run(app, ['agent.mjs', 'ui', 'CheckboxListTile']).example, 'docs/selection.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'MultiSelection::set_all']).example, 'docs/selection.md')
+      for (const [command, term] of [
+        ['ui', 'место чтения'],
+        ['ui', 'GrowingEditor::submit'],
+        ['ui', 'меню с превью'],
+        ['api', 'TextReplacement::parse'],
+        ['api', 'ListRange::anchored'],
+      ]) {
+        assert.equal(run(app, ['agent.mjs', command, term]).example, 'docs/conversation.md', term)
+      }
     }
     assert.doesNotMatch(readme, /\{\{|alpha\.2|untrusted/)
     const context = run(app, ['agent.mjs', 'context'])
@@ -183,6 +192,12 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(ui.modifiers.includes('FormField::submit_label'), profile === 'full')
     assert.equal(ui.modifiers.includes('View::swipe_actions'), profile === 'full')
     assert.equal(ui.modifiers.includes('View::refreshable'), profile === 'full')
+    assert.equal(ui.views.includes('View::anchored_list'), profile === 'full')
+    assert.equal(ui.modifiers.includes('Page::bottom_bar'), profile === 'full')
+    if (template === 'conversation') {
+      assert(context.files['src/screens.rs'])
+      assert(context.files['src/tests.rs'])
+    }
     if (profile === 'full') {
       const command = run(app, ['agent.mjs', 'ui', 'contextMenu']).items[0]
       assert.equal(command.symbol, 'View::context_menu')

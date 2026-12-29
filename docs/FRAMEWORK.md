@@ -9,6 +9,7 @@ Sloy состоит из библиотеки Rust и веб-слоя `@sloy/ui`
 ```sh
 npm run new -- ../MyApp --theme material3
 npm run create -- ../Agenda --template tabs
+npm run new -- ../Chat --template conversation --target web
 npm run create -- ../MyCounter --minimal
 npm run create -- ../MyStack
 npm run create -- ../MySplit --split --name "Разделы"
@@ -19,6 +20,7 @@ npm run create -- ../MyNotes --template notes --name "Заметки"
 | --- | --- |
 | [app](../templates/project/lib.rs) | Чистый проект, модули экранов и компонентов, `sloy::routes!` |
 | [tabs](../templates/tabs/src/lib.rs) | Расписание, вкладки, запросы, локальные записи и тесты на Rust |
+| [conversation](../templates/conversation/src/screens.rs) | Вкладки с `Split`, история со стабильной позицией, растущий редактор и действия у записи. Добавлен после Alpha 6 |
 | [minimal](../templates/minimal/lib.rs) | Один экран с `State` и локальным снимком |
 | [stack](../templates/app/src/lib.rs) | Стек экранов, правка и отмена |
 | [split](../templates/split/lib.rs) | Адаптивные колонки, поиск и выбор |

@@ -26,6 +26,41 @@ const command = (call, aliases) => [
   'Action',
 ]
 const tapPin = 'app.tap(sloy::testing::Target::action_in("trip", "pin"))?;'
+const input = 'GrowingEditor::new("Сообщение", "", "draft".into())'
+const growing = (call, aliases, events = 'Input') => [input + call + '.into()', aliases, events]
+const rich = (run, aliases, events) => [
+  'View::rich_text([TextRun::new("Встреча "), TextRun::new("@Аня")' +
+    run +
+    '], View::text("12:30").text_style(TextStyle::Caption))',
+  aliases,
+  events,
+]
+const label = 'ControlLabel::new("Поездка", View::text("Поездка"))'
+const control = (slots, aliases) => [
+  'View::content_row(' + label + slots + ', "open".into())',
+  aliases,
+  'Action',
+]
+const preview = '.preview(View::text("Маршрут"))'
+const accessory = '.accessory(View::button("Нравится", "like".into()))'
+const anchoredMenu = (panel, aliases) => [
+  'View::text("Маршрут").anchored_menu("trip", "Действия", [' + pin + '], MenuPanel::new()' + panel + ')',
+  aliases,
+  'Action',
+]
+const history = (mode, aliases) => [
+  '{ let ids = [30, 62, 89]; View::anchored_list("", ListAnchor::new("feed")' +
+    mode +
+    ', RowHeight::estimated(64), ids.len(), ListRange::default(), "range".into(), |i| View::text(ids[i].to_string()).key(ids[i])) }',
+  aliases,
+  'Input',
+]
+const tab = 'Tab::new("inbox", "Входящие", Icon::List, "inbox".into())'
+const tabs =
+  'Tabs::new("inbox", [' +
+  tab +
+  ', Tab::new("saved", "Избранное", Icon::Bookmark, "saved".into())], Page::new("Входящие", View::text("Писем нет")))'
+const tabBar = (call, aliases) => ['TabBar::new().' + call, aliases, undefined, 'TabBar']
 const radio = call =>
   'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
   call +
@@ -35,9 +70,77 @@ const entries = {
   column: [box, 'VStack|Column|вертикальная группа|колонка'],
   row: [row, 'HStack|строка|горизонтальная группа'],
   list: ['View::list([View::text("Запись")])', 'ListView|список'],
+  list_style: [
+    'View::list([View::text("Запись")]).list_style(ListStyle::Plain)',
+    'PlainListStyle|стиль списка|список без разделителей',
+  ],
+  push_to_end: [
+    'View::flow([View::text("Ответы"), View::text("12:30").push_to_end()])',
+    'прижать к краю|в конец строки',
+  ],
   windowed_list: ['View::windowed_list("Строки", 52, [View::text("Первая").key(1)])', 'виртуальный список'],
   section: ['View::section("Раздел", [View::text("Описание")])', 'секция|раздел|Form'],
   text: [title, 'текст|TextView'],
+  rich_text: rich(
+    '.mark(Mark::Bold).action("profile".into())',
+    'AnnotatedString|AttributedString|размеченный текст|время сообщения',
+    'Action',
+  ),
+  'TextRun::new': rich('', 'TextRun|TextSpan|фрагмент текста'),
+  'TextRun::mark': rich('.mark(Mark::Italic)', 'SpanStyle|формат фрагмента'),
+  'TextRun::action': rich(
+    '.action("profile".into())',
+    'ClickableText|упоминание|действие в тексте',
+    'Action',
+  ),
+  'TextRun::link': rich('.link("https://example.org/anna")', 'гиперссылка|ссылка в тексте'),
+  'TextRun::label': rich('.action("profile".into()).label("Профиль Анны")', 'имя фрагмента', 'Action'),
+  'GrowingEditor::new': growing('', 'GrowingEditor|растущее поле|многострочный ввод'),
+  'GrowingEditor::height': growing('.height(24, 128)', 'autosize|рост поля'),
+  'GrowingEditor::placeholder': growing('.placeholder("Текст")', 'подсказка редактора'),
+  'GrowingEditor::submit': growing('.submit("send".into())', 'отправка по Enter|IME', 'Input,Action'),
+  'GrowingEditor::on_replace': growing('.on_replace("replace".into())', 'TextReplacement|замена выделения'),
+  'GrowingEditor::on_paste_files': growing('.on_paste_files("paste".into())', 'PastedFile|вставка файлов'),
+  'Page::bottom_bar': [
+    'Page::new("Разговор", View::text("Сегодня")).bottom_bar(' + input + '.height(24, 128))',
+    'bottomBar|safeAreaInset|нижняя панель|над клавиатурой',
+    'Input',
+    'Page<String>',
+  ],
+  'Page::inline_title': [
+    'Page::new("Разговор", View::text("Сегодня")).inline_title()',
+    'navigationBarTitleDisplayMode|закрепить заголовок',
+    undefined,
+    'Page<String>',
+  ],
+  'Tab::indicator': [
+    tab + '.indicator("Есть новые сообщения")',
+    'точка на вкладке|непрочитанное',
+    'Action',
+    'Tab<String>',
+  ],
+  'Tabs::bottom_bar': [
+    tabs + '.bottom_bar(TabBar::new().button_size(64).gap(12))',
+    'BottomNavigationBar|панель вкладок',
+    'Action',
+    'Tabs<String>',
+  ],
+  'TabBar::new': [
+    tabs + '.bottom_bar(TabBar::new())',
+    'TabBar|NavigationBar|нижние вкладки',
+    'Action',
+    'Tabs<String>',
+  ],
+  'TabBar::button_size': tabBar('button_size(64)', 'размер кнопки вкладки'),
+  'TabBar::icon_size': tabBar('icon_size(24)', 'размер иконки вкладки'),
+  'TabBar::gap': tabBar('gap(12)', 'расстояние между вкладками'),
+  'TabBar::padding': tabBar('padding(12)', 'поля панели вкладок'),
+  'TabBar::labels': tabBar('labels(true)', 'подписи вкладок'),
+  'TabBar::blur': tabBar('blur(true)', 'размытие панели вкладок'),
+  'TabBar::colors': tabBar(
+    'colors(ColorRole::Panel, ColorRole::Accent, ColorRole::Muted)',
+    'цвета вкладок',
+  ),
   heading: ['View::heading("Профиль")', 'заголовок|Headline'],
   button: [button, 'кнопка|FilledButton|ElevatedButton|TextButton', 'Action'],
   toggle_button: ['View::toggle_button("Важное", true, "pin".into())', 'выбор кнопкой', 'Action'],
@@ -123,6 +226,25 @@ const entries = {
     'Action',
   ],
   label: ['View::label("Профиль", Icon::Person)', 'подпись со значком'],
+  content_button: [
+    'View::content_button(' + label + '.leading(View::icon(Icon::Photo)), "open".into())',
+    'кнопка с содержимым|custom button',
+    'Action',
+  ],
+  content_row: control(
+    '.leading(View::icon(Icon::Photo)).trailing(View::badge(2)).selected(true)',
+    'строка с аватаром|custom row',
+  ),
+  'ControlLabel::new': control('', 'ControlLabel|содержимое кнопки'),
+  'ControlLabel::leading': control('.leading(View::icon(Icon::Person))', 'leadingContent|слева от подписи'),
+  'ControlLabel::trailing': control('.trailing(View::badge("99+"))', 'справа от подписи'),
+  'ControlLabel::selected': control('.selected(true)', 'текущая строка'),
+  'Symbol::asset': [
+    'Page::new("Фото", View::text("Пусто")).toolbar([ToolbarItem::new(Placement::Primary, "Отправить", Symbol::asset("send"), "send".into())])',
+    'локальная иконка|монохромный значок|asset icon',
+    'Action',
+    'Page<String>',
+  ],
   info_row: [
     'View::info_row(RowLabel::new("Версия").value("1.0"))',
     'ListItem|RowLabel|RowLabel::new|информационная строка|строка со значением',
@@ -164,6 +286,10 @@ const entries = {
     'Action',
   ],
   'ActionItem::swipe': command('swipe(SwipeEdge::Leading)', 'SwipeEdge|край свайпа'),
+  anchored_menu: anchoredMenu(preview + accessory, 'меню с превью|меню по ключу|context menu preview'),
+  'MenuPanel::new': anchoredMenu('', 'MenuPanel|панель контекстного меню'),
+  'MenuPanel::preview': anchoredMenu(preview, 'предпросмотр меню'),
+  'MenuPanel::accessory': anchoredMenu(accessory, 'реакции|полоса действий'),
   'ActionItem::button': [
     pin + '.symbol(Icon::Pin).selected(true).button().key("trip")',
     'ActionButton|кнопка действия|кнопка команды',
@@ -355,6 +481,12 @@ const entries = {
     'LazyColumn|LazyVStack|ListView.builder|ленивый список',
     'Input',
   ],
+  anchored_list: history(
+    '.follow_end()',
+    'scrollPosition|maintainVisibleContentPosition|место чтения|история сообщений',
+  ),
+  'ListAnchor::new': history('', 'ListAnchor|якорь списка'),
+  'ListAnchor::follow_end': history('.follow_end()', 'followEnd|автопрокрутка|к последней записи'),
   component: ['View::component("title", || View::text("Заголовок"))', 'компонент'],
   component_with: ['View::component_with("detail", 1, || View::text("Детали"))', 'компонент с версией'],
   document_editor: [document, 'документ|редактор', 'Input'],
@@ -365,6 +497,15 @@ const entries = {
 // The interaction targets the label and stable option key in this exact
 // expression. Only offer it when the vendored TestApp exposes the method.
 const interactions = {
+  'GrowingEditor::new': 'app.fill("Сообщение", "Привет")?;',
+  'GrowingEditor::submit': 'app.submit("Сообщение")?;',
+  'Page::bottom_bar': 'app.fill("Сообщение", "Привет")?;',
+  rich_text: 'app.tap("@Аня")?;',
+  'TextRun::label': 'app.tap("Профиль Анны")?;',
+  content_row: 'app.tap("Поездка")?;',
+  content_button: 'app.tap("Поездка")?;',
+  anchored_menu: tapPin,
+  'MenuPanel::accessory': 'app.tap("Нравится")?;',
   search_field: 'app.fill("Фильтр", "Чай")?;',
   on_submit: 'app.submit("Город")?;',
   stepper: 'app.increment("Количество")?;',
@@ -412,6 +553,10 @@ const interactions = {
 // Profiles are determined from the installed declarations, including when
 // invoked from a newer SDK next to an older generated project.
 const replacements = {
+  rich_text: 'text',
+  content_button: 'button',
+  content_row: 'button',
+  'GrowingEditor::new': 'text_editor',
   action_row: 'button',
   navigation_row: 'navigation_link',
   switch_row: 'switch',
@@ -497,7 +642,7 @@ export function suggestUi(root, profile, diagnostics) {
   for (const issue of diagnostics) {
     if (issue.tool !== 'cargo' || issue.code !== 'E0599') continue
     const match =
-      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?(View|FormField|RowLabel|RadioOption|ActionItem|Shortcut)(?:<[^\x60]*>)?\x60/.exec(
+      /^no (method|variant, associated function, or constant|variant or associated item|function or associated item) named \x60(\w+)\x60 found for (?:enum|struct|type) \x60(?:sloy::)?(\w+)(?:<[^\x60]*>)?\x60/.exec(
         issue.message,
       )
     if (!match) continue

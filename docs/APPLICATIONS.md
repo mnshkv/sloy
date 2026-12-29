@@ -204,6 +204,24 @@ app.tap(save)?;
 
 Для реакции на смену контраста, цветовой схемы, движения или режима экономии трафика используйте `cx.watch_display("display", Action::Display)`. В [примере с двумя темами](PLATFORM.md#настройки-экрана) эта подписка убирает переключатель анимации, когда система отключает движение. При закрытии экрана отмените подписку через `cx.cancel("display")`.
 
+## Переписка с историей и вводом
+
+В полном профиле после Alpha 6 есть [шаблон conversation](../templates/conversation/src/lib.rs). Из исходного SDK создайте проект и проверьте его тесты.
+
+```sh
+node scripts/sloy.mjs new ../Chat --template conversation --target web --theme material3
+cd ../Chat
+npm ci
+node agent.mjs ui "место чтения" --json
+node agent.mjs api ListRange::anchored --json
+node agent.mjs test send_draft --json
+node agent.mjs verify --json
+```
+
+[Модель](../templates/conversation/src/lib.rs) хранит черновик и текущий диапазон каждой переписки. [Экраны](../templates/conversation/src/screens.rs) используют `Tabs::new` с содержимым `Split` и отдельную нижнюю панель страницы. Когда меняется только черновик, у `View::component` со строками остаются прежние зависимости. Если в ленту добавлены записи, модель разрешает запрошенные ключи по актуальному порядку. Отступ до видимой строки и высоту клавиатуры отслеживает хост.
+
+Для существующего `Application` начните с [теста ответа на сообщение](../templates/app/conversation.md). В сгенерированном проекте это `docs/conversation.md`. Сценарии [TestApp](../templates/conversation/src/tests.rs) проверяют действия через подписи кнопок и ключ сообщения. Для реальных данных отдельно задайте правила загрузки, хранения и удаления сообщений.
+
 ## Данные, вкладки и поиск
 
 ```sh
