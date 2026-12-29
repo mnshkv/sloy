@@ -111,7 +111,13 @@ test('an optical edge bends a local image while the center, real label and focus
           color +
           '"/><rect width="300" height="46" fill="#ff231c"/></svg>',
       )
-    const update = (refraction: number, color = '#1b4aff', radius = 32) => {
+    const update = (
+      refraction: number,
+      color = '#1b4aff',
+      radius = 32,
+      prominent = false,
+      disabled = false,
+    ) => {
       view.update({
         kind: 'styled',
         style: { layout: { width: 300 } },
@@ -124,8 +130,19 @@ test('an optical edge bends a local image while the center, real label and focus
             style: { layout: { width: 180, height: 64 } },
             body: {
               kind: 'glass',
-              material: { refraction, clear: true, radius, tint: 'accent', interactive: true },
-              body: { kind: 'button', text: 'Ответить', on: 'reply' },
+              material: {
+                refraction,
+                clear: !prominent,
+                prominent,
+                radius,
+                tint: 'accent',
+                interactive: true,
+              },
+              body: {
+                kind: 'styled',
+                style: { disabled },
+                body: { kind: 'button', text: 'Ответить', on: 'reply' },
+              },
             },
           },
         },
@@ -164,6 +181,17 @@ test('an optical edge bends a local image while the center, real label and focus
   await model.evaluate(m => m.update(85, '#05ea78', 12))
   await expect(lens).toHaveCSS('border-top-left-radius', '12px')
   await expect.poll(() => model.evaluate(m => m.sample(32)[1])).toBeGreaterThan(210)
+  // Changing only the disabled state swaps the opaque backing for
+  // translucent glass. The active lens must re-evaluate its image source.
+  await model.evaluate(m => m.update(70, '#05ea78', 12, true))
+  await expect(lens).not.toHaveAttribute('data-sampled', '')
+  await expect.poll(() => model.evaluate(m => m.sample(32)[3])).toBe(0)
+  await model.evaluate(m => m.update(70, '#05ea78', 12, true, true))
+  await expect(lens).toHaveAttribute('data-sampled', '')
+  await expect(reply).toBeDisabled()
+  await model.evaluate(m => m.update(70, '#05ea78', 12, true))
+  await expect(lens).not.toHaveAttribute('data-sampled', '')
+  await expect(reply).toBeEnabled()
   await reply.tap()
   expect(await model.evaluate(m => m.sent())).toEqual([{ action: 'reply' }])
   await model.evaluate(m => m.dispose())
@@ -599,3 +627,103 @@ for (const direction of ['ltr', 'rtl'] as const) {
     },
   )
 }
+
+test('glass uses the kit faces, independent touch targets and theme roles in either modifier order', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, event => events.push(event))
+    const draw = (mode: 'primary' | 'warning' | 'disabled' | 'regular' | 'none') => {
+      const panel = (body: View<string>, material?: Glass) => ({ kind: 'glass' as const, material, body })
+      const label = (text: string) => ({ kind: 'button' as const, text, on: text })
+      const sized = (
+        body: ReturnType<typeof panel | typeof label>,
+        controlSize: 'small' | 'medium' | 'large',
+      ): View<string> => ({ kind: 'styled', style: { controlSize }, body })
+      const action: Glass | undefined =
+        mode === 'none'
+          ? undefined
+          : {
+              prominent: mode !== 'regular',
+              interactive: true,
+              tint: mode === 'warning' ? 'danger' : undefined,
+            }
+      view.update({
+        kind: 'column',
+        children: [
+          panel(sized(label('Small'), 'small'), {}),
+          sized(panel(label('Medium'), {}), 'medium'),
+          panel(
+            {
+              kind: 'styled',
+              style: { disabled: mode === 'disabled', controlSize: 'large' },
+              body: label('Large'),
+            },
+            action,
+          ),
+          panel({ kind: 'iconButton', label: 'Done', symbol: { icon: 'done' }, on: 'done' }, {}),
+          panel({ kind: 'text', text: 'Panel' }, {}),
+          panel({ kind: 'text', text: 'Clear' }, { clear: true }),
+        ],
+      })
+    }
+    draw('primary')
+    return { draw, events: () => events }
+  }, './index.js')
+  const lenses = page.locator('sloy-glass')
+  const rows = await lenses.evaluateAll(nodes =>
+    nodes.map(n => {
+      const s = getComputedStyle(n)
+      const control = n.parentElement!.querySelector('button')
+      return [
+        n.getAttribute('data-refraction'),
+        s.borderTopLeftRadius,
+        s.getPropertyValue('--sl-lens-blur').trim(),
+        Number(s.getPropertyValue('--sl-lens-light')),
+        ...(control
+          ? [
+              n.getBoundingClientRect().height,
+              control.getBoundingClientRect().height,
+              getComputedStyle(control).paddingInlineStart,
+              getComputedStyle(control).fontSize,
+            ]
+          : []),
+      ]
+    }),
+  )
+  expect(rows).toEqual([
+    ['70', '1000px', '6px', 0.25, 28, 44, '10px', '15px'],
+    ['70', '1000px', '6px', 0.25, 34, 44, '12px', '17px'],
+    ['70', '1000px', '6px', 0.25, 50, 50, '20px', '17px'],
+    ['70', '1000px', '6px', 0.25, 50, 50, '0px', '19px'],
+    ['70', '34px', '16px', 0.25],
+    ['70', '23px', '6px', 0.4],
+  ])
+  const icon = page.getByRole('button', { name: 'Done' })
+  await expect(icon).toHaveCSS('width', '50px')
+  const button = page.getByRole('button', { name: 'Large' })
+  const lens = lenses.nth(2)
+  const node = await button.elementHandle()
+  await button.focus()
+  await expect(lens).toHaveCSS('background-color', 'rgb(0, 136, 255)')
+  await expect(button).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await model.evaluate(m => m.draw('warning'))
+  await expect(lens).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  await expect(button).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await expect(button).toBeFocused()
+  await model.evaluate(m => m.draw('disabled'))
+  await expect(button).toBeDisabled()
+  await expect(lens).not.toHaveCSS('background-color', 'rgb(0, 136, 255)')
+  await model.evaluate(m => m.draw('regular'))
+  await expect(page.locator('[data-prominent]')).toHaveCount(0)
+  await expect(button).toHaveCSS('color', 'rgb(26, 26, 26)')
+  await button.focus()
+  await model.evaluate(m => m.draw('none'))
+  await expect(lens).toBeHidden()
+  expect(await node!.evaluate(el => el === document.activeElement)).toBe(true)
+  await button.press('Enter')
+  await icon.tap()
+  expect(await model.evaluate(m => m.events())).toEqual([{ action: 'Large' }, { action: 'done' }])
+})

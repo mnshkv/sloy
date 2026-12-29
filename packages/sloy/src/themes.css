@@ -2,6 +2,58 @@
 
 /* Controls, tabs and dialogs from the full host. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  /* Liquid Glass / Regular, Clear and Button - Glass. The visible
+     surface is inset inside the original target at the two smaller sizes. */
+  .sl-glass[data-glass='regular'] {
+    --sl-glass-radius: 34px;
+  }
+  .sl-glass[data-glass='clear'] {
+    --sl-glass-radius: 23px;
+  }
+  .sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
+    --sl-glass-radius: 1000px;
+    --sl-glass-label: 1.0625rem;
+    --sl-glass-padding: 16px 20px;
+    color: var(--sl-vibrant);
+  }
+  .sl-glass[data-glass]:has(> .sl-glass-content > .sl-button:not(.sl-icon-button)) {
+    &:is(
+      [data-sl-control-size='small'],
+      :not([data-sl-control-size]):has(> .sl-glass-content > [data-sl-control-size='small'])
+    ) {
+      --sl-lens-inset: 8px;
+      --sl-glass-label: 0.9375rem;
+      --sl-glass-padding: 5px 10px;
+    }
+    &:is(
+      [data-sl-control-size='medium'],
+      :not([data-sl-control-size]):has(> .sl-glass-content > [data-sl-control-size='medium'])
+    ) {
+      --sl-lens-inset: 5px;
+      --sl-glass-padding: 8px 12px;
+    }
+  }
+  .sl-glass[data-glass]
+    > .sl-glass-content
+    > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button) {
+    border: none;
+    padding: var(--sl-button-padding, var(--sl-glass-padding));
+    min-width: 44px;
+    font-size: var(--sl-glass-label);
+    line-height: 1.125rem;
+    font-weight: var(--sl-button-weight, 510);
+    letter-spacing: normal;
+  }
+  .sl-glass[data-glass] > .sl-glass-content > .sl-icon-button:not([data-sl-button-style]) {
+    width: max(50px, var(--sl-control-height));
+    height: max(50px, var(--sl-control-height));
+    font-size: 1.1875rem;
+    font-weight: 590;
+  }
+  .sl-glass[data-glass] > .sl-glass-content > .sl-button:disabled:not([data-sl-button-style]) {
+    color: var(--sl-vibrant);
+    opacity: 0.5;
+  }
   /* Row / Regular and Tall. Explicitly sized virtual rows still
      take their height from the list's positioning contract. */
   .sl-list-row {

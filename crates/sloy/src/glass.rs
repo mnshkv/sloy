@@ -10,6 +10,8 @@ use serde::Serialize;
 pub struct Glass {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     clear: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    prominent: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     tint: Option<ColorRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -30,9 +32,10 @@ impl Glass {
     pub fn regular() -> Self {
         Self {
             clear: false,
+            prominent: false,
             tint: None,
             radius: None,
-            refraction: 65,
+            refraction: 70,
             interactive: false,
         }
     }
@@ -41,7 +44,15 @@ impl Glass {
     pub fn clear() -> Self {
         Self {
             clear: true,
-            refraction: 85,
+            ..Self::regular()
+        }
+    }
+    /// Regular glass over an accent backing. Use tint(ColorRole::Danger)
+    /// for destructive actions. The backing sits below the interactive
+    /// light, leaving the original control in charge of input and focus.
+    pub fn prominent() -> Self {
+        Self {
+            prominent: true,
             ..Self::regular()
         }
     }
@@ -50,7 +61,8 @@ impl Glass {
         self.tint = Some(role);
         self
     }
-    /// Corner radius in CSS pixels. By default use the theme radius.
+    /// Corner radius in CSS pixels. Without an explicit radius, the host
+    /// chooses the active theme's shape for this control or surface.
     pub fn radius(mut self, px: u16) -> Self {
         self.radius = Some(px);
         self
@@ -79,7 +91,7 @@ impl<M> View<M> {
     /// use sloy::prelude::*;
     /// let send = View::icon_button("Send", Icon::Send, 1)
     ///     .glass_effect(Glass::regular().interactive(true).capsule());
-    /// let card = View::mesh_gradient(180, [0x37508e, 0xffb08f, 0x9346cb, 0x54b1c6], false)
+    /// let card = View::mesh_gradient(180, [0x291a63, 0x0088ff, 0xf45a97, 0xffc07a], false)
     ///     .overlay(Anchor::Center, send).fill_width();
     /// ```
     pub fn glass_effect(self, material: impl Into<Option<Glass>>) -> Self {
@@ -127,7 +139,15 @@ mod tests {
         assert!(wire.get("material").is_none());
         assert_eq!(
             serde_json::to_value(Glass::default()).unwrap(),
-            json!({"refraction":65})
+            json!({"refraction":70})
+        );
+        assert_eq!(
+            serde_json::to_value(Glass::clear()).unwrap(),
+            json!({"clear":true, "refraction":70})
+        );
+        assert_eq!(
+            serde_json::to_value(Glass::prominent().tint(ColorRole::Danger)).unwrap(),
+            json!({"prominent":true, "tint":"danger", "refraction":70})
         );
     }
 }

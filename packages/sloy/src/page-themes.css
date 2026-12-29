@@ -34,7 +34,7 @@
   --sl-line: light-dark(#c6c6c8, #38383a);
   --sl-danger: light-dark(#ff383c, #ff4245);
   --sl-green: light-dark(#34c759, #30d158);
-  --sl-on-danger: light-dark(#fff, #000);
+  --sl-on-danger: #000;
   --sl-outline: #8e8e93;
   --sl-secondary: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-panel));
   /* Preserve system blue/red for fills. Small labels need more contrast. */
@@ -61,6 +61,7 @@
     --sl-accent: light-dark(#1e6ef4, #5cb8ff);
     --sl-on-accent: light-dark(#fff, #000);
     --sl-danger: light-dark(#e9152d, #ff6165);
+    --sl-on-danger: light-dark(#fff, #000);
     --sl-green: light-dark(#008932, #4ad968);
     --sl-muted: color-mix(in srgb, var(--sl-text) 80%, var(--sl-panel));
     --sl-vibrant-secondary: var(--sl-muted);

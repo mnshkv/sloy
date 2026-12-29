@@ -11,7 +11,8 @@ export interface Lens {
   rect: DOMRect
   radius: number
   strength: number
-  clear: boolean
+  blur: number
+  light: number
   contact: Float32Array
   backdrop?: Backdrop
 }
@@ -95,6 +96,7 @@ export function glassProgram(gl: WebGL2RenderingContext) {
       extent: location('extent'),
       radius: location('radius'),
       strength: location('strength'),
+      light: location('lightIntensity'),
       contact: location('contact'),
       sourceKind: location('sourceKind'),
       region: location('region'),
@@ -135,7 +137,7 @@ export function glassProgram(gl: WebGL2RenderingContext) {
           if (photo) {
             mode = 1
             texture = photo.texture
-            gl.uniform1f(u.softness, Math.log2(((lens.clear ? 1 : 9) * photo.width) / box.width))
+            gl.uniform1f(u.softness, Math.log2((lens.blur * photo.width) / box.width))
           }
         } else {
           mode = meshFrames.source === layer ? 3 : 2
@@ -148,6 +150,7 @@ export function glassProgram(gl: WebGL2RenderingContext) {
       gl.uniform2f(u.extent, rect.width, rect.height)
       gl.uniform1f(u.radius, radius)
       gl.uniform1f(u.strength, strength)
+      gl.uniform1f(u.light, lens.light)
       gl.uniform4fv(u.contact, contact)
       gl.viewport(0, 0, w, h)
       gl.drawArrays(gl.TRIANGLES, 0, 3)

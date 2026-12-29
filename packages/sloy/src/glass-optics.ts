@@ -8,6 +8,13 @@ export const liquidGlass =
 uniform vec2 extent;
 uniform float radius;
 uniform float strength;
+uniform float lightIntensity;
+// Optical inputs from the iOS 27 Liquid Glass material. This signed
+// distance surface is a WebGL implementation, independent of the design tool.
+const float depth = 30.0;
+const float dispersion = 0.2;
+const float splay = 0.2;
+const vec2 lightAxis = vec2(0.0, -1.0);
 uniform vec4 contact; // local position, proximity, press
 uniform int sourceKind; // 0 CSS backdrop, 1 local image, 2 CSS mesh, 3 animated mesh
 uniform vec2 meshSize;
@@ -43,7 +50,9 @@ void main() {
     (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
 
   // Round the perimeter in depth, then trace a ray from air into glass.
-  float bevel = min(min(extent.x, extent.y) * 0.42, clamp(radius * 0.85, 7.0, 22.0));
+  float thickness = min(depth, min(extent.x, extent.y));
+  float bevel = min(min(extent.x, extent.y) * 0.5 / (1.0 + splay),
+    clamp(radius * (1.0 - splay), 6.0, depth * (1.0 - splay)));
   vec2 finger = (contact.xy - uv) * extent;
   float nearLight = contact.z * (1.0 - smoothstep(0.0, 90.0, length(finger)));
   float press = contact.w * nearLight;
@@ -51,8 +60,8 @@ void main() {
   float slope = t * t;
   vec3 normal = vec3(edge * slope, sqrt(max(0.0, 1.0 - slope * slope)));
   vec3 ray = refract(vec3(0.0, 0.0, -1.0), normal, 1.0 / 1.48);
-  vec2 bend = ray.xy / max(0.1, -ray.z) * bevel * (1.6 + 0.5 * press);
-  vec2 delta = (bend - p * 0.023 + finger * press * 0.07) * strength / extent;
+  vec2 bend = ray.xy / max(0.1, -ray.z) * thickness * (1.0 + splay * press);
+  vec2 delta = (bend * (1.0 + splay * (1.0 - t)) + finger * press * 0.07) * strength / extent;
 
   vec4 base = vec4(0.0);
   if (sourceKind != 0) {
@@ -60,22 +69,22 @@ void main() {
     base = backdrop(uv + delta, level);
     // Chromatic dispersion only on the curved edge.
     if (slope * strength > 0.04) {
-      base.r = min(base.a, backdrop(uv + delta * 1.045, level).r);
-      base.b = min(base.a, backdrop(uv + delta * 0.955, level).b);
+      vec2 split = delta * (dispersion * 0.2) * t;
+      base.r = min(base.a, backdrop(uv + delta + split, level).r);
+      base.b = min(base.a, backdrop(uv + delta - split, level).b);
     }
   }
 
   // Premultiplied specular coat. With a DOM backdrop only this transparent
   // coat is drawn; the browser composites and filters the real elements.
-  vec2 light = normalize(mix(vec2(-0.56, -0.83), finger / max(1.0, length(finger)), nearLight * 0.48));
+  vec2 light = normalize(mix(lightAxis, finger / max(1.0, length(finger)), nearLight * 0.48));
   float alignment = dot(light, edge);
   float fresnel = pow(1.0 - normal.z, 2.0);
   float streak = pow(max(0.0, alignment), 4.0) + 0.72 * pow(max(0.0, -alignment), 6.0);
   float rim = 1.0 - smoothstep(0.1, 1.8, distanceIn);
-  float glint = clamp((0.19 * slope + 0.64 * rim + 0.3 * fresnel) * (0.35 + streak)
+  float glint = clamp(lightIntensity * (0.6 * slope + 2.0 * rim + fresnel) * (0.35 + streak)
     + (0.10 + 0.10 * contact.w + 0.24 * slope) * nearLight, 0.0, 0.94);
   float shade = 0.52 * slope * (1.0 - t) * (1.0 - 0.5 * alignment);
-  vec3 gleam = mix(vec3(0.78, 0.90, 1.0), vec3(1.0), 0.55 + 0.42 * alignment);
-  vec4 shaded = mix(base, vec4(0.055, 0.10, 0.19, 1.0), shade);
-  result = mix(shaded, vec4(gleam, 1.0), glint);
+  vec4 shaded = mix(base, vec4(0.0, 0.0, 0.0, 1.0), shade);
+  result = mix(shaded, vec4(1.0), glint);
 }`

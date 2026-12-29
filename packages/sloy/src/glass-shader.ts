@@ -40,16 +40,17 @@ function reset(item: Surface) {
   item.el.removeAttribute('data-sampled')
 }
 
-function track(item: Surface, request: () => void) {
-  if (!item.el.hasAttribute('data-interactive')) {
+function track(item: Surface, request: () => void, disabled: boolean) {
+  const wrapper = item.el.parentElement!
+  if (!item.el.hasAttribute('data-interactive') || disabled) {
     item.events?.abort()
     item.events = undefined
     item.hover = item.press = 0
+    item.lens?.contact.fill(0, 2)
     return
   }
   if (item.events) return
   item.events = new AbortController()
-  const wrapper = item.el.parentElement!
   // A tab selector is deliberately behind the controls. Track their common
   // bar without redirecting pointer events or installing a second gesture.
   const bar = wrapper.parentElement?.matches('[role="tablist"]') ? wrapper.parentElement : null
@@ -189,11 +190,20 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
       const style = getComputedStyle(el)
       if (style.visibility !== 'visible') continue
       const radius = Math.min(rect.width / 2, rect.height / 2, parseFloat(style.borderTopLeftRadius) || 0)
-      const backdrop = backdropFor(el.parentElement!, rect)
+      // Glass Prominent has its own colored backing. Only the specular
+      // layer is transparent, so a photo texture would never be visible.
+      const wrapper = el.parentElement!
+      const button = wrapper.querySelector(':scope > .sl-glass-content > .sl-button')
+      const disabled = !!button?.matches(':disabled')
+      const backdrop =
+        wrapper.hasAttribute('data-prominent') && !disabled ? undefined : backdropFor(wrapper, rect)
       // A replacement background, changed inset or corner radius can keep the
       // same measured size. Observe these boundaries only for active lenses.
       const styles = { attributes: true, attributeFilter: ['style'] }
-      content.observe(el.parentElement!, styles)
+      content.observe(wrapper, styles)
+      // A local control can be replaced or disabled without changing size.
+      if (el.nextElementSibling) content.observe(el.nextElementSibling, { childList: true })
+      if (button) content.observe(button, { attributeFilter: ['disabled'] })
       if (item.container) {
         content.observe(item.container, { ...styles, childList: true })
         for (
@@ -209,10 +219,12 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
         rect,
         radius,
         backdrop,
-        strength: Number(el.dataset.refraction ?? 65) / 100,
-        clear: el.parentElement!.dataset.glass === 'clear',
+        strength: Number(el.dataset.refraction ?? 70) / 100,
+        blur: parseFloat(style.getPropertyValue('--sl-lens-blur')) || 6,
+        light: parseFloat(style.getPropertyValue('--sl-lens-light')) || 0.25,
         contact: item.lens?.contact ?? new Float32Array([0.5, 0.5, 0, 0]),
       }
+      track(item, request, disabled)
       chosen.add(item)
       area += rect.width * rect.height
       width = Math.max(width, rect.width)
@@ -243,7 +255,6 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
         Math.min(h, Math.floor(available / item.width), Math.floor(rect.height * scale)),
       )
       budget -= item.width * item.height
-      track(item, request)
       item.dirty = true
       drawing.add(item)
     }
@@ -331,6 +342,7 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
             'inert',
             'open',
             'data-glass',
+            'data-prominent',
             'data-refraction',
             'data-interactive',
             'data-colors',
