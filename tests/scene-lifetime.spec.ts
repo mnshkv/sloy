@@ -671,6 +671,50 @@ test('@webkit-gtk after a keypress a mixed pan settles on the next valid visual 
   expect(trace[3]).toEqual([true, '255px', '156px'])
 })
 
+test('@webkit-gtk a panned editor follows the live page offset while visual height is negative', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 232, 466, 596, 364, 224, 364],
+    [466, 587, 951, 587, 355, -82, 9],
+    [951, 232, 951, 587, 355, -82, 355],
+    [951, 251, 951, 587, 336, -82, 355],
+    [951, 160, 951, 587, 427, -82, 427],
+    [951, 519, 951, 587, 68, 519, 68],
+    [951, 519, 951, 587, 68, 519, 68],
+    [951, 587, 951, 587, 0, 587, 0],
+  ])
+  expect(trace).toEqual([
+    [true, '224px', '364px'],
+    [true, '224px', '355px'],
+    [true, '224px', '355px'],
+    [true, '224px', '336px'],
+    [true, '224px', '363px'],
+    [true, '224px', '68px'],
+    [true, '224px', '68px'],
+    [false, '587px', '0px'],
+  ])
+})
+
+test('@webkit-gtk ordinary page scrolling is not added to the keyboard pan', async ({ page }) => {
+  const model = await duoViewport(page)
+  const read = () => model.evaluate(m => m.read())
+  await model.evaluate(m => {
+    m.input.focus()
+    m.resize(300, 40)
+  })
+  await expect.poll(read).toMatchObject({ keyboard: true, top: '40px' })
+  await model.evaluate(m => {
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 1078 })
+    Object.defineProperty(window, 'scrollY', { value: 220 })
+    m.resize(-82, 220)
+  })
+  await expect.poll(read).toMatchObject({ keyboard: true, top: '0px', height: '300px' })
+  expect(await page.evaluate(() => window.scrollY)).toBe(220)
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
+
 test('@webkit-gtk an impossible fixed-page offset clears the keyboard fallback without losing focus', async ({
   page,
 }) => {

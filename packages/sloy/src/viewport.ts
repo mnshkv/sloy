@@ -209,8 +209,7 @@ export function observeViewport(
       vv.height > editingHeight + keyboardThreshold &&
       vv.height < h - 1 &&
       window.scrollY > 0 &&
-      Math.abs(innerHeight + window.scrollY - h) < 3 &&
-      Math.abs(vv.height - innerHeight) > 3
+      Math.abs(innerHeight + window.scrollY - h) < 3
     const measured = vv && !zoom && !mixed && !inflated && vv.height > 0
     let keepKeyboard = editing && !measured
     // A zero height with a stale pan can remain after keyboard dismissal.
@@ -231,7 +230,13 @@ export function observeViewport(
       baseline = h
     }
     const visible = Math.min(h, keepKeyboard ? editingHeight : measured ? vv.height : h)
-    const pan = inflated ? window.scrollY : measured ? vv.offsetTop : 0
+    // Safari can pan the document again without fixing visualViewport.
+    // Follow only the displacement beyond the document's own scroll range.
+    const pan = keepKeyboard
+      ? window.scrollY - Math.max(0, html.scrollHeight - h)
+      : measured
+        ? vv.offsetTop
+        : 0
     const top = Math.max(0, Math.min(pan, h - visible))
     if (!focused || layoutWidth !== w || !baseline) baseline = h
     else baseline = Math.max(baseline, h)
