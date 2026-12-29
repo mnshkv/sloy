@@ -2,7 +2,7 @@ use super::*;
 
 pub fn view(model: &Model) -> Scene<Action> {
     use Section::*;
-    let count = model.bookmarks.positions.get().len();
+    let count = model.select_value(|app| app.bookmarks.positions.get().len());
     let mut saved = Tab::new("saved", "Мой план", Icon::Bookmark, Action::Select(Saved));
     if count > 0 {
         saved = saved.badge(count);
@@ -22,28 +22,34 @@ pub fn view(model: &Model) -> Scene<Action> {
             Action::Select(Settings),
         ),
     ];
-    let (id, path) = match model.section {
-        Agenda => ("agenda", &model.agenda),
-        Saved => ("saved", &model.saved),
+    let (id, path) = match *model.section.get() {
+        Agenda => ("agenda", model.agenda.get()),
+        Saved => ("saved", model.saved.get()),
         Settings => {
-            let page = model.preferences.view(model.online).map(Action::Settings);
+            let content = model.region("preferences", |app| {
+                app.preferences
+                    .get()
+                    .content(*app.online.get())
+                    .map(Action::Settings)
+            });
+            let page = Page::new("Настройки", content);
             return Tabs::new("settings", tabs, page).into();
         }
     };
     let stack = path.stack(Action::Back, |route| match route {
-        Route::List => (id.to_owned(), list(model, model.section == Saved)),
+        Route::List => (id.to_owned(), list(model, *model.section.get() == Saved)),
         Route::Session(id) => (id.to_string(), detail(model, *id)),
     });
     Tabs::new(id, tabs, stack).into()
 }
 
-fn list(model: &Model, saved: bool) -> Page<Action> {
+fn content(model: &Model, saved: bool) -> View<Action> {
     let mut content = vec![];
-    if !model.online {
+    if !*model.online.get() {
         content.push(View::notice("Без сети", Icon::Clock, None));
     }
     if !saved {
-        match &model.status {
+        match model.status.get() {
             Status::Failed(message) => content.push(View::notice(
                 message,
                 Icon::Refresh,
@@ -53,16 +59,26 @@ fn list(model: &Model, saved: bool) -> Page<Action> {
             Status::Ready => {}
         }
     }
-    if saved || !model.sessions.get().is_empty() || matches!(model.status, Status::Ready) {
+    if saved || !model.sessions.get().is_empty() || matches!(model.status.get(), Status::Ready) {
         let id = if saved { "saved" } else { "schedule" };
         content.push(View::component(id, || rows(model, saved)));
     }
-    if saved {
-        Page::new("Мой план", View::column(content))
+    View::column(content)
+}
+
+fn list(model: &Model, saved: bool) -> Page<Action> {
+    let key = if saved {
+        "plan-content"
     } else {
-        Page::new("Программа", View::column(content))
+        "agenda-content"
+    };
+    let body = model.region(key, move |app| content(app, saved));
+    if saved {
+        Page::new("Мой план", body)
+    } else {
+        Page::new("Программа", body)
             .searchable(
-                Search::new("Тема, спикер или зал", &model.query, Action::Search)
+                Search::new("Тема, спикер или зал", model.query.get(), Action::Search)
                     .submit(Action::ApplySearch),
             )
             .toolbar([ToolbarItem::new(
@@ -128,7 +144,11 @@ pub(super) fn rows(model: &Model, saved: bool) -> View<Action> {
             72,
             positions.len(),
             *results.range.get(),
-            Action::Window(model.section),
+            Action::Window(if saved {
+                Section::Saved
+            } else {
+                Section::Agenda
+            }),
             row,
         )
     } else {
@@ -170,7 +190,9 @@ fn detail(model: &Model, id: u32) -> Page<Action> {
             } else {
                 ButtonStyle::Prominent
             }),
-            View::switch("Не гасить экран", model.keep_awake, Action::KeepAwake),
+            model.region(format!("awake-{id}"), |app| {
+                View::switch("Не гасить экран", *app.keep_awake.get(), Action::KeepAwake)
+            }),
         ])
         .gap(18),
     )

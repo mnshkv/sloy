@@ -29,6 +29,7 @@ enum Route {
     Session(u32),
 }
 
+#[derive(PartialEq)]
 pub enum Status {
     Loading,
     Ready,
@@ -78,52 +79,53 @@ struct Results {
     range: State<ListRange>,
 }
 
+#[derive(PartialEq)]
 struct ShareFallback {
     text: String,
     manual_copy: bool,
 }
 
 pub struct Model {
-    section: Section,
-    agenda: Navigation<Route>,
-    saved: Navigation<Route>,
+    section: State<Section>,
+    agenda: State<Navigation<Route>>,
+    saved: State<Navigation<Route>>,
     sessions: State<Vec<Session>>,
     favorites: State<BTreeSet<u32>>,
-    query: String,
+    query: State<String>,
     filter: State<String>,
     matches: Results,
     bookmarks: Results,
-    online: bool,
-    status: Status,
-    preferences: settings::Preferences,
-    share_fallback: Option<ShareFallback>,
-    keep_awake: bool,
+    online: State<bool>,
+    status: State<Status>,
+    preferences: State<settings::Preferences>,
+    share_fallback: State<Option<ShareFallback>>,
+    keep_awake: State<bool>,
 }
 
 impl Default for Model {
     fn default() -> Self {
         Self {
-            section: Section::Agenda,
-            agenda: Navigation::new(Route::List),
-            saved: Navigation::new(Route::List),
+            section: State::default(),
+            agenda: State::new(Navigation::new(Route::List)),
+            saved: State::new(Navigation::new(Route::List)),
             sessions: State::default(),
             favorites: State::default(),
-            query: String::new(),
+            query: State::default(),
             filter: State::default(),
             matches: Results::default(),
             bookmarks: Results::default(),
-            online: true,
-            status: Status::Ready,
-            preferences: settings::Preferences::default(),
-            share_fallback: None,
-            keep_awake: false,
+            online: State::new(true),
+            status: State::new(Status::Ready),
+            preferences: State::default(),
+            share_fallback: State::default(),
+            keep_awake: State::default(),
         }
     }
 }
 
 impl Model {
     fn badge(&self, cx: &mut Context<Self>) {
-        let count = if self.preferences.badge {
+        let count = if self.preferences.get().badge {
             self.bookmarks.positions.get().len() as u32
         } else {
             0
@@ -131,15 +133,15 @@ impl Model {
         cx.set_badge("app-badge", count, Action::BadgeChanged);
     }
     fn load(&mut self, cx: &mut Context<Self>) {
-        self.status = Status::Loading;
+        self.status.set(Status::Loading);
         cx.request_json(
             "schedule",
             Request::get("./sessions.json").timeout(Duration::from_secs(8)),
             Action::Loaded,
         );
     }
-    fn path(&mut self) -> &mut Navigation<Route> {
-        if self.section == Section::Saved {
+    fn path(&mut self) -> &mut State<Navigation<Route>> {
+        if *self.section.get() == Section::Saved {
             &mut self.saved
         } else {
             &mut self.agenda
@@ -192,25 +194,29 @@ impl Model {
 impl Application for Model {
     type Action = Action;
     type Record = Record;
+    const TRACK_VIEW: bool = true;
 
     fn start(&mut self, rows: Records<Record>, cx: &mut Context<Self>) -> AppResult {
-        self.online = cx.environment().online;
+        self.online.set(cx.environment().online);
         for (_, record) in rows {
             match record {
                 Record::Schedule(sessions) => self.sessions.update(|list| *list = sessions),
                 Record::Saved(id) => {
                     self.favorites.update(|set| set.insert(id));
                 }
-                Record::Preferences(value) => self.preferences = value,
+                Record::Preferences(value) => {
+                    self.preferences.set(value);
+                }
             }
         }
         self.filter_sessions();
         self.filter_saved();
-        if self.preferences.badge {
+        if self.preferences.get().badge {
             self.badge(cx);
         }
         // Local data is already usable during a background refresh.
-        if self.sessions.get().is_empty() || (self.preferences.refresh && self.online) {
+        if self.sessions.get().is_empty() || (self.preferences.get().refresh && *self.online.get())
+        {
             self.load(cx);
         }
         Ok(())
@@ -218,8 +224,8 @@ impl Application for Model {
 
     fn environment_changed(&mut self, previous: Environment, cx: &mut Context<Self>) -> AppResult {
         let env = cx.environment();
-        self.online = env.online;
-        if env.visible && env.online && self.preferences.refresh && !cx.pending("schedule") {
+        self.online.set(env.online);
+        if env.visible && env.online && self.preferences.get().refresh && !cx.pending("schedule") {
             self.load(cx);
         } else if env.online == previous.online {
             cx.preserve_scene();
@@ -230,31 +236,36 @@ impl Application for Model {
     fn update(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
         use Action::*;
         use UiEvent::{Action as Tap, Input};
-        let previous_badge = (self.preferences.badge, self.bookmarks.positions.get().len());
+        let previous_badge = (
+            self.preferences.get().badge,
+            self.bookmarks.positions.get().len(),
+        );
         if matches!(event, Tap(Back | Select(_) | Open(_))) {
             if cx.pending("share") {
                 cx.cancel("share");
             }
-            if self.keep_awake {
-                self.keep_awake = false;
+            if *self.keep_awake.get() {
+                self.keep_awake.set(false);
                 cx.cancel("reading");
             }
         }
         match event {
-            Tap(Select(section)) => self.section = section,
-            Tap(Open(id)) => self.path().push(Route::Session(id)),
+            Tap(Select(section)) => {
+                self.section.set(section);
+            }
+            Tap(Open(id)) => self.path().update(|path| path.push(Route::Session(id))),
             Tap(Back) => {
-                self.path().back();
+                self.path().update(Navigation::back);
             }
             Tap(Save(id)) => self.toggle(id, cx),
             UiEvent::Toggle(KeepAwake, enabled) => {
                 if enabled
-                    && (self.section == Section::Settings
-                        || !matches!(self.path().current(), Route::Session(_)))
+                    && (*self.section.get() == Section::Settings
+                        || !matches!(self.path().get().current(), Route::Session(_)))
                 {
                     return Ok(());
                 }
-                self.keep_awake = enabled;
+                self.keep_awake.set(enabled);
                 if enabled {
                     cx.keep_screen_awake("reading", ScreenReleased);
                 } else {
@@ -262,7 +273,7 @@ impl Application for Model {
                 }
             }
             Tap(ScreenReleased(result)) => {
-                self.keep_awake = false;
+                self.keep_awake.set(false);
                 if result.is_err() {
                     cx.toast("Система не разрешила оставить экран включённым");
                 }
@@ -280,36 +291,38 @@ impl Application for Model {
             }
             Tap(Shared(_, Ok(()) | Err(PlatformError::Cancelled))) => cx.preserve_scene(),
             Tap(Shared(text, Err(_))) => {
-                self.share_fallback = Some(ShareFallback {
+                self.share_fallback.set(Some(ShareFallback {
                     text,
                     manual_copy: false,
-                })
+                }));
             }
             Tap(Copy) => {
-                if let Some(fallback) = &self.share_fallback {
+                if let Some(fallback) = self.share_fallback.get() {
                     cx.copy_text("copy", &fallback.text, Copied);
                 }
                 cx.preserve_scene();
             }
             Tap(Copied(Ok(()))) => {
-                self.share_fallback = None;
+                self.share_fallback.set(None);
                 cx.toast("Скопировано");
             }
             Tap(Copied(Err(_))) => {
-                if let Some(fallback) = &mut self.share_fallback {
-                    fallback.manual_copy = true;
-                }
+                self.share_fallback.update(|current| {
+                    if let Some(fallback) = current {
+                        fallback.manual_copy = true;
+                    }
+                });
             }
             Tap(CloseShare) => {
-                self.share_fallback = None;
+                self.share_fallback.set(None);
                 cx.cancel("copy");
             }
             Tap(BadgeChanged(result)) => {
                 if result.is_err() {
-                    if self.preferences.badge {
-                        self.preferences.badge = false;
+                    if self.preferences.get().badge {
+                        self.preferences.update(|prefs| prefs.badge = false);
                         cx.records
-                            .put("preferences", Record::Preferences(self.preferences));
+                            .put("preferences", Record::Preferences(*self.preferences.get()));
                     }
                     cx.toast("Системный счётчик недоступен");
                 } else {
@@ -318,16 +331,16 @@ impl Application for Model {
                 return Ok(());
             }
             Input(Search, text) => {
-                self.query = text;
+                self.query.set(text);
                 cx.after("filter", Duration::from_millis(140), ApplySearch);
                 cx.preserve_scene();
             }
             Tap(action @ (ClearSearch | ApplySearch)) => {
                 if matches!(action, ClearSearch) {
-                    self.query.clear();
+                    self.query.set(String::new());
                 }
                 cx.cancel("filter");
-                if self.filter.set(self.query.trim().to_lowercase()) {
+                if self.filter.set(self.query.get().trim().to_lowercase()) {
                     self.matches.range.set(ListRange::default());
                     self.filter_sessions();
                 }
@@ -347,43 +360,45 @@ impl Application for Model {
                     .iter()
                     .all(|item| ids.insert(item.id) && !item.title.trim().is_empty())
                 {
-                    if self.keep_awake
-                        && let Route::Session(id) = self.path().current()
+                    if *self.keep_awake.get()
+                        && let Route::Session(id) = self.path().get().current()
                         && !rows.iter().any(|row| row.id == *id)
                     {
-                        self.keep_awake = false;
+                        self.keep_awake.set(false);
                         cx.cancel("reading");
                     }
                     cx.records.put("schedule", Record::Schedule(rows.clone()));
                     self.sessions.update(|items| *items = rows);
                     self.filter_sessions();
                     self.filter_saved();
-                    self.status = Status::Ready;
+                    self.status.set(Status::Ready);
                 } else {
-                    self.status = Status::Failed("Проверьте названия и номера событий".into());
+                    self.status
+                        .set(Status::Failed("Проверьте названия и номера событий".into()));
                 }
             }
             Tap(Loaded(Err(error))) => {
-                self.status = Status::Failed(match error {
+                self.status.set(Status::Failed(match error {
                     HttpError::Status(code) => format!("Сервер вернул ошибку {code}"),
                     HttpError::Timeout => "Сервер долго не отвечает".into(),
                     HttpError::Network => "Нет связи с сервером".into(),
                     _ => "Не удалось прочитать расписание".into(),
-                });
+                }));
             }
             other => {
                 if let Some(event) = other.filter_map(|a| match a {
                     Settings(m) => Some(m),
                     _ => None,
                 }) {
-                    self.preferences.update(event);
+                    self.preferences.update(|prefs| prefs.update(event));
                     cx.records
-                        .put("preferences", Record::Preferences(self.preferences));
+                        .put("preferences", Record::Preferences(*self.preferences.get()));
                 }
             }
         }
-        if self.preferences.badge != previous_badge.0
-            || (self.preferences.badge && previous_badge.1 != self.bookmarks.positions.get().len())
+        if self.preferences.get().badge != previous_badge.0
+            || (self.preferences.get().badge
+                && previous_badge.1 != self.bookmarks.positions.get().len())
         {
             self.badge(cx);
         }
@@ -392,7 +407,7 @@ impl Application for Model {
 
     fn view(&self) -> Scene<Action> {
         let scene = screens::view(self);
-        match &self.share_fallback {
+        match self.share_fallback.get() {
             Some(fallback) => {
                 let title = if fallback.manual_copy {
                     "Выделите текст и скопируйте вручную"

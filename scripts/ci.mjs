@@ -68,6 +68,7 @@ function main() {
             ['npm', 'run', 'test:rust'],
             ['npm', 'run', 'build'],
             ['node', 'scripts/check-reactivity.mjs', '--functional'],
+            ['node', 'scripts/check-application.mjs', '--functional'],
             ['npm', 'run', 'test:e2e'],
           ]
         : [['npm', 'test']]),

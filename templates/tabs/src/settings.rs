@@ -1,6 +1,6 @@
 use sloy::prelude::*;
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
 pub struct Preferences {
     pub refresh: bool,
     #[serde(default)]
@@ -21,32 +21,29 @@ impl Preferences {
             _ => {}
         }
     }
-    pub fn view(&self, online: bool) -> Page<Action> {
-        Page::new(
-            "Настройки",
-            View::column([
-                View::section(
-                    "Расписание",
-                    [
-                        View::switch(
-                            "Обновлять при возвращении",
-                            self.refresh,
-                            Action::AutoRefresh,
-                        ),
-                        View::switch("Счётчик на иконке", self.badge, Action::AppBadge),
-                        View::labeled(
-                            "Подключение",
-                            if online {
-                                "В сети"
-                            } else {
-                                "Без сети"
-                            },
-                        ),
-                    ],
-                ),
-                View::text("Расписание и ваш план сохраняются на этом устройстве.")
-                    .text_style(TextStyle::Caption),
-            ]),
-        )
+    pub fn content(&self, online: bool) -> View<Action> {
+        View::column([
+            View::section(
+                "Расписание",
+                [
+                    View::switch(
+                        "Обновлять при возвращении",
+                        self.refresh,
+                        Action::AutoRefresh,
+                    ),
+                    View::switch("Счётчик на иконке", self.badge, Action::AppBadge),
+                    View::labeled(
+                        "Подключение",
+                        if online {
+                            "В сети"
+                        } else {
+                            "Без сети"
+                        },
+                    ),
+                ],
+            ),
+            View::text("Расписание и ваш план сохраняются на этом устройстве.")
+                .text_style(TextStyle::Caption),
+        ])
     }
 }

@@ -97,6 +97,7 @@ test('functional mode keeps SDK, web, embedded and browser flows separate from p
   assert(commands.includes('npm run test:agent'))
   assert(commands.includes('npm run test:e2e'))
   assert(commands.includes('node scripts/check-reactivity.mjs --functional'))
+  assert(commands.includes('node scripts/check-application.mjs --functional'))
   assert(commands.includes('npm run verify:bundle -- --offline --functional'))
   assert(commands.includes('npm run test:sdk -- --functional'))
   assert(commands.includes('node scripts/check-offline.mjs'))

@@ -1,5 +1,5 @@
 use super::*;
-use sloy::testing::TestApp;
+use sloy::testing::{TestApp, ViewUpdate};
 
 const SESSIONS: &str = include_str!("../public/sessions.json");
 
@@ -20,7 +20,10 @@ fn load_filter_and_save() -> AppResult {
     assert!(!app.frame().changes.is_empty());
     app.action(Action::Select(Section::Saved))?;
     app.action(Action::Select(Section::Agenda))?;
-    assert!(matches!(app.model().agenda.current(), Route::Session(1)));
+    assert!(matches!(
+        app.model().agenda.get().current(),
+        Route::Session(1)
+    ));
     Ok(())
 }
 
@@ -31,7 +34,7 @@ fn a_refresh_failure_does_not_destroy_local_data() -> AppResult {
     let count = app.model().sessions.get().len();
     app.action(Action::Refresh)?;
     app.fail("schedule", HttpError::Status(503))?;
-    assert!(matches!(app.model().status, Status::Failed(_)));
+    assert!(matches!(app.model().status.get(), Status::Failed(_)));
     assert_eq!(app.model().sessions.get().len(), count);
     assert!(app.frame().changes.is_empty());
     app.toggle(Action::Settings(settings::Action::AutoRefresh), true)?;
@@ -106,21 +109,32 @@ fn sharing_only_copies_on_a_second_action_and_badges_are_opt_in() -> AppResult {
     assert!(text.contains("Тихие интерфейсы") && text.contains("Алиса Ким"));
     assert!(app.reply_text("share", "not a platform result").is_err());
     app.reply_platform("share", Err(PlatformError::Cancelled))?;
-    assert!(app.model().share_fallback.is_none());
+    assert!(app.model().share_fallback.get().is_none());
     app.action(Action::Share(1))?;
     app.reply_platform("share", Err(PlatformError::Unavailable))?;
     assert_eq!(
-        app.model().share_fallback.as_ref().map(|value| &value.text),
+        app.model()
+            .share_fallback
+            .get()
+            .as_ref()
+            .map(|value| &value.text),
         Some(&text)
     );
     assert!(app.platform("copy").is_none());
     app.action(Action::Copy)?;
     assert_eq!(app.platform("copy"), Some(&PlatformRequest::CopyText(text)));
     app.reply_platform("copy", Err(PlatformError::Denied))?;
-    assert!(app.model().share_fallback.as_ref().unwrap().manual_copy);
+    assert!(
+        app.model()
+            .share_fallback
+            .get()
+            .as_ref()
+            .unwrap()
+            .manual_copy
+    );
     app.action(Action::Copy)?;
     app.reply_platform("copy", Ok(()))?;
-    assert!(app.model().share_fallback.is_none());
+    assert!(app.model().share_fallback.get().is_none());
     app.action(Action::Open(1))?;
     app.action(Action::Share(1))?;
     app.action(Action::Back)?;
@@ -137,7 +151,7 @@ fn sharing_only_copies_on_a_second_action_and_badges_are_opt_in() -> AppResult {
         Some(&PlatformRequest::SetBadge(0))
     );
     app.reply_platform("app-badge", Err(PlatformError::Unavailable))?;
-    assert!(!app.model().preferences.badge);
+    assert!(!app.model().preferences.get().badge);
     assert!(app.platform("app-badge").is_none());
     Ok(())
 }
@@ -155,16 +169,58 @@ fn screen_lock_only_lives_on_the_selected_detail() -> AppResult {
         Some(&PlatformRequest::KeepScreenAwake)
     );
     app.reply_platform("reading", Ok(()))?;
-    assert!(!app.model().keep_awake);
+    assert!(!*app.model().keep_awake.get());
     app.toggle(Action::KeepAwake, true)?;
     app.action(Action::Back)?;
     assert!(app.platform("reading").is_none());
-    assert!(!app.model().keep_awake);
+    assert!(!*app.model().keep_awake.get());
     app.action(Action::Open(1))?;
     app.toggle(Action::KeepAwake, true)?;
     app.action(Action::Refresh)?;
     app.reply_text("schedule", "[]")?;
     assert!(app.platform("reading").is_none());
-    assert!(!app.model().keep_awake);
+    assert!(!*app.model().keep_awake.get());
+    Ok(())
+}
+
+#[test]
+fn track_tabs_during_refresh() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    let schedule = ViewUpdate::Regions(vec!["agenda-content".into()]);
+    app.fail("schedule", HttpError::Status(503))?;
+    assert_eq!(app.view_update(), Some(&schedule));
+    app.tap("Повторить")?;
+    assert_eq!(app.view_update(), Some(&schedule));
+    app.reply_text("schedule", SESSIONS)?;
+    assert_eq!(app.view_update(), Some(&schedule));
+
+    app.input(Action::Search, "А")?;
+    app.input(Action::Search, "Алиса")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
+    app.fire("filter")?;
+    assert_eq!(app.model().matches.positions.get(), &[0]);
+    app.tap("Тихие интерфейсы")?;
+    app.set_checked("Не гасить экран", true)?;
+    let reading = ViewUpdate::Regions(vec!["awake-1".into()]);
+    assert_eq!(app.view_update(), Some(&reading));
+    app.reply_platform("reading", Ok(()))?;
+    assert_eq!(app.view_update(), Some(&reading));
+    app.tap("Добавить в план")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Scene));
+
+    app.action(Action::Back)?;
+    app.tap("Обновить")?;
+    app.action(Action::Select(Section::Settings))?;
+    app.fail("schedule", HttpError::Timeout)?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
+    app.set_checked("Обновлять при возвращении", true)?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["preferences".into()]))
+    );
+    app.action(Action::Select(Section::Agenda))?;
+    assert!(app.control("Повторить")?.enabled);
+    assert!(app.control("Тихие интерфейсы")?.enabled);
     Ok(())
 }
