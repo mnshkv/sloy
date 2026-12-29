@@ -1,4 +1,5 @@
 import { action, duo, expect, openRuntime, phone, test } from './ui-fixtures'
+import type { Page } from '@playwright/test'
 
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
@@ -458,6 +459,128 @@ test('@webkit-gtk Duo taps skip measurement while insets, physical edges and inp
   const before = await reads()
   await model.evaluate(m => m.input.focus())
   await expect.poll(reads).toBeGreaterThan(before)
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
+
+function duoViewport(page: Page) {
+  return page.evaluateHandle(async () => {
+    const entry = './index.js'
+    const { observeViewport }: typeof import('@sloy/ui') = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.position = 'fixed'
+    const html = document.documentElement
+    const input = document.createElement('textarea')
+    root.append(input)
+    const keyboards: boolean[] = []
+    const observer = observeViewport(root, traits => keyboards.push(traits.keyboard))
+    const probe = document.body.lastElementChild as HTMLElement
+    return {
+      input,
+      probe,
+      resize(height: number, offsetTop: number) {
+        const viewport = window.visualViewport!
+        Object.defineProperties(viewport, {
+          height: { configurable: true, value: height },
+          offsetTop: { configurable: true, value: offsetTop },
+        })
+        viewport.dispatchEvent(new Event('resize'))
+      },
+      read: () => ({
+        keyboards,
+        width: html.style.getPropertyValue('--sl-width'),
+        scene: root.hasAttribute('data-keyboard'),
+        keyboard: html.hasAttribute('data-sl-keyboard'),
+        height: html.style.getPropertyValue('--sl-height'),
+        top: html.style.getPropertyValue('--sl-top'),
+        covered: html.style.getPropertyValue('--sl-covered'),
+      }),
+      dispose: observer.dispose,
+    }
+  })
+}
+
+test('@webkit-gtk Duo Safari chrome can resize both viewports before the fixed layer', async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 })
+  const model = await duoViewport(page)
+  // On first paint Safari's fixed layer can still extend behind the browser bars.
+  await model.evaluate(m => (m.probe.style.height = '678px'))
+  const read = () => model.evaluate(m => m.read())
+  await page.setViewportSize({ width: 382, height: 580 })
+  await expect.poll(read).toMatchObject({ height: '580px' })
+  expect(await read()).toMatchObject({ scene: false, keyboard: false, top: '0px' })
+  await model.evaluate(m => m.probe.style.removeProperty('height'))
+  await expect.poll(read).toMatchObject({ covered: '0px' })
+  expect((await read()).keyboards).not.toContain(true)
+  await model.evaluate(m => {
+    m.input.focus()
+    m.resize(310, 44)
+  })
+  await expect.poll(read).toMatchObject({
+    scene: true,
+    keyboard: true,
+    height: '310px',
+    top: '44px',
+    covered: '226px',
+  })
+  await model.evaluate(m => m.resize(580, 0))
+  await expect.poll(read).toMatchObject({ scene: false, keyboard: false, top: '0px', covered: '0px' })
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
+
+test('@webkit-gtk Duo keeps a live keyboard through invalid fold heights until blur or recovery', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 382, height: 580 })
+  const model = await duoViewport(page)
+  const read = () => model.evaluate(m => m.read())
+  await model.evaluate(m => {
+    m.input.focus()
+    m.resize(311, 0)
+  })
+  await expect.poll(read).toMatchObject({ keyboard: true, height: '311px' })
+  await model.evaluate(m => m.resize(-132, 0))
+  for (const [width, height] of [
+    [466, 498],
+    [867, 537],
+    [951, 537],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(read).toMatchObject({ width: width + 'px' })
+    expect(await read()).toMatchObject({ keyboard: true, height: '311px', covered: height - 311 + 'px' })
+  }
+  await model.evaluate(m => m.resize(317, 10))
+  await expect.poll(read).toMatchObject({ keyboard: true, height: '317px', top: '10px', covered: '210px' })
+  await model.evaluate(m => {
+    m.resize(-132, 10)
+    m.input.blur()
+  })
+  await expect.poll(read).toMatchObject({ keyboard: false, height: '537px', top: '0px', covered: '0px' })
+  await model.evaluate(m => m.dispose())
+  await model.dispose()
+})
+
+test('@webkit-gtk an impossible fixed-page offset clears the keyboard fallback without losing focus', async ({
+  page,
+}) => {
+  const model = await duoViewport(page)
+  const read = () => model.evaluate(m => m.read())
+  await model.evaluate(m => {
+    m.input.focus()
+    m.resize(306, 221)
+  })
+  await expect.poll(read).toMatchObject({ keyboard: true, top: '221px' })
+  await model.evaluate(m => {
+    let staleY = 221
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => staleY })
+    window.scrollTo = ((options: ScrollToOptions | number, top?: number) => {
+      staleY = typeof options === 'number' ? (top ?? 0) : (options.top ?? staleY)
+    }) as typeof window.scrollTo
+    m.resize(0, 221)
+  })
+  await expect.poll(read).toMatchObject({ keyboard: false, height: '678px', top: '0px', covered: '0px' })
+  expect(await model.evaluate(m => [scrollY, m.input === document.activeElement])).toEqual([0, true])
   await model.evaluate(m => m.dispose())
   await model.dispose()
 })
