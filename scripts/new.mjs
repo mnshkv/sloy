@@ -52,6 +52,8 @@ export const uiFiles = [
   'refreshable.d.ts',
   'reading.js',
   'reading.d.ts',
+  'growing-editor.js',
+  'growing-editor.d.ts',
   'shortcuts.js',
   'shortcuts.d.ts',
   'base.css',

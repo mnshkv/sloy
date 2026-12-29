@@ -761,3 +761,52 @@
   border-color: var(--sl-critical, var(--sl-danger));
   outline-color: var(--sl-critical, var(--sl-danger));
 }
+.sl-growing {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--sl-panel);
+  border-radius: var(--sl-control-radius, var(--sl-radius, 14px));
+  font-size: max(16px, 1rem);
+  line-height: 1.375;
+  color: var(--sl-text);
+}
+:is(.sl-page, .sl-sheet-content) .sl-row > .sl-growing {
+  flex: 1 1 0;
+}
+.sl-growing-size,
+.sl-growing-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sl-growing-size {
+  visibility: hidden;
+  min-height: max(var(--sl-min), 1lh + 2px);
+  max-height: max(var(--sl-max), 1lh + 2px);
+  overflow: hidden;
+  pointer-events: none;
+}
+.sl-growing-size::after {
+  content: '\200b';
+}
+.sl-growing-input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: inherit;
+  caret-color: var(--sl-accent);
+  border-color: var(--sl-line);
+  outline-offset: -2px;
+}

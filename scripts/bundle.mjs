@@ -141,6 +141,7 @@ function copySource() {
     'tests/scene-lifetime.spec.ts',
     'tests/measured.spec.ts',
     'tests/reading.spec.ts',
+    'tests/growing-editor.spec.ts',
     'tests/photos.spec.ts',
     'tests/shaders.spec.ts',
     'tests/application.spec.ts',

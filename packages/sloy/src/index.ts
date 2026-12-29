@@ -11,6 +11,7 @@ export {
 } from './gestures.js'
 export type { ActionItem, SwipeEdge } from './actions.js'
 export type { ListAnchor } from './reading.js'
+export type { GrowingEditor, PastedFile, TextReplacement } from './growing-editor.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'
 export type { FieldPurpose, FormField, SubmitLabel, TextCapitalization } from './form-field.js'

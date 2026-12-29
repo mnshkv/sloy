@@ -79,8 +79,9 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, CheckState, FieldPurpose, FormField, ListAnchor, MultiSelection, RadioOption,
-        RowLabel, Shortcut, SubmitLabel, SwipeEdge, TextCapitalization,
+        ActionItem, CheckState, FieldPurpose, FormField, GrowingEditor, ListAnchor, MultiSelection,
+        PastedFile, RadioOption, RowLabel, Shortcut, SubmitLabel, SwipeEdge, TextCapitalization,
+        TextReplacement,
     };
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
@@ -134,6 +135,8 @@ pub mod colors;
 mod document;
 #[cfg(feature = "extended-ui")]
 mod form;
+#[cfg(feature = "extended-ui")]
+mod growing_editor;
 mod icon;
 mod layout;
 mod lazy;
@@ -184,6 +187,8 @@ pub use document::{
 };
 #[cfg(feature = "extended-ui")]
 pub use form::{FieldPurpose, FormField, RadioOption, SubmitLabel, TextCapitalization};
+#[cfg(feature = "extended-ui")]
+pub use growing_editor::{GrowingEditor, PastedFile, TextReplacement};
 pub use icon::{Icon, Symbol};
 pub use layout::{
     Align, Anchor, Axis, Border, FontWeight, Insets, Justify, Layout, Length, Opacity, Shadow,

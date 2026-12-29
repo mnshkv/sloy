@@ -253,7 +253,11 @@
   .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
     bottom: 0;
   }
-  .sl-tabs[data-dock='bottom']:not([data-keyboard]) :is(.sl-page-scroll, .sl-page-overlay) {
+  .sl-tabs[data-dock='bottom']:not([data-keyboard]) .sl-page-bottom {
+    --sl-panel-inset: var(--sl-tab-clearance);
+  }
+  .sl-tabs[data-dock='bottom']:not([data-keyboard])
+    :is(.sl-page-scroll:not([data-sl-docked]), .sl-page-overlay) {
     padding-bottom: var(--sl-tab-clearance);
     scroll-padding-bottom: var(--sl-tab-clearance);
   }

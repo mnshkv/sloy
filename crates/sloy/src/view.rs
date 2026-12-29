@@ -300,6 +300,8 @@ pub enum View<M> {
         on: M,
     },
     #[cfg(feature = "extended-ui")]
+    GrowingEditor(Box<crate::GrowingEditor<M>>),
+    #[cfg(feature = "extended-ui")]
     DocumentEditor {
         collection: String,
         label: String,
@@ -1240,6 +1242,9 @@ pub struct Page<M> {
     pub body: View<M>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlay: Option<Box<View<M>>>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "bottomBar", skip_serializing_if = "Option::is_none")]
+    pub bottom_bar: Option<Box<View<M>>>,
     #[cfg(feature = "stack")]
     pub toolbar: Vec<ToolbarItem<M>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1253,6 +1258,8 @@ impl<M> Page<M> {
             title: title.into(),
             body,
             overlay: None,
+            #[cfg(feature = "extended-ui")]
+            bottom_bar: None,
             #[cfg(feature = "stack")]
             toolbar: vec![],
             search: None,
@@ -1263,6 +1270,13 @@ impl<M> Page<M> {
     /// and receives input outside the overlay. Omit it to dismiss the view.
     pub fn overlay(mut self, view: View<M>) -> Self {
         self.overlay = Some(Box::new(view));
+        self
+    }
+    /// Reserve space for a view below this page's scrollport, within its
+    /// own column. The host handles the keyboard and bottom safe area.
+    #[cfg(feature = "extended-ui")]
+    pub fn bottom_bar(mut self, view: impl Into<View<M>>) -> Self {
+        self.bottom_bar = Some(Box::new(view.into()));
         self
     }
     #[cfg(feature = "stack")]

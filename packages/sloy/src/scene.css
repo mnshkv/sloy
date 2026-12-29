@@ -10,7 +10,7 @@
   container: sl-page / inline-size;
   height: 100%;
   display: grid;
-  grid-template: 'bar' auto 'body' minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: 'bar' auto 'body' minmax(0, 1fr) 'bottom' auto / minmax(0, 1fr);
   padding: max(12px, var(--sl-safe)) max(12px, env(safe-area-inset-right)) 0
     max(12px, env(safe-area-inset-left));
   overflow: hidden;
@@ -19,7 +19,7 @@
   min-width: 0;
 }
 .sl-page[data-bar='vertical'] {
-  grid-template: 'body bar' minmax(0, 1fr) / minmax(0, 1fr) auto;
+  grid-template: 'body bar' minmax(0, 1fr) 'bottom bar' auto / minmax(0, 1fr) auto;
 }
 /* Keep content clear of the status strip even without a toolbar. */
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] {
@@ -33,7 +33,7 @@
 /* The status strip follows the physical window, even in RTL content. */
 :root[data-sl-window-side='left'] .sl-page[data-bar='vertical']:dir(ltr),
 :root[data-sl-side-bar]:not([data-sl-window-side='left']) .sl-page[data-bar='vertical']:dir(rtl) {
-  grid-template: 'bar body' minmax(0, 1fr) / auto minmax(0, 1fr);
+  grid-template: 'bar body' minmax(0, 1fr) 'bar bottom' auto / auto minmax(0, 1fr);
 }
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] :is(.sl-page-scroll, .sl-page-overlay) {
   padding-top: 12px;
@@ -99,6 +99,20 @@
 }
 .sl-page-body {
   padding-bottom: 30px;
+}
+.sl-page-bottom {
+  grid-area: bottom;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(var(--sl-height) * 0.6);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding-block: 6px max(6px, var(--sl-panel-inset, var(--sl-bottom)));
+}
+.sl-page-scroll[data-sl-docked],
+.sl-page-scroll[data-sl-docked] > .sl-page-body {
+  padding-bottom: 0;
 }
 :is(.sl-page, .sl-sheet-content) .sl-column {
   align-items: stretch;

@@ -91,6 +91,7 @@
 }
 .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
   bottom: calc(var(--sl-tab-height) + var(--sl-bottom));
+  --sl-panel-inset: 0px;
 }
 .sl-tabs[data-dock='bottom'] > .sl-tab-bar {
   inset: auto 0 0;

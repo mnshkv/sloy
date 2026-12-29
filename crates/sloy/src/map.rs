@@ -22,6 +22,8 @@ impl<M> Page<M> {
             title: self.title,
             body: self.body.map_with(&mut f),
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
+            #[cfg(feature = "extended-ui")]
+            bottom_bar: self.bottom_bar.map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "stack")]
             toolbar: self
                 .toolbar
@@ -229,6 +231,8 @@ impl<M> View<M> {
             },
             #[cfg(feature = "extended-ui")]
             FormField(field) => field.map(f).into(),
+            #[cfg(feature = "extended-ui")]
+            GrowingEditor(field) => field.map(f).into(),
             #[cfg(feature = "extended-ui")]
             InfoRow(label) => InfoRow(label),
             #[cfg(feature = "extended-ui")]

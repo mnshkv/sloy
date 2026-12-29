@@ -437,6 +437,10 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             }
         }
         self.view(&page.body);
+        #[cfg(feature = "extended-ui")]
+        if let Some(bar) = &page.bottom_bar {
+            self.view(bar);
+        }
         if let Some(overlay) = &page.overlay {
             self.view(overlay);
         }
@@ -637,6 +641,8 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             } => self.field(label, on, submit.as_ref()),
             SearchField(search) => self.field(&search.label, &search.on, search.submit.as_ref()),
             TextEditor { label, on, .. } => self.field(label, on, None),
+            #[cfg(feature = "extended-ui")]
+            GrowingEditor(editor) => self.field(&editor.label, &editor.on, editor.submit.as_ref()),
             Slider {
                 label,
                 on,

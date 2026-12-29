@@ -50,6 +50,8 @@ export interface Page<M> {
   body: View<M>
   /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
   overlay?: View<M>
+  /** Uses the actual space below this page's scrollport, including safe area. */
+  bottomBar?: View<M>
   toolbar?: Tool<M>[]
   search?: Search<M>
   onAppear?: M
@@ -388,6 +390,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   const mount = (target: HTMLElement) => (features?.createView ?? createViewHost)<M>(target, sink, options)
   const tree = mount(content)
   let overlay: { el: HTMLElement; tree: typeof tree; key?: string } | undefined
+  let bottom: { el: HTMLElement; tree: typeof tree } | undefined
   let search: ReturnType<typeof pageSearch<M>> | undefined
   const scroll = h('div', 'sl-page-scroll', heading, content)
   const el = h('section', 'sl-page')
@@ -443,6 +446,23 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         bodyKey = key
         scroll.scrollTop = 0
       }
+      // Sizing the panel before painting the body gives virtual lists their
+      // actual viewport on the first frame. No keyboard or height messages
+      // round-trip through the app. Neither sibling ever reparents the other.
+      if (page.bottomBar) {
+        if (!bottom) {
+          const panel = h('div', 'sl-page-bottom')
+          scroll.after(panel)
+          bottom = { el: panel, tree: mount(panel) }
+          scroll.setAttribute('data-sl-docked', '')
+        }
+        bottom.tree.update(page.bottomBar)
+      } else if (bottom) {
+        bottom.tree.dispose()
+        bottom.el.remove()
+        bottom = undefined
+        scroll.removeAttribute('data-sl-docked')
+      }
       tree.update(page.body)
       // Keep floating content out of the scroller's layout, but inside
       // the page's own motion / inert boundary, including during a pop.
@@ -483,6 +503,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       visibility?.disconnect()
       search?.dispose()
       overlay?.tree.dispose()
+      bottom?.tree.dispose()
       tree.dispose()
       el.remove()
     },

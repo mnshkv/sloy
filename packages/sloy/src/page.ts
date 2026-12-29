@@ -18,6 +18,7 @@ export { launchApp } from './application.js'
 export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body' | 'overlay'> & {
   body: View<M>
   overlay?: View<M>
+  bottomBar?: never
   toolbar?: never
 }
 type Screen<M> = { kind: 'page' } & Page<M>

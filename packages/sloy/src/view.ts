@@ -5,6 +5,7 @@ import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
 import { bindRefresh } from './refreshable.js'
+import { bindGrowingEditor, growingElement, type GrowingEditor } from './growing-editor.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
 import { listRowElement, patchListRow, type ListRow } from './list-row.js'
 export type { MenuAction } from './action-menu.js'
@@ -93,6 +94,7 @@ type ExtendedView<M> =
   | Control<M>
   | ListRow<M>
   | FormField<M>
+  | GrowingEditor<M>
   | Picture
   | MenuView<M>
   | { kind: 'actionButton'; item: ActionItem<M> }
@@ -160,6 +162,7 @@ type Mounted<M> = {
   actions?: ReturnType<typeof bindActions<M>>
   actionButton?: ReturnType<typeof bindActionButton<M>>
   refresh?: ReturnType<typeof bindRefresh<M>>
+  growing?: ReturnType<typeof bindGrowingEditor<M>>
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
@@ -212,6 +215,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return listRowElement(kind)
     case 'formField':
       return formFieldElement()
+    case 'growingEditor':
+      return growingElement()
     case 'documentEditor':
       return h('div', 'sl-document-host')
     case 'transition':
@@ -878,6 +883,9 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'growingEditor':
+      ;(node.growing ??= bindGrowingEditor<M>(el, sink, nativeEdit))(view, node.disabled)
+      break
     case 'refreshable': {
       const group = (node.refresh ??= bindRefresh<M>(el, action => sink({ action })))
       group.update(view.item, view.refreshing, node.disabled)
@@ -1094,7 +1102,7 @@ export function createViewHost<M>(
       const scroller =
         host.scrollRoot ??
         options.scrollRoot ??
-        target.closest<HTMLElement>('.sl-page-scroll,.sl-page-overlay,.sl-sheet-body') ??
+        target.closest<HTMLElement>('.sl-page-scroll,.sl-page-overlay,.sl-page-bottom,.sl-sheet-body') ??
         target
       list = createWindowRows(scroller, cells, recycleRowButtons ? recycle : undefined)
       lists.set(cells, list)
