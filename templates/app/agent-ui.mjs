@@ -9,6 +9,11 @@ const row = 'View::row([View::text("A"), View::text("B")])'
 const button = 'View::button("Готово", "done".into())'
 const glass = (material, aliases) => [button + '.glass_effect(Glass::' + material + ')', aliases, 'Action']
 const box = 'View::column([View::text("A"), View::text("B")])'
+const colorPanel = (call, aliases, events = 'Input') => [
+  'ColorPanel::new("Цвета", 0xaf52de, "tint".into())' + call + '.into()',
+  aliases,
+  events,
+]
 const calendar = (call, aliases) => [
   'Calendar::new("Дата", "2026-04-20", "day".into())' + call + '.into()',
   aliases,
@@ -433,6 +438,21 @@ const entries = {
     'Input',
   ],
   color_picker: ['View::color_picker("Цвет", 0x0088ff, "color".into())', 'цвет', 'Input'],
+  'ColorPanel::new': colorPanel('', 'ColorPanel|сетка цветов|палитра'),
+  'ColorPanel::opacity': colorPanel(
+    '.opacity("Непрозрачность", 75, "alpha".into())',
+    'непрозрачность цвета',
+  ),
+  'ColorPanel::mode_labels': colorPanel(
+    '.mode_labels("Сетка", "Спектр", "Ползунки")',
+    'названия режимов палитры',
+  ),
+  'ColorPanel::swatches': colorPanel('.swatches([0x0088ff, 0x34c759])', 'образцы цветов|swatches'),
+  'ColorPanel::save_action': colorPanel(
+    '.save_action("Сохранить цвет", "save".into())',
+    'сохранить цвет',
+    'Input,Action',
+  ),
   color_well: [
     'View::color_well("Оттенок", None, "tint".into()).control_size(ControlSize::Small)',
     'colorWell|палитра|выбор оттенка',
@@ -935,6 +955,11 @@ const interactions = {
   time_picker: 'app.set_date("Начало", "09:45")?;',
   date_input: 'app.set_date("Начало", "2027-01-01T10:30")?;',
   color_picker: 'app.set_color("Цвет", 0xaf52de)?;',
+  'ColorPanel::new': 'app.set_color("Цвета", 0x0088ff)?;',
+  'ColorPanel::opacity': 'app.set_slider("Непрозрачность", 50)?;',
+  'ColorPanel::mode_labels': 'app.set_color("Цвета", 0x0088ff)?;',
+  'ColorPanel::swatches': 'app.set_color("Цвета", 0x0088ff)?;',
+  'ColorPanel::save_action': 'app.tap("Сохранить цвет")?;',
   color_well: 'app.set_color("Оттенок", 0x0088ff)?;',
   page_control: 'app.set_slider("Слайды", 2)?;',
   section_index: 'app.tap("Борис")?;',
@@ -1002,7 +1027,7 @@ const apple = {
   'Calendar::new': ['UICalendarView', 'Date and time - Pickers'],
   date_picker: ['UIDatePicker', 'Date and time - Collapsed'],
   color_well: ['UIColorWell', 'Picker Button'],
-  color_picker: ['UIColorPickerViewController', 'Color Picker - iPhone', 'Color Picker - iPad'],
+  'ColorPanel::new': ['UIColorPickerViewController', 'Color Picker - iPhone', 'Color Picker - iPad'],
   picker: [null, 'Popup Button'],
   form_field: ['UITextField', 'Text Field'],
   search_field: ['UISearchBar', 'Sidebar Search Field'],

@@ -1,7 +1,6 @@
-import { visibleTrigger } from './back.js'
 import { h } from './dom.js'
 import { activeScope } from './shortcuts.js'
-import { popup, type Surface } from './surfaces.js'
+import { controlPopup, type Surface } from './surfaces.js'
 import { setSymbol } from './symbol.js'
 
 export type CalendarStyle = 'inline' | 'compact'
@@ -390,29 +389,19 @@ export function bindCalendar<M>(el: HTMLElement, send: (on: M, value: string) =>
   }
   trigger.onclick = event => {
     if (disabled || open || !activeScope(trigger)) return
-    // Keep keyboard focus visible on a keyboard activation, but let a touch
-    // open on the dialog container without a second ring around the date.
-    const keyboard = event.detail === 0 || !matchMedia('(pointer: coarse)').matches
-    if (keyboard) trigger.focus({ preventScroll: true })
     const content = build()
-    const observer = new MutationObserver(() => {
-      if (!visibleTrigger(trigger)) close()
-    })
-    open = popup(trigger, content.el, model.label, 'sl-calendar-popup', () => {
-      observer.disconnect()
-      trigger.setAttribute('aria-expanded', 'false')
-      open = undefined
-      panel = undefined
-    })
-    if (!open.el.open) return
-    trigger.setAttribute('aria-expanded', 'true')
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['hidden', 'inert'],
-    })
-    if (keyboard) content.focus()
+    open = controlPopup(
+      trigger,
+      content.el,
+      model.label,
+      'sl-calendar-popup',
+      event,
+      () => {
+        open = undefined
+        panel = undefined
+      },
+      content.focus,
+    )
   }
   return (view: Calendar<M>, blocked: boolean) => {
     const compact = view.style === 'compact'

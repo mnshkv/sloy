@@ -79,12 +79,12 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ControlLabel,
-        EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor, ListAnchor,
-        Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, RadioOption,
-        RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge,
-        SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, Weekday,
-        WindowSide,
+        AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ColorPanel,
+        ControlLabel, EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor,
+        ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile,
+        RadioOption, RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle, SubmitLabel,
+        SwipeEdge, SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun,
+        TitleDisplayMode, Weekday, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -140,6 +140,8 @@ mod accessory;
 mod actions;
 #[cfg(feature = "extended-ui")]
 mod calendar;
+#[cfg(feature = "extended-ui")]
+mod color_panel;
 pub mod colors;
 mod document;
 #[cfg(feature = "extended-ui")]
@@ -206,6 +208,8 @@ pub use actions::{
 };
 #[cfg(feature = "extended-ui")]
 pub use calendar::{Calendar, CalendarStyle, Weekday};
+#[cfg(feature = "extended-ui")]
+pub use color_panel::ColorPanel;
 pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,

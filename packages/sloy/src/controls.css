@@ -2,6 +2,7 @@
 @import './actions.css';
 @import './accessory.css';
 @import './calendar.css';
+@import './color-panel.css';
 @import './glass.css';
 
 .sl-list-row {

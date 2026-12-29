@@ -874,6 +874,32 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 }
             }
             #[cfg(feature = "extended-ui")]
+            ColorPanel(panel) => {
+                self.candidate(
+                    &panel.label,
+                    Binding::Color(&panel.on, Some(panel.value)),
+                    false,
+                );
+                let outer = self.test_id.take();
+                if let Some((label, value, on)) = &panel.opacity {
+                    let (range, value) = ControlRange::project(0, 100, 1, i32::from(*value));
+                    self.candidate(
+                        label,
+                        Binding::Number {
+                            kind: Kind::Slider,
+                            on,
+                            range,
+                            value,
+                        },
+                        false,
+                    );
+                }
+                if let Some((label, on)) = &panel.save {
+                    self.tap(label, on)
+                }
+                self.test_id = outer;
+            }
+            #[cfg(feature = "extended-ui")]
             ColorPicker { label, value, on } => {
                 self.candidate(label, Binding::Color(on, Some(*value)), false)
             }

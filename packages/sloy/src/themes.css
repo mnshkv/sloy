@@ -309,7 +309,7 @@
   /* Color Picker / Picker Button. Both swatch sizes keep the same
      native <input type=color> and the accessible 44px target. */
   @media (forced-colors: none) {
-    :where(:scope, :scope *):is(.sl-color-picker input[type='color'], input.sl-color-well) {
+    :where(:scope, :scope *):is(.sl-color-picker input[type='color'], .sl-color-well) {
       padding: 5px;
       border: 4px solid transparent;
       border-radius: 50%;
@@ -329,7 +329,7 @@
           padding-box;
     }
     :where(:scope, :scope *).sl-color-picker[data-sl-control-size='small'] input[type='color'],
-    input:where(:scope, :scope *).sl-color-well[data-sl-control-size='small'] {
+    :where(:scope, :scope *).sl-color-well[data-sl-control-size='small'] {
       border-width: 8px;
     }
     :where(:scope, :scope *):is(.sl-color-picker input, input.sl-color-well)::-webkit-color-swatch {

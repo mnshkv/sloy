@@ -352,6 +352,8 @@ pub enum View<M> {
         on: M,
     },
     #[cfg(feature = "extended-ui")]
+    ColorPanel(Box<crate::ColorPanel<M>>),
+    #[cfg(feature = "extended-ui")]
     ColorPicker {
         label: String,
         value: u32,

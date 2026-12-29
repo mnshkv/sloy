@@ -1,6 +1,6 @@
 import { button, h, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
-import { backOwner, type BackResult } from './back.js'
+import { backOwner, visibleTrigger, type BackResult } from './back.js'
 import { menuContent, type MenuItem } from './menu-content.js'
 export type { MenuItem } from './menu-content.js'
 export type DismissReason = 'button' | 'escape' | 'backdrop' | 'swipe'
@@ -323,6 +323,49 @@ export function popup(anchor: Anchor, body: HTMLElement, title: string, cls = ''
   return openPopup(anchor, body, title, cls, onClose, surface)
 }
 
+/** A control popup is temporary. A standalone view can disappear without
+ * a scene update, so release its dialog if an ancestor hides or unmounts it. */
+export function controlPopup(
+  trigger: HTMLButtonElement,
+  body: HTMLElement,
+  title: string,
+  cls: string,
+  event: MouseEvent,
+  onClose: () => void,
+  focus?: () => void,
+) {
+  const keyboard = event.detail === 0 || !matchMedia('(pointer: coarse)').matches
+  if (keyboard) trigger.focus({ preventScroll: true })
+  const observer = new MutationObserver(() => {
+    if (!visibleTrigger(trigger)) frame.close()
+  })
+  const frame = openPopup(
+    trigger,
+    body,
+    title,
+    cls,
+    () => {
+      observer.disconnect()
+      trigger.setAttribute('aria-expanded', 'false')
+      onClose()
+    },
+    surface,
+    false,
+    true,
+  )
+  if (frame.el.open) {
+    trigger.setAttribute('aria-expanded', 'true')
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'inert'],
+    })
+    if (keyboard) focus?.()
+  }
+  return frame
+}
+
 function openPopup(
   anchor: Anchor,
   body: HTMLElement,
@@ -331,6 +374,7 @@ function openPopup(
   onClose: (() => void) | undefined,
   open: (title: string, cls: string, onClose: () => void) => Dialog,
   anchored = false,
+  control = false,
 ) {
   const rect = () =>
     anchor instanceof HTMLElement
@@ -398,10 +442,14 @@ function openPopup(
     const below = top + vh - pos.bottom - 18
     const above = pos.top - top - 16
     const flip = d > below && above > below
-    if (anchored) frame.el.dataset.placement = flip ? 'above' : 'below'
+    if (anchored || control) frame.el.dataset.placement = flip ? 'above' : 'below'
     const y =
       roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - 8 : pos.bottom + 8
-    frame.el.style.left = Math.max(left + 10, Math.min(x, right - w - 10)) - start + 'px'
+    const frameLeft = Math.max(left + 10, Math.min(x, right - w - 10))
+    if (control) {
+      frame.el.style.setProperty('--sl-anchor-x', (pos.left + pos.right) / 2 - frameLeft + 'px')
+    }
+    frame.el.style.left = frameLeft - start + 'px'
     frame.el.style.top = Math.max(top + 8, Math.min(y, top + vh - d - 10)) + 'px'
   }
   focusContainer(frame.el)

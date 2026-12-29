@@ -382,6 +382,8 @@ impl<M> View<M> {
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]
+            ColorPanel(panel) => ColorPanel(Box::new(panel.map(f))),
+            #[cfg(feature = "extended-ui")]
             ColorPicker { label, value, on } => ColorPicker {
                 label,
                 value,

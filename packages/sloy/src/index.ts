@@ -10,6 +10,7 @@ export {
   contextActions,
 } from './gestures.js'
 export type { ActionItem, SwipeEdge, SwipeTint } from './actions.js'
+export type { ColorPanel } from './color-panel.js'
 export type { Calendar, CalendarStyle, Weekday } from './calendar.js'
 export type { AccessoryBar } from './accessory.js'
 export type { MenuPanel } from './menu-panel.js'
