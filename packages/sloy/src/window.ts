@@ -608,6 +608,20 @@ export function createWindowRows<T, K>(
       if (slot.release && next.get(key)?.node !== slot.node) slot.release(slot.node)
     }
   }
+  // Section indexes address absolute rows, including rows outside the
+  // current lazy slice. Use measured offsets and the normal range request
+  // path, without creating a focus or asking for every intermediate row.
+  function scrollToRow(index: number) {
+    if (
+      !started ||
+      !Number.isSafeInteger(index) ||
+      index < 0 ||
+      index >= (currentSlice?.count ?? rows.length)
+    )
+      return
+    root.scrollTop += rowOffset(index) - relativeTop()
+    onScroll()
+  }
   function reveal(key: K) {
     const index = indexByKey.get(key)
     if (index === undefined) return
@@ -645,5 +659,5 @@ export function createWindowRows<T, K>(
     rows = []
     firstRow = endRow = -1
   }
-  return { set, paint, reveal, dispose }
+  return { set, paint, reveal, scrollToRow, dispose }
 }

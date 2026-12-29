@@ -193,6 +193,12 @@ pub enum View<M> {
     List {
         children: Vec<Self>,
     },
+    #[cfg(feature = "extended-ui")]
+    IndexedList {
+        label: String,
+        entries: Vec<(String, usize)>,
+        body: Box<Self>,
+    },
     // Older hosts ignore rowHeight and render the entire section.
     #[serde(rename = "section")]
     WindowedList {
@@ -589,6 +595,31 @@ impl<M> View<M> {
     pub fn list(children: impl IntoIterator<Item = Self>) -> Self {
         Self::List {
             children: children.into_iter().collect(),
+        }
+    }
+    /// Put an interactive section index beside a list, column, or section.
+    /// Each pair is a localized marker and a zero-based **absolute** row
+    /// index. For a column of sections the number selects a section. A lazy
+    /// list requests the new range even when the target is not mounted.
+    ///
+    /// ```
+    /// use sloy::prelude::*;
+    /// let people: View<()> = View::list(["Ada", "Alex", "Bo"].map(View::text))
+    ///     .section_index("Names", [("A", 0), ("B", 2)]);
+    /// ```
+    #[cfg(feature = "extended-ui")]
+    pub fn section_index(
+        self,
+        label: impl Into<String>,
+        entries: impl IntoIterator<Item = (impl Into<String>, usize)>,
+    ) -> Self {
+        Self::IndexedList {
+            label: label.into(),
+            entries: entries
+                .into_iter()
+                .map(|(text, row)| (text.into(), row))
+                .collect(),
+            body: Box::new(self),
         }
     }
     /// Only visible rows and a small overscan are mounted. Pass a fixed

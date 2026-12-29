@@ -195,6 +195,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Sidebar Row', 'SidebarRow::new'],
     ['Figma.Sidebar', 'Page::sidebar_style'],
     ['Figma.Section Header', 'View::sidebar_section'],
+    ['Figma.Index Bar', 'View::section_index'],
     ['Figma.Row', 'View::info_row'],
     ['Figma.Header', 'FormSection::header_action'],
     ['Grouped Table Footer', 'FormSection::footer'],

@@ -642,6 +642,8 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                     self.child(child);
                 }
             }
+            #[cfg(feature = "extended-ui")]
+            IndexedList { body, .. } => self.child(body),
             Column { children }
             | Row { children }
             | Card { children }

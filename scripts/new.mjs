@@ -41,6 +41,8 @@ export const uiFiles = [
   'form-field.d.ts',
   'list-row.js',
   'list-row.d.ts',
+  'section-index.js',
+  'section-index.d.ts',
   'actions.js',
   'actions.d.ts',
   'actions.css',

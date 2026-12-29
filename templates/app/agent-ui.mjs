@@ -359,6 +359,11 @@ const entries = {
     'Input',
   ],
   picker: ['View::picker(' + options + ')', 'DropdownButton|DropdownMenu|выпадающий список|выбор', 'Input'],
+  section_index: [
+    'View::list([View::button("Анна", "anna".into()), View::button("Борис", "boris".into())]).section_index("Имена", [("А", 0), ("Б", 1)])',
+    'IndexBar|алфавитный указатель|индекс разделов',
+    'Action',
+  ],
   page_control: [
     'View::page_control("Слайды", 0, 6, "slide".into())',
     'UIPageControl|Page Control|индикатор страниц|точки страниц',
@@ -790,6 +795,7 @@ const interactions = {
   color_picker: 'app.set_color("Цвет", 0xaf52de)?;',
   color_well: 'app.set_color("Оттенок", 0x0088ff)?;',
   page_control: 'app.set_slider("Слайды", 2)?;',
+  section_index: 'app.tap("Борис")?;',
   segmented: 'app.choose("Период", "week")?;',
   radio_group: 'app.choose("Доставка", "courier")?;',
   icon_button: 'app.tap("Поделиться")?;',
@@ -860,6 +866,7 @@ const apple = {
   progress: ['UIProgressView', 'Progress Bar - Determinate Linear'],
   activity_indicator: ['UIActivityIndicatorView', 'Progress Bar - Indeterminate Circular ("Spinner")'],
   page_control: ['UIPageControl', 'Page Control'],
+  section_index: [null, 'Index Bar'],
   section: [null, 'Section Title'],
   'FormSection::header_action': [null, 'Header'],
   'FormSection::footer': [null, 'Grouped Table Footer'],

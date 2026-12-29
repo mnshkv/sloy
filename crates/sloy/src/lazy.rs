@@ -140,6 +140,19 @@ impl<M> View<M> {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+    #[cfg(feature = "extended-ui")]
+    #[test]
+    fn section_index_uses_absolute_addresses_across_message_mapping() {
+        let list = View::lazy_list("", 52, 10_000, ListRange::default(), 1, |i| {
+            View::button(i.to_string(), 2)
+        })
+        .section_index("Names", [("A", 0), ("Z", 9750)]);
+        let wire = to_value(list.map(|n| n + 3)).unwrap();
+        assert_eq!(wire["kind"], "indexedList");
+        assert_eq!(wire["entries"], json!([["A", 0], ["Z", 9750]]));
+        assert_eq!(wire["body"]["on"], 4);
+        assert_eq!(wire["body"]["children"][0]["on"], 5);
+    }
     #[test]
     fn declared_indices_match_the_actual_rows_including_focus() {
         for (count, start, end, focus) in [

@@ -152,6 +152,16 @@ impl<M> View<M> {
             List { children } => List {
                 children: children_of(children, f),
             },
+            #[cfg(feature = "extended-ui")]
+            IndexedList {
+                label,
+                entries,
+                body,
+            } => IndexedList {
+                label,
+                entries,
+                body: Box::new(body.map_with(f)),
+            },
             Section { title, children } => Section {
                 title,
                 children: children_of(children, f),

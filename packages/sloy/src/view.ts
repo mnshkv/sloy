@@ -2,6 +2,7 @@ import type { IconAssets } from './symbol.js'
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
+import { bindSectionIndex, type SectionIndex } from './section-index.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
 import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
@@ -116,6 +117,7 @@ type ExtendedView<M> =
   | Control<M>
   | ListRow<M>
   | SidebarRow<M>
+  | ({ kind: 'indexedList'; body: View<M> } & SectionIndex)
   | ContentButton<M>
   | FormField<M>
   | { kind: 'bottomToolbar'; label: string; leading?: View<M>[]; center?: View<M>[]; trailing?: View<M>[] }
@@ -172,6 +174,8 @@ type ViewHost<M> = {
   extensions?: Extensions
   images?: ImageAssets
   windowed?: WindowHost<M>
+  jump?: (cells: HTMLElement, index: number) => void
+  indexes?: Map<HTMLElement, () => void>
   /** The closest vertical Scroll in the current patch traversal. */
   scrollRoot?: HTMLElement
   options?: ViewOptions
@@ -192,6 +196,7 @@ type Mounted<M> = {
   text?: string
   section?: ReturnType<typeof bindSection<M>>
   sidebar?: ReturnType<typeof bindSidebarRow<M>>
+  indexBar?: ReturnType<typeof bindSectionIndex>
   selected?: boolean
   on?: M
   submit?: M | null
@@ -289,6 +294,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return h('div', { class: 'sl-actions', role: 'group' })
     case 'sidebarRow':
       return h('div', 'sl-sidebar-row')
+    case 'indexedList':
+      return h('div', 'sl-indexed')
     case 'actionRow':
     case 'checkRow':
     case 'switchRow':
@@ -1098,6 +1105,22 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       group.update(view, !!node.children![0].disabled)
       break
     }
+    case 'indexedList': {
+      if (!node.indexBar) {
+        node.indexBar = bindSectionIndex(el, (cells, index) => host.jump?.(cells, index))
+        ;(host.indexes ??= new Map()).set(el, node.indexBar.dispose)
+      }
+      const bar = node.indexBar
+      bar.update(view, !!node.disabled)
+      const outer = host.scrollRoot
+      host.scrollRoot = bar.scroll
+      try {
+        patchChildren(bar.scroll, node, [view.body], sink, host)
+      } finally {
+        host.scrollRoot = outer
+      }
+      break
+    }
     case 'sidebarRow': {
       const update = (node.sidebar ??= bindSidebarRow<M>(el, sink))
       update(view, !!node.disabled, host.options?.icons)
@@ -1331,6 +1354,7 @@ export function createViewHost<M>(
     extensions,
     images: options.images,
     windowed,
+    jump: (cells, index) => lists?.get(cells)?.scrollToRow(index),
     options,
   }
   return {
@@ -1346,6 +1370,12 @@ export function createViewHost<M>(
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
       extensions?.cancelReveals()
       host.editors?.prune(target)
+      if (host.indexes)
+        for (const [el, stop] of host.indexes)
+          if (!target.contains(el)) {
+            stop()
+            host.indexes.delete(el)
+          }
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
         for (const [cells, list] of lists) {
@@ -1367,6 +1397,8 @@ export function createViewHost<M>(
     dispose() {
       host.editors?.prune()
       host.editors = undefined
+      if (host.indexes) for (const stop of host.indexes.values()) stop()
+      host.indexes = undefined
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
       if (root) extensions?.cancelReveals(root.el)
