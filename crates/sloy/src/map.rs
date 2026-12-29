@@ -140,6 +140,14 @@ impl<M> View<M> {
                 title,
                 children: children_of(children, f),
             },
+            #[cfg(feature = "extended-ui")]
+            FormSection(group) => FormSection(Box::new(crate::FormSection {
+                title: group.title,
+                header_action: group.header_action.map(|(label, on)| (label, f(on))),
+                footer: group.footer,
+                row_height: group.row_height,
+                children: children_of(group.children, f),
+            })),
             LazyList {
                 title,
                 #[cfg(feature = "extended-ui")]

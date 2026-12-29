@@ -217,6 +217,10 @@ pub enum View<M> {
         title: String,
         children: Vec<Self>,
     },
+    // An older host still presents a complete, usable section.
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "section")]
+    FormSection(Box<crate::FormSection<M>>),
     Heading {
         text: String,
     },

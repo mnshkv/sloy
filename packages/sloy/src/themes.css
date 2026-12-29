@@ -56,6 +56,22 @@
   }
   /* Row / Regular and Tall. Explicitly sized virtual rows still
      take their height from the list's positioning contract. */
+  .sl-section-header h2 {
+    font-size: 1.25rem;
+    font-weight: 590;
+    line-height: 1.5625rem;
+    letter-spacing: -0.45px;
+    padding-block: 10px;
+  }
+  .sl-section-header button {
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+  .sl-section-footer {
+    letter-spacing: -0.08px;
+  }
   .sl-list-row {
     min-height: max(52px, var(--sl-control-height));
     font-size: 1.0625rem;

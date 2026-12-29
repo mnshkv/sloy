@@ -497,3 +497,89 @@ test('color picker uses the two asset diameters without changing the native fiel
   await page.locator('input[type=text]').fill('#FF61CA')
   expect(await model.evaluate(s => s.events())).toEqual([{ input: ['tint', '#ff61ca'] }])
 })
+
+test('Header and Grouped Table Footer keep their own actions, measurements and identity outside row indexes', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const main = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    main.style.height = '420px'
+    main.style.overflow = 'auto'
+    const view = createView<string>(main, e => events.push(e), { scrollRoot: main })
+    const render = (mode: 'plain' | 'rich' | 'disabled' | 'changed' | 'wideText' | 'virtual') => {
+      const rich = mode !== 'plain',
+        long = mode === 'wideText',
+        windowed = mode === 'virtual'
+      view.update({
+        kind: 'styled',
+        style: { disabled: mode === 'disabled' },
+        body: {
+          kind: 'section',
+          title: long ? 'A'.repeat(160) : 'Header',
+          headerAction: rich
+            ? [
+                long ? 'Очень длинный текст действия '.repeat(4) : 'Action',
+                mode === 'changed' ? 'updated' : 'header',
+              ]
+            : undefined,
+          footer: rich ? (long ? 'Long'.repeat(60) : 'Footer text') : undefined,
+          rowHeight: windowed ? 52 : undefined,
+          children: windowed
+            ? Array.from({ length: 500 }, (_, i) => ({
+                kind: 'keyed' as const,
+                key: String(i),
+                body: { kind: 'button' as const, text: 'Item ' + i, on: String(i) },
+              }))
+            : [{ kind: 'field', label: 'Title', value: 'Editing', on: 'text' }],
+        },
+      })
+    }
+    render('plain')
+    return { render, events: () => events }
+  }, './index.js')
+  const field = page.getByRole('textbox')
+  await field.focus()
+  const input = await field.evaluateHandle((el: HTMLInputElement) => {
+    el.setSelectionRange(1, 4)
+    return el
+  })
+  await model.evaluate(m => m.render('rich'))
+  const heading = page.getByRole('heading', { name: 'Header', exact: true })
+  const action = page.getByRole('button', { name: 'Action' })
+  await expect(heading).toHaveCSS('font-size', '20px')
+  await expect(heading).toHaveCSS('height', '45px')
+  await expect(action).toHaveCSS('height', '44px')
+  await expect(action).toHaveCSS('font-size', '15px')
+  await expect(page.getByText('Footer text')).toHaveCSS('height', '32px')
+  await model.evaluate(m => m.render('plain'))
+  await expect(action).toHaveCount(0)
+  await expect(heading).toHaveCSS('height', '39px')
+  expect(
+    await input.evaluate(el => [el === document.activeElement, el.selectionStart, el.selectionEnd]),
+  ).toEqual([true, 1, 4])
+  await model.evaluate(m => m.render('disabled'))
+  await expect(action).toBeDisabled()
+  await expect(field).toBeDisabled()
+  await model.evaluate(m => m.render('changed'))
+  await action.tap()
+  expect(await model.evaluate(m => m.events())).toEqual([{ action: 'updated' }])
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  expect((await action.boundingBox())!.x).toBeLessThan((await heading.boundingBox())!.x)
+  await page.setViewportSize({ width: 320, height: 580 })
+  await model.evaluate(m => m.render('wideText'))
+  expect(await page.locator('section').evaluate(n => n.scrollWidth === n.clientWidth)).toBe(true)
+  await model.evaluate(m => m.render('virtual'))
+  const mounted = page.getByRole('listitem')
+  await expect(mounted.first()).toHaveAttribute('aria-posinset', '1')
+  await expect(mounted.first()).toHaveAttribute('aria-setsize', '500')
+  expect(await mounted.count()).toBeLessThan(500)
+  await action.tap()
+  await page.getByRole('button', { name: 'Item 0', exact: true }).tap()
+  expect(await model.evaluate(m => m.events())).toEqual([
+    { action: 'updated' },
+    { action: 'header' },
+    { action: '0' },
+  ])
+})

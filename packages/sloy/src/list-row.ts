@@ -1,6 +1,45 @@
 import { h, keyId } from './dom.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
-import type { View } from './view.js'
+import type { UiEvent, View } from './view.js'
+
+/** Only extended groups need this binding. The body is never reparented:
+ * its virtual window, input selection and native scroll owner must survive. */
+export function bindSection<M>(el: HTMLElement, sink: (event: UiEvent<M>) => void) {
+  const heading = el.firstElementChild!
+  const body = el.lastElementChild as HTMLElement
+  let action: readonly [string, M] | undefined
+  const button = h('button', {
+    type: 'button',
+    onclick: () => {
+      if (action && !button.disabled && button.isConnected) sink({ action: action[1] })
+    },
+  })
+  const header = h('header', 'sl-section-header', button)
+  const footer = h('p', 'sl-section-footer')
+  return (
+    view: { title: string; headerAction?: readonly [string, M]; footer?: string },
+    disabled: boolean,
+  ) => {
+    if (heading.textContent !== view.title) heading.textContent = view.title
+    action = view.headerAction
+    if (action) {
+      if (button.textContent !== action[0]) button.textContent = action[0]
+      if (button.disabled !== disabled) button.disabled = disabled
+      if (!header.parentNode) {
+        header.prepend(heading)
+        el.prepend(header)
+      }
+    } else if (header.parentNode) {
+      el.prepend(heading)
+      header.remove()
+    }
+    if (view.footer) {
+      if (footer.textContent !== view.footer) footer.textContent = view.footer
+      if (!footer.parentNode) el.append(footer)
+    } else if (footer.parentNode) footer.remove()
+    return body
+  }
+}
 
 export type ControlLabel<M> = {
   label: string

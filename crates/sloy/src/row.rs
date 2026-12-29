@@ -3,6 +3,61 @@
 use crate::{Symbol, View};
 use serde::Serialize;
 
+/// A group of rows with a separate header action and supporting text.
+/// Neither the header nor the footer becomes a row in the scrolling window.
+/// For a title alone use `View::section`.
+///
+/// ```
+/// use sloy::prelude::*;
+/// let group: View<_> = FormSection::new("Albums", [
+///     View::navigation_row("Favorites", "favorites"),
+/// ]).header_action("Edit", "edit").footer("Stored on this device").into();
+/// ```
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormSection<M> {
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_action: Option<(String, M)>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub footer: String,
+    #[serde(flatten)]
+    pub row_height: Option<crate::RowHeight>,
+    pub children: Vec<View<M>>,
+}
+
+impl<M> FormSection<M> {
+    pub fn new(title: impl Into<String>, rows: impl IntoIterator<Item = View<M>>) -> Self {
+        Self {
+            title: title.into(),
+            header_action: None,
+            footer: String::new(),
+            row_height: None,
+            children: rows.into_iter().collect(),
+        }
+    }
+    /// Place a distinct button beside the heading, outside its accessible name.
+    pub fn header_action(mut self, label: impl Into<String>, on: M) -> Self {
+        self.header_action = Some((label.into(), on));
+        self
+    }
+    pub fn footer(mut self, text: impl Into<String>) -> Self {
+        self.footer = text.into();
+        self
+    }
+    /// Mount only the visible rows and a small overscan, as in `View::windowed_list`.
+    pub fn row_height(mut self, height: impl Into<crate::RowHeight>) -> Self {
+        self.row_height = Some(height.into());
+        self
+    }
+}
+
+impl<M> From<FormSection<M>> for View<M> {
+    fn from(section: FormSection<M>) -> Self {
+        Self::FormSection(Box::new(section))
+    }
+}
+
 /// Visual content for one native control. The three slots are decorative:
 /// use the accessible label to describe the item once, including relevant
 /// state such as unread counts. Put independent actions outside the slots.
@@ -161,6 +216,27 @@ mod tests {
     use super::*;
     use crate::Icon;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn form_section_maps_its_header_and_rows_without_changing_window_indexes() {
+        let plain: View<()> = FormSection::new("A", []).into();
+        assert_eq!(
+            to_value(plain).unwrap(),
+            to_value(View::<()>::section("A", [])).unwrap()
+        );
+        let group: View<i32> = FormSection::new("Albums", [View::button("Open", 2).key("id")])
+            .header_action("Edit", 1)
+            .footer("On this device")
+            .row_height(crate::RowHeight::estimated(52))
+            .into();
+        let wire = to_value(group.map(|id| id + 10)).unwrap();
+        assert_eq!(wire["kind"], "section");
+        assert_eq!(wire["headerAction"], json!(["Edit", 11]));
+        assert_eq!(wire["footer"], "On this device");
+        assert_eq!(wire["rowHeight"], 52);
+        assert_eq!(wire["measureRows"], true);
+        assert_eq!(wire["children"][0]["body"]["on"], 12);
+    }
 
     #[test]
     fn composed_labels_have_one_action_and_directional_slots() {

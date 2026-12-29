@@ -79,9 +79,10 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, Glass, GrowingEditor,
-        ListAnchor, Mark, MenuPanel, MultiSelection, PastedFile, RadioOption, RowLabel, Shortcut,
-        SubmitLabel, SwipeEdge, TabBar, TextCapitalization, TextReplacement, TextRun,
+        ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, FormSection, Glass,
+        GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection, PastedFile, RadioOption,
+        RowLabel, Shortcut, SubmitLabel, SwipeEdge, TabBar, TextCapitalization, TextReplacement,
+        TextRun,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle,
@@ -212,7 +213,7 @@ pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use multi_selection::{CheckState, MultiSelection};
 pub use retained::Retained;
 #[cfg(feature = "extended-ui")]
-pub use row::{ControlLabel, RowLabel};
+pub use row::{ControlLabel, FormSection, RowLabel};
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle};

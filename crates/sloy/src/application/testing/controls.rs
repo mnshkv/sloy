@@ -606,6 +606,15 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 }
             }
             ZStack { children, .. } if children.len() == 1 => self.view(&children[0]),
+            #[cfg(feature = "extended-ui")]
+            FormSection(group) => {
+                if let Some((label, on)) = &group.header_action {
+                    self.tap(label, on);
+                }
+                for child in &group.children {
+                    self.child(child);
+                }
+            }
             Column { children }
             | Row { children }
             | Card { children }

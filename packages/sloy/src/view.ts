@@ -11,6 +11,7 @@ import { glassElement, patchGlass, type Glass } from './glass.js'
 import { bindRichText, richElement, type RichText } from './rich-text.js'
 import { clearOnEscape, formFieldElement, patchFormField, syncClear, type FormField } from './form-field.js'
 import {
+  bindSection,
   listRowElement,
   patchListRow,
   type ListRow,
@@ -86,6 +87,8 @@ type Primitive<M, P extends Profile = 'full'> =
   | {
       kind: 'section'
       title: string
+      headerAction?: P extends 'full' ? readonly [string, M] : never
+      footer?: P extends 'full' ? string : never
       rowHeight?: number
       measureRows?: boolean
       children: Array<ChildView<M, P>>
@@ -141,12 +144,13 @@ type WindowHost<M> = (
 // Only the complete renderer owns these imports. Keep this object out of
 // default parameters so the standalone page entry can drop it entirely.
 const extendedControls = {
+  bindSection,
   create: createExtended,
   bind: bindExtended,
   patch: patchExtended,
   cancelReveals,
 }
-type Extensions = typeof extendedControls
+type Extensions = Omit<typeof extendedControls, 'bindSection'> & { bindSection?: typeof bindSection }
 type ViewHost<M> = {
   extensions?: Extensions
   images?: ImageAssets
@@ -169,6 +173,7 @@ type Mounted<M> = {
   children?: Mounted<M>[]
   slots?: Partial<Record<(typeof slots)[number], Mounted<M>>>
   text?: string
+  section?: ReturnType<typeof bindSection<M>>
   selected?: boolean
   on?: M
   submit?: M | null
@@ -789,9 +794,17 @@ function patch<M>(
       if (view.kind === 'adaptiveStack') patchBreakpoint(el, view.breakpoint)
       if (view.kind === 'zStack') patchAnchor(el, view.anchor)
       const section = view.kind === 'section'
-      if (section && node.text !== (view.title ?? ''))
-        el.firstElementChild!.textContent = node.text = view.title ?? ''
-      const parent = section ? (el.lastElementChild as HTMLElement) : el
+      let parent = el
+      if (section) {
+        if ((view.headerAction || view.footer) && !node.section)
+          node.section = host.extensions?.bindSection?.(el, sink)
+        if (node.section) parent = node.section(view, disabled)
+        else {
+          if (node.text !== (view.title ?? ''))
+            el.firstElementChild!.textContent = node.text = view.title ?? ''
+          parent = el.lastElementChild as HTMLElement
+        }
+      }
       if (section && host.windowed && view.rowHeight !== undefined)
         host.windowed(parent, view.children, view.rowHeight, disabled, view.measureRows)
       else
