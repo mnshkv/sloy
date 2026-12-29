@@ -73,18 +73,33 @@ async function exercise(engine) {
         // Publish a complete build, never a live workspace or a partially copied file tree.
         const next = root + '-next'
         cpSync(join(temp, stage), next, { recursive: true })
+        const deployed = JSON.parse(readFileSync(join(next, 'release.json'), 'utf8')).hash
+        const sameWorker = readFileSync(join(next, 'sw.js')).equals(readFileSync(join(root, 'sw.js')))
+        assert.equal(sameWorker, deployed === previous)
         renameSync(root, root + '-' + stage)
         renameSync(next, root)
         await page.evaluate(async () => {
           await (await navigator.serviceWorker.ready).update()
         })
         const accept = page.getByRole('button', { name: 'Обновить', exact: true })
-        await accept.waitFor()
-        assert.equal(await buildId(), previous)
-        await check(text, enabled)
-        await Promise.all([page.waitForEvent('load'), accept.click()])
+        if (sameWorker) {
+          // Updating only the agent can leave the production bundle identical.
+          // No update must be offered for an already active build.
+          assert(
+            !(await page.evaluate(async () => {
+              const registration = await navigator.serviceWorker.ready
+              return !!(registration.installing || registration.waiting)
+            })),
+          )
+          assert.equal(await accept.count(), 0)
+        } else {
+          await accept.waitFor()
+          assert.equal(await buildId(), previous)
+          await check(text, enabled)
+          await Promise.all([page.waitForEvent('load'), accept.click()])
+        }
         const current = await buildId()
-        assert.notEqual(current, previous)
+        assert.equal(current, deployed)
         if (stage === 'rollback') assert.equal(current, initial)
         await check(text, enabled)
         await page.context().setOffline(true)
@@ -98,7 +113,12 @@ async function exercise(engine) {
           await check('Анна', false)
         }
         await page.context().setOffline(false)
-        console.log(engine.name(), stage, 'persisted across activation and offline restart')
+        console.log(
+          engine.name(),
+          stage,
+          sameWorker ? 'unchanged build' : 'activated update',
+          'persisted offline',
+        )
       }
       assert.deepEqual(errors, [])
     } finally {

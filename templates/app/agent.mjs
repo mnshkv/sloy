@@ -126,6 +126,8 @@ function projectContext(directory, config, sdk) {
       'ActionItem, свайпы, контекстное меню, сочетания клавиш и тест через Target::action_in.',
     'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
     'docs/selection.md': 'MultiSelection, check_row, выбор при фильтрации и групповые действия.',
+    'docs/reactivity.md':
+      'TRACK_VIEW, Application::region, State и View::select для обновления экрана по частям.',
     'docs/glass.md': 'Жидкое стекло, градиент, настройка шейдеров и проверка действий.',
     'docs/conversation.md': 'История по ключам, ввод над клавиатурой и меню записи с реакциями.',
     'src/tests.rs': 'Сценарии модели.',
@@ -187,6 +189,11 @@ function projectContext(directory, config, sdk) {
     },
     guidance: [
       launchModes[target],
+      ...(template === 'conversation'
+        ? [
+            'В исходном шаблоне переписки сообщения и черновики живут в памяти. Для сохранения после перезапуска подключите записи из docs/records.md и проверьте восстановление.',
+          ]
+        : []),
       'Сохраните ключ в main.ts и схему данных при обновлении.',
       'Код приложения размещайте в src/. Согласованную пару vendor/sloy и vendor/ui обновляйте вместе.',
     ],
@@ -226,7 +233,16 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       throw failure('NOT_SLOY_PROJECT', 'Запустите команду из каталога приложения Sloy.')
     const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
     let result = { schemaVersion: 1, ok: true, command, version: context.version, scope: context.scope }
-    if (command === 'context') result = { ...result, ...context }
+    if (command === 'context') {
+      result = { ...result, ...context }
+      if (!config && sdk.upgradeVersions) {
+        const releases = sdk.upgradeVersions()
+        result.upgrade = {
+          from: releases.filter(v => v !== sdk.version),
+          sameVersion: releases.includes(sdk.version),
+        }
+      }
+    }
     if (command === 'api' || command === 'ui') {
       const query = positionals[1]?.trim() ?? ''
       const profile = values.profile ?? context.project?.profile ?? 'full'
@@ -355,6 +371,14 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           result.example = 'docs/glass.md'
         if (!total) result.hint = 'Уточните имя, проверьте профиль и исходники в ' + base + '.'
       }
+      if (
+        profile === 'full' &&
+        context.files?.['docs/reactivity.md'] &&
+        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region)$|Context::invalidate_view$)/.test(
+          result.items?.[0]?.symbol,
+        )
+      )
+        result.example = 'docs/reactivity.md'
     }
     if (projectCheck) {
       const testFilter = command === 'test' ? (positionals[1]?.trim() ?? '') : undefined

@@ -90,7 +90,6 @@ struct History {
     next: i64,
     sent: BTreeMap<i64, String>,
     reactions: BTreeMap<i64, Reaction>,
-    saved: BTreeSet<i64>,
 }
 
 impl History {
@@ -101,7 +100,6 @@ impl History {
             next: count + 1,
             sent: BTreeMap::new(),
             reactions: BTreeMap::new(),
-            saved: BTreeSet::new(),
         }
     }
     fn index(&self, id: i64) -> Option<usize> {
@@ -148,14 +146,16 @@ impl History {
 struct Conversation {
     history: State<History>,
     range: State<ListRange>,
-    draft: Draft,
+    draft: State<Draft>,
+    bookmarks: State<BTreeSet<i64>>,
 }
 impl Conversation {
     fn new(count: i64) -> Self {
         Self {
             history: State::new(History::new(count)),
             range: State::default(),
-            draft: Draft::default(),
+            draft: State::default(),
+            bookmarks: State::default(),
         }
     }
 }
@@ -163,26 +163,26 @@ impl Conversation {
 pub struct Model {
     studio: Conversation,
     trip: Conversation,
-    room: Room,
-    column: Column,
-    thread: Option<i64>,
-    saved: bool,
+    room: State<Room>,
+    column: State<Column>,
+    thread: State<Option<i64>>,
+    saved: State<bool>,
 }
 impl Default for Model {
     fn default() -> Self {
         Self {
             studio: Conversation::new(10_000),
             trip: Conversation::new(75),
-            room: Room::Studio,
-            column: Column::Detail,
-            thread: None,
-            saved: false,
+            room: State::new(Room::Studio),
+            column: State::new(Column::Detail),
+            thread: State::new(None),
+            saved: State::new(false),
         }
     }
 }
 impl Model {
     fn current(&self) -> &Conversation {
-        match self.room {
+        match self.room.get() {
             Room::Studio => &self.studio,
             Room::Trip => &self.trip,
         }
@@ -198,26 +198,33 @@ impl Model {
 impl Application for Model {
     type Action = Action;
     type Record = ();
+    const TRACK_VIEW: bool = true;
 
     fn update(&mut self, event: UiEvent<Action>, _: &mut Context<Self>) -> AppResult {
         use Action::*;
         use UiEvent::{Action as Tap, Input};
-        let room = self.room;
+        let room = *self.room.get();
         match event {
-            Tap(Inbox) => self.saved = false,
-            Tap(Saved) => self.saved = true,
-            Tap(Select(next)) => {
-                self.room = next;
-                self.thread = None;
-                self.column = Column::Detail;
+            Tap(Inbox) => {
+                self.saved.set(false);
             }
-            Tap(Back) if self.thread.is_some() => self.thread = None,
+            Tap(Saved) => {
+                self.saved.set(true);
+            }
+            Tap(Select(next)) => {
+                self.room.set(next);
+                self.thread.set(None);
+                self.column.set(Column::Detail);
+            }
+            Tap(Back) if self.thread.get().is_some() => {
+                self.thread.set(None);
+            }
             Tap(Back) => {
-                self.column = match self.column {
+                self.column.set(match self.column.get() {
                     Column::Detail => Column::Content,
                     Column::Content => Column::Sidebar,
                     Column::Sidebar => Column::Content,
-                };
+                });
             }
             Input(Window(channel), value) => {
                 let conversation = self.get_mut(channel);
@@ -229,35 +236,43 @@ impl Application for Model {
             }
             Tap(Sync) => self.get_mut(room).history.update(History::sync),
             Tap(Incoming) => self.get_mut(room).history.update(|h| h.append(None)),
-            Input(Draft, value) => self.get_mut(room).draft.text = value,
-            Tap(Attach) => self.get_mut(room).draft.attachment = Some("Образец.txt".into()),
-            Tap(ClearAttachment) => self.get_mut(room).draft.attachment = None,
+            Input(Draft, value) if self.current().draft.get().text != value => {
+                self.get_mut(room).draft.update(|d| d.text = value)
+            }
+            Tap(Attach) => self
+                .get_mut(room)
+                .draft
+                .update(|d| d.attachment = Some("Образец.txt".into())),
+            Tap(ClearAttachment) => self.get_mut(room).draft.update(|d| d.attachment = None),
             Input(Paste, payload) => {
                 let files = PastedFile::parse(&payload)?;
                 // Keep only the name in this local example. An app can consume
                 // the temporary URL here, before the next paste or unmount.
-                self.get_mut(room).draft.attachment =
-                    files.into_iter().next().map(|file| file.name);
+                self.get_mut(room)
+                    .draft
+                    .update(|d| d.attachment = files.into_iter().next().map(|file| file.name));
             }
-            Tap(Send) if !self.current().draft.empty() => {
+            Tap(Send) if !self.current().draft.get().empty() => {
                 let conv = self.get_mut(room);
-                let text = conv.draft.take_message();
+                let text = conv.draft.update(|d| d.take_message());
                 conv.history.update(|h| h.append(Some(text)));
             }
-            Tap(ClearQuote) => self.get_mut(room).draft.quote = None,
+            Tap(ClearQuote) => self.get_mut(room).draft.update(|d| d.quote = None),
             Tap(Quote(id)) if self.current().history.get().index(id).is_some() => {
-                self.get_mut(room).draft.quote = Some(id);
+                self.get_mut(room).draft.update(|d| d.quote = Some(id));
             }
             Tap(Discuss(id)) if self.current().history.get().index(id).is_some() => {
-                self.thread = Some(id);
-                self.saved = false;
-                self.column = Column::Detail;
+                self.thread.set(Some(id));
+                self.saved.set(false);
+                self.column.set(Column::Detail);
             }
-            Tap(Bookmark(id)) => self.get_mut(room).history.update(|h| {
-                if h.index(id).is_some() && !h.saved.remove(&id) {
-                    h.saved.insert(id);
-                }
-            }),
+            Tap(Bookmark(id)) if self.current().history.get().index(id).is_some() => {
+                self.get_mut(room).bookmarks.update(|saved| {
+                    if !saved.remove(&id) {
+                        saved.insert(id);
+                    }
+                })
+            }
             Tap(Remove(id)) => {
                 let conv = self.get_mut(room);
                 conv.history.update(|h| {
@@ -266,13 +281,15 @@ impl Application for Model {
                     }
                     h.reactions.remove(&id);
                     h.sent.remove(&id);
-                    h.saved.remove(&id);
                 });
-                if conv.draft.quote == Some(id) {
-                    conv.draft.quote = None;
+                if conv.bookmarks.get().contains(&id) {
+                    conv.bookmarks.update(|saved| saved.remove(&id));
                 }
-                if self.thread == Some(id) {
-                    self.thread = None;
+                if conv.draft.get().quote == Some(id) {
+                    conv.draft.update(|d| d.quote = None);
+                }
+                if *self.thread.get() == Some(id) {
+                    self.thread.set(None);
                 }
             }
             Tap(React(id, reaction)) => self.get_mut(room).history.update(|h| {

@@ -138,14 +138,22 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
     throw invalid()
   const from = rollback ? version : installed
   const to = rollback ? base.version : version
-  // An unpacked development SDK can still share the published version.
-  // Only a verified released entry point opts into a same-version refresh.
+  const pristine = (path, bytes) => {
+    const allowed = base?.files[path]
+    return allowed ? !!bytes && allowed.includes(hash(bytes)) : bytes === null
+  }
+  // A development SDK can change just the agent, CSS or Rust. The published
+  // entry point is still required, but it need not be one of the changes.
+  // Check the whole old release below, including files already equal to local.
   const marker = 'vendor/ui/index.js'
   const entry = installed === version && base && !rollback ? read(root, marker) : null
   const refresh = !!(
     entry &&
-    !same(entry, current.get(marker)) &&
-    base.files[marker]?.includes(hash(entry))
+    pristine(marker, entry) &&
+    [...current].some(([path, latest]) => {
+      const bytes = read(root, path)
+      return !same(bytes, latest) && pristine(path, bytes)
+    })
   )
   if (!rollback && (installed !== version || refresh) && journal)
     throw failure(
@@ -158,8 +166,6 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
 
   for (const [path, latest] of current) {
     const bytes = read(root, path)
-    const allowed = base?.files[path]
-    const pristine = buf => (allowed ? !!buf && allowed.includes(hash(buf)) : buf === null)
     if (rollback) {
       // Untrusted journals cannot introduce paths or executable content.
       // Check every restored byte against the previous public release.
@@ -168,17 +174,17 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
           if (!same(bytes, latest)) preserved.push(path)
           continue
         }
-        if (!pristine(latest)) throw invalid()
+        if (!pristine(path, latest)) throw invalid()
         if (!same(bytes, latest)) conflicts.push(path)
         continue
       }
       const data = saved.files[path]
       if (data !== null && typeof data !== 'string') throw invalid()
       const prior = data === null ? null : Buffer.from(data, 'base64')
-      if (!pristine(prior)) throw invalid()
+      if (!pristine(path, prior)) throw invalid()
       if (!same(bytes, latest) && !same(bytes, prior)) conflicts.push(path)
       else add(path, bytes, prior)
-    } else if (installed === version && !refresh ? same(bytes, latest) : pristine(bytes)) {
+    } else if (installed === version && !refresh ? same(bytes, latest) : pristine(path, bytes)) {
       add(path, bytes, latest)
     } else if (guide(path)) {
       preserved.push(path)

@@ -3,7 +3,7 @@ use super::*;
 
 impl Model {
     pub(super) fn scene(&self, title: &str) -> Scene<Action> {
-        let count = self.current().history.get().saved.len();
+        let count = self.current().bookmarks.get().len();
         let mut saved = Tab::new("saved", "Избранное", Icon::Bookmark, Action::Saved);
         if count > 0 {
             saved = saved.indicator("Есть сохранённые записи");
@@ -18,7 +18,7 @@ impl Model {
             .gap(12)
             .padding(12)
             .blur(true);
-        if self.saved {
+        if *self.saved.get() {
             return Tabs::new("saved", tabs, self.bookmarks())
                 .bottom_bar(bar)
                 .into();
@@ -27,7 +27,7 @@ impl Model {
             sidebar: Page::new(title, View::button("Все разговоры", Action::Back)),
             content: self.rooms(),
             detail: self.detail(),
-            current: self.column,
+            current: *self.column.get(),
             show_sidebar: false,
             back: Action::Back,
             dismiss: Action::Back,
@@ -36,53 +36,68 @@ impl Model {
     }
 
     fn rooms(&self) -> Page<Action> {
-        let rows = [Room::Studio, Room::Trip].map(|room| {
+        Page::new("Разговоры", self.region("rooms", Self::room_rows).gap(4))
+    }
+
+    fn room_rows(&self) -> View<Action> {
+        View::column([Room::Studio, Room::Trip].map(|room| {
             let conv = match room {
                 Room::Studio => &self.studio,
                 Room::Trip => &self.trip,
             };
+            // Subsequent keystrokes don't change the draft indicator.
+            // Messages are immutable while their ids stay the same.
             let history = conv.history.get();
-            let avatar = View::icon(if room == Room::Studio {
-                Icon::Palette
-            } else {
-                Icon::Photo
-            })
-            .frame(40, 40)
-            .surface(Surface::Tint)
-            .corner_radius(20);
-            let subtitle = if !conv.draft.empty() {
-                "Черновик"
-            } else {
-                history
-                    .ids
-                    .last()
-                    .map_or("Нет сообщений", |&id| history.text(room, id))
-            };
-            let body = View::column([
-                View::text(room.title())
-                    .font_weight(FontWeight::Semibold)
-                    .line_limit(1),
-                caption(subtitle).line_limit(1),
-            ])
-            .gap(3);
-            View::content_row(
-                ControlLabel::new(room.title(), body)
-                    .leading(avatar.padding(Insets::new(0, 0, 0, 8)))
-                    .trailing(View::badge(history.ids.len()).padding(Insets::new(0, 8, 0, 0)))
-                    .selected(room == self.room),
-                Action::Select(room),
+            View::select(
+                room.id(),
+                || {
+                    let ids = &conv.history.get().ids;
+                    (
+                        ids.len(),
+                        ids.last().copied(),
+                        !conv.draft.get().empty(),
+                        *self.room.get() == room,
+                    )
+                },
+                |&(count, last, draft, selected)| {
+                    let avatar = View::icon(if room == Room::Studio {
+                        Icon::Palette
+                    } else {
+                        Icon::Photo
+                    })
+                    .frame(40, 40)
+                    .surface(Surface::Tint)
+                    .corner_radius(20);
+                    let subtitle = if draft {
+                        "Черновик"
+                    } else {
+                        last.map_or("Нет сообщений", |id| history.text(room, id))
+                    };
+                    let body = View::column([
+                        View::text(room.title())
+                            .font_weight(FontWeight::Semibold)
+                            .line_limit(1),
+                        caption(subtitle).line_limit(1),
+                    ])
+                    .gap(3);
+                    View::content_row(
+                        ControlLabel::new(room.title(), body)
+                            .leading(avatar.padding(Insets::new(0, 0, 0, 8)))
+                            .trailing(View::badge(count).padding(Insets::new(0, 8, 0, 0)))
+                            .selected(selected),
+                        Action::Select(room),
+                    )
+                    .min_height(60)
+                    .corner_radius(14)
+                },
             )
-            .min_height(60)
-            .corner_radius(14)
-            .key(room.id())
-        });
-        Page::new("Разговоры", View::column(rows).gap(4))
+        }))
     }
     fn detail(&self) -> Page<Action> {
-        let room = self.room;
+        let room = *self.room.get();
         let conversation = self.current();
         let back = ToolbarItem::new(Placement::Navigation, "Назад", Icon::Back, Action::Back);
-        if let Some(id) = self.thread {
+        if let Some(id) = *self.thread.get() {
             let text = conversation.history.get().text(room, id);
             return Page::new(
                 "Обсуждение",
@@ -94,43 +109,49 @@ impl Model {
             )
             .toolbar([back]);
         }
-        Page::new(room.title(), conversation.rows(room))
-            .inline_title()
-            .toolbar([
-                back.collapsed_only(),
-                ToolbarItem::new(
-                    Placement::Primary,
-                    "Обновить историю",
-                    Icon::Refresh,
-                    Action::Sync,
-                ),
-                ToolbarItem::new(
-                    Placement::Primary,
-                    "Входящее сообщение",
-                    Icon::Plus,
-                    Action::Incoming,
-                ),
-            ])
-            .bottom_bar(conversation.composer(room))
+        Page::new(
+            room.title(),
+            self.region(room.id(), move |app| app.current().rows(room)),
+        )
+        .inline_title()
+        .toolbar([
+            back.collapsed_only(),
+            ToolbarItem::new(
+                Placement::Primary,
+                "Обновить историю",
+                Icon::Refresh,
+                Action::Sync,
+            ),
+            ToolbarItem::new(
+                Placement::Primary,
+                "Входящее сообщение",
+                Icon::Plus,
+                Action::Incoming,
+            ),
+        ])
+        .bottom_bar(self.region(format!("composer-{}", room.id()), move |app| {
+            app.current().composer(room)
+        }))
     }
     fn bookmarks(&self) -> Page<Action> {
-        let room = self.room;
+        let room = *self.room.get();
         let history = self.current().history.get();
-        let content =
-            if history.saved.is_empty() {
-                View::empty_state(
-                    "Избранное",
-                    "Удерживайте запись в разговоре, чтобы добавить её сюда.",
-                    Icon::Bookmark,
-                    Some(("К разговору", Action::Inbox)),
-                )
-            } else {
-                View::list(
-                    history.saved.iter().rev().map(|&id| {
-                        View::button(history.text(room, id), Action::Discuss(id)).key(id)
-                    }),
-                )
-            };
+        let saved = self.current().bookmarks.get();
+        let content = if saved.is_empty() {
+            View::empty_state(
+                "Избранное",
+                "Удерживайте запись в разговоре, чтобы добавить её сюда.",
+                Icon::Bookmark,
+                Some(("К разговору", Action::Inbox)),
+            )
+        } else {
+            View::list(
+                saved
+                    .iter()
+                    .rev()
+                    .map(|&id| View::button(history.text(room, id), Action::Discuss(id)).key(id)),
+            )
+        };
         Page::new(format!("Избранное · {}", room.title()), content)
     }
 }
@@ -138,24 +159,38 @@ impl Model {
 impl Conversation {
     fn rows(&self, room: Room) -> View<Action> {
         // The draft is deliberately outside this component's dependencies.
-        View::component(room.id(), || {
-            let data = self.history.get();
-            View::anchored_list(
-                "",
-                ListAnchor::new(room.id()).follow_end(),
-                RowHeight::estimated(108),
-                data.ids.len(),
-                *self.range.get(),
-                Action::Window(room),
-                |index| data.row(room, data.ids[index]),
-            )
-            .list_style(ListStyle::Plain)
-        })
+        let data = self.history.get();
+        View::anchored_list(
+            "",
+            ListAnchor::new(room.id()).follow_end(),
+            RowHeight::estimated(108),
+            data.ids.len(),
+            *self.range.get(),
+            Action::Window(room),
+            |index| {
+                // Text and author are immutable for this message id.
+                // Only the reaction and the bookmark can change in place.
+                let id = data.ids[index];
+                View::select(
+                    id,
+                    || {
+                        let history = self.history.get();
+                        (
+                            history.reactions.get(&id).copied(),
+                            self.bookmarks.get().contains(&id),
+                        )
+                    },
+                    |&(reaction, saved)| data.row(room, id, reaction, saved),
+                )
+            },
+        )
+        .list_style(ListStyle::Plain)
     }
     fn composer(&self, room: Room) -> View<Action> {
         use Action::*;
+        let draft = self.draft.get();
         let mut children = Vec::new();
-        if let Some(id) = self.draft.quote {
+        if let Some(id) = draft.quote {
             children.push(
                 View::row([
                     caption(format!(
@@ -169,7 +204,7 @@ impl Conversation {
                 .key("quote"),
             )
         }
-        if let Some(name) = &self.draft.attachment {
+        if let Some(name) = &draft.attachment {
             children.push(
                 View::row([
                     View::label(name, Icon::Document).line_limit(1).weight(1),
@@ -178,7 +213,7 @@ impl Conversation {
                 .key("attachment"),
             )
         }
-        let editor: View<_> = GrowingEditor::new("Сообщение", &self.draft.text, Draft)
+        let editor: View<_> = GrowingEditor::new("Сообщение", &draft.text, Draft)
             .placeholder("Сообщение")
             .height(24, 128)
             .on_paste_files(Paste)
@@ -191,19 +226,19 @@ impl Conversation {
                 editor.weight(1).test_id("draft"),
                 View::icon_button("Отправить", Icon::Send, Send)
                     .button_style(ButtonStyle::Prominent)
-                    .disabled(self.draft.empty())
+                    .disabled(draft.empty())
                     .test_id("send"),
             ])
             .align(Align::Center)
             .gap(6)
             .key("composer"),
         );
-        View::column(children).gap(4).key(room.id())
+        View::column(children).gap(4)
     }
 }
 
 impl History {
-    fn row(&self, room: Room, id: i64) -> View<Action> {
+    fn row(&self, room: Room, id: i64, reaction: Option<Reaction>, saved: bool) -> View<Action> {
         use Action::*;
         let author = if self.sent.contains_key(&id) {
             "Вы"
@@ -213,7 +248,6 @@ impl History {
             "Миша"
         };
         let text = self.text(room, id);
-        let reaction = self.reactions.get(&id);
         let minutes = (id + 480).rem_euclid(1440);
         let status = || caption(format!("№{id} · {:02}:{:02}", minutes / 60, minutes % 60));
         let runs = [
@@ -227,7 +261,6 @@ impl History {
         if let Some(r) = reaction {
             content.push(View::flow([r.button(id), status().push_to_end()]).align(Align::Center))
         }
-        let saved = self.saved.contains(&id);
         let panel = MenuPanel::new()
             .preview(View::text(text).line_limit(3))
             .accessory(

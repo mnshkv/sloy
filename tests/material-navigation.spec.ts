@@ -136,18 +136,28 @@ test('long counts stay within the item and retain the full spoken value', async 
   const badge = tab.locator('.sl-tab-badge')
   for (const width of [412, 741, 1024, 600]) {
     await page.setViewportSize({ width, height: 800 })
+    // The viewport observer applies the new scene width on the next frame.
+    await expect(page.locator('html')).toHaveCSS('--sl-width', width + 'px')
     const scaled = width === 600
     if (scaled) await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
     for (const rtl of [false, true]) {
       await host.evaluate((m, data) => m.draw(data), { rtl, count: scaled ? 6 : 3, badge: '123456789' })
       await expect(badge).toHaveCSS('width', scaled ? '44px' : '34px')
       await expect(badge).toHaveCSS('overflow', 'hidden')
-      const bounds = (await tab.boundingBox())!
-      const count = (await badge.boundingBox())!
+      const { bounds, count, label } = await tab.evaluate(button => {
+        const rect = (element: Element) => {
+          const { x, width } = element.getBoundingClientRect()
+          return { x, width }
+        }
+        return {
+          bounds: rect(button),
+          count: rect(button.querySelector('.sl-tab-badge')!),
+          label: rect(button.querySelector('.sl-tab-label')!),
+        }
+      })
       expect(count.x).toBeGreaterThanOrEqual(bounds.x)
       expect(count.x + count.width).toBeLessThanOrEqual(bounds.x + bounds.width)
       if (width === 741 || scaled) {
-        const label = (await tab.locator('.sl-tab-label').boundingBox())!
         const gap = rtl ? count.x - label.x - label.width : label.x - count.x - count.width
         expect(gap).toBeCloseTo(0)
       }

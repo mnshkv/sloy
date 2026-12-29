@@ -236,10 +236,10 @@ impl<T: RecordState> RetainedApp for Stored<T> {
         retained: &Retained,
     ) -> Result<impl Serialize, String> {
         let changes = self.apply(event)?;
-        let unchanged = changes.preserve_scene && retained.scene;
+        let scene = retained.project_scene(changes.preserve_scene, || self.0.body_with(retained));
         Ok(StoredUpdate {
-            scene: (!unchanged).then(|| self.0.body_with(retained)),
-            unchanged,
+            unchanged: scene.is_none(),
+            scene,
             changes,
         })
     }

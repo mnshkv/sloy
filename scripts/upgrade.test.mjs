@@ -15,7 +15,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import test from 'node:test'
-import { createApp, version } from './new.mjs'
+import { createApp, targets, templates, themes, version } from './new.mjs'
+import { upgradeConfigurations } from './distribution.mjs'
 import { hash, runtimeFiles, releaseHistory } from './upgrade-files.mjs'
 import { upgradeProject } from './upgrade.mjs'
 
@@ -23,6 +24,32 @@ const previous = '0.2.0-alpha.5'
 const added = ['vendor/ui/actions.js', 'vendor/sloy/src/actions.rs', 'docs/actions.md']
 const cli = resolve('scripts/sloy.mjs')
 const read = (root, path) => readFileSync(join(root, path), 'utf8')
+
+test('upgrade coverage follows the SDK even for templates without their own ZIP', () => {
+  const configurations = [...upgradeConfigurations({ targets, templates, themes })]
+  const unique = new Set(configurations.map(opts => JSON.stringify(opts)))
+  assert.equal(configurations.length, unique.size)
+  for (const template of templates) {
+    for (const theme of themes) {
+      for (const target of targets) {
+        const matching = configurations.filter(
+          v => v.template === template && v.theme === theme && v.target === target,
+        )
+        const modes = matching.map(v => (v.compact ? 'compact' : v.shaders ? 'shaders' : 'default'))
+        assert.deepEqual(
+          modes,
+          ['minimal', 'stack'].includes(template)
+            ? ['default', 'shaders', 'compact']
+            : ['default', 'shaders'],
+        )
+        assert(!matching.some(v => v.compact && v.shaders))
+      }
+    }
+  }
+  const earlier = [...upgradeConfigurations({ targets, templates: ['app'], themes })]
+  assert(earlier.every(v => v.template === 'app'))
+})
+
 function tree(dir) {
   return Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -168,8 +195,8 @@ test('the release chain retains distinct trusted manifests and omits app-owned c
   const { root, update } = fixture(t)
   const releases = releaseHistory()
   assert.deepEqual(
-    releases.slice(0, 4).map(x => x.version),
-    [3, 4, 5, 6].map(n => '0.2.0-alpha.' + n),
+    releases.slice(0, 5).map(x => x.version),
+    [3, 4, 5, 6, 7].map(n => '0.2.0-alpha.' + n),
   )
   assert.equal(new Set(releases.map(x => x.files['vendor/sloy/Cargo.toml'][0])).size, releases.length)
   for (const { files } of releases) assert(!Object.hasOwn(files, 'vite.config.mjs'))
@@ -177,8 +204,8 @@ test('the release chain retains distinct trusted manifests and omits app-owned c
   const before = tree(root)
   const plan = upgradeProject(root, { dryRun: true })
   assert.deepEqual(
-    plan.migrationChain.slice(0, 4),
-    releases.slice(0, 4).map(x => x.version),
+    plan.migrationChain.slice(0, 5),
+    releases.slice(0, 5).map(x => x.version),
   )
   assert(plan.conflicts.includes('vendor/ui/index.js'))
   assert.deepEqual(tree(root), before)
@@ -205,6 +232,55 @@ test('a same-version SDK refresh requires a released entry, is reversible and ca
   assert.deepEqual(tree(root), before)
   update('vendor/ui/index.js', s => s + '// local')
   assert.deepEqual(run().conflicts, ['vendor/ui/index.js'])
+})
+
+test('same-version refresh verifies an agent-only change and rejects mixed or modified runtimes', t => {
+  const { root, file, update } = fixture(t)
+  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  const current = runtimeFiles(createApp, options)
+  update('agent.mjs', s => '// Previous agent\n' + s)
+  const files = Object.fromEntries(
+    [...current.keys()].map(path => [path, [hash(readFileSync(file(path)))]]),
+  )
+  const run = flags => upgradeProject(root, flags, { version, files })
+  appendFileSync(file('README.md'), 'personal notes')
+  const before = tree(root)
+  const preview = run({ dryRun: true })
+  assert.equal(preview.operation, 'refresh')
+  assert.deepEqual(preview.files, ['agent.mjs'])
+  assert.deepEqual(preview.preserved, ['README.md'])
+  assert.deepEqual(tree(root), before)
+  assert(run().applied)
+  assert.deepEqual(readFileSync(file('agent.mjs')), current.get('agent.mjs'))
+  assert.equal(run().operation, 'current')
+  assert(run({ rollback: true }).applied)
+  assert.deepEqual(tree(root), before)
+  // A partially copied local SDK cannot be the trusted source of a refresh.
+  files['vendor/ui/base.css'] = [hash('other CSS')]
+  assert.deepEqual(run().conflicts, ['vendor/ui/base.css'])
+  assert.deepEqual(tree(root), before)
+  appendFileSync(file('vendor/ui/index.js'), '// local edit')
+  const edited = tree(root)
+  assert.deepEqual(run().conflicts, ['agent.mjs', 'vendor/ui/index.js'])
+  assert.deepEqual(tree(root), edited)
+})
+
+test('preview lists generated screen and test changes without copying app contents into reports', t => {
+  const { parent } = fixture(t)
+  const root = createApp(join(parent, 'Chat'), { template: 'conversation', target: 'web' })
+  const local = 'a private draft'
+  for (const path of ['direct.css', 'src/screens.rs', 'src/tests.rs', 'src/extra.rs'])
+    appendFileSync(join(root, path), local)
+  const before = tree(root)
+  const plan = upgradeProject(root, { dryRun: true })
+  assert(plan.ok)
+  assert.deepEqual(plan.files, [])
+  assert.deepEqual(
+    plan.userDiffs.map(d => d.path),
+    ['direct.css', 'src/screens.rs', 'src/tests.rs'],
+  )
+  assert(!JSON.stringify(plan).includes(local))
+  assert.deepEqual(tree(root), before)
 })
 
 test('review does not follow an app symlink, read oversized files or execute local checks', t => {

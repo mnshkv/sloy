@@ -721,11 +721,14 @@ impl<M> View<M> {
                 name,
                 version,
                 body,
-            } => Retained {
-                name,
-                version,
-                body: body.map(|v| Box::new(v.map_with(f))),
-            },
+            } => {
+                crate::state::root::mapped(&name);
+                Retained {
+                    name,
+                    version,
+                    body: body.map(|v| Box::new(v.map_with(f))),
+                }
+            }
         }
     }
 }

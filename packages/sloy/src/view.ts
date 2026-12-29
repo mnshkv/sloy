@@ -837,7 +837,7 @@ function patch<M>(
   // Only retained boundaries can have an entry. Native edits remove it
   // from the map, so the hint alone never authorizes skipping a patch.
   // A change to inherited availability invalidates the entire child walk,
-  // including retained columns whose rows are otherwise identical.
+  // including retained containers whose children are otherwise identical.
   if (changed && node.wasRetained) applied.delete(el)
   const last = node.wasRetained ? applied.get(el) : undefined
   if (retained && last === view) return node
@@ -946,7 +946,13 @@ function patch<M>(
           view.children,
           sink,
           host,
-          retained && last?.kind === 'column' ? last.children : undefined,
+          retained &&
+            (last?.kind === 'column' ||
+              last?.kind === 'row' ||
+              last?.kind === 'card' ||
+              last?.kind === 'list')
+            ? last.children
+            : undefined,
         )
       break
     }

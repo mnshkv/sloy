@@ -167,7 +167,7 @@ export function scan(root, profile) {
       }
       const member = {
         impl: /^pub (?:const )?fn (\w+)/,
-        trait: /^(?:type|fn) (\w+)/,
+        trait: /^(?:type|fn|const) (\w+)/,
         mod: /^pub const (\w+):/,
         enum: /^([A-Z]\w*)(?:\(.*\)| \{.*\})?,$/,
       }[kind]?.exec(text)

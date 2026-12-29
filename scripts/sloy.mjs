@@ -158,7 +158,15 @@ function run() {
   const [command, ...args] = process.argv.slice(2)
   if (!command || ['-h', '--help', 'help'].includes(command)) return console.log(usage)
   if (['-v', '--version', 'version'].includes(command)) return console.log(version)
-  if (command === 'agent') return runAgent(args, { root, version, themes, npmCommand })
+  if (command === 'agent')
+    return runAgent(args, {
+      root,
+      version,
+      themes,
+      npmCommand,
+      upgradeVersions: () =>
+        JSON.parse(readFileSync(join(root, 'scripts/upgrade-releases.json'), 'utf8')).map(r => r.version),
+    })
   if (command === 'new') return create(args, 'app')
   if (command === 'upgrade') return import('./upgrade.mjs').then(({ upgrade }) => upgrade(args))
   if (command === 'add') return console.log(add(args))

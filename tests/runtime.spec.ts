@@ -1888,8 +1888,8 @@ test('failed child replacement does not detach the next keyed column from its co
   expect(output).toEqual({ rejected: true, text: 'C2D', actions: ['D'] })
 })
 
-for (const kind of ['column', 'lazyList'] as const)
-  test(`an immutable ${kind} row survives sibling changes but a rejected native edit is restored`, async ({
+for (const kind of ['column', 'lazyList', 'list', 'row', 'card'] as const)
+  test(`an immutable ${kind} child survives sibling changes but a rejected native edit is restored`, async ({
     page,
   }) => {
     const result = await page.evaluate(
@@ -1925,7 +1925,7 @@ for (const kind of ['column', 'lazyList'] as const)
             },
           ]
           const body =
-            kind === 'column'
+            kind !== 'lazyList'
               ? { kind, children }
               : { kind, title: '', rowHeight: 56, count: 2, start: 0, on: 'range', children }
           if (kind === 'lazyList') wireRows.add(children)

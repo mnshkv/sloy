@@ -14,7 +14,7 @@ const projectFiles = new Set([
   'index.html',
   'tsconfig.json',
   'theme.css',
-  'src/lib.rs',
+  'direct.css',
   'mock-host.ts',
   'public/manifest.webmanifest',
   'package.json',
@@ -30,7 +30,9 @@ export function runtimeFiles(create, options, starter, directory = 'Project') {
       if (!entry.isFile()) continue
       const file = join(entry.parentPath, entry.name)
       const path = relative(root, file).split(sep).join('/')
-      if (projectFiles.has(path)) {
+      // Only review modules created by this template. Never enumerate the
+      // user's src tree or put their Rust code in the write set or journal.
+      if (projectFiles.has(path) || (path.startsWith('src/') && path.endsWith('.rs'))) {
         starter?.set(path, readFileSync(file))
         continue
       }

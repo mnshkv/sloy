@@ -12,6 +12,7 @@ const full = await openBridge(module)
 const observed = await sceneBridge(module)
 const wire = await openBridge(module)
 assert(wire.retained)
+const functional = process.argv.includes('--functional')
 const size = frame => Buffer.byteLength(JSON.stringify(frame))
 let views = {}
 let events = 0
@@ -36,7 +37,11 @@ function step(event) {
     }
     return value
   })
-  return { full: size(expected), observed: size(response), rebuilt, detail: expected.base?.detail }
+  return {
+    ...(!functional && { full: size(expected), observed: size(response) }),
+    rebuilt,
+    detail: expected.base?.detail,
+  }
 }
 const action = action => step({ action })
 const open = id => action({ OpenExample: id })
@@ -46,8 +51,10 @@ assert.deepEqual(action('Start').rebuilt, [])
 assert.equal(open('Windowed').rebuilt.length, 2)
 const choice = action({ Edit: { Choose: 900 } })
 assert.deepEqual(choice.rebuilt, [])
-assert(choice.full > 100_000)
-assert(choice.observed < choice.full / 20, '1,000 static rows crossed the bridge again')
+if (!functional) {
+  assert(choice.full > 100_000)
+  assert(choice.observed < choice.full / 20, '1,000 static rows crossed the bridge again')
+}
 assert.deepEqual(step({ input: ['Query', 'Wi'] }).rebuilt, ['@/5:index'])
 assert.deepEqual(step({ input: ['Query', 'Wi'] }).rebuilt, [])
 assert.deepEqual(step({ toggle: ['ShowCode', false] }).rebuilt, ['@/7:preview'])
@@ -83,28 +90,71 @@ const lazy = open('LazyList')
 const initial = lazy.detail.body.body.body.children[0].body.children.find(v => v.kind === 'lazyList')
 assert.equal(initial.count, 100000)
 assert.equal(initial.children.length, 32)
-assert(size(lazy.detail) < 5200, 'initial lazy slice was not bounded')
+if (!functional) assert(size(lazy.detail) < 5200, 'initial lazy slice was not bounded')
 const jump = { input: [{ Edit: 'Range' }, JSON.stringify({ start: 99966, end: 100000, focus: 1 })] }
 const far = step(jump)
-assert(far.observed < 9500, 'lazy jump serialized the gap')
+if (!functional) assert(far.observed < 9500, 'lazy jump serialized the gap')
 assert.deepEqual(step(jump).rebuilt, [])
 assert.deepEqual(action({ Edit: { Choose: 100000 } }).rebuilt, [])
 // Dropping all host acknowledgements must force a self-contained rebuild.
 views = {}
 observed.clear()
 assert.equal(action('Start').rebuilt.length, 2)
-console.log(
-  JSON.stringify({
-    events,
-    rows: 1000,
-    fullSceneBytes: choice.full,
-    observedSceneBytes: choice.observed,
-    lazyCount: initial.count,
-    lazyInitialRows: initial.children.length,
-    lazyInitialDetailBytes: size(lazy.detail),
-    lazyJumpBytes: far.observed,
-  }),
-)
+if (!functional)
+  console.log(
+    JSON.stringify({
+      events,
+      rows: 1000,
+      fullSceneBytes: choice.full,
+      observedSceneBytes: choice.observed,
+      lazyCount: initial.count,
+      lazyInitialRows: initial.children.length,
+      lazyInitialDetailBytes: size(lazy.detail),
+      lazyJumpBytes: far.observed,
+    }),
+  )
+
+// The two conversations can share message ids. A result from the old room
+// or a rejected frame must never be reused under the new parent.
+const conversation = await WebAssembly.compile(readFileSync('examples/conversation/dist/app.wasm'))
+const complete = await openBridge(conversation)
+const chat = await sceneBridge(conversation, true)
+const reject = { action: { Bookmark: 9998 } }
+for (const event of [
+  { launch: [[], { online: true, visible: true }] },
+  { input: ['Draft', 'Ответ'] },
+  { input: ['Draft', 'Ответ ✨'] },
+  { action: { React: [10000, 'Heart'] } },
+  reject,
+  { action: 'Saved' },
+  { action: 'Inbox' },
+  { action: { Discuss: 9998 } },
+  { action: 'Back' },
+  { input: [{ Window: 'Studio' }, JSON.stringify({ start: 0, end: 8 })] },
+  { action: { React: [3, 'Thanks'] } },
+  { action: { Select: 'Trip' } },
+  { input: [{ Window: 'Trip' }, JSON.stringify({ start: 0, end: 8 })] },
+  { action: { Bookmark: 3 } },
+  { action: { Select: 'Studio' } },
+  { action: { Remove: 3 } },
+  { action: 'Sync' },
+]) {
+  const expected = complete.send(event)
+  if (event === reject) {
+    assert.throws(
+      () =>
+        chat.update(event, () => {
+          throw Error('apply failed')
+        }),
+      /apply failed/,
+    )
+  } else {
+    const frame = chat.update(event, scene =>
+      assert.deepEqual(scene, expected.scene, JSON.stringify(event)),
+    )
+    assert(!frame.unchanged)
+  }
+}
 
 // Drive the real serializer with scripted frames that include user-defined
 // names and failed applications. Only module instantiation is substituted.
@@ -141,17 +191,17 @@ function render(children, apply = () => {}) {
 }
 const names = ['__proto__', 'constructor', 'toJSON', 'hasOwnProperty', '0', '', 'книга 📖']
 const versions = Object.fromEntries(names.map(name => [name, '1']))
+const capabilities = { rowChanges: true, keyedChanges: true, compactRows: true, root: '' }
 const first = render(names.map(name => row(name, '1', name)))
-assert.deepEqual(request, { rowChanges: true, compactRows: true, views: {} })
+assert.deepEqual(request, { ...capabilities, views: {} })
 const second = render(names.map(name => row(name, '1')))
-assert.deepEqual(request, { rowChanges: true, compactRows: true, views: versions, scene: true })
+assert.deepEqual(request, { ...capabilities, views: versions, scene: true })
 first.forEach((view, i) => assert.equal(second[i], view))
 fixture.saved('saved')
 response = { unchanged: true }
 fixture.update(null, assert.fail)
 assert.deepEqual(request, {
-  rowChanges: true,
-  compactRows: true,
+  ...capabilities,
   views: versions,
   scene: true,
   snapshot: 'saved',
@@ -166,7 +216,7 @@ assert.throws(
 response = { unchanged: true }
 assert.throws(() => fixture.update(null, assert.fail), /Missing acknowledged scene/)
 assert.equal(render([row('constructor', '1')])[0], first[1])
-assert.deepEqual(request, { rowChanges: true, compactRows: true, views: versions, snapshot: 'saved' })
+assert.deepEqual(request, { ...capabilities, views: versions, snapshot: 'saved' })
 const changed = render([row('constructor', '2', 'new')])
 assert.deepEqual(request.views, { constructor: '1' })
 assert.throws(() => render([row('__proto__', '1')]), /Missing retained view/)
@@ -181,7 +231,7 @@ assert.deepEqual(request.views, { constructor: '2' })
 fixture.clear()
 assert.throws(() => render([row('constructor', '2')]), /Missing retained view/)
 render([])
-assert.deepEqual(request, { rowChanges: true, compactRows: true, views: {} })
+assert.deepEqual(request, { ...capabilities, views: {} })
 
 // Body and overlay form one acknowledgement, including on a covered route.
 function cover(overlay) {
@@ -272,3 +322,127 @@ assert.deepEqual(request.views, { rows: '2' })
 assert.equal(patched.children[0], expanded.children[0])
 assert.deepEqual(patched.children[2], pressed)
 assert.equal(expanded.children[2].body.pressed, false)
+
+for (const kind of ['list', 'card', 'row', 'column']) {
+  const base = render([rows('4', { kind, children: [row('left', 'a', 'A'), row('right', 'b', 'B')] })])[0]
+  const edited = render([delta('5', [[1, row('right', 'c', 'C')]])])[0]
+  assert.equal(edited.kind, kind)
+  assert.equal(edited.children[0], base.children[0])
+  assert.equal(edited.children[1].text, 'C')
+  assert.equal(render([rows('5')])[0], edited)
+  assert.deepEqual(request.views, { rows: '5', left: 'a', right: 'c' })
+}
+
+// Root deltas reuse a page's outer modifiers and the bodies of its siblings.
+// Only view slots participate, even when an action looks like a marker.
+fixture.clear()
+const trackedScene = () => ({
+  root: 'r1',
+  scene: {
+    kind: 'themed',
+    theme: {},
+    base: {
+      kind: 'alert',
+      alert: { on: row('user-data', '1', 'no') },
+      base: {
+        kind: 'presented',
+        sheet: {
+          body: row('form', '1', 'A'),
+          sheet: { body: row('nested', '1', 'B'), keyboardBar: row('keyboard', '1', 'C') },
+        },
+        base: {
+          kind: 'tabs',
+          content: {
+            kind: 'stack',
+            pages: [
+              {
+                id: 'first',
+                page: {
+                  body: {
+                    kind: 'keyed',
+                    key: 'public-key',
+                    body: {
+                      kind: 'styled',
+                      style: { layout: { gap: 4 } },
+                      body: row('__proto__', '1', 'one'),
+                    },
+                  },
+                  overlay: row('overlay', '1', 'old'),
+                  bottomBar: { kind: 'bottomToolbar', center: [row('bar', '1', 'footer')] },
+                },
+              },
+              {
+                id: 'next',
+                page: { body: { kind: 'indexedList', body: row('index', '1', 'index') } },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+})
+function sendRoot(reply, apply = () => {}) {
+  response = reply
+  return fixture.update(null, apply).scene
+}
+const initialRoot = sendRoot(trackedScene())
+assert.equal(request.root, '')
+const newBody = {
+  ...row('__proto__', '2'),
+  body: { kind: 'styled', style: { disabled: true, layout: { gap: 8, weight: 1 } }, body: textRow('two') },
+}
+const changedRoot = sendRoot({
+  root: 'r2',
+  regions: [newBody, row('bar', '2', 'new footer'), row('keyboard', '2', 'OK')],
+})
+assert.equal(request.root, 'r1')
+assert(!Object.hasOwn(request.views, 'user-data'))
+assert.deepEqual(changedRoot.base.alert, initialRoot.base.alert)
+const layers = root => root.base.base.base.content.pages
+const pageOf = root => layers(root)[0].page
+assert.equal(pageOf(initialRoot).body.body.body.text, 'one')
+assert.equal(pageOf(changedRoot).body.key, 'public-key')
+assert.deepEqual(pageOf(changedRoot).body.body.style, { layout: { gap: 4, weight: 1 }, disabled: true })
+assert.equal(pageOf(changedRoot).bottomBar.center[0].text, 'new footer')
+assert.equal(changedRoot.base.base.sheet.sheet.keyboardBar.text, 'OK')
+assert.equal(changedRoot.base.base.sheet.body, initialRoot.base.base.sheet.body)
+const changedAgain = sendRoot({ root: 'r3', regions: [row('index', '2', 'updated')] })
+assert.equal(request.root, 'r2')
+assert.equal(pageOf(changedAgain).body.body.body, pageOf(changedRoot).body.body.body)
+assert.equal(layers(changedAgain)[1].page.body.body.text, 'updated')
+assert.equal(sendRoot({ root: 'r3', regions: [] }), changedAgain)
+assert.throws(
+  () =>
+    sendRoot({ root: 'r4', regions: [row('overlay', '2', 'rejected')] }, () => {
+      throw Error('apply failed')
+    }),
+  /apply failed/,
+)
+assert.equal(pageOf(changedAgain).overlay.text, 'old')
+assert.throws(
+  () => sendRoot({ root: 'r5', regions: [row('overlay', '3', 'retry')] }),
+  /Missing acknowledged root/,
+)
+assert.equal(request.root, '')
+assert.equal(request.views.overlay, '1')
+assert.equal(request.scene, undefined)
+for (const [frame, error] of [
+  [{ root: 'r2', regions: [row('missing', '2', '?')] }, /Unknown region/],
+  [{ root: 'r2', regions: [newBody, newBody] }, /Invalid region update/],
+  [{ root: 'r2', regions: [row('overlay', '1', 'same version')] }, /Invalid region update/],
+  [{ root: 'r2', regions: [row('overlay', '2')] }, /Invalid region update/],
+  [{ root: 'r1', regions: [newBody] }, /Missing acknowledged root/],
+  [{ root: 'r2', regions: [] }, /Missing acknowledged root/],
+  [{ root: 'r2', regions: [newBody], scene: {} }, /Missing acknowledged root/],
+  [{ unchanged: true, regions: [] }, /Missing acknowledged scene/],
+]) {
+  sendRoot(trackedScene())
+  assert.throws(() => sendRoot(frame), error)
+  assert.throws(() => sendRoot({ unchanged: true }), /Missing acknowledged scene/)
+}
+fixture.clear()
+assert.throws(() => sendRoot({ root: 'r1', regions: [] }), /Missing acknowledged root/)
+assert.deepEqual(request.views, {})
+if (functional)
+  console.log('Full scenes, tracked roots, independent regions, sparse edits and recovery verified.')

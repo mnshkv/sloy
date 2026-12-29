@@ -1,9 +1,13 @@
-//! Per-mount, demand-driven observation. Only reads made inside a component's
-//! builder are tracked. Values and serialized subtrees never enter this cache.
+//! Per-mount observation. Only reads inside a tracked projection count.
+//! Ordinary component builders are short-lived. Independently updatable
+//! regions keep a renderer that takes a fresh reference to the current model.
 use crate::{Retained, View};
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
+
+pub(crate) mod root;
 
 thread_local! {
     // Rust runs each projection synchronously. A nested projection installs
@@ -84,6 +88,7 @@ impl<T> State<T> {
     }
 }
 
+#[derive(Clone)]
 struct Dependency {
     clock: Weak<Cell<u64>>,
     at: u64,
@@ -99,20 +104,117 @@ impl Dependency {
 
 struct Reader {
     path: String,
+    children: Vec<String>,
     // Deduplicate repeated reads, including reads inside loops. The weak
     // handle keeps its address unique but never keeps the State alive.
     deps: BTreeMap<*const Cell<u64>, Dependency>,
 }
 impl Reader {
+    fn new(path: String) -> Self {
+        Self {
+            path,
+            children: Vec::new(),
+            deps: BTreeMap::new(),
+        }
+    }
+
     fn record(&mut self, dep: Dependency) {
         self.deps.entry(dep.clock.as_ptr()).or_insert(dep);
     }
+
+    fn depend_on(&mut self, part: &Component) {
+        for dep in &part.deps {
+            self.record(dep.clone());
+        }
+        if let Some(selected) = &part.selected {
+            for dep in &selected.deps {
+                self.record(dep.clone());
+            }
+        }
+    }
+
+    // A partial update is safe only when the container has no other payload
+    // and the builder emitted its direct components in their original order.
+    // A .key(...) override changes DOM identity even if the Rust id is stable.
+    fn encode_children<M>(
+        &self,
+        pass: &Pass,
+        previous: Option<&Component>,
+        body: &mut Option<Box<View<M>>>,
+    ) -> Option<Container> {
+        let tree = body.as_deref_mut()?;
+        let (kind, rows) = match tree {
+            View::Column { children } if pass.row_changes || pass.keyed_changes => {
+                (Container::Column, children)
+            }
+            View::List { children } if pass.keyed_changes => (Container::List, children),
+            View::Row { children } if pass.keyed_changes => (Container::Row, children),
+            View::Card { children } if pass.keyed_changes => (Container::Card, children),
+            _ => return None,
+        };
+        if rows.is_empty() || rows.len() != self.children.len() {
+            return None;
+        }
+        let mut reused = 0;
+        for (row, path) in rows.iter().zip(&self.children) {
+            let View::Keyed { key, body } = row else {
+                return None;
+            };
+            let View::Retained { name, body, .. } = &**body else {
+                return None;
+            };
+            let (_, id) = path[self.path.len()..].split_once(':')?;
+            if path != name || id != key {
+                return None;
+            }
+            reused += usize::from(body.is_none());
+        }
+        let matches = previous
+            .is_some_and(|last| last.container == Some(kind) && last.children == self.children);
+        if matches && reused == rows.len() {
+            *body = None;
+        } else if matches && reused != 0 {
+            let changes = std::mem::take(rows)
+                .into_iter()
+                .enumerate()
+                .filter(|(_, row)| {
+                    matches!(row, View::Keyed {body, ..}
+                    if matches!(&**body, View::Retained {body: Some(_), ..}))
+                })
+                .collect();
+            *tree = View::RowChanges { changes };
+        }
+        Some(kind)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Container {
+    Column,
+    Row,
+    List,
+    Card,
+}
+
+struct Selection {
+    value: Box<dyn Any>,
+    deps: Vec<Dependency>,
+}
+
+#[derive(PartialEq)]
+enum Inputs {
+    Component(Option<String>),
+    Selection,
+    Region { independent: bool },
 }
 
 struct Component {
     version: String,
-    props: Option<String>,
+    inputs: Inputs,
+    selected: Option<Selection>,
     deps: Vec<Dependency>,
+    children: Vec<String>,
+    container: Option<Container>,
 }
 
 /// Storage owned by one export. No dependencies are shared across mounts.
@@ -120,13 +222,33 @@ struct Component {
 #[derive(Default)]
 pub struct Observation {
     saved: BTreeMap<String, Component>,
+    root: Option<Box<dyn Any>>,
 }
 
 struct Pass {
     previous: BTreeMap<String, Component>,
     next: BTreeMap<String, Component>,
     reader: Option<Reader>,
+    // Root<A> is typed by the mounted Application. The owner address is
+    // compared only during the synchronous call to view_with, never dereferenced.
+    root: Option<Box<dyn Any>>,
+    owner: Option<*const ()>,
+    row_changes: bool,
+    keyed_changes: bool,
     error: Option<String>,
+}
+
+impl Pass {
+    // A hit skips the entire builder, so no descendants will visit this pass
+    // themselves. Carry only children acknowledged by this particular host.
+    fn reuse_children(&mut self, children: &[String]) {
+        for path in children {
+            if let Some((name, child)) = self.previous.remove_entry(path) {
+                self.reuse_children(&child.children);
+                self.next.insert(name, child);
+            }
+        }
+    }
 }
 
 struct Restore(Option<Pass>);
@@ -136,19 +258,32 @@ impl Drop for Restore {
     }
 }
 
+// A handler can inspect a temporary view or even run another model. Neither
+// should consume any of this mount's acknowledged component revisions.
+pub(crate) fn outside_view() -> impl Drop {
+    Restore(ACTIVE.take())
+}
+
 impl Observation {
     pub(crate) fn project<T>(
         &mut self,
         retained: &Retained,
         build: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
+        let Self { mut saved, root } = std::mem::take(self);
         let pass = retained.views.as_ref().map(|ack| {
-            let mut previous = std::mem::take(&mut self.saved);
-            previous.retain(|name, part| ack.get(name) == Some(part.version.as_str()));
+            let expected = saved.len();
+            saved.retain(|name, part| ack.get(name) == Some(part.version.as_str()));
             Pass {
-                previous,
+                root: root.filter(|_| {
+                    retained.scene && retained.root.is_some() && saved.len() == expected
+                }),
+                owner: None,
+                previous: saved,
                 next: BTreeMap::new(),
                 reader: None,
+                row_changes: retained.row_changes,
+                keyed_changes: retained.keyed_changes,
                 error: None,
             }
         });
@@ -158,16 +293,104 @@ impl Observation {
             if let Some(error) = pass.error {
                 return Err(error);
             }
-            // A delta can acknowledge the current scene without calling view().
-            // Keep its dependency clocks. The next pass prunes anything the
-            // host no longer acknowledges, including a fully replaced scene.
-            self.saved = if retained.scene && pass.next.is_empty() {
-                pass.previous
-            } else {
-                pass.next
-            };
+            self.saved = pass.next;
+            self.root = pass.root;
         }
         Ok(result)
+    }
+}
+
+impl Retained {
+    pub(crate) fn project_scene<M>(
+        &self,
+        preserve: bool,
+        build: impl FnOnce() -> crate::Scene<M>,
+    ) -> Option<crate::Scene<M>> {
+        if !preserve || !self.scene {
+            return Some(build());
+        }
+        reuse_scene();
+        None
+    }
+}
+
+fn reuse_scene() {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(pass) = active {
+            std::mem::swap(&mut pass.previous, &mut pass.next);
+        }
+    });
+}
+
+struct Scope {
+    outer: Option<Reader>,
+    previous: Option<Component>,
+}
+
+impl Scope {
+    fn enter(key: &str) -> Option<Self> {
+        ACTIVE.with_borrow_mut(|active| {
+            let pass = active.as_mut()?;
+            let parent = pass.reader.as_ref().map_or("@", |r| r.path.as_str());
+            let path = format!("{parent}/{}:{key}", key.len());
+            let previous = pass.previous.remove(&path);
+            let outer = pass.reader.replace(Reader::new(path));
+            Some(Self { outer, previous })
+        })
+    }
+
+    fn finish<M>(
+        self,
+        key: &str,
+        inputs: Inputs,
+        selected: Option<Selection>,
+        mut body: Option<Box<View<M>>>,
+    ) -> View<M> {
+        let (name, version) = ACTIVE.with_borrow_mut(|active| {
+            let pass = active.as_mut().unwrap();
+            let reader = std::mem::replace(&mut pass.reader, self.outer).unwrap();
+            let part = if body.is_some() {
+                let container = reader.encode_children(pass, self.previous.as_ref(), &mut body);
+                // An unchanged container can still have a new set of dependencies.
+                let version = if body.is_none() {
+                    self.previous.as_ref().unwrap().version.clone()
+                } else {
+                    next_revision().to_string()
+                };
+                Component {
+                    version,
+                    inputs,
+                    selected,
+                    deps: reader.deps.into_values().collect(),
+                    children: reader.children,
+                    container,
+                }
+            } else {
+                let mut part = self.previous.unwrap();
+                pass.reuse_children(&part.children);
+                part.selected = selected;
+                part
+            };
+            if let Some(parent) = pass.reader.as_mut() {
+                parent.children.push(reader.path.clone());
+                // The root inspects its immediate children separately so
+                // it can refresh an independent region without calling view.
+                if !matches!(part.inputs, Inputs::Region { independent: true }) {
+                    parent.depend_on(&part);
+                }
+            }
+            let name = reader.path;
+            let version = part.version.clone();
+            if pass.next.insert(name.clone(), part).is_some() {
+                pass.error = Some(format!("Duplicate component id: {key}"));
+            }
+            (name, version)
+        });
+        View::Retained {
+            name,
+            version,
+            body,
+        }
     }
 }
 
@@ -190,53 +413,78 @@ impl<M> View<M> {
     }
 
     fn observed(key: String, props: Option<String>, build: impl FnOnce() -> Self) -> Self {
-        let start = ACTIVE.with_borrow_mut(|active| {
-            let pass = active.as_mut()?;
-            let parent = pass.reader.as_ref().map_or("@", |r| r.path.as_str());
-            let path = format!("{parent}/{}:{key}", key.len());
-            let valid = pass
-                .previous
-                .remove(&path)
-                .filter(|part| part.props == props && part.deps.iter().all(Dependency::live));
-            let outer = pass.reader.replace(Reader {
-                path,
-                deps: BTreeMap::new(),
-            });
-            Some((outer, valid))
-        });
-        let Some((outer, valid)) = start else {
+        let Some(scope) = Scope::enter(&key) else {
             return build().keyed(key);
         };
-        let body = valid.is_none().then(|| Box::new(build()));
-        let (name, version) = ACTIVE.with_borrow_mut(|active| {
-            let pass = active.as_mut().unwrap();
-            let reader = std::mem::replace(&mut pass.reader, outer).unwrap();
-            let part = valid.unwrap_or_else(|| Component {
-                version: next_revision().to_string(),
-                props,
-                deps: reader.deps.into_values().collect(),
-            });
-            if let Some(parent) = pass.reader.as_mut() {
-                for dep in &part.deps {
-                    parent.record(Dependency {
-                        clock: dep.clock.clone(),
-                        at: dep.at,
-                    });
-                }
+        let inputs = Inputs::Component(props);
+        let reuse = scope
+            .previous
+            .as_ref()
+            .is_some_and(|part| part.inputs == inputs && part.deps.iter().all(Dependency::live));
+        let body = (!reuse).then(|| Box::new(build()));
+        scope.finish(&key, inputs, None, body).keyed(key)
+    }
+
+    /// Observe a small projection of one or more State values. Only changes
+    /// to the selected value or other State reads in the builder rebuild it.
+    /// Use a stable component id. Read all changing inputs through State.
+    ///
+    /// ```
+    /// use sloy::{State, View};
+    /// let profile = State::new((String::from("Anna"), false));
+    /// let badge = View::<()>::select("badge", || profile.get().1, |online| {
+    ///     View::text(if *online { "Online" } else { "Offline" })
+    /// });
+    /// ```
+    pub fn select<T: PartialEq + 'static>(
+        id: impl ToString,
+        read: impl FnOnce() -> T,
+        build: impl FnOnce(&T) -> Self,
+    ) -> Self {
+        let key = id.to_string();
+        let Some(mut scope) = Scope::enter(&key) else {
+            return build(&read()).keyed(key);
+        };
+        let last = scope
+            .previous
+            .as_mut()
+            .and_then(|part| part.selected.take());
+        let (selected, equal) = match last {
+            Some(s)
+                if s.value.is::<T>()
+                    && !s.deps.is_empty()
+                    && s.deps.iter().all(Dependency::live) =>
+            {
+                (s, true)
             }
-            let name = reader.path;
-            let version = part.version.clone();
-            if pass.next.insert(name.clone(), part).is_some() {
-                pass.error = Some(format!("Duplicate component id: {key}"));
+            previous => {
+                let value = read();
+                // A new branch can select the same value via different State
+                // reads. Replace its dependencies even on a body cache hit.
+                let deps = ACTIVE.with_borrow_mut(|pass| {
+                    let reader = pass.as_mut().unwrap().reader.as_mut().unwrap();
+                    std::mem::take(&mut reader.deps).into_values().collect()
+                });
+                let equal =
+                    previous.as_ref().and_then(|s| s.value.downcast_ref::<T>()) == Some(&value);
+                (
+                    Selection {
+                        value: Box::new(value),
+                        deps,
+                    },
+                    equal,
+                )
             }
-            (name, version)
-        });
-        Self::Retained {
-            name,
-            version,
-            body,
-        }
-        .keyed(key)
+        };
+        let reuse = equal
+            && scope
+                .previous
+                .as_ref()
+                .is_some_and(|part| part.deps.iter().all(Dependency::live));
+        let body = (!reuse).then(|| Box::new(build(selected.value.downcast_ref::<T>().unwrap())));
+        scope
+            .finish(&key, Inputs::Selection, Some(selected), body)
+            .keyed(key)
     }
 }
 

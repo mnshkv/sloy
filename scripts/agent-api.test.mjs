@@ -1,5 +1,5 @@
 import { test } from 'node:test'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,63 @@ import { lookupUi, suggestUi } from '../templates/app/agent-ui.mjs'
 const root = resolve(import.meta.dirname, '../crates/sloy/src')
 const find = (query, options) => lookupApi({ root, query, ...options })
 const symbols = (query, options) => find(query, options).items.map(item => item.symbol)
+
+test('API check reports lost Rust signatures, UI names and package exports per entry point', t => {
+  const sdk = mkdtempSync(join(tmpdir(), 'Sloy prior SDK '))
+  t.after(() => rmSync(sdk, { recursive: true, force: true }))
+  const ui = join(sdk, 'packages/sloy/lib')
+  const agent = join(sdk, 'templates/app')
+  mkdirSync(ui, { recursive: true })
+  mkdirSync(agent, { recursive: true })
+  const version = '0.2.0-alpha.3'
+  writeFileSync(join(sdk, 'package.json'), JSON.stringify({ name: 'sloy-sdk', version }))
+  writeFileSync(
+    join(agent, 'agent-api.mjs'),
+    'export function scan() { return [{symbol: "View::button", signature: "pub fn button()"}] }',
+  )
+  writeFileSync(
+    join(agent, 'agent-ui.mjs'),
+    'export function lookupUi() { return {views: ["View::button", "View::former"], modifiers: []} }',
+  )
+  writeFileSync(
+    join(ui, 'package.json'),
+    JSON.stringify({
+      name: '@sloy/ui',
+      version,
+      type: 'module',
+      exports: { './host': { types: './host.d.ts', import: './host.js' }, './former.css': './former.css' },
+    }),
+  )
+  writeFileSync(join(ui, 'former.css'), '')
+  writeFileSync(join(ui, 'host.js'), 'export { render } from "./old.js"')
+  writeFileSync(join(ui, 'old.js'), 'export const render = () => {}')
+  writeFileSync(
+    join(ui, 'old.d.ts'),
+    'export declare function render(): void\nexport declare class OldPage {}',
+  )
+  writeFileSync(
+    join(ui, 'host.d.ts'),
+    'export { render, type OldPage } from "./old.js"\nexport type Route = string',
+  )
+  const result = spawnSync(process.execPath, ['scripts/check-api.mjs', sdk, '--json'], { encoding: 'utf8' })
+  assert.equal(result.status, 1, result.stdout + result.stderr)
+  assert.equal(result.stderr, '')
+  const report = JSON.parse(result.stdout)
+  assert.equal(report.ok, false)
+  assert.equal(report.fromVersion, version)
+  assert.deepEqual(
+    report.missing.filter(x => x.scope.startsWith('full.')),
+    [
+      { scope: 'full.signatures', name: 'View::button pub fn button()' },
+      { scope: 'full.views', name: 'View::former' },
+    ],
+  )
+  // render exists at the package root. That does not repair an import from /host.
+  assert.deepEqual(
+    report.missing.filter(x => x.scope === 'web').map(x => x.name),
+    ['runtime ./host render', 'style ./former.css', 'type ./host OldPage', 'value ./host render'],
+  )
+})
 
 test('UI suggestions respect method receivers, the renderer and exact aliases', () => {
   const issues = [
@@ -707,6 +764,8 @@ test('all agent UI expressions and TestApp examples run with only the selected C
     )
     const { views, modifiers } = lookupUi({ root, profile })
     assert(views.includes('View::card') && modifiers.includes('View::modifier'))
+    assert(views.includes('View::select'))
+    assert.equal(lookupUi({ root, profile, query: 'derivedStateOf' }).items[0]?.symbol, 'View::select')
     const examples = ['use sloy::prelude::*;', 'pub fn check() {']
     const cases = []
     for (const symbol of [...views, ...modifiers]) {
@@ -787,6 +846,10 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['.padding()', 'View::padding', 'layout.rs', 'pub fn padding('],
     ['PAGE::MAP', 'Page::map', 'map.rs', 'pub fn map<N>'],
     ['View::component_with', 'View::component_with', 'state.rs', 'pub fn component_with('],
+    ['View::select', 'View::select', 'state.rs', 'pub fn select<T: PartialEq'],
+    ['Application::TRACK_VIEW', 'Application::TRACK_VIEW', 'application.rs', 'const TRACK_VIEW: bool'],
+    ['Application::region', 'Application::region', 'application.rs', 'fn region('],
+    ['Context::invalidate_view', 'Context::invalidate_view', 'application.rs', 'pub fn invalidate_view('],
     ['View::button_style', 'View::button_style', 'style.rs', 'pub fn button_style('],
     ['View::document_editor', 'View::document_editor', 'document.rs', 'pub fn document_editor('],
     ['Retained::selection', 'Retained::selection', 'lazy/selection.rs', "pub fn selection<'a>("],

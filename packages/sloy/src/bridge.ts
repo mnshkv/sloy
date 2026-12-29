@@ -83,7 +83,9 @@ export async function openBridge<Event, Frame>(source: ModuleSource, signal?: Ab
       views: Record<string, string>
       snapshot?: string
       scene?: boolean
+      root?: string
       rowChanges?: boolean
+      keyedChanges?: boolean
       compactRows?: boolean
     },
   ): Frame => {

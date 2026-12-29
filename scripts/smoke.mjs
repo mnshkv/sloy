@@ -42,32 +42,28 @@ if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/ru
 // Inspect the actual generated Wasm contract. A stable DOM alone would not
 // detect a host that received the entire conversation on each draft edit.
 async function checkConversationRange(directory) {
-  const { openBridge } = await import(pathToFileURL(join(directory, 'vendor/ui/bridge.js')).href)
+  const { sceneBridge } = await import(pathToFileURL(join(directory, 'vendor/ui/retained.js')).href)
   const module = await WebAssembly.compile(readFileSync(join(directory, 'dist/app.wasm')))
-  const wire = await openBridge(module)
-  let previous
+  const wire = await sceneBridge(module, true)
   function step(event) {
-    const views = previous ? { [previous.name]: previous.version } : {}
-    const frame = wire.send(event, { views, scene: !!previous })
-    const component = frame.scene.content.detail.body.body
-    assert.equal(component.kind, 'retained')
-    previous = component
-    return component
+    const frame = wire.update(event, () => {})
+    assert(frame.root)
+    if (!event.launch) assert(Array.isArray(frame.regions))
+    return frame.scene.content.detail.body.body.body
   }
-  const initial = step({ launch: [[], { online: true, visible: true }] }).body.body
+  const initial = step({ launch: [[], { online: true, visible: true }] })
   assert.equal(initial.count, 10_000)
   assert.equal(initial.children.length, 32)
   const range = extra => step({ input: [initial.on, JSON.stringify({ start: 4994, end: 5006, ...extra })] })
   const focused = range({ focus: 20 })
-  const keys = focused.body.body.children.map(row => row.key)
+  const keys = focused.children.map(row => row.key)
   assert.deepEqual(keys, [...Array.from({ length: 12 }, (_, i) => String(4995 + i)), '21'])
   const draft = step({ input: ['Draft', 'Ответ'] })
-  assert.equal(draft.version, focused.version)
-  assert(!Object.hasOwn(draft, 'body'))
-  const sync = step({ action: 'Sync' }).body.body
+  assert.equal(draft, focused)
+  const sync = step({ action: 'Sync' })
   assert.equal(sync.count, 10_051)
   assert.equal(sync.children.length, 13)
-  const restored = range({ anchors: ['5000'], focusKey: '21' }).body.body
+  const restored = range({ anchors: ['5000'], focusKey: '21' })
   assert.equal(restored.children.length, 13)
   assert.equal(restored.children.at(-1).key, '21')
   assert.equal(restored.start + restored.children.findIndex(row => row.key === '5000'), 5049)
@@ -607,15 +603,101 @@ async function checkFormGuide(cwd) {
 }
 
 // Run the exact guide from the generated project through Rust and the browser host.
-async function checkInteractionGuide(cwd, file, model, exercise) {
+async function checkInteractionGuide(cwd, file, model, exercise, checkWire) {
   const guide = readFileSync(join(cwd, 'docs', file), 'utf8')
   const example = guide.split('```rust\n')[1]?.split('\n```')[0]
   assert(example?.includes('impl Application for ' + model), file)
   writeFileSync(join(cwd, 'src/lib.rs'), example + '\n\nsloy::app!(' + model + ');\n')
   for (const command of ['test', 'build']) runNpm(cwd, 'run', command)
+  await checkWire?.(cwd)
   await withBuild(join(cwd, 'dist'), async url => {
     for (const engine of [webkit, chromium]) await exercise(engine, url, cwd)
   })
+}
+
+async function checkReactiveColumn(directory) {
+  const { openBridge } = await import(pathToFileURL(join(directory, 'vendor/ui/bridge.js')).href)
+  const wire = await openBridge(await WebAssembly.compile(readFileSync(join(directory, 'dist/app.wasm'))))
+  const views = Object.create(null)
+  const acknowledge = part => (views[part.name] = part.version)
+  let root = ''
+  function step(event) {
+    const frame = wire.send(event, { views, rowChanges: true, scene: !!root, root })
+    assert(frame.root)
+    if (root) {
+      assert(!frame.scene)
+      assert.equal(frame.regions.length, frame.root === root ? 0 : 1)
+      if (frame.root === root) return
+    }
+    root = frame.root
+    const part = frame.scene ? frame.scene.body.body : frame.regions[0]
+    assert.equal(part.kind, 'retained')
+    acknowledge(part)
+    return part
+  }
+  const column = step({ launch: [[], { online: true, visible: true }] }).body
+  assert.deepEqual(
+    column.children.map(row => row.key),
+    ['count', 'mail', 'calendar', 'tasks'],
+  )
+  for (const row of column.children) acknowledge(row.body)
+  function toggle(index) {
+    return step({ toggle: [{ Set: index }, true] })
+  }
+  function changed(part) {
+    assert.equal(part.body.kind, 'rowChanges')
+    return part.body.changes.map(([index, row]) => {
+      assert(row.body.body)
+      acknowledge(row.body)
+      return [index, row.key]
+    })
+  }
+  const mail = toggle(0)
+  assert.deepEqual(changed(mail), [
+    [0, 'count'],
+    [1, 'mail'],
+  ])
+  // update() invalidates the collection again, but no projection differs.
+  assert.equal(toggle(0), undefined)
+  assert.deepEqual(changed(toggle(2)), [
+    [0, 'count'],
+    [3, 'tasks'],
+  ])
+}
+
+async function exerciseReactivity(engine, url) {
+  const browser = await engine.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 382, height: 678 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+    })
+    page.setDefaultTimeout(7000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    await page.goto(url)
+    const item = name => page.getByRole('switch', { name, exact: true })
+    const count = n => page.getByText('Включено — ' + n, { exact: true }).waitFor()
+    await count(0)
+    const calendar = await item('Календарь').elementHandle()
+    await item('Почта').tap()
+    await count(1)
+    await item('Задачи').tap()
+    await count(2)
+    await item('Почта').tap()
+    await count(1)
+    assert(await item('Календарь').evaluate((node, original) => node === original, calendar))
+    assert(!(await item('Почта').isChecked()))
+    assert(!(await item('Календарь').isChecked()))
+    assert(await item('Задачи').isChecked())
+    assert.deepEqual(errors, [])
+    console.log(engine.name(), '· a generated selector updates its switch and derived count')
+  } finally {
+    await browser.close()
+  }
 }
 
 async function exerciseActions(engine, url) {
@@ -1490,6 +1572,13 @@ async function smoke() {
       await checkInteractionGuide(cwd, 'actions.md', 'Trips', exerciseActions)
       await checkInteractionGuide(cwd, 'refresh.md', 'Feed', exerciseRefresh)
       await checkInteractionGuide(cwd, 'selection.md', 'Inbox', exerciseSelection)
+      await checkInteractionGuide(
+        cwd,
+        'reactivity.md',
+        'Preferences',
+        exerciseReactivity,
+        checkReactiveColumn,
+      )
       await checkInteractionGuide(cwd, 'migration.md', 'Cards', exerciseMigration)
     }
     if (template === 'stack' && !compact) await checkGuide(cwd)

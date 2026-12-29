@@ -968,6 +968,10 @@ const entries = {
   'ListAnchor::follow_end': history('.follow_end()', 'followEnd|автопрокрутка|к последней записи'),
   component: ['View::component("title", || View::text("Заголовок"))', 'компонент'],
   component_with: ['View::component_with("detail", 1, || View::text("Детали"))', 'компонент с версией'],
+  select: [
+    '{ let profile = State::new((String::from("Анна"), true)); View::select("online", || profile.get().1, |&online| View::text(if online { "В сети" } else { "Не в сети" })) }',
+    'selector|derivedStateOf|реактивность|часть состояния|точечное обновление',
+  ],
   document_editor: [document, 'документ|редактор', 'Input'],
   focus_editor: [document + '.focus_editor()', 'фокус редактора'],
   read_only_editor: [document + '.read_only_editor(true)', 'только чтение'],

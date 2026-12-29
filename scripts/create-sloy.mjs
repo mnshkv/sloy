@@ -85,6 +85,7 @@ try {
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/reactivity.md',
     'templates/app/conversation.md',
     'templates/app/glass.md',
     'templates/app/migration.md',

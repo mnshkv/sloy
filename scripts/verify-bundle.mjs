@@ -70,6 +70,7 @@ function checkSDK(dir) {
     'templates/app/actions.md',
     'templates/app/refresh.md',
     'templates/app/selection.md',
+    'templates/app/reactivity.md',
     'templates/app/conversation.md',
     'templates/app/glass.md',
     'templates/app/migration.md',
@@ -87,6 +88,7 @@ function checkSDK(dir) {
     'crates/sloy/src/multi_selection.rs',
     'crates/sloy/src/form.rs',
     'crates/sloy/src/application/testing/controls.rs',
+    'crates/sloy/src/state/root.rs',
     'packages/sloy/lib/form-field.js',
     'packages/sloy/lib/form-field.d.ts',
     'packages/sloy/lib/actions.js',
@@ -200,8 +202,13 @@ function initialMemory(file) {
 function checkSource(dir) {
   checkPackage(dir)
   for (const path of [
+    'docs/BETA.md',
     'playwright.config.ts',
     'scripts/bundle.mjs',
+    'scripts/check-api.mjs',
+    'scripts/check-upgrade.mjs',
+    'scripts/check-upgrade-pwa.mjs',
+    'scripts/check-upgrade-web.mjs',
     'scripts/distribution.mjs',
     'scripts/verify-bundle.mjs',
     'scripts/miniapp-driver.mjs',
@@ -565,7 +572,7 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(
-      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|conversation\.md|glass\.md|migration\.md)$/.test(
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|reactivity\.md|conversation\.md|glass\.md|migration\.md)$/.test(
         path,
       ),
       path,

@@ -41,6 +41,13 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
   )
   assert.deepEqual(Object.keys(sdk.targets).sort(), [...targets].sort())
   assert.deepEqual(sdk.themes, themes)
+  const releases = JSON.parse(readFileSync(resolve('scripts/upgrade-releases.json'), 'utf8')).map(
+    r => r.version,
+  )
+  assert.deepEqual(sdk.upgrade, {
+    from: releases.filter(v => v !== version),
+    sameVersion: releases.includes(version),
+  })
   assert.deepEqual(sdk.commands.upgrade, [
     'node',
     'scripts/sloy.mjs',
@@ -133,7 +140,16 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
-    for (const name of ['forms', 'actions', 'refresh', 'selection', 'conversation', 'glass', 'migration']) {
+    for (const name of [
+      'forms',
+      'actions',
+      'refresh',
+      'selection',
+      'reactivity',
+      'conversation',
+      'glass',
+      'migration',
+    ]) {
       const file = 'docs/' + name + '.md'
       assert.equal(guide.includes(file), mount === 'mountApplication', file)
       assert.equal(existsSync(join(app, file)), mount === 'mountApplication', file)
@@ -159,6 +175,18 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       assert.equal(run(app, ['agent.mjs', 'ui', 'RefreshIndicator']).example, 'docs/refresh.md')
       assert.equal(run(app, ['agent.mjs', 'ui', 'CheckboxListTile']).example, 'docs/selection.md')
       assert.equal(run(app, ['agent.mjs', 'api', 'MultiSelection::set_all']).example, 'docs/selection.md')
+      for (const [command, term] of [
+        ['ui', 'точечное обновление'],
+        ['ui', 'View::select'],
+        ['ui', 'View::component'],
+        ['api', 'View::select'],
+        ['api', 'State::update'],
+        ['api', 'Application::TRACK_VIEW'],
+        ['api', 'Application::region'],
+        ['api', 'Context::invalidate_view'],
+      ]) {
+        assert.equal(run(app, ['agent.mjs', command, term]).example, 'docs/reactivity.md', term)
+      }
       for (const [command, term] of [
         ['ui', 'место чтения'],
         ['ui', 'GrowingEditor::submit'],
@@ -199,6 +227,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     if (template === 'conversation') {
       assert(context.files['src/screens.rs'])
       assert(context.files['src/tests.rs'])
+      assert(context.guidance.some(text => text.includes('в памяти') && text.includes('docs/records.md')))
     }
     if (profile === 'full') {
       const command = run(app, ['agent.mjs', 'ui', 'contextMenu']).items[0]

@@ -46,6 +46,7 @@ export const sourceTests = [
   'page.spec.ts',
   'photos.spec.ts',
   'popover.spec.ts',
+  'reactivity.spec.ts',
   'reading.spec.ts',
   'refreshable.spec.ts',
   'rich-text.spec.ts',
@@ -74,6 +75,23 @@ export const starters = new Map([
   ['sloy-page', { template: 'minimal', compact: true }],
   ['sloy-stack', { template: 'stack', compact: true }],
 ])
+
+// Standalone ZIPs are only a subset of what an installed SDK can generate.
+// Enumerate the source SDK, so a new template joins the upgrade checks without
+// changing the list of downloads or asking older SDKs to generate it.
+export function* upgradeConfigurations({ templates, targets, themes }) {
+  const compactTemplates = new Set([...starters.values()].filter(p => p.compact).map(p => p.template))
+  for (const template of templates) {
+    for (const theme of themes) {
+      for (const target of targets) {
+        const options = { template, theme, target }
+        yield options
+        yield { ...options, shaders: true }
+        if (compactTemplates.has(template)) yield { ...options, compact: true }
+      }
+    }
+  }
+}
 
 // Source bundles can be built and tested without any external demo workspace.
 export function frameworkManifest(manifest) {

@@ -1,6 +1,8 @@
 //! Application state and effects. Rust owns the callbacks and data. The host
 //! receives only serializable commands, never source code or arbitrary callbacks.
-use crate::{App, Changes, Records, Retained, Scene, UiEvent, retained::RetainedApp};
+use crate::{
+    App, Changes, Records, Retained, Scene, UiEvent, View, retained::RetainedApp, state::root,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
 
@@ -20,6 +22,24 @@ pub trait Application: Default + 'static {
     type Action: DeserializeOwned + Serialize;
     /// Values kept on this device. Use `()` for apps without persistent data.
     type Record: DeserializeOwned + Serialize;
+
+    /// Opt into dependency tracking for the whole scene on supporting hosts.
+    /// Read changing inputs through State in view (including navigation and
+    /// action payloads), or call Context::invalidate_view after plain writes.
+    /// The default keeps applications with ordinary Rust fields working.
+    const TRACK_VIEW: bool = false;
+
+    /// A keyed part of the scene that can redraw without calling view.
+    /// Pass a method or a closure reading the current model through its
+    /// argument. Capture only stable inputs, such as a row id. Nested regions
+    /// belong to their enclosing component. Use a unique id across the scene.
+    fn region(
+        &self,
+        id: impl ToString,
+        draw: impl Fn(&Self) -> View<Self::Action> + 'static,
+    ) -> View<Self::Action> {
+        root::region(self, id.to_string(), draw)
+    }
 
     /// Called once on both first run and restore, before the first view.
     fn start(&mut self, _rows: Records<Self::Record>, _cx: &mut Context<Self>) -> AppResult {
@@ -236,6 +256,7 @@ struct Scheduled<M> {
 /// Reusing a key cancels the previous task, even across different task types.
 pub struct Context<A: Application> {
     pub records: Changes<A::Record>,
+    invalidate_view: bool,
     environment: Environment,
     next: u32,
     active: BTreeMap<String, Task<A::Action>>,
@@ -247,6 +268,7 @@ impl<A: Application> Default for Context<A> {
     fn default() -> Self {
         Self {
             records: Changes::default(),
+            invalidate_view: false,
             environment: Environment::default(),
             next: 0,
             active: BTreeMap::new(),
@@ -262,6 +284,12 @@ impl<A: Application> Context<A> {
     }
     pub fn preserve_scene(&mut self) {
         self.records.preserve_scene()
+    }
+    /// Rebuild the root and its regions after changing an untracked input.
+    /// This takes precedence over preserve_scene for the current event.
+    /// Ordinary child components still need their own props or State reads.
+    pub fn invalidate_view(&mut self) {
+        self.invalidate_view = true;
     }
     pub fn toast(&mut self, message: impl Into<String>) {
         self.commands.push(Command::Toast(message.into()));
@@ -409,6 +437,10 @@ pub enum Message<M, R> {
 pub struct Frame<M, R> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scene: Option<Scene<M>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    root: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    regions: Option<Vec<View<M>>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unchanged: bool,
     #[serde(skip_serializing_if = "Changes::is_empty")]
@@ -432,6 +464,9 @@ impl<A: Application> Runtime<A> {
     ) -> Result<Frame<A::Action, A::Record>, String> {
         let cx = &mut self.context;
         let model = &mut self.model;
+        let native_edit = matches!(event, Message::Input(..) | Message::Toggle(..));
+        let launch = matches!(event, Message::Launch(..));
+        let handling = crate::state::outside_view();
         let result = match event {
             Message::Launch(rows, env) => {
                 cx.environment = env;
@@ -462,11 +497,25 @@ impl<A: Application> Runtime<A> {
             Message::Input(action, value) => model.update(UiEvent::Input(action, value), cx),
             Message::Toggle(action, value) => model.update(UiEvent::Toggle(action, value), cx),
         };
+        let invalidate = std::mem::take(&mut cx.invalidate_view);
         let (changes, commands) = cx.commit(result)?;
-        let unchanged = changes.preserve_scene && retained.scene;
+        drop(handling);
+        let root::Projection {
+            scene,
+            root,
+            regions,
+        } = root::project(
+            model,
+            retained,
+            changes.preserve_scene,
+            invalidate || launch,
+            native_edit,
+        );
         Ok(Frame {
-            scene: (!unchanged).then(|| model.view_with(retained)),
-            unchanged,
+            unchanged: scene.is_none() && regions.is_none(),
+            scene,
+            root,
+            regions,
             changes,
             commands,
         })
