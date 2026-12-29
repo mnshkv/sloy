@@ -19,6 +19,8 @@ export type Page<M> = Omit<FullPage<M>, 'toolbar' | 'body' | 'overlay'> & {
   body: View<M>
   overlay?: View<M>
   inlineTitle?: never
+  titleDisplayMode?: never
+  subtitle?: never
   bottomBar?: never
   toolbar?: never
 }

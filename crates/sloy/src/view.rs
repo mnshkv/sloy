@@ -1348,12 +1348,30 @@ impl<M> From<Search<M>> for View<M> {
     }
 }
 
+/// Title placement in a navigation page. Inline titles remain outside the
+/// scrollport, including when the commands move to a vertical rail.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitleDisplayMode {
+    Large,
+    InlineLarge,
+    InlineLeading,
+    Inline,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Page<M> {
     pub title: String,
     #[cfg(feature = "extended-ui")]
     #[serde(rename = "inlineTitle", skip_serializing_if = "std::ops::Not::not")]
     pub inline_title: bool,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "titleDisplayMode", skip_serializing_if = "Option::is_none")]
+    pub title_display_mode: Option<TitleDisplayMode>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub body: View<M>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlay: Option<Box<View<M>>>,
@@ -1373,6 +1391,10 @@ impl<M> Page<M> {
             title: title.into(),
             #[cfg(feature = "extended-ui")]
             inline_title: false,
+            #[cfg(feature = "extended-ui")]
+            title_display_mode: None,
+            #[cfg(feature = "extended-ui")]
+            subtitle: None,
             body,
             overlay: None,
             #[cfg(feature = "extended-ui")]
@@ -1394,6 +1416,21 @@ impl<M> Page<M> {
     #[cfg(feature = "extended-ui")]
     pub fn inline_title(mut self) -> Self {
         self.inline_title = true;
+        self.title_display_mode = None;
+        self
+    }
+    /// Choose the scrollable large title or a pinned inline treatment.
+    #[cfg(feature = "extended-ui")]
+    pub fn title_display_mode(mut self, mode: TitleDisplayMode) -> Self {
+        self.title_display_mode = Some(mode);
+        self.inline_title = false;
+        self
+    }
+    /// A secondary line describing this page. It is exposed as the heading
+    /// description and does not change the page's accessible name.
+    #[cfg(feature = "extended-ui")]
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into());
         self
     }
     /// Reserve space for a view below this page's scrollport, within its

@@ -6,6 +6,8 @@ export type Page<M, V> = Omit<BasePage<M>, 'body' | 'overlay' | 'toolbar'> & {
   body: V
   overlay?: V
   inlineTitle?: never
+  titleDisplayMode?: never
+  subtitle?: never
   bottomBar?: never
   toolbar?: Tool<M>[]
 }

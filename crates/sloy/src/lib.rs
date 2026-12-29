@@ -82,7 +82,7 @@ pub mod prelude {
         ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, FormSection, Glass,
         GrowingEditor, ListAnchor, Mark, MenuPanel, MultiSelection, PastedFile, RadioOption,
         RowLabel, SectionHeaderStyle, Shortcut, SubmitLabel, SwipeEdge, TabBar, TextCapitalization,
-        TextReplacement, TextRun,
+        TextReplacement, TextRun, TitleDisplayMode,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -220,6 +220,8 @@ pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Store
 pub use style::{
     ButtonRole, ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle,
 };
+#[cfg(feature = "extended-ui")]
+pub use view::TitleDisplayMode;
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
     Search, Sheet, SheetDetent, Split, Stack, Tab, TabBarMinimizeBehavior, TabContent, TabRole,

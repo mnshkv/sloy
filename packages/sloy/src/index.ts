@@ -84,6 +84,7 @@ export {
   type Split,
   type Tool,
   type Page,
+  type TitleDisplayMode,
   type Sheet,
   type SheetDetent,
   type Stack,

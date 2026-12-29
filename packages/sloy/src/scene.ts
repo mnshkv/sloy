@@ -8,7 +8,7 @@ import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge, type LocalUpdate } from './retained.js'
-import { button, h } from './dom.js'
+import { button, h, keyId } from './dom.js'
 import { navigationContent, NavigationSplitView, type Column } from './navigation.js'
 import { sceneBack, type BackResult } from './back.js'
 import {
@@ -45,9 +45,12 @@ export interface Tool<M> {
   whenEditing?: boolean
   destructive?: boolean
 }
+export type TitleDisplayMode = 'large' | 'inlineLarge' | 'inlineLeading' | 'inline'
 export interface Page<M> {
   title: string
   inlineTitle?: boolean
+  titleDisplayMode?: TitleDisplayMode
+  subtitle?: string
   body: View<M>
   /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
   overlay?: View<M>
@@ -414,13 +417,55 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   if (bar) el.append(bar.el, navigationContent(scroll))
   else el.append(scroll)
   let title: string | undefined
+  let subtitle: HTMLElement | undefined
+  let mode: TitleDisplayMode | undefined
   let inline = false
+  let folded = false
+  let hasCommands = false
+  let stopFolding: (() => void) | undefined
   const placeHeading = () => {
-    const inBar = inline && bar && el.dataset.bar !== 'vertical'
+    const pinned = inline || folded
+    const inBar = pinned && bar && el.dataset.bar !== 'vertical'
+    const shown = folded ? 'inline' : mode
+    if (shown) heading.dataset.slTitle = shown
+    else heading.removeAttribute('data-sl-title')
+    heading.className = pinned ? 'sl-inline-title' : 'sl-page-title'
     bar?.heading(inBar ? heading : undefined)
-    heading.className = inline ? 'sl-inline-title' : 'sl-page-title'
-    if (!inline) scroll.prepend(heading)
+    if (!pinned) scroll.prepend(heading)
     else if (!inBar) scroll.before(heading)
+  }
+  const syncFolding = () => {
+    const active = !!bar && hasCommands && !!title && mode === 'large' && el.dataset.bar !== 'vertical'
+    if (active === !!stopFolding) return
+    if (!active) {
+      stopFolding?.()
+      stopFolding = undefined
+      if (folded) {
+        folded = false
+        placeHeading()
+      }
+      return
+    }
+    // A single heading travels between the scrollport and its toolbar. The
+    // marker keeps its place in the document, including when the title wraps.
+    const marker = h('div', { class: 'sl-title-threshold', 'aria-hidden': true })
+    heading.after(marker)
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.rootBounds?.height || !marker.isConnected || el.inert) return
+        const next = !entry.isIntersecting && entry.boundingClientRect.bottom < entry.rootBounds.top
+        if (folded === next) return
+        folded = next
+        marker.style.height = next ? heading.getBoundingClientRect().height + 'px' : ''
+        placeHeading()
+      },
+      { root: scroll },
+    )
+    observer.observe(marker)
+    stopFolding = () => {
+      observer.disconnect()
+      marker.remove()
+    }
   }
   let bodyKey: string | undefined
   let appear: M | undefined
@@ -442,13 +487,36 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       if (changed) el.dataset.bar = axis
       bar?.axis(axis, stacked)
       if (inline && changed) placeHeading()
+      if (changed) syncFolding()
     },
     update(page: Page<M>) {
-      if (title !== page.title) {
-        heading.textContent = title = page.title
+      const detail = page.title && page.subtitle
+      if (title !== page.title || (subtitle?.textContent ?? '') !== (detail || '')) {
+        title = page.title
+        if (detail) {
+          if (!subtitle) {
+            subtitle = h('span', { class: 'sl-page-subtitle', id: 'sl-subtitle-' + keyId() })
+            heading.replaceChildren(h('span', 'sl-page-name'), subtitle)
+            heading.setAttribute('aria-describedby', subtitle.id)
+          }
+          heading.setAttribute('aria-label', title)
+          if (heading.firstElementChild!.textContent !== title)
+            heading.firstElementChild!.textContent = title
+          if (subtitle.textContent !== detail) subtitle.textContent = detail
+        } else {
+          subtitle = undefined
+          if (title) heading.replaceChildren(h('span', 'sl-page-name', title))
+          else heading.replaceChildren()
+          heading.removeAttribute('aria-describedby')
+          heading.removeAttribute('aria-label')
+        }
         el.setAttribute('aria-label', title)
         bar?.el.setAttribute('aria-label', title)
       }
+      const nextMode = page.titleDisplayMode ?? (page.inlineTitle ? 'inline' : undefined)
+      const modeChanged = mode !== nextMode
+      mode = nextMode
+      hasCommands = !!page.toolbar?.length
       const createBar = !bar && features && !!page.toolbar?.length
       if (createBar) {
         bar = features.pageTools(el, tree, sink, options, floating)
@@ -456,11 +524,12 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         el.prepend(bar.el)
         bar.axis(el.dataset.bar === 'vertical' ? 'vertical' : 'horizontal', true)
       }
-      const nextInline = !!page.inlineTitle && !!title
-      if (inline !== nextInline || (inline && createBar)) {
+      const nextInline = !!mode && mode !== 'large' && !!title
+      if (modeChanged || inline !== nextInline || (inline && createBar)) {
         inline = nextInline
         placeHeading()
       }
+      syncFolding()
       bar?.update(page.toolbar ?? [])
       if (page.search && !search) {
         search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск', 'page', options.icons)
@@ -526,6 +595,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       }
     },
     dispose() {
+      stopFolding?.()
       bar?.dispose()
       appear = undefined
       visibility?.disconnect()

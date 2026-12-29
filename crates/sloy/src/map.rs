@@ -25,6 +25,10 @@ impl<M> Page<M> {
             title: self.title,
             #[cfg(feature = "extended-ui")]
             inline_title: self.inline_title,
+            #[cfg(feature = "extended-ui")]
+            title_display_mode: self.title_display_mode,
+            #[cfg(feature = "extended-ui")]
+            subtitle: self.subtitle,
             body: self.body.map_with(&mut f),
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "extended-ui")]
@@ -710,6 +714,13 @@ mod tests {
         .on_appear("show");
         let first = serde_json::to_value(&page).unwrap();
         assert!(first.get("overlay").is_none());
+        assert!(first.get("subtitle").is_none());
+        assert!(first.get("titleDisplayMode").is_none());
+        #[cfg(feature = "extended-ui")]
+        let page = page
+            .inline_title()
+            .title_display_mode(crate::TitleDisplayMode::InlineLeading)
+            .subtitle("Private");
         let page = page
             .overlay(V::button("Undo", "discard"))
             .overlay(V::button("Undo", "undo"));
@@ -717,6 +728,12 @@ mod tests {
         let frame = serde_json::to_value(scene).unwrap();
         let screen = &frame["base"];
         assert_eq!(screen["kind"], "page");
+        #[cfg(feature = "extended-ui")]
+        {
+            assert_eq!(screen["titleDisplayMode"], "inlineLeading");
+            assert_eq!(screen["subtitle"], "Private");
+            assert!(screen.get("inlineTitle").is_none());
+        }
         assert_eq!(screen.get("toolbar").is_some(), cfg!(feature = "stack"));
         assert_eq!(screen["overlay"]["on"], json!([42, "undo"]));
         assert_eq!(screen["onAppear"], json!([42, "show"]));

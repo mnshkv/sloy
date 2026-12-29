@@ -136,6 +136,18 @@ const entries = {
     undefined,
     'Page<String>',
   ],
+  'Page::title_display_mode': [
+    'Page::new("Сегодня", View::text("Планы")).title_display_mode(TitleDisplayMode::InlineLarge)',
+    'TitleDisplayMode|inlineLarge|большой закреплённый заголовок',
+    undefined,
+    'Page<String>',
+  ],
+  'Page::subtitle': [
+    'Page::new("Задачи", View::text("Список")).inline_title().subtitle("На сегодня")',
+    'navigationSubtitle|подзаголовок экрана|две строки',
+    undefined,
+    'Page<String>',
+  ],
   'Tabs::new': [tabs, 'TabView|вкладки', 'Action', 'Tabs<String>'],
   'Tab::role': [
     'Tab::new("search", "Поиск", Icon::Search, "search".into()).role(TabRole::Search)',

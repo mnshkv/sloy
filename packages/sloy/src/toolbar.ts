@@ -234,6 +234,25 @@ export class Toolbar {
         adjust(this.more, 1)
       }
     }
+    if (this.heading && !vertical) {
+      // Center the title in the page even with an unequal number of
+      // actions. Leave room for the title when the toolbar is crowded.
+      let start = 0,
+        end = 0,
+        leading = true
+      for (const child of this.el.children) {
+        if (child === this.heading) leading = false
+        const count = counts.get(child as HTMLElement)
+        if (!count) continue
+        const width = count * size + (count - 1) * within + between
+        if (leading) start += width
+        else end += width
+      }
+      const room = Math.max(0, length - start - end - size)
+      const correction = Math.max(-room, Math.min(room, end - start)) + 'px'
+      if (this.el.style.getPropertyValue('--sl-title-balance') !== correction)
+        this.el.style.setProperty('--sl-title-balance', correction)
+    }
     // A resize can remove either the focused command or the overflow
     // button. Resolve the new target before hiding anything, then focus it
     // only after its whole group is visible.
