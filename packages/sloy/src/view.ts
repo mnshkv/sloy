@@ -1,5 +1,6 @@
 import type { IconAssets } from './symbol.js'
 import { bindAccessoryBar, type AccessoryBar } from './accessory.js'
+import { bindCalendar, type Calendar } from './calendar.js'
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
@@ -123,6 +124,7 @@ type ExtendedView<M> =
   | FormField<M>
   | { kind: 'bottomToolbar'; label: string; leading?: View<M>[]; center?: View<M>[]; trailing?: View<M>[] }
   | ({ kind: 'accessoryBar' } & AccessoryBar<M>)
+  | Calendar<M>
   | GrowingEditor<M>
   | { kind: 'glass'; material?: Glass; body: View<M> }
   | RichText<M>
@@ -207,6 +209,7 @@ type Mounted<M> = {
   menu?: (view: MenuView<M>, disabled?: boolean) => void
   actions?: ReturnType<typeof bindActions<M>>
   actionButton?: ReturnType<typeof bindActionButton<M>>
+  calendar?: ReturnType<typeof bindCalendar<M>>
   accessoryBar?: ReturnType<typeof bindAccessoryBar<M>>
   refresh?: ReturnType<typeof bindRefresh<M>>
   growing?: ReturnType<typeof bindGrowingEditor<M>>
@@ -248,6 +251,8 @@ export const imageControls: Extensions = {
 
 function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   switch (kind) {
+    case 'calendar':
+      return h('div', 'sl-calendar')
     case 'accessoryBar':
     case 'bottomToolbar': {
       const toolbar = h('div', {
@@ -1033,6 +1038,14 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'calendar': {
+      const update = (node.calendar ??= bindCalendar<M>(el, (on, value) => {
+        nativeEdit(el)
+        sink({ input: [on, value] })
+      }))
+      update(view, !!node.disabled)
+      break
+    }
     case 'accessoryBar': {
       const update = (node.accessoryBar ??= bindAccessoryBar<M>(
         el,

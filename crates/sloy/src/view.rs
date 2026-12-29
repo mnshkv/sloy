@@ -427,6 +427,8 @@ pub enum View<M> {
         label: String,
     },
     #[cfg(feature = "extended-ui")]
+    Calendar(Box<crate::Calendar<M>>),
+    #[cfg(feature = "extended-ui")]
     DatePicker {
         label: String,
         value: String,
@@ -946,10 +948,13 @@ impl<M> View<M> {
     /// Supply native input limits in the same format as the value.
     #[cfg(feature = "extended-ui")]
     pub fn date_range(mut self, start: impl Into<String>, end: impl Into<String>) -> Self {
-        if let Some(Self::DatePicker { min, max, .. }) = self.control_mut() {
-            *min = Some(start.into());
-            *max = Some(end.into());
-        }
+        let (min, max) = match self.control_mut() {
+            Some(Self::DatePicker { min, max, .. }) => (min, max),
+            Some(Self::Calendar(cal)) => (&mut cal.min, &mut cal.max),
+            _ => return self,
+        };
+        *min = Some(start.into());
+        *max = Some(end.into());
         self
     }
     /// Multiple independent selections. Each change delivers UiEvent::Toggle.

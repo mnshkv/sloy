@@ -18,6 +18,7 @@
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
 | SearchField | `View::search_field(label, query, edit).on_submit(find)` | Встроенный поиск с очисткой и отдельной командой по Enter. Все профили Alpha 5 |
 | FormField | `FormField::new(label, value, edit).clear_button("Очистить имя").submit(save).into()` | Поле с постоянной подписью, настройкой клавиатуры и ошибкой. Полный профиль |
+| Calendar | `Calendar::new(label, day, on).into()` | Сетка месяца. `Input(on, "YYYY-MM-DD")` приходит только при выборе. День и время можно связать отдельно |
 | DatePicker | `View::date_picker(label, value, on).date_range(min, max)` | `Input(on, "YYYY-MM-DD")`. Дата календаря без пересчёта в UTC |
 | TimePicker | `View::time_picker(label, value, on)` | Локальное время в `Input(on, "HH:MM")`. Для даты и времени вместе используйте `date_input(DateMode::DatetimeLocal, …)` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
@@ -59,6 +60,27 @@
 | Вложенная форма | `parent.sheet(child)` | Действия получает верхняя форма. При возврате сохраните `id` родителя |
 
 `options` содержит пары `(key, label)`. Ключи должны быть уникальными. С шагом по умолчанию у ползунка и счётчика доступны обе границы целочисленного диапазона. Значение из DOM проверяйте в Rust, даже когда браузер ограничивает ввод. `windowed_list` подходит для фиксированной высоты строки в CSS-пикселях. Для многострочных подписей используйте `View::section`.
+
+### Календарь и местное время
+
+`Calendar` показывает месяц прямо в форме. `.style(CalendarStyle::Compact)` открывает ту же сетку из кнопки. Язык страницы определяет подписи и первый день недели, если приложение не задало `.first_weekday(Weekday::Monday)`. Можно передать `.today("2026-04-01")` для часового пояса поездки. По умолчанию используется сегодняшний день на устройстве.
+
+```rust
+use sloy::prelude::*;
+
+fn departure(day: &str, time: &str) -> View<&'static str> {
+    Calendar::new("Отправление", day, "day")
+        .style(CalendarStyle::Compact)
+        .first_weekday(Weekday::Monday)
+        .date_range("2026-04-01", "2026-05-31")
+        .time("Время", time, "time")
+        .into()
+}
+```
+
+Храните день и время в модели как строки `YYYY-MM-DD` и `HH:MM`. При пустой дате сетка открывается на сегодняшнем дне в пределах диапазона. Границы включены. Перелистывание месяца и переход через заголовок меняют только положение курсора. Стрелки двигают его по дням и неделям, Page Up и Page Down по месяцам, с Shift по годам. Enter или пробел выбирает день. Если добавлено время, всплывающее окно остаётся открытым для его ввода. Для системного редактора даты есть `View::date_picker`.
+
+Для проверки модели вызовите `app.set_date("Отправление", "2026-04-21")?;` и `app.set_date("Время", "09:41")?;`. Метод понимает также `DateMode::DatetimeLocal` со значением вида `2026-04-21T09:41`. Невозможные даты, неверные форматы и выход за границы дают ошибку до отправки `Input`.
 
 ### Ползунок и счётчик с общим шагом
 

@@ -189,6 +189,8 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Button - Liquid Glass - Symbol', 'Glass::prominent'],
     ['iOS and iPadOS 27/Toggle - Switch', 'View::switch'],
     ['UISegmentedControl', 'View::segmented'],
+    ['UICalendarView', 'Calendar::new'],
+    ['Figma.Date and time - Pickers', 'Calendar::new'],
     ['UIColorWell', 'View::color_well'],
     ['Figma.Popup Button', 'View::picker'],
     ['Figma.Empty States', 'View::empty_state_style'],
@@ -316,6 +318,7 @@ ${items
       decrement: 'Input',
       set_slider: 'Input',
       set_color: 'Input',
+      set_date: 'Input',
       set_checked: 'Toggle',
     }[method]
     if (method !== 'control') assert(events.includes(event), symbol)

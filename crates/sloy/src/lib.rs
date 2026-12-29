@@ -79,11 +79,12 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        AccessoryBar, ActionItem, BottomToolbar, CheckState, ControlLabel, EmptyStateStyle,
-        FieldPurpose, FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark,
-        MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, RadioOption, RowLabel,
-        SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint,
-        TabBar, TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, WindowSide,
+        AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ControlLabel,
+        EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor, ListAnchor,
+        Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, RadioOption,
+        RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge,
+        SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, Weekday,
+        WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -137,6 +138,8 @@ macro_rules! wire_enum {
 mod accessory;
 #[cfg(feature = "extended-ui")]
 mod actions;
+#[cfg(feature = "extended-ui")]
+mod calendar;
 pub mod colors;
 mod document;
 #[cfg(feature = "extended-ui")]
@@ -201,6 +204,8 @@ pub use accessory::AccessoryBar;
 pub use actions::{
     ActionItem, MenuAlignment, MenuPanel, MenuStyle, Shortcut, SwipeEdge, SwipeTint,
 };
+#[cfg(feature = "extended-ui")]
+pub use calendar::{Calendar, CalendarStyle, Weekday};
 pub use document::{
     Attachment, Block, BlockStyle, Document, DocumentChange, DocumentRecord, EditorCommand, Mark,
     Span,

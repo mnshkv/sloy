@@ -18,6 +18,8 @@ impl Kind {
             Self::Stepper => "stepper",
             #[cfg(feature = "extended-ui")]
             Self::Color => "color",
+            #[cfg(feature = "extended-ui")]
+            Self::Date => "date or time",
         }
     }
 }
@@ -84,10 +86,54 @@ impl Options<'_> {
     }
 }
 
+#[cfg(feature = "extended-ui")]
+pub(super) fn valid_date(mode: crate::DateMode, value: &str) -> bool {
+    use crate::DateMode::*;
+    fn digits(s: &str, n: usize) -> Option<u16> {
+        if s.len() != n || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok()
+    }
+    fn date(s: &str) -> Option<bool> {
+        let mut parts = s.split('-');
+        let y = digits(parts.next()?, 4)?;
+        let m = digits(parts.next()?, 2)?;
+        let d = digits(parts.next()?, 2)?;
+        let leap = y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+        let days = match m {
+            2 => 28 + u16::from(leap),
+            4 | 6 | 9 | 11 => 30,
+            1..=12 => 31,
+            _ => return None,
+        };
+        Some(y > 0 && d > 0 && d <= days && parts.next().is_none())
+    }
+    fn time(s: &str) -> Option<bool> {
+        let (h, m) = s.split_once(':')?;
+        Some(digits(h, 2)? < 24 && digits(m, 2)? < 60)
+    }
+    match mode {
+        Date => date(value) == Some(true),
+        Time => time(value) == Some(true),
+        DatetimeLocal => value
+            .split_once('T')
+            .is_some_and(|(day, clock)| date(day) == Some(true) && time(clock) == Some(true)),
+    }
+}
+
 pub(super) enum Binding<'a, M> {
     Tap(&'a M, Option<bool>),
     #[cfg(feature = "extended-ui")]
     Color(&'a M, Option<u32>),
+    #[cfg(feature = "extended-ui")]
+    Date {
+        on: &'a M,
+        value: &'a str,
+        mode: crate::DateMode,
+        min: Option<&'a str>,
+        max: Option<&'a str>,
+    },
     #[cfg(feature = "extended-ui")]
     Action(&'a M, Option<bool>, ActionInfo<'a>),
     Field {
@@ -115,7 +161,7 @@ impl<M> Binding<'_, M> {
     pub(super) fn action(&self) -> &M {
         match self {
             #[cfg(feature = "extended-ui")]
-            Self::Action(on, ..) | Self::Color(on, ..) => on,
+            Self::Action(on, ..) | Self::Color(on, ..) | Self::Date { on, .. } => on,
             Self::Tap(on, _)
             | Self::Check(on, _)
             | Self::Number { on, .. }
@@ -130,6 +176,8 @@ impl<M> Binding<'_, M> {
             Self::Action(..) => Kind::Button,
             #[cfg(feature = "extended-ui")]
             Self::Color(..) => Kind::Color,
+            #[cfg(feature = "extended-ui")]
+            Self::Date { .. } => Kind::Date,
             Self::Field { .. } => Kind::Field,
             Self::Check(..) => Kind::Toggle,
             Self::Number { kind, .. } => *kind,
@@ -774,6 +822,56 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 label, on, pressed, ..
             } => {
                 self.candidate(label, Binding::Tap(on, *pressed), false);
+            }
+            #[cfg(feature = "extended-ui")]
+            DatePicker {
+                label,
+                on,
+                mode,
+                value,
+                min,
+                max,
+            } => {
+                self.candidate(
+                    label,
+                    Binding::Date {
+                        on,
+                        value,
+                        mode: *mode,
+                        min: min.as_deref(),
+                        max: max.as_deref(),
+                    },
+                    false,
+                );
+            }
+            #[cfg(feature = "extended-ui")]
+            Calendar(cal) => {
+                self.candidate(
+                    &cal.label,
+                    Binding::Date {
+                        on: &cal.on,
+                        value: &cal.value,
+                        mode: crate::DateMode::Date,
+                        min: cal.min.as_deref(),
+                        max: cal.max.as_deref(),
+                    },
+                    false,
+                );
+                if let Some((label, value, on)) = &cal.time {
+                    let outer = self.test_id.take();
+                    self.candidate(
+                        label,
+                        Binding::Date {
+                            on,
+                            value,
+                            mode: crate::DateMode::Time,
+                            min: None,
+                            max: None,
+                        },
+                        false,
+                    );
+                    self.test_id = outer;
+                }
             }
             #[cfg(feature = "extended-ui")]
             ColorPicker { label, value, on } => {

@@ -96,6 +96,7 @@ export function scan(root, profile) {
       'row',
       'actions',
       'accessory',
+      'calendar',
       'multi_selection',
       'lazy/anchor',
       'growing_editor',

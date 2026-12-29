@@ -471,6 +471,8 @@ impl<M> View<M> {
             #[cfg(feature = "extended-ui")]
             ActivityIndicator { label } => ActivityIndicator { label },
             #[cfg(feature = "extended-ui")]
+            Calendar(cal) => Calendar(Box::new(cal.map(f))),
+            #[cfg(feature = "extended-ui")]
             DatePicker {
                 label,
                 value,

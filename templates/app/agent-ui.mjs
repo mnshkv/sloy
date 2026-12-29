@@ -9,6 +9,11 @@ const row = 'View::row([View::text("A"), View::text("B")])'
 const button = 'View::button("Готово", "done".into())'
 const glass = (material, aliases) => [button + '.glass_effect(Glass::' + material + ')', aliases, 'Action']
 const box = 'View::column([View::text("A"), View::text("B")])'
+const calendar = (call, aliases) => [
+  'Calendar::new("Дата", "2026-04-20", "day".into())' + call + '.into()',
+  aliases,
+  'Input',
+]
 const date = 'View::date_picker("Дата", "2027-01-01", "date".into())'
 const document = 'View::document_editor("pages", "Текст", &sloy::Document::default(), "patch".into())'
 const options = '"Период", "day", [("day", "День"), ("week", "Неделя")], "period".into()'
@@ -614,6 +619,12 @@ const entries = {
     'View::activity_indicator("Загрузка")',
     'CircularProgressIndicator|spinner|загрузка',
   ],
+  'Calendar::new': calendar('', 'CalendarView|MonthCalendar|календарь на месяц'),
+  'Calendar::style': calendar('.style(CalendarStyle::Compact)', 'CompactDatePicker|компактный календарь'),
+  'Calendar::first_weekday': calendar('.first_weekday(Weekday::Monday)', 'firstWeekday|первый день недели'),
+  'Calendar::today': calendar('.today("2026-04-01")', 'текущая дата'),
+  'Calendar::date_range': calendar('.date_range("2026-04-01", "2026-04-30")', 'диапазон календаря'),
+  'Calendar::time': calendar('.time("Время", "09:41", "time".into())', 'календарь с часами'),
   date_picker: [date, 'календарь|дата', 'Input'],
   time_picker: ['View::time_picker("Начало", "09:30", "time".into())', 'время', 'Input'],
   date_input: [
@@ -914,6 +925,15 @@ const interactions = {
   switch: 'app.set_checked("Уведомления", false)?;',
   text_editor: 'app.fill("Описание", "Новый текст")?;',
   picker: 'app.choose("Период", "week")?;',
+  'Calendar::new': 'app.set_date("Дата", "2026-04-21")?;',
+  'Calendar::style': 'app.set_date("Дата", "2026-04-21")?;',
+  'Calendar::first_weekday': 'app.set_date("Дата", "2026-04-21")?;',
+  'Calendar::today': 'app.set_date("Дата", "2026-04-21")?;',
+  'Calendar::date_range': 'app.set_date("Дата", "2026-04-21")?;',
+  'Calendar::time': 'app.set_date("Время", "09:45")?;',
+  date_picker: 'app.set_date("Дата", "2027-01-02")?;',
+  time_picker: 'app.set_date("Начало", "09:45")?;',
+  date_input: 'app.set_date("Начало", "2027-01-01T10:30")?;',
   color_picker: 'app.set_color("Цвет", 0xaf52de)?;',
   color_well: 'app.set_color("Оттенок", 0x0088ff)?;',
   page_control: 'app.set_slider("Слайды", 2)?;',
@@ -979,6 +999,7 @@ const apple = {
   segmented: ['UISegmentedControl', 'Segmented Control'],
   slider: ['UISlider', 'Sliders'],
   stepper: ['UIStepper', 'Stepper'],
+  'Calendar::new': ['UICalendarView', 'Date and time - Pickers'],
   date_picker: ['UIDatePicker', 'Date and time - Collapsed'],
   color_well: ['UIColorWell', 'Picker Button'],
   color_picker: ['UIColorPickerViewController', 'Color Picker - iPhone', 'Color Picker - iPad'],

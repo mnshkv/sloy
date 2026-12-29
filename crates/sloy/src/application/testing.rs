@@ -408,6 +408,8 @@ pub enum ControlKind {
     Stepper,
     #[cfg(feature = "extended-ui")]
     Color,
+    #[cfg(feature = "extended-ui")]
+    Date,
 }
 
 /// Reachable integer bounds after applying View::step. The actual selection
@@ -478,7 +480,7 @@ pub struct ControlState<'a> {
     pub indeterminate: bool,
     /// Pressed state of a toggle button or selectable action.
     pub pressed: Option<bool>,
-    /// Bound option key for a picker, segmented control or radio group.
+    /// Bound option key or the selected local date/time string.
     pub selection: Option<&'a str>,
     /// True for a selectable field that rejects edits.
     pub read_only: bool,
@@ -570,6 +572,8 @@ impl<A: Application> TestApp<A> {
             }
             Binding::Choice { value, .. } => state.selection = Some(value),
             #[cfg(feature = "extended-ui")]
+            Binding::Date { value, .. } => state.selection = Some(value),
+            #[cfg(feature = "extended-ui")]
             Binding::Color(_, color) => state.color = color,
             Binding::Number { value, range, .. } => {
                 state.number = Some(value);
@@ -627,6 +631,44 @@ impl<A: Application> TestApp<A> {
                 "{at}: Field {:?} exceeds {limit} UTF-16 code units",
                 target.label
             ));
+        }
+        self.input(decode(on)?, value)
+    }
+
+    /// Select a civil date, time or local date and time. Accepts YYYY-MM-DD,
+    /// HH:MM and YYYY-MM-DDTHH:MM according to the binding's mode.
+    #[cfg(feature = "extended-ui")]
+    #[track_caller]
+    pub fn set_date<'a>(&mut self, target: impl Into<Target<'a>>, value: &str) -> AppResult {
+        let Binding::Date {
+            on,
+            value: current,
+            mode,
+            min,
+            max,
+        } = self.binding(ControlKind::Date, target.into())?
+        else {
+            unreachable!()
+        };
+        if !controls::valid_date(mode, value) {
+            return Err(format!("Invalid {mode:?} value {value:?}"));
+        }
+        let min = min.filter(|limit| controls::valid_date(mode, limit));
+        let max = max.filter(|limit| controls::valid_date(mode, limit));
+        let before = min.is_some_and(|low| value < low);
+        let after = max.is_some_and(|high| value > high);
+        let overnight = mode == crate::DateMode::Time && min.zip(max).is_some_and(|(a, b)| a > b);
+        if if overnight {
+            before && after
+        } else {
+            before || after
+        } {
+            return Err(format!(
+                "Date or time {value:?} outside the permitted range"
+            ));
+        }
+        if value == current {
+            return Ok(());
         }
         self.input(decode(on)?, value)
     }
