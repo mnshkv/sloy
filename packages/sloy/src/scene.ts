@@ -1,6 +1,6 @@
 import type { ImageAssets } from './picture.js'
 import { alertHost, type Alert } from './alert.js'
-export type { Alert } from './alert.js'
+export type { Alert, AlertAction } from './alert.js'
 import { tabHost, type Tabs } from './tabs.js'
 export type { Tab, TabBar, Tabs } from './tabs.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'

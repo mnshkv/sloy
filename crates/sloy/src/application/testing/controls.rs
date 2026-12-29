@@ -349,6 +349,20 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             false,
         );
     }
+    #[cfg(feature = "extended-ui")]
+    fn form_field(&mut self, field: &'a crate::FormField<M>) {
+        self.candidate(
+            &field.label,
+            Binding::Field {
+                on: &field.on,
+                submit: field.submit.as_ref(),
+                read_only: field.read_only,
+                max_length: field.max_length,
+                error: Some(field.error.as_str()),
+            },
+            field.disabled,
+        )
+    }
     fn scene(&mut self, scene: &'a Scene<M>) {
         match scene {
             Scene::Themed { base, .. } => self.scene(base),
@@ -388,8 +402,17 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             }
             #[cfg(feature = "extended-ui")]
             Scene::Alert { alert, .. } => {
-                let fallback = if let Some(action) = &alert.action {
-                    self.tap(&action.label, &action.on);
+                for field in &alert.fields {
+                    self.form_field(field);
+                }
+                for action in alert.action.iter().chain(&alert.actions) {
+                    self.candidate(
+                        &action.label,
+                        Binding::Tap(&action.on, None),
+                        action.disabled,
+                    );
+                }
+                let fallback = if alert.action.is_some() || !alert.actions.is_empty() {
                     "Отмена"
                 } else {
                     "OK"
@@ -750,17 +773,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.candidate(&label.title, Binding::Check(on, state.as_bool()), false)
             }
             #[cfg(feature = "extended-ui")]
-            FormField(field) => self.candidate(
-                &field.label,
-                Binding::Field {
-                    on: &field.on,
-                    submit: field.submit.as_ref(),
-                    read_only: field.read_only,
-                    max_length: field.max_length,
-                    error: Some(field.error.as_str()),
-                },
-                field.disabled,
-            ),
+            FormField(field) => self.form_field(field),
             #[cfg(feature = "extended-ui")]
             Destination { title, on, .. } => self.tap(title, on),
             #[cfg(feature = "extended-ui")]

@@ -67,6 +67,7 @@ export {
   mountScene,
   mountLocal,
   type Alert,
+  type AlertAction,
   type Tab,
   type TabBar,
   type Tabs,

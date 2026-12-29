@@ -322,6 +322,9 @@
     justify-content: flex-end;
     border: 0;
   }
+  .sl-alert-fields {
+    padding: 16px 0 0;
+  }
   .sl-confirm-actions button,
   .sl-confirm-actions button + button {
     border: 0;
@@ -648,6 +651,46 @@
     padding: 10px 8px 0;
     overflow-wrap: anywhere;
   }
+  .sl-alert-fields {
+    padding: 24px 0 0;
+  }
+  .sl-alert-fields > .sl-column {
+    gap: 0;
+    border-radius: 26px;
+    background: var(--sl-fill-secondary);
+  }
+  .sl-alert-fields .sl-form-field {
+    position: relative;
+    gap: 0;
+  }
+  .sl-alert-fields .sl-form-field + .sl-form-field::before {
+    content: '';
+    position: absolute;
+    inset: 0 16px auto;
+    height: 1px;
+    background: var(--sl-line);
+    pointer-events: none;
+  }
+  .sl-alert-fields label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .sl-alert-fields input.sl-field {
+    grid-area: 2 / 1;
+    border: none;
+    background: transparent;
+    border-radius: 26px;
+    outline-offset: -2px;
+  }
+  .sl-alert-fields .sl-field-detail {
+    padding: 0 16px 10px;
+  }
+  .sl-alert-fields + .sl-confirm-actions {
+    padding-top: 19px;
+  }
   .sl-confirm-actions {
     gap: 8px;
     border: none;
@@ -672,12 +715,13 @@
     border: none;
     font-weight: 590;
   }
-  .sl-confirm-actions button:not(.sl-cancel, .sl-danger) {
+  .sl-confirm-actions button:not(.sl-cancel, .sl-danger, .sl-alternative) {
     color: var(--sl-on-accent);
     background: var(--sl-accent);
   }
   .sl-confirm-actions button.sl-danger {
     background: var(--sl-fill-secondary);
+    color: var(--sl-critical);
   }
   .sl-spinner {
     width: 20px;

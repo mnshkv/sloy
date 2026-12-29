@@ -89,6 +89,30 @@
   border-left: 1px solid var(--sl-line);
   font-weight: 600;
 }
+.sl-alert {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sl-alert-fields {
+  padding: 0 16px 16px;
+  text-align: start;
+}
+.sl-alert-fields > .sl-column {
+  align-items: stretch;
+  width: 100%;
+}
+.sl-alert .sl-confirm-actions[data-stacked] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sl-confirm-actions[data-stacked] > button {
+  min-width: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.sl-alert .sl-confirm-actions button:disabled {
+  opacity: 0.5;
+}
 @media (hover: hover) {
   .sl-confirm button:hover {
     background: var(--sl-hover);

@@ -1662,12 +1662,39 @@ pub struct Alert<M> {
     pub dismiss_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<AlertAction<M>>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<AlertAction<M>>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<crate::FormField<M>>,
 }
+/// One command in an alert. The dismiss action always remains available.
 #[derive(Debug, Serialize)]
 pub struct AlertAction<M> {
     pub label: String,
     pub on: M,
     pub destructive: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+}
+impl<M> AlertAction<M> {
+    pub fn new(label: impl Into<String>, on: M) -> Self {
+        Self {
+            label: label.into(),
+            on,
+            destructive: false,
+            disabled: false,
+        }
+    }
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
 }
 impl<M> Alert<M> {
     pub fn new(
@@ -1683,26 +1710,40 @@ impl<M> Alert<M> {
             dismiss,
             dismiss_label: None,
             action: None,
+            #[cfg(feature = "extended-ui")]
+            actions: Vec::new(),
+            #[cfg(feature = "extended-ui")]
+            fields: Vec::new(),
         }
     }
     pub fn dismiss_label(mut self, label: impl Into<String>) -> Self {
         self.dismiss_label = Some(label.into());
         self
     }
-    pub fn confirm(mut self, label: impl Into<String>, on: M) -> Self {
-        self.action = Some(AlertAction {
-            label: label.into(),
-            on,
-            destructive: false,
-        });
+    /// Set the primary action. The app decides when it is enabled.
+    pub fn primary(mut self, action: AlertAction<M>) -> Self {
+        self.action = Some(action);
         self
     }
-    pub fn destructive(mut self, label: impl Into<String>, on: M) -> Self {
-        self.action = Some(AlertAction {
-            label: label.into(),
-            on,
-            destructive: true,
-        });
+    pub fn confirm(self, label: impl Into<String>, on: M) -> Self {
+        self.primary(AlertAction::new(label, on))
+    }
+    pub fn destructive(self, label: impl Into<String>, on: M) -> Self {
+        self.primary(AlertAction::new(label, on).destructive())
+    }
+    /// Display a vertical list in declaration order, with the safe dismissal
+    /// at the end. Omit the primary action for an action sheet.
+    #[cfg(feature = "extended-ui")]
+    pub fn actions(mut self, actions: impl IntoIterator<Item = AlertAction<M>>) -> Self {
+        self.actions = actions.into_iter().collect();
+        self
+    }
+    /// Add an editable row above the actions. Fields keep their native input
+    /// and selection while the prompt ID, order and field identity stay stable.
+    /// Return only submits the explicitly configured `FormField::submit`.
+    #[cfg(feature = "extended-ui")]
+    pub fn field(mut self, field: crate::FormField<M>) -> Self {
+        self.fields.push(field);
         self
     }
 }
@@ -1982,6 +2023,29 @@ mod tests {
 
     #[test]
     #[cfg(feature = "extended-ui")]
+    fn alert_keeps_the_original_wire_and_adds_only_requested_fields_and_actions() {
+        let question = Alert::new("q", "Save", "Changed", 0).confirm("OK", 1);
+        assert_eq!(
+            to_value(&question).unwrap(),
+            json!({"id":"q","title":"Save","message":"Changed","dismiss":0,
+                   "action":{"label":"OK","on":1,"destructive":false}})
+        );
+        let alert = question
+            .primary(AlertAction::new("Save", 1).disabled(true))
+            .field(crate::FormField::new("Name", "", 2).clear_button("Clear"))
+            .actions([AlertAction::new("Erase", 3).destructive()]);
+        let wire = to_value(alert).unwrap();
+        assert_eq!(wire["action"]["disabled"], true);
+        assert_eq!(wire["fields"][0]["clearButton"], "Clear");
+        assert_eq!(wire["fields"][0]["on"], 2);
+        assert_eq!(
+            wire["actions"],
+            json!([{"label":"Erase","on":3,"destructive":true}])
+        );
+    }
+
+    #[cfg(feature = "extended-ui")]
+    #[test]
     fn replacing_a_sheet_keeps_one_base_and_stable_picker_values() {
         let form = || {
             Sheet::new(

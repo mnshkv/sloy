@@ -314,7 +314,19 @@ impl Application for Demo {
                 scene
                     .alert(
                         Alert::new("ask", "Ask", "Sure?", "help".to_owned())
-                            .confirm("Continue", "confirm".to_owned()),
+                            .field(
+                                FormField::new("Reason", &self.name, "reason".into())
+                                    .max_length(12)
+                                    .submit("answer".into()),
+                            )
+                            .primary(
+                                AlertAction::new("Continue", "confirm".into())
+                                    .disabled(self.name.is_empty()),
+                            )
+                            .actions([
+                                AlertAction::new("Erase", "erase".into()).destructive(),
+                                AlertAction::new("Other", "other".into()).disabled(true),
+                            ]),
                     )
                     .theme("hig")
             } else {
@@ -323,6 +335,25 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+#[cfg(feature = "extended-ui")]
+fn prompt_exposes_only_its_own_fields_and_enabled_actions() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("alert".into())?;
+    assert!(app.tap("Continue").is_err());
+    assert!(app.tap("Other").is_err());
+    assert!(app.control("Name").is_err());
+    assert!(app.fill("Reason", "1234567890123").is_err());
+    app.fill("Reason", "Changed")?;
+    assert!(app.control("Continue")?.enabled);
+    app.submit("Reason")?;
+    assert_eq!(app.model().events, ["alert", "reason", "answer"]);
+    app.action("alert".into())?;
+    app.tap("Erase")?;
+    assert_eq!(app.model().page, "erase");
+    Ok(())
 }
 
 #[test]
