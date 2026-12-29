@@ -561,11 +561,18 @@ test('@webkit-gtk Duo keeps a live keyboard through invalid fold heights until b
   await model.dispose()
 })
 
-test('@webkit-gtk an editing WKWebView ignores mixed panel sizes and transient pans during a fold', async ({
-  page,
-}) => {
+type WebKitSample = [
+  innerWidth: number,
+  innerHeight: number,
+  clientWidth: number,
+  clientHeight: number,
+  scrollY: number,
+  visualHeight: number,
+  offsetTop: number,
+]
+async function editThroughFold(page: Page, samples: WebKitSample[]) {
   const model = await duoViewport(page)
-  const frames = await model.evaluate(async m => {
+  const frames = await model.evaluate(async (m, samples) => {
     m.input.focus()
     const trace = []
     const html = document.documentElement
@@ -577,13 +584,7 @@ test('@webkit-gtk an editing WKWebView ignores mixed panel sizes and transient p
       Object.defineProperty(target, name, { value, configurable: true })
     // Each row is one WebKit sample, including the orientationchange where
     // the visual viewport still belongs to the previous panel.
-    for (const [w, h, cssW, cssH, y, visible, top] of [
-      [466, 525, 466, 596, 71, 224, 71],
-      [466, 525, 951, 587, 62, 439, 71],
-      [466, 584, 951, 587, 12, -82, 12],
-      [951, 567, 951, 587, 20, -82, 20],
-      [951, 587, 951, 587, 0, -82, 0],
-    ]) {
+    for (const [w, h, cssW, cssH, y, visible, top] of samples) {
       metric(window, 'innerWidth', w)
       metric(window, 'innerHeight', h)
       metric(window, 'scrollY', y)
@@ -596,16 +597,78 @@ test('@webkit-gtk an editing WKWebView ignores mixed panel sizes and transient p
       m.resize(visible, top)
       await new Promise(requestAnimationFrame)
       const state = m.read()
-      trace.push([state.keyboard, state.height])
+      trace.push([state.keyboard, state.height, state.top])
     }
     return { trace, corrections }
-  })
-  expect(frames.trace).toEqual(Array(5).fill([true, '224px']))
+  }, samples)
   expect(frames.corrections).toBe(0)
-  await model.evaluate(m => m.resize(587, 0))
-  await expect.poll(() => model.evaluate(m => m.read())).toMatchObject({ keyboard: false, height: '587px' })
   await model.evaluate(m => m.dispose())
   await model.dispose()
+  return frames.trace
+}
+
+test('@webkit-gtk an editing WKWebView ignores mixed panel sizes and transient pans during a fold', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 525, 466, 596, 71, 224, 71],
+    [466, 525, 951, 587, 62, 439, 71],
+    [466, 584, 951, 587, 12, -82, 12],
+    [951, 567, 951, 587, 20, -82, 20],
+    [951, 587, 951, 587, 0, -82, 0],
+    [951, 587, 951, 587, 0, 587, 0],
+  ])
+  expect(trace.slice(0, 5).map(row => row.slice(0, 2))).toEqual(Array(5).fill([true, '224px']))
+  expect(trace[5]).toEqual([false, '587px', '0px'])
+})
+
+test('@webkit-gtk an unfolding keyboard rejects inflated heights until the first coherent frame', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 525, 466, 596, 71, 224, 71],
+    [951, 528, 951, 587, 59, 431, 59],
+    [951, 528, 951, 587, 59, 431, 59],
+    [951, 431, 951, 587, 156, 519, 9],
+    [951, 431, 951, 587, 156, 255, 156],
+    [951, 587, 951, 587, 0, 587, 0],
+  ])
+  expect(trace).toEqual([
+    [true, '224px', '71px'],
+    [true, '224px', '59px'],
+    [true, '224px', '59px'],
+    [true, '224px', '156px'],
+    [true, '255px', '156px'],
+    [false, '587px', '0px'],
+  ])
+})
+
+test('@webkit-gtk a rotation and a dismissed software keyboard do not pin the old height', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [390, 820, 390, 844, 24, 218, 24],
+    [844, 366, 844, 390, 24, 349, 24],
+    [466, 525, 466, 596, 71, 224, 71],
+    [951, 587, 951, 587, 0, 587, 0],
+    [951, 528, 951, 587, 59, 431, 59],
+  ])
+  expect(trace[1]).toEqual([false, '349px', '24px'])
+  expect(trace[3]).toEqual([false, '587px', '0px'])
+  expect(trace[4]).toEqual([true, '431px', '59px'])
+})
+
+test('@webkit-gtk after a keypress a mixed pan settles on the next valid visual height', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 525, 466, 596, 71, 224, 71],
+    [466, 232, 951, 587, 355, 224, 364],
+    [951, 431, 951, 587, 156, 519, 9],
+    [951, 431, 951, 587, 156, 255, 156],
+  ])
+  expect(trace[2]).toEqual([true, '224px', '156px'])
+  expect(trace[3]).toEqual([true, '255px', '156px'])
 })
 
 test('@webkit-gtk an impossible fixed-page offset clears the keyboard fallback without losing focus', async ({

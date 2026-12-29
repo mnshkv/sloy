@@ -165,9 +165,11 @@ export function observeViewport(
       }, 400)
     }
   }
+  const keyboardThreshold = 96
   let layoutWidth = 0,
     baseline = 0,
     editingHeight = 0,
+    unfolding = false,
     pending = 0,
     hasSideDisplay = false
   const set = (name: string, value: string) => {
@@ -189,12 +191,27 @@ export function observeViewport(
     const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
     if (zoom && previous && layoutWidth === w) return
     const focused = editable(document.activeElement)
+    const touch = media.matches || navigator.maxTouchPoints > 0
     // During a fold, WebKit may report the new layout width together with
     // the old panel's window and visual viewport. Its positive height is
     // just as unreliable as the negative heights in the following frames.
     const editing = !!vv && !zoom && focused && editingHeight > 0
     const mixed = editing && Math.abs(vv.width - cssWidth) > 3 && Math.abs(innerWidth - cssWidth) > 3
-    const measured = vv && !zoom && !mixed && vv.height > 0
+    // Unfolding widens a touch window without swapping its dimensions as
+    // rotation does. Until the first coherent sample, WebKit can report a
+    // much taller visual viewport while the keyboard still pans the page.
+    if (editing && touch && w > layoutWidth * 1.5 && Math.abs(h - baseline) < keyboardThreshold) {
+      unfolding = true
+    }
+    const inflated =
+      unfolding &&
+      editing &&
+      vv.height > editingHeight + keyboardThreshold &&
+      vv.height < h - 1 &&
+      window.scrollY > 0 &&
+      Math.abs(innerHeight + window.scrollY - h) < 3 &&
+      Math.abs(vv.height - innerHeight) > 3
+    const measured = vv && !zoom && !mixed && !inflated && vv.height > 0
     let keepKeyboard = editing && !measured
     // A zero height with a stale pan can remain after keyboard dismissal.
     // A negative height with a live keyboard can instead last until Return.
@@ -214,12 +231,16 @@ export function observeViewport(
       baseline = h
     }
     const visible = Math.min(h, keepKeyboard ? editingHeight : measured ? vv.height : h)
-    const top = measured ? Math.max(0, Math.min(vv.offsetTop, h - visible)) : 0
+    const pan = inflated ? window.scrollY : measured ? vv.offsetTop : 0
+    const top = Math.max(0, Math.min(pan, h - visible))
     if (!focused || layoutWidth !== w || !baseline) baseline = h
     else baseline = Math.max(baseline, h)
     layoutWidth = w
-    const keyboard = keepKeyboard || baseline - visible > 96
-    if (!keepKeyboard) editingHeight = focused && keyboard && measured ? visible : 0
+    const keyboard = keepKeyboard || baseline - visible > keyboardThreshold
+    if (!keepKeyboard) {
+      unfolding = false
+      editingHeight = focused && keyboard && measured ? visible : 0
+    }
     const css = getComputedStyle(probe)
     const layout =
       w < (options.splitAt ?? 640) ? 'stack' : w < (options.columnsAt ?? 1041) ? 'split' : 'columns'
@@ -234,7 +255,7 @@ export function observeViewport(
       height: baseline,
       displayWidth: screen.width,
       displayHeight: screen.height,
-      touch: media.matches || navigator.maxTouchPoints > 0,
+      touch,
       sideInset: Math.max(leftInset, rightInset),
       leftInset,
       rightInset,
