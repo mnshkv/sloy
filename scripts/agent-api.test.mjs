@@ -181,6 +181,47 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
   }
 })
 
+test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy layout names', () => {
+  for (const [query, symbol] of [
+    ['UIKit.UIButton', 'View::button'],
+    ['UIButton', 'View::button'],
+    ['Figma.Button - Content Area', 'View::button'],
+    ['Figma.Button - Liquid Glass - Symbol', 'Glass::prominent'],
+    ['iOS and iPadOS 27/Toggle - Switch', 'View::switch'],
+    ['UISegmentedControl', 'View::segmented'],
+    ['Figma.Row', 'View::info_row'],
+    ['Figma.Header', 'FormSection::header_action'],
+    ['Grouped Table Footer', 'FormSection::footer'],
+    ['Figma.Row with Swipe Actions', 'View::swipe_actions'],
+    ['Figma.Progress Bar - Indeterminate Circular ("Spinner")', 'View::activity_indicator'],
+    ['UIKit.UITextField', 'FormField::new'],
+    ['UIKit.UISearchBar', 'View::search_field'],
+    ['UIAlertController', 'Alert::new'],
+    ['UIAlertController.Style.actionSheet', 'Alert::actions'],
+    ['Action Sheet', 'Alert::actions'],
+    ['Figma.Tab Bar - iPhone Duo', 'Tabs::new'],
+    ['Toolbar - Top - iPhone Duo', 'ActionItem::toolbar'],
+    ['Figma.Liquid Glass - Regular - Medium', 'Glass::regular'],
+  ]) {
+    const item = lookupUi({ root, query }).items[0]
+    assert.equal(item?.symbol, symbol, query)
+    assert.equal(item.design.library, 'iOS and iPadOS 27')
+    assert(item.example && item.design.components.length)
+    for (const asset of item.design.components)
+      assert.equal(lookupUi({ root, query: 'Figma.' + asset }).items[0]?.symbol, symbol)
+  }
+  assert.equal(lookupUi({ root, query: 'Row' }).items[0].symbol, 'View::row')
+  assert.equal(lookupUi({ root, query: 'Figma.Row' }).items[0].design.uikit, 'UITableViewCell')
+  assert.equal(lookupUi({ root, query: 'Figma.UIButton' }).total, 0)
+  const compact = lookupUi({ root, query: 'UIKit.UITextField', profile: 'page' })
+  assert.equal(compact.unavailable.symbol, 'FormField::new')
+  assert.equal(compact.alternative.symbol, 'View::field')
+  assert.equal(
+    lookupUi({ root, query: 'Figma.Header', profile: 'page' }).alternative.symbol,
+    'View::section',
+  )
+})
+
 test('actions are full-profile commands with typed receivers and stable TestApp selectors', () => {
   const group = lookupUi({ root, query: 'contextMenu' }).items[0]
   assert.equal(group.kind, 'modifier')
@@ -227,6 +268,8 @@ impl Application for Model {
         match self.name.as_str() {
             ${items
               .map(item => {
+                if (item.exampleType === 'Alert<String>')
+                  return `"${item.symbol}" => Scene::from(Page::<String>::new("Test", View::text(""))).alert(${item.example}),`
                 const page =
                   item.exampleType === 'Page<String>'
                     ? item.example

@@ -19,6 +19,18 @@ const form = (call, aliases, events = 'Input') => [
   events,
 ]
 const labelRow = call => 'View::info_row(RowLabel::new("Обновления").' + call + ')'
+const group = (call, aliases) => [
+  'FormSection::new("Альбомы", [View::navigation_row("Избранное", "open".into())])' + call + '.into()',
+  aliases,
+  'Action',
+]
+const alert = (call, aliases, events = 'Action') => [
+  'Alert::new("name", "Название", "Сохранить изменения?", "cancel".into())' + call,
+  aliases,
+  events,
+  'Alert<String>',
+]
+const erase = 'AlertAction::new("Удалить", "delete".into()).destructive()'
 const itinerary = 'View::button("Маршрут", "open".into()).key("trip")'
 const pin = 'ActionItem::new("pin", "Закрепить", "pin".into())'
 const command = (call, aliases) => [
@@ -81,6 +93,10 @@ const entries = {
   ],
   windowed_list: ['View::windowed_list("Строки", 52, [View::text("Первая").key(1)])', 'виртуальный список'],
   section: ['View::section("Раздел", [View::text("Описание")])', 'секция|раздел|Form'],
+  'FormSection::new': group('', 'FormSection|группа строк'),
+  'FormSection::header_action': group('.header_action("Изменить", "edit".into())', 'кнопка заголовка'),
+  'FormSection::footer': group('.footer("На этом устройстве")', 'подпись группы|пояснение раздела'),
+  'FormSection::row_height': group('.row_height(RowHeight::estimated(52))', 'высота строк группы'),
   text: [title, 'текст|TextView'],
   rich_text: rich(
     '.mark(Mark::Bold).action("profile".into())',
@@ -114,6 +130,7 @@ const entries = {
     undefined,
     'Page<String>',
   ],
+  'Tabs::new': [tabs, 'TabView|вкладки', 'Action', 'Tabs<String>'],
   'Tab::indicator': [
     tab + '.indicator("Есть новые сообщения")',
     'точка на вкладке|непрочитанное',
@@ -138,6 +155,36 @@ const entries = {
   'TabBar::padding': tabBar('padding(12)', 'поля панели вкладок'),
   'TabBar::labels': tabBar('labels(true)', 'подписи вкладок'),
   'TabBar::blur': tabBar('blur(true)', 'размытие панели вкладок'),
+  'Alert::new': alert('', 'Alert|предупреждение'),
+  'Alert::field': alert(
+    '.field(FormField::new("Имя", "", "edit".into()).clear_button("Очистить имя")).confirm("Сохранить", "save".into())',
+    'поле диалога|alert text field',
+    'Input,Action',
+  ),
+  'Alert::confirm': alert('.confirm("Сохранить", "save".into())', 'подтверждение'),
+  'Alert::primary': alert(
+    '.primary(AlertAction::new("Сохранить", "save".into()).disabled(true))',
+    'главная кнопка диалога',
+  ),
+  'Alert::destructive': alert('.destructive("Удалить", "delete".into())', 'подтверждение удаления'),
+  'Alert::dismiss_label': alert('.dismiss_label("Закрыть")', 'закрыть диалог'),
+  'Alert::actions': alert(
+    '.actions([' + erase + ', AlertAction::new("В архив", "archive".into())])',
+    'confirmationDialog|список действий',
+  ),
+  'AlertAction::new': [
+    'AlertAction::new("Сохранить", "save".into())',
+    'команда диалога',
+    'Action',
+    'AlertAction<String>',
+  ],
+  'AlertAction::destructive': [erase, 'опасная команда диалога', 'Action', 'AlertAction<String>'],
+  'AlertAction::disabled': [
+    'AlertAction::new("Сохранить", "save".into()).disabled(true)',
+    'недоступная команда диалога',
+    'Action',
+    'AlertAction<String>',
+  ],
   'Sheet::presentation_detent': [
     'Sheet::new("edit", "Правка", View::text("Черновик"), "back".into(), "save".into()).presentation_detent(SheetDetent::Medium)',
     'SheetDetent|presentationDetents|UISheetPresentationController|Sheet - iPhone|высота шторки',
@@ -399,7 +446,11 @@ const entries = {
   ),
   'Glass::regular': glass('regular()', 'Glass|матовое стекло'),
   'Glass::clear': glass('clear()', 'Liquid Glass - Clear|прозрачное стекло'),
-  'Glass::prominent': glass('prominent()', 'Glass Prominent|glassProminent|акцентное стекло'),
+  'Glass::prominent': [
+    'View::icon_button("Готово", Icon::Done, "done".into()).glass_effect(Glass::prominent().interactive(true))',
+    'Glass Prominent|glassProminent|акцентное стекло',
+    'Action',
+  ],
   'Glass::interactive': glass('regular().interactive(true)', 'блик при касании'),
   'Glass::tint': glass('regular().tint(ColorRole::Accent)', 'тонировка стекла'),
   'Glass::radius': glass('regular().radius(18)', 'радиус стекла'),
@@ -533,6 +584,15 @@ const entries = {
 // The interaction targets the label and stable option key in this exact
 // expression. Only offer it when the vendored TestApp exposes the method.
 const interactions = {
+  'Glass::prominent': 'app.tap("Готово")?;',
+  'FormSection::new': 'app.tap("Избранное")?;',
+  'FormSection::header_action': 'app.tap("Изменить")?;',
+  'FormSection::footer': 'app.tap("Избранное")?;',
+  'Alert::new': 'app.tap("OK")?;',
+  'Alert::field': 'app.fill("Имя", "Анна")?;',
+  'Alert::confirm': 'app.tap("Сохранить")?;',
+  'Alert::actions': 'app.tap("В архив")?;',
+  'Alert::dismiss_label': 'app.tap("Закрыть")?;',
   'GrowingEditor::new': 'app.fill("Сообщение", "Привет")?;',
   'GrowingEditor::submit': 'app.submit("Сообщение")?;',
   'Page::bottom_bar': 'app.fill("Сообщение", "Привет")?;',
@@ -615,16 +675,64 @@ const replacements = {
   date_picker: 'field',
   time_picker: 'field',
   avatar_image: 'image',
+  'FormSection::new': 'section',
+  'FormSection::footer': 'section',
+  'FormSection::header_action': 'section',
+}
+
+// Exact names from the inspected Assets. Keep these in the agent, outside
+// the application bundle. A symbol only participates if its Rust declaration
+// exists in this project's selected profile.
+const apple = {
+  button: ['UIButton', 'Button - Content Area'],
+  switch: ['UISwitch', 'Toggle - Switch'],
+  segmented: ['UISegmentedControl', 'Segmented Control'],
+  slider: ['UISlider', 'Sliders'],
+  stepper: ['UIStepper', 'Stepper'],
+  date_picker: ['UIDatePicker', 'Date and time - Collapsed'],
+  color_picker: ['UIColorWell', 'Picker Button'],
+  form_field: ['UITextField', 'Text Field'],
+  search_field: ['UISearchBar', 'Sidebar Search Field'],
+  progress: ['UIProgressView', 'Progress Bar - Determinate Linear'],
+  activity_indicator: ['UIActivityIndicatorView', 'Progress Bar - Indeterminate Circular ("Spinner")'],
+  page_control: ['UIPageControl', 'Page Control'],
+  section: [null, 'Section Title'],
+  'FormSection::header_action': [null, 'Header'],
+  'FormSection::footer': [null, 'Grouped Table Footer'],
+  info_row: ['UITableViewCell', 'Row'],
+  action_row: [null, 'Row - Button'],
+  navigation_link: [null, 'Sidebar Row'],
+  swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
+  menu: ['UIMenu', 'Menu'],
+  'ActionItem::menu_item': ['UIAction', 'Menu Items'],
+  context_menu: ['UIContextMenuInteraction', 'Context Menu'],
+  'Alert::new': ['UIAlertController', 'Alert'],
+  'Alert::actions': ['UIAlertController.Style.actionSheet', 'Action Sheet'],
+  'Sheet::presentation_detent': ['UISheetPresentationController', 'Sheet - iPhone'],
+  'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
+  'Page::bottom_bar': ['UIToolbar', 'Toolbar - Bottom - iPhone'],
+  'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
+  'Glass::regular': ['UIGlassEffect', 'Liquid Glass - Regular - Medium', 'Liquid Glass - Regular - Small'],
+  'Glass::clear': [null, 'Liquid Glass - Clear'],
+  glass_effect: [null, 'Button - Liquid Glass - Text'],
+  'Glass::prominent': [null, 'Button - Liquid Glass - Symbol'],
+}
+
+function designFor(name) {
+  if (!Object.hasOwn(apple, name)) return
+  const [uikit, ...components] = apple[name]
+  return { library: 'iOS and iPadOS 27', components, ...(uikit && { uikit }) }
 }
 
 function normalize(text) {
   return text
     .toLowerCase()
     .trim()
-    .replace(/^(?:swiftui|flutter|compose|jetpack compose|sloy)(?:[.:]+|\s+)/u, '')
+    .replace(/^(?:swiftui|uikit|flutter|compose|jetpack compose|sloy)(?:[.:]+|\s+)/u, '')
+    .replace(/^(?:figma[./: ]+)?ios and ipados 27[./: ]+/u, 'figma.')
     .replace(/^(?:prelude::)?view[.:]+/, '')
     .replace(/ё/g, 'е')
-    .replace(/[\s._:()-]+/gu, '')
+    .replace(/[\s._:()"/-]+/gu, '')
 }
 function rank(name, aliases, term) {
   const id = normalize(name)
@@ -653,14 +761,20 @@ function members(root, profile, kind, application = false) {
         ? 'form_field'
         : item.symbol.slice('View::'.length)
     const [example, aliases = '', events, exampleType] = Object.hasOwn(entries, name) ? entries[name] : []
+    const design = designFor(name)
     const test = methods && Object.hasOwn(interactions, name) && interactions[name]
     const method = test && 'testing::TestApp::' + /app\.(\w+)\(/.exec(test)[1]
     const target = test && /Target::\w+/.exec(test)?.[0]
     result.set(name, {
-      aliases,
+      aliases: design
+        ? [aliases, design.uikit, ...design.components, ...design.components.map(n => 'Figma.' + n)].join(
+            '|',
+          )
+        : aliases,
       item: {
         ...item,
         kind: type,
+        ...(design && { design }),
         ...(example && { example }),
         ...(exampleType && { exampleType }),
         ...(events && { events: events.split(',') }),
