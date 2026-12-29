@@ -2,6 +2,106 @@
 
 /* Controls, tabs and dialogs from the full host. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  /* Row / Regular and Tall. Explicitly sized virtual rows still
+     take their height from the list's positioning contract. */
+  .sl-list-row {
+    min-height: max(52px, var(--sl-control-height));
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    font-weight: 400;
+    gap: 16px;
+  }
+  .sl-list-row:has(.sl-row-detail:not([hidden])) {
+    min-height: max(68px, var(--sl-control-height));
+  }
+  .sl-row-content {
+    column-gap: 16px;
+  }
+  .sl-row-detail {
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    letter-spacing: -0.23px;
+    margin-block-start: 0;
+  }
+  .sl-list-row[data-sl-navigation]::after,
+  .sl-link::after {
+    width: 8px;
+    height: 8px;
+    border-color: var(--sl-tertiary-label);
+  }
+  .sl-split:not([data-layout='stack']) [data-column='sidebar'] {
+    & .sl-form-section > h2 {
+      padding: 21px 12px 11px;
+      font-weight: 400;
+    }
+    & :is(.sl-form-body:not(.sl-window), .sl-form-list):has(> :is(.sl-link, .sl-destination)) {
+      background: transparent;
+      padding: 0;
+    }
+    & :is(.sl-link, .sl-destination) {
+      min-height: max(44px, var(--sl-control-height));
+      border: none;
+      padding: 0 8px;
+      padding-inline-start: 10px;
+      border-radius: 100px;
+      gap: 4px;
+      font-weight: 400;
+      color: var(--sl-text);
+    }
+    & .sl-destination-text span:first-child {
+      font-size: 1.0625rem;
+      line-height: 1.375rem;
+      font-weight: 400;
+      letter-spacing: -0.43px;
+    }
+    & .sl-destination .sl-symbol {
+      min-width: 34px;
+      min-height: 0;
+      color: var(--sl-accent);
+      background: none;
+    }
+    & :is(.sl-link, .sl-destination)[aria-current='page'] {
+      background: var(--sl-vibrant-fill);
+      color: var(--sl-text);
+    }
+    & .sl-window-row:has(.sl-destination[aria-current='page']) {
+      background: transparent;
+    }
+  }
+  /* Color Picker / Picker Button. Both swatch sizes keep the same
+     native <input type=color> and the accessible 44px target. */
+  @media (forced-colors: none) {
+    .sl-color-picker input[type='color'] {
+      padding: 5px;
+      border: 4px solid transparent;
+      border-radius: 50%;
+      background: conic-gradient(
+          #e7e040,
+          #eeaa3c 12.4%,
+          #e8403b 24.9%,
+          #b33ed5 36.6%,
+          #694ae8 50.6%,
+          #3ccae7 64.3%,
+          #3ce885 74.9%,
+          #89e743 87%,
+          #e7e040
+        )
+        padding-box;
+    }
+    .sl-color-picker[data-sl-control-size='small'] input[type='color'] {
+      border-width: 8px;
+    }
+    .sl-color-picker input::-webkit-color-swatch {
+      border: 0;
+      box-shadow: 0 0 0 2px var(--sl-panel);
+    }
+    .sl-color-picker input::-moz-color-swatch {
+      border: 0;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px var(--sl-panel);
+    }
+  }
   .sl-radio-options button {
     grid-template-columns: minmax(0, 1fr) 22px;
     grid-template-areas: 'label mark' 'detail mark';
@@ -46,6 +146,7 @@
   .sl-segmented {
     background: transparent;
     padding: 0;
+    border-block: 4px solid transparent;
     box-shadow: inset 0 0 0 1px var(--sl-outline);
     border-radius: var(--sl-radius);
   }
@@ -66,10 +167,17 @@
     border-end-end-radius: var(--sl-radius);
   }
   .sl-segmented button {
+    position: relative;
+    min-height: max(40px, calc(var(--sl-control-height) - 8px));
     border-radius: 0;
     font-weight: 500;
     outline-offset: -3px;
     font-size: 0.875rem;
+  }
+  .sl-segmented button::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
   }
   .sl-segmented button + button {
     border-inline-start: 1px solid var(--sl-outline);
@@ -229,13 +337,54 @@
 }
 
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-segmented,
-  .sl-segmented button,
-  .sl-segmented:not([data-empty])::before {
-    border-radius: 99px;
+  /* Segmented Control. A 32 or 50 point face with 2 point insets
+     and 4 point gaps. Each option gets its entire column for input. */
+  .sl-segmented {
+    --sl-segment-face: 32px;
+    --sl-segment-inset: max(0px, calc((var(--sl-control-height) - var(--sl-segment-face)) / 2));
+    background: transparent;
+    padding: 0;
+    border-radius: 100px;
+  }
+  .sl-segmented[data-sl-control-size='large'] {
+    --sl-segment-face: 50px;
+  }
+  .sl-segmented::after {
+    content: '';
+    position: absolute;
+    inset: var(--sl-segment-inset) 0;
+    border-radius: inherit;
+    background: var(--sl-fill-tertiary);
+    z-index: -2;
+    pointer-events: none;
   }
   .sl-segmented:not([data-empty])::before {
+    inset-block: calc(var(--sl-segment-inset) + 2px);
+    inset-inline-start: 2px;
+    width: calc(100% / var(--sl-segments) - 4px);
+    transform: translateX(calc((100% + 4px) * var(--sl-choice, 0) * var(--sl-direction)));
+    border-radius: inherit;
+    box-shadow: 0 2px 20px rgb(0 0 0 / 6%);
     background: light-dark(var(--sl-panel), #636366);
+  }
+  .sl-segmented button {
+    min-height: max(var(--sl-segment-face), var(--sl-control-height));
+    padding: calc(5px + var(--sl-segment-inset)) 8px;
+    border-radius: inherit;
+    font-size: 0.833333rem;
+    line-height: 1.125rem;
+    letter-spacing: -0.08px;
+    font-weight: 510;
+    outline-offset: -2px;
+  }
+  .sl-segmented button[aria-checked='true'] {
+    font-weight: 590;
+  }
+  .sl-segmented:has(button):not(:has(button:enabled)) {
+    opacity: 0.5;
+  }
+  .sl-segmented:not(:has(button:enabled)) button {
+    opacity: 1;
   }
   .sl-tabs {
     --sl-tab-height: max(62px, 3.875rem);
@@ -393,16 +542,49 @@
     width: 20px;
     height: 20px;
     border: none;
-    background: conic-gradient(from 15deg, currentColor, transparent 98%);
-    mask:
-      repeating-conic-gradient(black 0deg 21deg, transparent 22deg 45deg),
-      radial-gradient(circle, transparent 0 31%, black 34%);
-    mask-composite: intersect;
+    position: relative;
+    --sl-spoke-width: calc(8px / 3);
+    --sl-spoke-height: calc(20px / 3);
     animation-timing-function: steps(8);
   }
+  .sl-spinner > span {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: calc(50% - var(--sl-spoke-width) / 2);
+    width: var(--sl-spoke-width);
+    height: var(--sl-spoke-height);
+    transform-origin: 50% calc(var(--sl-indicator-size, 20px) / 2);
+    transform: rotate(calc(-45deg * var(--sl-spoke)));
+    border-radius: 4px;
+    background: currentColor;
+    opacity: calc(0.99 - var(--sl-spoke) * 0.12);
+  }
+  .sl-spinner > span:first-child {
+    opacity: 1;
+  }
+  .sl-activity[data-sl-control-size='small'] .sl-spinner {
+    --sl-indicator-size: 14px;
+    --sl-spoke-width: 2px;
+    --sl-spoke-height: 4px;
+    width: var(--sl-indicator-size);
+    height: var(--sl-indicator-size);
+  }
+  .sl-activity[data-sl-control-size='large'] .sl-spinner {
+    --sl-indicator-size: 35px;
+    --sl-spoke-width: 5px;
+    --sl-spoke-height: 13px;
+    width: var(--sl-indicator-size);
+    height: var(--sl-indicator-size);
+  }
   .sl-date-picker input {
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--sl-muted) 13%, var(--sl-panel));
+    border-radius: 100px;
+    border-block: 5px solid transparent;
+    background: var(--sl-fill-tertiary) padding-box;
+    font-size: max(16px, 1.0625rem);
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    padding: 6px 11px;
   }
   .sl-date-picker input:focus {
     color: var(--sl-action);

@@ -349,6 +349,13 @@ pub enum View<M> {
         on: M,
     },
     #[cfg(feature = "extended-ui")]
+    PageControl {
+        label: String,
+        value: u16,
+        pages: u16,
+        on: M,
+    },
+    #[cfg(feature = "extended-ui")]
     Segmented {
         label: String,
         value: String,
@@ -665,6 +672,19 @@ impl<M> View<M> {
         Self::TextEditor {
             label: label.into(),
             value: value.into(),
+            on,
+        }
+    }
+    /// An adjustable page indicator. Indexes start at zero, as in a
+    /// collection. Input carries the new index as a decimal string.
+    /// The host hides an empty collection and disables a single page.
+    /// The application owns the displayed content and the current index.
+    #[cfg(feature = "extended-ui")]
+    pub fn page_control(label: impl Into<String>, value: u16, pages: u16, on: M) -> Self {
+        Self::PageControl {
+            label: label.into(),
+            value: value.min(pages.saturating_sub(1)),
+            pages,
             on,
         }
     }

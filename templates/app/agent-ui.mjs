@@ -183,6 +183,10 @@ const entries = {
   'FormField::max_length': form('max_length(64)', 'maxLength|лимит символов|ограничение длины'),
   'FormField::read_only': form('read_only(true)', 'readOnly|поле только для чтения', ''),
   'FormField::placeholder': form('placeholder("Иван")', 'placeholder|hintText|плейсхолдер'),
+  'FormField::clear_button': form(
+    'clear_button("Очистить имя")',
+    'clearButton|clearButtonMode|очистка поля',
+  ),
   'FormField::hint': form('hint("Как в документе")', 'helperText|подсказка поля'),
   'FormField::error': form('error("Укажите имя")', 'errorText|ошибка поля'),
   'FormField::required': form('required(true)', 'required|обязательное поле'),
@@ -207,6 +211,11 @@ const entries = {
   ],
   color_picker: ['View::color_picker("Цвет", 0x0088ff, "color".into())', 'цвет', 'Input'],
   picker: ['View::picker(' + options + ')', 'DropdownButton|DropdownMenu|выпадающий список|выбор', 'Input'],
+  page_control: [
+    'View::page_control("Слайды", 0, 6, "slide".into())',
+    'UIPageControl|Page Control|индикатор страниц|точки страниц',
+    'Input',
+  ],
   segmented: [
     'View::segmented(' + options + ')',
     'SegmentedButton|SegmentedControl|сегменты|выбор',
@@ -490,6 +499,10 @@ const entries = {
   style: [title + '.style("subtitle")', 'css|стиль'],
   theme: [box + '.theme(Theme::material3())', 'тема'],
   button_style: [button + '.button_style(ButtonStyle::Tinted)', 'стиль кнопки'],
+  control_size: [
+    button + '.control_size(ControlSize::Small)',
+    'controlSize|ControlSize|размер кнопки|размер сегментов|размер индикатора',
+  ],
   disabled: [button + '.disabled(true)', 'блокировка|недоступно|отключить'],
   map: ['View::button("Сохранить", 1).map(|id| id.to_string())', 'события'],
   lazy_list: [
@@ -555,6 +568,7 @@ const interactions = {
   switch: 'app.set_checked("Уведомления", false)?;',
   text_editor: 'app.fill("Описание", "Новый текст")?;',
   picker: 'app.choose("Период", "week")?;',
+  page_control: 'app.set_slider("Слайды", 2)?;',
   segmented: 'app.choose("Период", "week")?;',
   radio_group: 'app.choose("Доставка", "courier")?;',
   icon_button: 'app.tap("Поделиться")?;',
@@ -582,6 +596,7 @@ const replacements = {
   info_row: 'labeled',
   radio_group: 'picker',
   segmented: 'picker',
+  page_control: 'slider',
   icon_button: 'button',
   toggle_icon_button: 'toggle_button',
   form_field: 'field',

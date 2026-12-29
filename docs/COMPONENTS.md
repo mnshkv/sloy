@@ -8,6 +8,7 @@
 
 | Компонент | Вызов Rust | Результат |
 | --- | --- | --- |
+| PageControl | `View::page_control(label, index, pages, on)` | `Input(on, index)` с индексом от нуля в виде строки. Касание, клавиатура и RTL. Полный профиль |
 | Segmented | `View::segmented(label, value, options, on)` | `Input(on, key)`. В группе работают стрелки, Home и End |
 | RadioGroup | `View::radio_group(label, value, options, on)` | `Input(on, key)`. Один вариант из нескольких с пояснениями и недоступными пунктами. Полный профиль |
 | FilterChips | `View::filter_chips(label, items)` | `Toggle(on, bool)` при выборе или снятии. Для каждой кнопки задайте `FilterChip::new(id, label, selected, on)` с уникальным непустым ключом |
@@ -16,7 +17,7 @@
 | Switch | `View::switch(label, checked, on)` | `Toggle(on, bool)` от переключателя |
 | Field | `View::submit_field(label, value, edit, submit)` | `Input(edit, text)` и `Action(submit)` по Enter. Для ввода без подтверждения есть `field` |
 | SearchField | `View::search_field(label, query, edit).on_submit(find)` | Встроенный поиск с очисткой и отдельной командой по Enter. Все профили Alpha 5 |
-| FormField | `FormField::new(label, value, edit).submit(save).into()` | Поле с постоянной подписью, настройкой клавиатуры и ошибкой. Полный профиль |
+| FormField | `FormField::new(label, value, edit).clear_button("Очистить имя").submit(save).into()` | Поле с постоянной подписью, настройкой клавиатуры и ошибкой. Полный профиль |
 | DatePicker | `View::date_picker(label, value, on).date_range(min, max)` | `Input(on, "YYYY-MM-DD")`. Дата календаря без пересчёта в UTC |
 | TimePicker | `View::time_picker(label, value, on)` | Локальное время в `Input(on, "HH:MM")`. Для даты и времени вместе используйте `date_input(DateMode::DatetimeLocal, …)` |
 | TextEditor | `View::text_editor(label, value, edit)` | `Input(edit, text)` с переносами строк |
@@ -73,6 +74,10 @@ fn interval(minutes: i32) -> View<&'static str> {
 ```
 
 Для `0..=10` и шага 3 доступны 0, 3, 6 и 9. Интерфейс показывает ближайшее значение, при равном расстоянии выбирает большее. Отрисовка не меняет модель. При единственном допустимом значении управление отключается. Шаг по умолчанию равен 1, вызов `.step(0)` восстанавливает его. Оба элемента отправляют десятичную строку через `UiEvent::Input`.
+
+`View::page_control("Фото", index, count, "select")` связывает индикатор с моделью. В обработчике `UiEvent::Input("select", value)` разберите `value.parse::<u16>()`, проверьте границы и обновите индекс вместе с содержимым. При пустой коллекции индикатор скрыт, для одной страницы он недоступен. Большие коллекции показывают до девяти точек. В тесте `app.set_slider("Фото", 2)?` выбирает третью страницу. В компактном профиле доступен `View::slider`.
+
+`FormField::clear_button` принимает локализованное имя действия. Очистка заполненного поля кнопкой или клавишей Escape отправляет один `Input(edit, "")` и сохраняет фокус. Пустое имя отключает кнопку. Поля только для чтения, отключённые поля и незавершённый ввод с IME защищены от очистки. Значения и ошибки по-прежнему определяет модель.
 
 При обновлении с Alpha 4 вызовы `View::slider` и `View::stepper` сохраняются. Если вы создавали варианты `View::Slider` и `View::Stepper` вручную, добавьте `step: 1`. В шаблонах сопоставления можно опустить новые поля через `..`. Для `FormField` используйте `FormField::new`, чтобы получить значения новых настроек по умолчанию.
 

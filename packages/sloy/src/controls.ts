@@ -28,6 +28,7 @@ export type Control<M> =
   | { kind: 'label'; text: string; symbol: SymbolContent }
   | { kind: 'badge'; text: string }
   | { kind: 'activityIndicator'; label: string }
+  | { kind: 'pageControl'; label: string; value: number; pages: number; on: M }
   | {
       kind: 'datePicker'
       label: string
@@ -201,11 +202,26 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
       return h('span', 'sl-label', h('span', { 'aria-hidden': true }), h('span'))
     case 'badge':
       return h('span', 'sl-badge')
+    case 'pageControl':
+      return h(
+        'div',
+        'sl-page-control',
+        h('span', { 'aria-hidden': true }),
+        h('input', { type: 'range', min: 0, step: 1 }),
+      )
     case 'activityIndicator':
       return h(
         'div',
         { class: 'sl-activity', role: 'progressbar' },
-        h('span', { class: 'sl-spinner', 'aria-hidden': true }),
+        h(
+          'span',
+          { class: 'sl-spinner', 'aria-hidden': true },
+          ...Array.from({ length: 8 }, (_, index) => {
+            const spoke = h('span')
+            spoke.style.setProperty('--sl-spoke', String(index))
+            return spoke
+          }),
+        ),
         h('span'),
       )
     case 'datePicker':
@@ -460,10 +476,46 @@ function patchCopyable(el: HTMLElement, view: Copyable) {
   }
 }
 
+// The range covers every logical stop. Clip its track to a moving window
+// of at most nine dots. One native slider keeps keyboard, AT and RTL
+// behavior, even for thousands of pages. No invisible button per page.
+export function syncPages(input: HTMLInputElement) {
+  const el = input.parentElement!
+  const dots = el.firstElementChild!
+  const pages = Number(input.max) + 1
+  const value = input.valueAsNumber
+  const start = Math.max(0, Math.min(pages - 9, value - 4))
+  variable(input, '--sl-page-start', String(start))
+  attr(input, 'aria-valuetext', value + 1 + ' / ' + pages)
+  const active = dots.children[value - start]
+  const previous = dots.querySelector('[data-current]')
+  if (previous !== active) {
+    previous?.removeAttribute('data-current')
+    active?.setAttribute('data-current', '')
+  }
+}
+
 export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = false, icons?: IconAssets) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
+    case 'pageControl': {
+      const input = last as HTMLInputElement
+      const count = Math.min(65535, Math.max(0, Math.trunc(view.pages))) || 0
+      const visible = Math.min(9, count)
+      const value = Math.max(0, Math.min(Math.trunc(view.value), count - 1)) || 0
+      if (el.hidden !== !count) el.hidden = !count
+      if (input.disabled !== (disabled || count < 2)) input.disabled = disabled || count < 2
+      attr(input, 'aria-label', view.label)
+      attr(input, 'max', String(Math.max(0, count - 1)))
+      if (input.valueAsNumber !== value) input.valueAsNumber = value
+      attr(el, 'data-pages', String(visible))
+      variable(input, '--sl-page-extra', String(count - visible))
+      while (first.childElementCount > visible) first.lastElementChild!.remove()
+      while (first.childElementCount < visible) first.append(h('span'))
+      if (count) syncPages(input)
+      break
+    }
     case 'icon':
       setSymbol(el, view.symbol, icons)
       break

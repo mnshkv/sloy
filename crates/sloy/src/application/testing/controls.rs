@@ -681,6 +681,28 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             TextEditor { label, on, .. } => self.field(label, on, None),
             #[cfg(feature = "extended-ui")]
             GrowingEditor(editor) => self.field(&editor.label, &editor.on, editor.submit.as_ref()),
+            #[cfg(feature = "extended-ui")]
+            PageControl {
+                label,
+                value,
+                pages,
+                on,
+            } => {
+                if *pages > 0 {
+                    let (range, value) =
+                        ControlRange::project(0, i32::from(*pages - 1), 1, i32::from(*value));
+                    self.candidate(
+                        label,
+                        Binding::Number {
+                            kind: Kind::Slider,
+                            on,
+                            range,
+                            value,
+                        },
+                        *pages == 1,
+                    );
+                }
+            }
             Slider {
                 label,
                 on,

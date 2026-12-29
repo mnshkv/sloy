@@ -119,6 +119,8 @@ pub struct FormField<M> {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placeholder: String,
     #[serde(skip_serializing_if = "String::is_empty")]
+    pub clear_button: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub hint: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
@@ -142,6 +144,7 @@ impl<M> FormField<M> {
             read_only: false,
             purpose: FieldPurpose::Text,
             placeholder: String::new(),
+            clear_button: String::new(),
             hint: String::new(),
             error: String::new(),
             required: false,
@@ -182,6 +185,13 @@ impl<M> FormField<M> {
         self.placeholder = placeholder.into();
         self
     }
+    /// Show a trailing clear action while editing a nonempty field.
+    /// Supply its accessible name in the app's language. Clearing sends
+    /// one ordinary Input with an empty string and keeps keyboard focus.
+    pub fn clear_button(mut self, label: impl Into<String>) -> Self {
+        self.clear_button = label.into();
+        self
+    }
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
         self
@@ -219,6 +229,7 @@ impl<M> FormField<M> {
             read_only: self.read_only,
             purpose: self.purpose,
             placeholder: self.placeholder,
+            clear_button: self.clear_button,
             hint: self.hint,
             error: self.error,
             required: self.required,

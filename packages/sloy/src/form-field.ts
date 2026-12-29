@@ -32,6 +32,8 @@ export type FormField<M> = {
   readOnly?: boolean
   purpose?: FieldPurpose
   placeholder?: string
+  /** Accessible name of the optional clear action shown while editing. */
+  clearButton?: string
   hint?: string
   error?: string
   required?: boolean
@@ -60,7 +62,34 @@ function attr(el: Element, key: string, value: string | null) {
   else el.setAttribute(key, value)
 }
 
-export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>, disabled = false) {
+// The detail stays adjacent to the native field for validation and live
+// regions. The optional accessory shares its grid cell, never replaces it.
+function clearAction(input: HTMLInputElement) {
+  return input.nextElementSibling!.nextElementSibling as HTMLButtonElement | null
+}
+
+export function syncClear(input: HTMLInputElement) {
+  const action = clearAction(input)
+  if (!action) return
+  const hide = !input.value || input.disabled || input.readOnly
+  if (action.hidden !== hide) action.hidden = hide
+}
+
+export function clearOnEscape(input: HTMLInputElement, key: KeyboardEvent) {
+  const action = clearAction(input)
+  if (action && !action.hidden && !key.isComposing && key.keyCode !== 229) {
+    key.preventDefault()
+    key.stopPropagation()
+    action.click()
+  }
+}
+
+export function patchFormField<M>(
+  input: HTMLInputElement,
+  view: FormField<M>,
+  disabled: boolean | undefined,
+  composing: WeakSet<HTMLInputElement | HTMLTextAreaElement>,
+) {
   const label = input.previousElementSibling!
   const text = label.firstElementChild!
   const star = label.lastElementChild as HTMLElement
@@ -100,4 +129,37 @@ export function patchFormField<M>(input: HTMLInputElement, view: FormField<M>, d
   attr(input, 'aria-invalid', view.error ? 'true' : null)
   attr(input, 'aria-describedby', message ? detail.id : null)
   if (detail.textContent !== message) detail.textContent = message
+  const name = view.clearButton?.trim()
+  let action = clearAction(input)
+  if (!name) {
+    action?.remove()
+    return
+  }
+  if (!action) {
+    action = h(
+      'button',
+      {
+        type: 'button',
+        class: 'sl-field-clear',
+        onmousedown: (event: MouseEvent) => event.preventDefault(),
+        onclick: () => {
+          if (
+            !input.isConnected ||
+            input.disabled ||
+            input.readOnly ||
+            composing.has(input) ||
+            !input.value ||
+            action !== clearAction(input)
+          )
+            return
+          input.focus({ preventScroll: true })
+          input.value = ''
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        },
+      },
+      h('span', { 'aria-hidden': 'true' }, '×'),
+    )
+    detail.after(action)
+  }
+  attr(action, 'aria-label', name)
 }

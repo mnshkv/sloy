@@ -101,6 +101,9 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['жидкое стекло', 'View::glass_effect'],
     ['Liquid Glass', 'View::glass_effect'],
     ['преломление', 'Glass::refraction'],
+    ['стеклянный индикатор', 'TabBar::selection_glass'],
+    ['UIPageControl', 'View::page_control'],
+    ['clearButtonMode', 'FormField::clear_button'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
   const page = lookupUi({ root, query: 'RadioButton', profile: 'page' })
@@ -370,6 +373,7 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['routes!', 'routes!', 'routes.rs', 'macro_rules! routes'],
     ['colors::hig::BLUE', 'colors::hig::BLUE', 'colors.rs', 'pub const BLUE:'],
     ['ButtonStyle::Prominent', 'ButtonStyle::Prominent', 'style.rs', 'Prominent,'],
+    ['ControlSize::Medium', 'ControlSize::Medium', 'style.rs', 'Medium,'],
   ]) {
     const [hit] = find(query).items
     assert.equal(hit?.symbol, symbol, query)

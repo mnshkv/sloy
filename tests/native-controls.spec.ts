@@ -1,0 +1,499 @@
+import { test, expect, phone, openRuntime } from './ui-fixtures'
+import type { View, UiEvent, ControlSize } from '@sloy/ui'
+
+type UI = typeof import('@sloy/ui')
+
+// Measurements of the published iOS and iPadOS 27 / Material 3 Design Kit
+// instances. Assert the rendered faces separately from their larger targets.
+test.use({ ...phone, viewport: { width: 402, height: 874 }, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+test.beforeEach(async ({ page }) => {
+  await page.addStyleTag({ url: './themes.css' })
+  await page.evaluate(() => {
+    document.documentElement.dataset.slTheme = 'hig'
+    document.querySelector('main')!.style.padding = '16px'
+  })
+})
+
+test('content button presets change the face without shrinking the target or replacing the control', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, event => events.push(event))
+    const html = document.documentElement
+    const draw = (theme: string, disabled = false, reset = false) => {
+      html.dataset.slTheme = theme
+      const sizes: ControlSize[] = ['small', 'medium', 'large']
+      view.update({
+        kind: 'column',
+        children: sizes.map((size): View<string> => ({
+          kind: 'styled',
+          style: { buttonStyle: 'prominent', controlSize: reset ? undefined : size, disabled },
+          body: { kind: 'button', text: size, on: size },
+        })),
+      })
+    }
+    draw('hig')
+    return { draw, events: () => events }
+  }, './index.js')
+  const buttons = page.getByRole('button')
+  const metrics = () =>
+    buttons.evaluateAll(nodes =>
+      nodes.map(n => {
+        const style = getComputedStyle(n),
+          height = n.getBoundingClientRect().height
+        return [
+          height,
+          height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth),
+          parseFloat(style.paddingInlineStart),
+          parseFloat(style.fontSize),
+        ]
+      }),
+    )
+  expect(await metrics()).toEqual([
+    [44, 28, 10, 15],
+    [44, 34, 14, 15],
+    [50, 50, 20, 17],
+  ])
+  // Measure the actual painted band. A competing background shorthand
+  // can reset background-clip while the CSS box dimensions stay correct.
+  const painted = []
+  for (const button of await buttons.all()) {
+    const frame = await button.screenshot({ scale: 'css' })
+    painted.push(
+      await page.evaluate(async data => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + data
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+        const rows = []
+        for (let y = 0; y < image.height; y++) {
+          const i = 4 * (image.width * y + Math.floor(image.width / 2))
+          if (pixels[i] < 50 && pixels[i + 2] > 200) rows.push(y)
+        }
+        return rows.at(-1)! - rows[0] + 1
+      }, frame.toString('base64')),
+    )
+  }
+  expect(painted).toEqual([28, 34, 50])
+  await buttons.first().tap({ position: { x: 20, y: 2 } })
+  expect(await model.evaluate(s => s.events())).toEqual([{ action: 'small' }])
+  await buttons.nth(1).focus()
+  const original = await buttons.nth(1).elementHandle()
+  await model.evaluate(s => s.draw('material3'))
+  await expect(buttons.nth(1)).toBeFocused()
+  expect(await original?.evaluate(el => el === document.activeElement)).toBe(true)
+  expect(await metrics()).toEqual([
+    [48, 40, 16, 14],
+    [56, 56, 24, 16],
+    [96, 96, 48, 24],
+  ])
+  await model.evaluate(s => s.draw('hig', true, true))
+  await expect(buttons.nth(1)).toBeDisabled()
+  await expect(page.locator('[data-sl-control-size]')).toHaveCount(0)
+  expect((await metrics())[1]).toEqual([50, 50, 20, 17])
+  await expect(buttons.first()).toHaveCSS('color', 'rgba(60, 60, 67, 0.3)')
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+  await expect(buttons.first()).toHaveCSS('color', 'rgba(235, 235, 245, 0.3)')
+})
+
+test('toggle and slider faces enlarge under the finger and keep their native input', async ({ page }) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, e => events.push(e))
+    const draw = (checked: boolean, disabled = false) =>
+      view.update({
+        kind: 'column',
+        children: [
+          {
+            kind: 'styled',
+            style: { disabled },
+            body: { kind: 'switch', label: 'Wi-Fi', checked, on: 'wifi' },
+          },
+          { kind: 'slider', label: 'Значение', min: 0, max: 100, value: 50, on: 'val' },
+          { kind: 'stepper', label: 'Мест', min: 1, max: 4, value: 2, on: 'places' },
+        ],
+      })
+    draw(true)
+    return { draw, events: () => events }
+  }, './index.js')
+  const toggle = page.getByRole('switch')
+  const knob = () =>
+    toggle.evaluate(el => {
+      const css = getComputedStyle(el, '::before')
+      const [x, y] = css.scale.split(' ').map(Number)
+      return [
+        parseFloat(css.width) * (x || 1),
+        parseFloat(css.height) * (y || x || 1),
+        parseFloat(css.translate) || 0,
+      ].map(Math.round)
+    })
+  await expect(toggle).toHaveCSS('width', '64px')
+  await expect(toggle).toHaveCSS('height', '28px')
+  expect(await knob()).toEqual([38, 24, 22])
+  const box = (await toggle.boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + 14)
+  await page.mouse.down()
+  expect(await knob()).toEqual([58, 38, 22])
+  expect(await toggle.evaluate(el => getComputedStyle(el, '::before').backgroundColor)).toBe(
+    'rgba(255, 255, 255, 0.09)',
+  )
+  await page.mouse.up()
+  expect(await state.evaluate(s => s.events())).toEqual([{ toggle: ['wifi', false] }])
+  await state.evaluate(s => s.draw(false))
+  expect(await knob()).toEqual([38, 24, 0])
+  await expect(toggle).toHaveCSS('background-color', 'rgba(60, 60, 67, 0.3)')
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await state.evaluate(s => s.draw(true, true))
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).toHaveCSS('opacity', '0.5')
+  expect(await knob()).toEqual([38, 24, -22])
+  const stepper = page.locator('.sl-stepper-controls')
+  await expect(stepper).toHaveCSS('width', '92px')
+  expect(
+    await stepper.evaluate(el => [
+      getComputedStyle(el, '::before').height,
+      getComputedStyle(el, '::after').height,
+    ]),
+  ).toEqual(['32px', '24px'])
+  expect(
+    await stepper
+      .getByRole('button')
+      .evaluateAll(ns => ns.map(n => [n.clientWidth, n.getBoundingClientRect().height])),
+  ).toEqual([
+    [46, 44],
+    [46, 44],
+  ])
+  const range = page.getByRole('slider')
+  const rect = (await range.boundingBox())!
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await page.mouse.down()
+  expect(await range.evaluate(el => getComputedStyle(el).getPropertyValue('--sl-thumb-scale'))).toContain(
+    '1.5',
+  )
+  await page.mouse.up()
+  // Horizontal keys in RTL follow each engine's native range conventions.
+  await range.press('ArrowUp')
+  await expect(range).toHaveValue('51')
+})
+
+test('segmented control and activity indicator use the selected size in both directions', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const view = ui.createView<string>(document.querySelector('main')!, () => {})
+    function show(controlSize: ControlSize, dir: string) {
+      document.documentElement.dir = dir
+      view.update({
+        kind: 'column',
+        children: [
+          {
+            kind: 'styled',
+            style: { controlSize },
+            body: {
+              kind: 'segmented',
+              label: 'Неделя',
+              value: '3',
+              on: 'choose',
+              options: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт'].map((s, i) => [String(i), s]),
+            },
+          },
+          {
+            kind: 'styled',
+            style: { controlSize },
+            body: { kind: 'activityIndicator', label: 'Загрузка' },
+          },
+        ],
+      })
+      document.querySelector<HTMLElement>('[role=radiogroup]')!.style.width = '100%'
+    }
+    return { show }
+  }, './index.js')
+  for (const [size, height, spinner] of [
+    ['small', 32, 14],
+    ['medium', 32, 20],
+    ['large', 50, 35],
+  ] as const)
+    for (const dir of ['ltr', 'rtl']) {
+      await model.evaluate((s, [size, dir]) => s.show(size, dir), [size, dir] as const)
+      await expect(page.locator('.sl-spinner')).toHaveCSS('width', spinner + 'px')
+      const metrics = await page.getByRole('radiogroup').evaluate(el => {
+        const track = getComputedStyle(el, '::after')
+        const thumb = getComputedStyle(el, '::before')
+        const selected = el.querySelector('[aria-checked=true]')!.getBoundingClientRect()
+        const rect = el.getBoundingClientRect()
+        const center =
+          rect.left +
+          parseFloat(thumb.left) +
+          new DOMMatrix(thumb.transform).m41 +
+          parseFloat(thumb.width) / 2
+        return {
+          width: rect.width,
+          track: parseFloat(track.height),
+          w: parseFloat(thumb.width),
+          h: parseFloat(thumb.height),
+          aligned: Math.abs(center - selected.x - selected.width / 2) < 0.5,
+          target: selected.height,
+        }
+      })
+      expect(metrics).toEqual({
+        width: 370,
+        track: height,
+        w: 70,
+        h: height - 4,
+        aligned: true,
+        target: Math.max(44, height),
+      })
+    }
+})
+
+test('the field clear accessory preserves focus, the model binding, IME and protected values', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, event => events.push(event))
+    const draw = (props: Partial<import('@sloy/ui').FormField<string>> = {}) =>
+      view.update({
+        kind: 'formField',
+        label: 'Имя',
+        placeholder: 'Как к вам обращаться?',
+        clearButton: 'Очистить имя',
+        value: 'Иван',
+        on: 'name',
+        hint: 'Как в документе',
+        ...props,
+      })
+    draw()
+    return { draw, events: () => events.splice(0) }
+  }, './index.js')
+  const input = page.getByRole('textbox', { name: 'Имя', exact: true })
+  const clear = page.locator('.sl-field-clear')
+  const original = await input.elementHandle()
+  await expect(input).toHaveAccessibleDescription('Как в документе')
+  await expect(input).toHaveCSS('height', '52px')
+  await expect(clear).toBeHidden()
+  await input.tap()
+  await expect(clear).toBeVisible()
+  await expect(clear).toHaveAccessibleName('Очистить имя')
+  const box = (await clear.boundingBox())!
+  const rect = (await input.boundingBox())!
+  expect([box.width, box.height, box.y - rect.y, rect.x + rect.width - box.x - box.width]).toEqual([
+    44, 44, 4, 4,
+  ])
+  await clear.tap()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+  await expect(clear).toBeHidden()
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['name', ''] }])
+  await input.fill('Я')
+  await expect(clear).toBeVisible()
+  await input.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionstart')))
+  await input.press('Escape')
+  await clear.evaluate(el => (el as HTMLButtonElement).click())
+  await expect(input).toHaveValue('Я')
+  await input.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend')))
+  await input.press('Escape')
+  await expect(input).toBeFocused()
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['name', 'Я'] }, { input: ['name', ''] }])
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await model.evaluate(s => s.draw({ on: 'changed', error: 'Требуется имя', clearButton: 'Стереть' }))
+  await expect(input).toHaveAccessibleDescription('Требуется имя')
+  await expect(clear).toHaveAccessibleName('Стереть')
+  expect((await clear.boundingBox())!.x - (await input.boundingBox())!.x).toBe(4)
+  await clear.focus()
+  await clear.press('Enter')
+  await expect(input).toBeFocused()
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['changed', ''] }])
+  for (const props of [{ readOnly: true }, { disabled: true }, { clearButton: '' }]) {
+    await model.evaluate((s, p) => s.draw(p), props)
+    await expect(clear).toBeHidden()
+    await expect(input).toHaveValue('Иван')
+  }
+  await expect(clear).toHaveCount(0)
+  expect(await original!.evaluate(n => n === document.querySelector('input'))).toBe(true)
+  expect(await model.evaluate(s => s.events())).toEqual([])
+})
+
+test('grouped rows, section title, field and search retain measured geometry and expand with text', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const view = ui.createScene<string>(document.querySelector('main')!, () => {})
+    const draw = (subtitle = 'Subtitle') =>
+      view.update({
+        kind: 'page',
+        title: 'Настройки',
+        body: {
+          kind: 'column',
+          children: [
+            {
+              kind: 'section',
+              title: 'Section title',
+              children: [
+                { kind: 'infoRow', title: 'Title', value: 'Detail' },
+                {
+                  kind: 'actionRow',
+                  title: 'Title',
+                  subtitle,
+                  value: 'Detail',
+                  navigation: true,
+                  on: 'row',
+                },
+                { kind: 'switchRow', title: 'Wi-Fi', checked: true, on: 'wifi' },
+                { kind: 'button', text: 'Action', on: 'go' },
+                { kind: 'field', label: 'Text', value: '', on: 'text' },
+              ],
+            },
+            { kind: 'searchField', label: 'Поиск', value: '', on: 'q' },
+          ],
+        },
+      })
+    draw()
+    return { draw }
+  }, './index.js')
+  const heading = page.getByRole('heading', { name: 'Section title' })
+  await expect(heading).toHaveCSS('height', '39px')
+  const dimensions = () =>
+    page.locator('.sl-form-body > *').evaluateAll(rows => rows.map(el => el.getBoundingClientRect().height))
+  expect(await dimensions()).toEqual([52, 68, 52, 52, 52])
+  await expect(page.locator('.sl-row-title').first()).toHaveCSS('font-size', '17px')
+  await expect(page.locator('.sl-row-detail').nth(1)).toHaveCSS('line-height', '20px')
+  const search = page.getByRole('searchbox')
+  await expect(search).toHaveCSS('font-size', '17px')
+  await expect(search).toHaveCSS('height', '44px')
+  const searchRect = await page.locator('.sl-search-field').boundingBox()
+  expect((await search.boundingBox())!.x - searchRect!.x).toBe(40)
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = '22px'))
+  await model.evaluate(s => s.draw('Длинный подзаголовок в несколько строк '.repeat(4)))
+  expect((await dimensions())[1]).toBeGreaterThan(68)
+  expect(await page.locator('.sl-form-body').evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true)
+})
+
+test('page control keeps one range, aligns the visible dots and maps touch, keyboard and RTL to indexes', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, event => events.push(event))
+    const draw = (pages: number, value: number, disabled = false) => {
+      view.update({
+        kind: 'styled',
+        style: { disabled },
+        body: { kind: 'pageControl', pages, value, label: 'Слайды', on: 'page-' + pages },
+      })
+    }
+    draw(6, 2)
+    return { draw, events: () => events.splice(0) }
+  }, './index.js')
+  const group = page.locator('.sl-page-control')
+  const range = page.getByRole('slider', { name: 'Слайды' })
+  const dots = group.locator('> span > span')
+  const original = await range.elementHandle()
+  const check = async (count: number, width: number, index: number) => {
+    const r = (await group.boundingBox())!
+    expect([r.width, r.height]).toEqual([width, 44])
+    await expect(dots).toHaveCount(count)
+    await expect(dots.nth(index)).toHaveAttribute('data-current', '')
+    const rail = (await group.locator('>span').boundingBox())!
+    expect([rail.width, rail.height]).toEqual([width, 24])
+  }
+  await check(6, 112, 2)
+  await expect(range).toHaveAttribute('aria-valuetext', '3 / 6')
+  await dots.nth(4).evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const hit = async (i: number) => {
+    const r = (await dots.nth(i).boundingBox())!
+    await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
+  }
+  await hit(4)
+  await expect(range).toHaveValue('4')
+  await expect(dots.nth(4)).toHaveAttribute('data-current', '')
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['page-6', '4'] }])
+  await range.press('Home')
+  await expect(range).toHaveValue('0')
+  await range.press('End')
+  await expect(range).toHaveValue('5')
+  await model.evaluate(s => s.draw(7, 3))
+  await check(7, 140, 3)
+  await expect(range).toBeFocused()
+  await model.evaluate(s => s.draw(8, 7))
+  await check(8, 140, 7)
+  await expect(dots.first()).toHaveCSS('width', '6px')
+  await model.evaluate(s => {
+    s.events()
+    s.draw(12000, 6000)
+  })
+  await check(9, 156, 4)
+  await expect(range).toHaveAttribute('aria-valuetext', '6001 / 12000')
+  await hit(6)
+  await expect(range).toHaveValue('6002')
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['page-12000', '6002'] }])
+  await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+  await model.evaluate(s => s.draw(12000, 6002))
+  await hit(2)
+  await expect(range).toHaveValue('6000')
+  await range.press('End')
+  await expect(range).toHaveAttribute('aria-valuetext', '12000 / 12000')
+  await expect(dots.last()).toHaveAttribute('data-current', '')
+  await model.evaluate(s => s.draw(12000, 5, true))
+  await expect(range).toBeDisabled()
+  await model.evaluate(s => s.draw(1, 20))
+  await expect(range).toBeDisabled()
+  await expect(range).toHaveValue('0')
+  await model.evaluate(s => s.draw(0, 2))
+  await expect(group).toBeHidden()
+  await model.evaluate(s => s.draw(7, 30))
+  await expect(range).toBeEnabled()
+  await expect(range).toHaveValue('6')
+  expect(await original!.evaluate(el => el === document.querySelector('.sl-page-control input'))).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth)).toBe(true)
+})
+
+test('color picker uses the two asset diameters without changing the native field or its exact value', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, evt => events.push(evt))
+    const draw = (controlSize: ControlSize) =>
+      view.update({
+        kind: 'styled',
+        style: { controlSize },
+        body: { kind: 'colorPicker', label: 'Оттенок', value: 0xaf52de, on: 'tint' },
+      })
+    draw('medium')
+    return { draw, events: () => events }
+  }, './index.js')
+  const swatch = page.locator('input[type=color]')
+  const spec = () =>
+    swatch.evaluate(n => {
+      const s = getComputedStyle(n)
+      const size = n.getBoundingClientRect().width
+      return [
+        size,
+        size - 2 * parseFloat(s.borderTopWidth),
+        size - 2 * (parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop)),
+        s.backgroundImage.includes('conic-gradient'),
+      ]
+    })
+  expect(await spec()).toEqual([44, 36, 26, true])
+  await model.evaluate(s => s.draw('small'))
+  expect(await spec()).toEqual([44, 28, 18, true])
+  await expect(swatch).toHaveValue('#af52de')
+  await page.locator('input[type=text]').fill('#FF61CA')
+  expect(await model.evaluate(s => s.events())).toEqual([{ input: ['tint', '#ff61ca'] }])
+})

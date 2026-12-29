@@ -36,12 +36,14 @@ export type Theme = {
   colors?: Partial<Record<ColorRole, ColorPair>>
 }
 export type ListStyle = 'plain' | 'grouped'
+export type ControlSize = 'small' | 'medium' | 'large'
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
 export type ViewStyle = {
   name?: string
   testId?: string
   requestFocus?: string
   buttonStyle?: ButtonStyle
+  controlSize?: ControlSize
   listStyle?: ListStyle
   theme?: Theme
   layout?: Layout
@@ -126,6 +128,7 @@ export type StyleState = {
   requestFocus?: string
   focusPending?: boolean
   buttonStyle?: ButtonStyle
+  controlSize?: ControlSize
   listStyle?: ListStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
@@ -172,6 +175,7 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
   }
   state.listStyle = modifier(el, 'data-sl-list-style', state.listStyle, style?.listStyle)
   state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
+  state.controlSize = modifier(el, 'data-sl-control-size', state.controlSize, style?.controlSize)
   if (style?.theme) (state.scope ??= createThemeScope(el)).update(style.theme)
   else if (state.scope) {
     state.scope.dispose()

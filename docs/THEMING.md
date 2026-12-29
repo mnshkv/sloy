@@ -99,6 +99,21 @@ pub fn personal() -> Theme {
 
 Цвета HIG взяты из [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/color/). Для акцента используются #0088FF и #0091FF. Для небольших надписей Sloy повышает контраст смешиванием с цветом текста. При системном повышенном контрасте загружаются альтернативные оттенки. Тема Material 3 использует [палитру AndroidX](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/PaletteTokens.kt) и роли [светлой](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ColorLightTokens.kt) и [тёмной](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ColorDarkTokens.kt) схем. Primary соответствует #6750A4 и #D0BCFF. Это реализации Sloy на веб-платформе. Возможности платформенного динамического цвета из обоев устройства здесь не используются.
 
+## Размер контрола
+
+`View::button("Готово", save).control_size(ControlSize::Small)` выбирает вариант компонента. Смена размера сохраняет идентичность и фокус. Значения ниже соответствуют базовому масштабу текста. Параметр `Theme::control_height` задаёт минимальную область взаимодействия отдельно от видимой заливки.
+
+| Компонент | Small | Medium | Large | Без модификатора |
+| --- | ---: | ---: | ---: | ---: |
+| HIG Button – Content Area, высота | 28 | 34 | 50 | 50 |
+| HIG Segmented Control, высота | 32 | 32 | 50 | 32 |
+| HIG ActivityIndicator, диаметр | 14 | 20 | 35 | 20 |
+| HIG Color Picker, диаметр | 28 | 36 | 36 | 36 |
+| Material 3 Filled Button, высота | 40 | 56 | 96 | 40 |
+| Material 3 Slider, толщина дорожки | 24 | 40 | 56 | 16 |
+
+Для полей ввода и обычных строк HIG минимальная высота равна 52 точкам, для строк с подзаголовком — 68. Длинный текст может увеличить высоту. Виртуальный список с фиксированной высотой сохраняет размеры из модели. Для переменного текста включите измерение строк.
+
 ## Своя палитра в CSS
 
 Выберите имя, например `ocean`, и добавьте в `theme.css` правила для него. Подключите палитру через `scene.theme("ocean")` или `view.theme("ocean")`. Её можно использовать без встроенных тем. Селектор с `:root` задаёт нужный приоритет в тёмном режиме. Второй селектор позволяет применить те же значения к части дерева.

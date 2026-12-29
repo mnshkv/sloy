@@ -9,7 +9,7 @@ import { bindRefresh } from './refreshable.js'
 import { bindGrowingEditor, growingElement, type GrowingEditor } from './growing-editor.js'
 import { glassElement, patchGlass, type Glass } from './glass.js'
 import { bindRichText, richElement, type RichText } from './rich-text.js'
-import { formFieldElement, patchFormField, type FormField } from './form-field.js'
+import { clearOnEscape, formFieldElement, patchFormField, syncClear, type FormField } from './form-field.js'
 import {
   listRowElement,
   patchListRow,
@@ -43,6 +43,7 @@ import {
   controlElement,
   patchControl,
   syncSlider,
+  syncPages,
   valueElement,
   patchValue,
   type ValueControl,
@@ -267,6 +268,7 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
     case 'label':
     case 'badge':
     case 'datePicker':
+    case 'pageControl':
     case 'activityIndicator':
     case 'segmented':
     case 'destination':
@@ -418,6 +420,8 @@ class MountedControl<M> implements EventListenerObject {
         if (field.disabled || composing.has(field)) return
         if (event.type === 'keydown') {
           const key = event as KeyboardEvent
+          if (this.kind === 'formField' && key.key === 'Escape')
+            clearOnEscape(field as HTMLInputElement, key)
           if (key.key === 'Enter' && !key.isComposing && key.keyCode !== 229 && this.submit != null) {
             key.preventDefault()
             sink({ action: this.submit })
@@ -425,6 +429,7 @@ class MountedControl<M> implements EventListenerObject {
           return
         }
         if (field.readOnly || (event as InputEvent).isComposing) return
+        if (this.kind === 'formField') syncClear(field as HTMLInputElement)
         const value = field.value
         if (value !== this.value) {
           // The final native input and the IME fallback can arrive in either
@@ -514,6 +519,7 @@ function mountNode<M>(
     case 'filterChips':
     case 'emptyState':
     case 'notice':
+    case 'pageControl':
     case 'segmented':
     case 'disclosure':
     case 'colorPicker': {
@@ -537,6 +543,16 @@ function bindExtended<M>(node: Mounted<M>, sink: Sink<M>) {
       const button = el.lastElementChild as HTMLButtonElement
       button.onclick = () => {
         if (!button.hidden && !button.disabled) sink({ action: node.on! })
+      }
+      break
+    }
+    case 'pageControl': {
+      const input = el.lastElementChild as HTMLInputElement
+      input.oninput = () => {
+        if (input.disabled) return
+        syncPages(input)
+        nativeEdit(el)
+        sink({ input: [node.on!, input.value] })
       }
       break
     }
@@ -986,11 +1002,12 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'formField': {
       const input = node.input as HTMLInputElement
       const previousType = input.type
-      patchFormField(input, view, node.disabled)
+      patchFormField(input, view, node.disabled, composing)
       if (previousType !== input.type || input.readOnly || input.disabled) composing.delete(input)
       node.submit = view.submit
       node.value = view.value
       if (!composing.has(input) && input.value !== view.value) input.value = view.value
+      syncClear(input)
       break
     }
     case 'avatar':
@@ -1042,6 +1059,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'iconButton':
     case 'label':
     case 'badge':
+    case 'pageControl':
     case 'activityIndicator':
     case 'datePicker':
     case 'copyableText':

@@ -114,6 +114,17 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// Visual size of a control within the active theme. A smaller face
+    /// keeps the theme's minimum touch target.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ControlSize {
+        Small,
+        Medium,
+        Large,
+    }
+}
+
+wire_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ButtonStyle {
         Prominent,
@@ -137,6 +148,8 @@ pub struct ViewStyle {
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control_size: Option<ControlSize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_style: Option<ListStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -240,6 +253,14 @@ impl<M> View<M> {
     pub fn button_style(self, value: ButtonStyle) -> Self {
         self.styled(|style| style.button_style = Some(value))
     }
+
+    /// Select a preset for a button, segmented control, activity indicator,
+    /// color picker or slider. Each theme uses its available variants.
+    /// The control keeps its action, focus, key and minimum hit area.
+    pub fn control_size(self, size: ControlSize) -> Self {
+        self.styled(|style| style.control_size = Some(size))
+    }
+
     /// Plain lists let rows draw their own surfaces, separators and insets.
     /// Grouped restores the active theme's normal list appearance.
     pub fn list_style(self, value: ListStyle) -> Self {
@@ -279,10 +300,12 @@ mod tests {
     #[test]
     fn modifiers_preserve_keys_actions_and_do_not_nest() {
         let button = View::button("OK", 1)
+            .control_size(ControlSize::Large)
             .style("old")
             .key("confirm")
             .theme(Theme::material3().control_height(35).spacing(100))
             .button_style(ButtonStyle::Prominent)
+            .control_size(ControlSize::Small)
             .style("save")
             .map(|a| a + 1);
         assert_eq!(
@@ -290,7 +313,7 @@ mod tests {
             json!({
                 "kind":"keyed","key":"confirm","body":{
                     "kind":"styled",
-                    "style":{"theme":{"name":"material3","controlHeight":44,"spacing":64},"buttonStyle":"prominent","name":"save"},
+                    "style":{"theme":{"name":"material3","controlHeight":44,"spacing":64},"buttonStyle":"prominent","controlSize":"small","name":"save"},
                     "body":{"kind":"button","on":2,"text":"OK"}
                 }
             })

@@ -481,6 +481,90 @@
   color: var(--sl-muted);
   font-size: var(--sl-caption-size, 0.9rem);
 }
+/* Page Control / 1–6, 7 and 8+. A single native range owns the hit
+   area. Keep the window stationary within a stretching parent stack. */
+.sl-page-control {
+  --sl-page-thumb: 32px;
+  position: relative;
+  margin-inline: auto;
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  min-width: 44px;
+  min-height: max(44px, var(--sl-control-height, 44px));
+  overflow: clip;
+  border-radius: 50px;
+}
+.sl-page-control > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 50px;
+}
+.sl-page-control > span > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sl-tertiary-label, var(--sl-line));
+}
+.sl-page-control > span > [data-current] {
+  background: var(--sl-text);
+}
+.sl-page-control[data-pages='7'] > span {
+  gap: 10px;
+}
+.sl-page-control:is([data-pages='8'], [data-pages='9']) {
+  --sl-page-thumb: 28px;
+}
+.sl-page-control:is([data-pages='8'], [data-pages='9']) > span > :is(:first-child, :last-child) {
+  width: 6px;
+  height: 6px;
+}
+.sl-page-control input {
+  position: absolute;
+  appearance: none;
+  inset-block: 0;
+  inset-inline-start: calc(-16px * var(--sl-page-start, 0));
+  width: calc(100% + 16px * var(--sl-page-extra, 0));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+}
+.sl-page-control input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--sl-page-thumb);
+  height: 44px;
+}
+.sl-page-control input::-moz-range-thumb {
+  width: var(--sl-page-thumb);
+  height: 44px;
+  border: none;
+}
+.sl-page-control:has(input:focus-visible) {
+  outline: 2px solid var(--sl-accent);
+}
+.sl-page-control:has(input:disabled) {
+  opacity: 0.5;
+}
+.sl-page-control input:disabled {
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .sl-page-control > span > span {
+    border: 1px solid ButtonText;
+  }
+  .sl-page-control > span > [data-current] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+.sl-spinner > span {
+  display: none;
+}
 .sl-spinner {
   display: block;
   flex: none;
@@ -745,6 +829,35 @@
 .sl-form-field > input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+.sl-form-field:has(> .sl-field-clear) > input,
+.sl-field-clear {
+  grid-area: 2 / 1;
+}
+.sl-form-field:focus-within:has(> .sl-field-clear:not([hidden])) > input {
+  padding-inline-end: 48px;
+}
+.sl-field-clear {
+  place-self: center end;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+}
+.sl-field-clear > span {
+  width: 18px;
+  height: 18px;
+  font-size: 17px;
+  line-height: 17px;
+  color: var(--sl-panel);
+  border-radius: 50%;
+  background: var(--sl-tertiary-label, var(--sl-muted));
+}
+.sl-form-field:not(:focus-within) > .sl-field-clear {
+  visibility: hidden;
 }
 .sl-field-detail {
   font-size: 0.88rem;

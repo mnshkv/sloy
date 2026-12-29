@@ -5,17 +5,26 @@
   --sl-accent: light-dark(#0088ff, #0091ff);
   --sl-on-accent: #000;
   --sl-text: light-dark(#000, #fff);
-  --sl-muted: light-dark(#6c6c70, #aeaeb2);
+  --sl-muted: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 70%));
+  --sl-tertiary-label: light-dark(rgb(60 60 67 / 30%), rgb(235 235 245 / 30%));
+  --sl-pressed-knob:
+    inset 0 0 0 0.5px #0003, inset 0 1px 0.5px #fff9, inset 0 -1px 0.5px #fff9, 0 7px 6px -1px #0003;
+  --sl-vibrant: light-dark(#1a1a1a, #f5f5f5);
+  --sl-vibrant-secondary: light-dark(#727272, #8a8a8a);
+  --sl-vibrant-fill: light-dark(#ededed, #121212);
+  --sl-fill-primary: light-dark(rgb(120 120 120 / 20%), rgb(120 120 128 / 36%));
+  --sl-fill-secondary: light-dark(rgb(120 120 128 / 16%), rgb(120 120 128 / 32%));
+  --sl-fill-tertiary: light-dark(rgb(118 118 128 / 12%), rgb(118 118 128 / 24%));
   --sl-soft: light-dark(#f2f2f7, #000);
   --sl-panel: light-dark(#fff, #1c1c1e);
-  --sl-line: light-dark(#d1d1d6, #3a3a3c);
+  --sl-line: light-dark(#c6c6c8, #38383a);
   --sl-danger: light-dark(#ff383c, #ff4245);
   --sl-green: light-dark(#34c759, #30d158);
   --sl-on-danger: light-dark(#fff, #000);
   --sl-outline: #8e8e93;
   --sl-secondary: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-panel));
   /* Preserve system blue/red for fills. Small labels need more contrast. */
-  --sl-action: color-mix(in srgb, var(--sl-accent) 77%, var(--sl-text));
+  --sl-action: color-mix(in srgb, var(--sl-accent) 74%, var(--sl-text));
   --sl-critical: color-mix(in srgb, var(--sl-danger) 68%, var(--sl-text));
   --sl-on-secondary: var(--sl-action);
   --sl-radius: 16px;
@@ -40,6 +49,9 @@
     --sl-danger: light-dark(#e9152d, #ff6165);
     --sl-green: light-dark(#008932, #4ad968);
     --sl-muted: color-mix(in srgb, var(--sl-text) 80%, var(--sl-panel));
+    --sl-vibrant-secondary: var(--sl-muted);
+    --sl-vibrant-fill: var(--sl-fill-primary);
+    --sl-tertiary-label: var(--sl-muted);
     --sl-line: light-dark(#aeaeb2, #545456);
   }
 }
@@ -107,39 +119,143 @@
 :is([data-sl-theme='hig'], [data-sl-theme='material3']) {
   font-family: var(--sl-font);
 }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-sl-theme='hig'],
+  [data-sl-theme='hig'] {
+    --sl-pressed-ink: #fff;
+    --sl-pressed-knob: inset 0 0 0 1px var(--sl-outline);
+  }
+}
 /* Stop structural changes at nested themes. An HIG form can contain one
    Material control, or the opposite, without leaking styles across it. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  /* Button - Content Area. The transparent band belongs to the button,
+     leaving its full target available to touch and keyboard focus. */
+  .sl-button:where(:not(.sl-icon-button, .sl-content-button, .sl-menu-trigger, .sl-notice > *)):is(
+      [data-sl-button-style],
+      [data-sl-control-size],
+      :where(:not(.sl-form-list > *, .sl-form-body > *, .sl-window-row > *))
+    ) {
+    --sl-face-inset: 0px;
+    --sl-face-padding: 14px 20px;
+    font-size: 1.0625rem;
+    font-weight: var(--sl-button-weight, 400);
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    padding: var(--sl-button-padding, var(--sl-face-padding));
+    border-radius: var(--sl-button-radius, var(--sl-face-radius, 1000px));
+    border-block: var(--sl-face-inset) solid transparent;
+    background-clip: padding-box;
+  }
+  .sl-button:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
+    --sl-face-radius: calc(22px - var(--sl-face-inset)) / 22px;
+    --sl-face-padding: 7px 14px;
+    --sl-face-inset: 5px;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    letter-spacing: -0.23px;
+  }
+  :is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style][data-sl-control-size],
+  .sl-button[data-sl-control-size] {
+    border-block: var(--sl-face-inset, 0px) solid transparent;
+    background-clip: padding-box;
+  }
+  .sl-button[data-sl-control-size='small'] {
+    --sl-face-padding: 4px 10px;
+    --sl-face-inset: 8px;
+  }
+  .sl-button[data-sl-button-style='bordered'] {
+    background-color: var(--sl-button-fill, var(--sl-fill-tertiary));
+    box-shadow: none;
+  }
+  .sl-button[data-sl-button-style='destructive'] {
+    background-color: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 14%, transparent));
+  }
+  .sl-button[data-sl-button-style]:disabled {
+    color: var(--sl-tertiary-label);
+    background-color: var(--sl-fill-tertiary);
+    opacity: 1;
+  }
+  .sl-button[data-sl-button-style='plain']:disabled {
+    background-color: transparent;
+  }
   .sl-switch input {
     --sl-switch-travel: 22px;
     width: 64px;
     height: 28px;
     padding: 2px;
-    background: color-mix(in srgb, var(--sl-muted) 32%, var(--sl-panel));
+    background: var(--sl-tertiary-label);
+  }
+  .sl-switch:not(.sl-list-row) input:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .sl-switch input::before {
     width: 38px;
     height: 24px;
     border-radius: 99px;
-    box-shadow: 0 1px 3px #0001;
+    box-shadow: none;
     transition:
-      transform 0.26s var(--sl-ease),
+      translate 0.26s var(--sl-ease),
       scale 0.2s var(--sl-ease);
   }
   .sl-switch input:checked {
     background: var(--sl-green);
   }
   .sl-switch input:checked::before {
-    transform: translateX(var(--sl-switch-travel));
+    transform: none;
+    translate: var(--sl-switch-travel);
   }
   .sl-switch input:dir(rtl):checked::before {
-    transform: translateX(calc(-1 * var(--sl-switch-travel)));
+    transform: none;
+    translate: calc(-1 * var(--sl-switch-travel));
   }
-  .sl-switch input:active::before {
-    scale: 1.09 1.15;
+  /* The pressed 58 by 38 face grows around the same centre. Keep the
+     checked translation independent of the scale, including in RTL. */
+  .sl-switch input:enabled:active::before {
+    scale: calc(58 / 38) calc(38 / 24);
+    background: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
+    box-shadow: var(--sl-pressed-knob);
+  }
+  .sl-stepper-controls {
+    background: transparent;
+    color: var(--sl-text);
+    isolation: isolate;
+  }
+  .sl-stepper-controls::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    translate: 0 -50%;
+    height: max(32px, 2rem);
+    border-radius: 100px;
+    background: var(--sl-fill-tertiary);
+    z-index: -1;
+  }
+  .sl-stepper-controls::after {
+    inset-inline-start: calc(50% - 0.5px);
+    height: 24px;
+    background: var(--sl-tertiary-label);
+  }
+  .sl-stepper-controls button {
+    width: max(46px, 2.875rem);
+    font-weight: 590;
+    border-radius: 100px;
+    border-block: 6px solid transparent;
+    background-clip: padding-box;
+  }
+  .sl-stepper-controls button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .sl-stepper-controls button:last-child {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
   }
   .sl-track {
     height: 4px;
+    background: var(--sl-fill-primary);
   }
   /* Keep the larger label hit area even when using the Mac control size. */
   @media (pointer: fine) and (hover: hover) and (min-width: 760px) {
@@ -156,9 +272,70 @@
       background: var(--sl-accent);
     }
   }
+  /* Large Title, Section Title, Text Field and Sidebar Search Field.
+     Text scales with the root size. Only the minimum tap boxes are fixed. */
+  .sl-page-title {
+    font-size: 2.125rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    line-height: 1.2059;
+  }
+  .sl-form-section > h2 {
+    color: var(--sl-muted);
+    margin: 0;
+    padding: 8px var(--sl-group-inset, 16px) 9px;
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    font-weight: 590;
+    letter-spacing: -0.43px;
+  }
+  input.sl-field {
+    min-height: max(52px, var(--sl-control-height));
+    font-size: max(16px, 1.0625rem);
+    line-height: 1.25rem;
+    font-weight: 510;
+    letter-spacing: -0.43px;
+  }
+  input.sl-field:where(:not(.sl-form-body > *, .sl-form-list > *)) {
+    padding-inline: 16px;
+  }
+  input.sl-field::placeholder {
+    color: var(--sl-tertiary-label);
+    opacity: 1;
+  }
+  :is(.sl-form-list, .sl-form-body)
+    > :is(.sl-toggle, .sl-picker, .sl-switch, .sl-link, .sl-button:not([data-sl-button-style])) {
+    min-height: max(52px, var(--sl-control-height));
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    font-weight: var(--sl-button-weight, 400);
+    letter-spacing: -0.43px;
+  }
+  :is(.sl-form-list, .sl-form-body) > .sl-button:not([data-sl-button-style]):disabled {
+    color: light-dark(#aeaeb2, #636366);
+    opacity: 1;
+  }
   .sl-search-field {
     border-radius: 99px;
-    padding-inline-start: 16px;
+    padding-inline-start: 11px;
+    background: var(--sl-fill-secondary);
+    color: var(--sl-vibrant-secondary);
+  }
+  .sl-search-icon {
+    margin-inline: 1px 6px;
+  }
+  .sl-search-field input {
+    font-size: max(16px, 1.0625rem);
+    line-height: 1.375rem;
+    letter-spacing: -0.08px;
+    height: max(44px, 1.375rem);
+  }
+  .sl-search-field input::placeholder {
+    color: var(--sl-vibrant-secondary);
+    opacity: 1;
+  }
+  .sl-search-field:has(button[hidden]) {
+    padding-inline-end: 11px;
   }
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
@@ -180,9 +357,31 @@
     font-weight: var(--sl-button-weight, 500);
   }
   .sl-button:is([data-sl-button-style='prominent'], [data-sl-button-style='tinted']) {
-    padding: var(--sl-button-padding, 8px 24px);
+    padding: var(--sl-button-padding, 10px 16px);
     border-block: 4px solid transparent;
     background-clip: padding-box;
+  }
+  .sl-button:not(.sl-icon-button)[data-sl-control-size='medium'] {
+    border-block-width: 0;
+    padding: var(--sl-button-padding, 16px 24px);
+    font-size: 1rem;
+    line-height: 1.5rem;
+    letter-spacing: 0.15px;
+    border-radius: var(--sl-button-radius, 100px);
+  }
+  .sl-button:not(.sl-icon-button)[data-sl-control-size='large'] {
+    border-block-width: 0;
+    padding: var(--sl-button-padding, 32px 48px);
+    font-size: 1.5rem;
+    line-height: 2rem;
+    letter-spacing: 0;
+    font-weight: var(--sl-button-weight, 400);
+    border-radius: var(--sl-button-radius, 100px);
+  }
+  .sl-button:is([data-sl-button-style='prominent'], [data-sl-button-style='tinted']):disabled {
+    background-color: color-mix(in srgb, var(--sl-text) 10%, transparent);
+    color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+    opacity: 1;
   }
   .sl-search-field {
     min-height: max(56px, var(--sl-control-height));
@@ -206,7 +405,7 @@
     height: 32px;
     padding: 2px;
     border: 2px solid var(--sl-outline);
-    background: var(--sl-line);
+    background: light-dark(#e6e0e9, #36343b);
   }
   .sl-switch input::before {
     background: var(--sl-outline);
@@ -223,6 +422,15 @@
   }
   .sl-switch input:dir(rtl):checked::before {
     transform: translateX(-20px);
+  }
+  .sl-switch input:enabled:active::before {
+    transform: translateX(var(--sl-press-shift, 0)) scale(calc(28 / 24));
+  }
+  .sl-switch input:enabled:active:checked {
+    --sl-press-shift: 20px;
+  }
+  .sl-switch input:enabled:active:dir(rtl):checked {
+    --sl-press-shift: -20px;
   }
   .sl-toggle input {
     width: 18px;
@@ -263,9 +471,14 @@
       --sl-thumb-width: 38px;
       --sl-thumb-height: 24px;
       --sl-thumb-ink: #fff;
-      --sl-thumb-shadow: 0 1px 5px #0002, inset 0 0 0 0.5px #0001;
+      --sl-thumb-shadow: 0 6px 13px #0000001f, 0 0.5px 4px #0000001f;
       --sl-track-height: 6px;
-      --sl-track-rest: var(--sl-line);
+      --sl-track-rest: var(--sl-fill-primary);
+    }
+    .sl-slider input:active:enabled {
+      --sl-thumb-scale: 1.5 calc(38 / 24);
+      --sl-thumb-ink: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
+      --sl-thumb-shadow: var(--sl-pressed-knob);
     }
   }
   @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
@@ -274,8 +487,33 @@
       --sl-thumb-height: 44px;
       --sl-thumb-ink: var(--sl-accent);
       --sl-track-height: 16px;
-      --sl-track-rest: var(--sl-primary-container);
-      --sl-thumb-gap: 6px;
+      --sl-track-rest: var(--sl-secondary);
+      --sl-thumb-gap: 8px;
+      --sl-stop: radial-gradient(
+        circle at var(--sl-stop-x, max(100% - 6px, var(--sl-b) + 2px)) 50%,
+        var(--sl-on-secondary) 1.75px,
+        transparent 2.25px
+      );
+    }
+    .sl-slider input:dir(rtl) {
+      --sl-stop-x: min(6px, 100% - var(--sl-b) - 2px);
+    }
+    .sl-slider input:active:enabled {
+      --sl-thumb-scale: 0.5 1;
+      --sl-thumb-gap: 7px;
+    }
+    .sl-slider[data-sl-control-size='small'] input {
+      --sl-track-height: 24px;
+    }
+    .sl-slider[data-sl-control-size='medium'] input {
+      --sl-track-height: 40px;
+      --sl-thumb-height: 52px;
+      height: max(52px, var(--sl-control-height));
+    }
+    .sl-slider[data-sl-control-size='large'] input {
+      --sl-track-height: 56px;
+      --sl-thumb-height: 68px;
+      height: max(68px, var(--sl-control-height));
     }
   }
   @scope (:is([data-sl-theme='material3'],[data-sl-theme='hig'])) to ([data-sl-theme]) {
@@ -285,12 +523,18 @@
       );
       --sl-a: calc(var(--sl-position) - var(--sl-thumb-gap, 0px));
       --sl-b: calc(var(--sl-position) + var(--sl-thumb-gap, 0px));
-      --sl-track-fill: linear-gradient(
-        var(--sl-slide-towards, to right),
-        var(--sl-accent) var(--sl-a),
-        transparent var(--sl-a) var(--sl-b),
-        var(--sl-track-rest) var(--sl-b)
-      );
+      --sl-track-fill:
+        linear-gradient(
+          var(--sl-slide-towards, to right),
+          var(--sl-accent) var(--sl-a),
+          transparent var(--sl-a)
+        ),
+        var(--sl-stop, none),
+        linear-gradient(
+          var(--sl-slide-towards, to right),
+          transparent var(--sl-b),
+          var(--sl-track-rest) var(--sl-b)
+        );
       appearance: none;
       background: transparent;
       border: 0;
@@ -316,6 +560,7 @@
       border-radius: 99px;
       background: var(--sl-thumb-ink);
       box-shadow: var(--sl-thumb-shadow, none);
+      scale: var(--sl-thumb-scale, 1);
     }
     .sl-slider input::-moz-range-track {
       height: var(--sl-track-height);
@@ -329,6 +574,7 @@
       background: var(--sl-thumb-ink);
       border: none;
       box-shadow: var(--sl-thumb-shadow, none);
+      scale: var(--sl-thumb-scale, 1);
     }
   }
 }

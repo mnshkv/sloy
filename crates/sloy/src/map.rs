@@ -315,6 +315,18 @@ impl<M> View<M> {
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]
+            PageControl {
+                label,
+                value,
+                pages,
+                on,
+            } => PageControl {
+                label,
+                value,
+                pages,
+                on: f(on),
+            },
+            #[cfg(feature = "extended-ui")]
             Segmented {
                 label,
                 value,
@@ -699,6 +711,7 @@ mod tests {
         let field: V<_> = FormField::new("Code", "007", "type")
             .purpose(FieldPurpose::OneTimeCode)
             .placeholder("000")
+            .clear_button("Clear code")
             .hint("From your email")
             .required(true)
             .max_length(6)
@@ -715,12 +728,27 @@ mod tests {
             json!({
                 "kind": "formField", "label": "Code", "value": "007",
                 "on": [42, "type"], "submit": [42, "verify"], "purpose": "oneTimeCode",
-                "placeholder": "000", "hint": "From your email", "error": "Expired",
+                "placeholder": "000", "clearButton": "Clear code", "hint": "From your email", "error": "Expired",
                 "maxLength": 6, "readOnly": true, "submitLabel": "go",
                 "autocorrect": false, "capitalization": "none",
                 "required": true, "disabled": true
             })
         );
+    }
+
+    #[cfg(feature = "extended-ui")]
+    #[test]
+    fn page_control_clamps_indexes_and_maps_input() {
+        for (pages, value) in [(0, 0), (1, 0), (7, 6), (99, 8)] {
+            let view: V<_> = V::page_control("Steps", 8, pages, "go").map(|m| ("deck", m));
+            assert_eq!(
+                serde_json::to_value(view).unwrap(),
+                json!({
+                    "kind": "pageControl", "label": "Steps", "pages": pages,
+                    "value": value, "on": ["deck","go"]
+                })
+            );
+        }
     }
 
     #[cfg(feature = "extended-ui")]

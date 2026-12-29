@@ -106,6 +106,12 @@ impl Application for Demo {
                         .padding(4)
                         .step(6),
                     View::stepper("Single", 1, 1..=4, "one".into()).step(5),
+                    #[cfg(feature = "extended-ui")]
+                    View::page_control("Slides", n.max(0) as u16, 8, "volume".into()),
+                    #[cfg(feature = "extended-ui")]
+                    View::page_control("Cover", 2, 1, "volume".into()),
+                    #[cfg(feature = "extended-ui")]
+                    View::page_control("Empty", 0, 0, "volume".into()),
                     View::slider("Blocked", 0, 0..=10, "blocked".into()).disabled(true),
                     View::stepper(
                         "Extreme",
@@ -317,6 +323,20 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+#[cfg(feature = "extended-ui")]
+fn page_controls_are_adjustable_by_index() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("numbers".into())?;
+    assert!(app.control("Empty").is_err());
+    assert!(!app.control("Cover")?.enabled);
+    assert_eq!(app.control("Slides")?.number, Some(0));
+    assert!(app.set_slider("Slides", 8).is_err());
+    app.set_slider("Slides", 7)?;
+    assert_eq!(app.control("Slides")?.number, Some(7));
+    Ok(())
 }
 
 #[test]
