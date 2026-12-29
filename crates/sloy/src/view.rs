@@ -1556,6 +1556,16 @@ impl<M> From<Tabs<M>> for Scene<M> {
     }
 }
 
+/// Preferred resting height of a sheet on a compact display.
+/// Wide windows keep the centered presentation. The host can expand a
+/// medium sheet for the keyboard without changing the model's selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SheetDetent {
+    Medium,
+    Large,
+}
+
 /// Modal form projected from the same state as the parent scene. Keep the
 /// same id while editing. To dismiss, return the base scene without the form.
 #[derive(Debug, Serialize)]
@@ -1575,6 +1585,8 @@ pub struct Sheet<M> {
     pub discard_message: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub interactive_dismiss_disabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detent: Option<SheetDetent>,
 }
 
 impl<M> Sheet<M> {
@@ -1598,6 +1610,7 @@ impl<M> Sheet<M> {
             autofocus: false,
             discard_message: None,
             interactive_dismiss_disabled: false,
+            detent: None,
         }
     }
     pub fn labels(mut self, cancel: impl Into<String>, confirm: impl Into<String>) -> Self {
@@ -1621,6 +1634,12 @@ impl<M> Sheet<M> {
     /// confirm action of the sheet never passes through the discard prompt.
     pub fn confirm_discard(mut self, message: impl Into<String>) -> Self {
         self.discard_message = Some(message.into());
+        self
+    }
+    /// Use a compact presentation height. Pass None to return to content
+    /// sizing. Updating the detent with the same sheet id preserves edits.
+    pub fn presentation_detent(mut self, detent: impl Into<Option<SheetDetent>>) -> Self {
+        self.detent = detent.into();
         self
     }
     /// Require the visible cancel button instead of a gesture or backdrop.
@@ -1974,12 +1993,24 @@ mod tests {
             )
         };
         let page: Scene<_> = Page::new("Список", View::list([])).into();
+        assert!(to_value(form()).unwrap().get("detent").is_none());
+        assert!(
+            to_value(
+                form()
+                    .presentation_detent(SheetDetent::Large)
+                    .presentation_detent(None)
+            )
+            .unwrap()
+            .get("detent")
+            .is_none()
+        );
         let value = to_value(
             page.sheet(form()).sheet(
                 form()
                     .labels("Назад", "Создать")
                     .disabled(true)
                     .confirm_discard("Изменения будут потеряны.")
+                    .presentation_detent(SheetDetent::Medium)
                     .interactive_dismiss_disabled(true),
             ),
         )
@@ -1989,6 +2020,7 @@ mod tests {
         assert_eq!(value["sheet"]["confirmLabel"], "Создать");
         assert_eq!(value["sheet"]["disabled"], true);
         assert_eq!(value["sheet"]["interactiveDismissDisabled"], true);
+        assert_eq!(value["sheet"]["detent"], "medium");
         assert_eq!(
             value["sheet"]["discardMessage"],
             "Изменения будут потеряны."

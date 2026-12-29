@@ -103,6 +103,7 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     ['преломление', 'Glass::refraction'],
     ['стеклянный индикатор', 'TabBar::selection_glass'],
     ['UIPageControl', 'View::page_control'],
+    ['presentationDetents', 'Sheet::presentation_detent'],
     ['clearButtonMode', 'FormField::clear_button'],
   ])
     assert.equal(lookupUi({ root, query }).items[0].symbol, symbol, query)
@@ -129,6 +130,8 @@ test('UI discovery uses real declarations, distinct views and modifiers, and pro
     for (const query of [
       'ListRange::anchored',
       'TabBar::new',
+      'SheetDetent::Medium',
+      'Sheet::presentation_detent',
       'TextRun::new',
       'MenuPanel::accessory',
       'GrowingEditor::new',

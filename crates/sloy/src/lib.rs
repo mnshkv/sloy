@@ -89,9 +89,9 @@ pub mod prelude {
         HttpError, Icon, ImageFit, Insets, Justify, Layout, Length, ListRange, ListStyle,
         LiteralFilter, MenuAction, Navigation, Opacity, Page, PhotoResult, PhotoSource,
         PickedPhoto, Placement, PlatformError, PlatformRequest, PlatformResult, Records, Request,
-        Retained, RowHeight, Scene, Search, Shadow, ShareContent, Sheet, Split, Stack, State,
-        Surface, Symbol, Tab, Tabs, TextAlign, TextStyle, Theme, ToolbarItem, Transition, UiEvent,
-        View, ViewModifier, app,
+        Retained, RowHeight, Scene, Search, Shadow, ShareContent, Sheet, SheetDetent, Split, Stack,
+        State, Surface, Symbol, Tab, Tabs, TextAlign, TextStyle, Theme, ToolbarItem, Transition,
+        UiEvent, View, ViewModifier, app,
     };
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
@@ -218,8 +218,8 @@ pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Store
 pub use style::{ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle};
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
-    Search, Sheet, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent,
-    View,
+    Search, Sheet, SheetDetent, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition,
+    UiApp, UiEvent, View,
 };
 
 #[derive(Serialize)]

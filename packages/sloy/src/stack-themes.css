@@ -42,36 +42,105 @@
 /* Floating navigation for the HIG preset. Geometry comes from the host
    (including Duo hit-test bounds). Content surfaces stay opaque. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-toolbar[aria-orientation='horizontal'] {
+    --sl-group-gap: 10px;
+    margin-inline: 4px;
+  }
+  .sl-page > .sl-toolbar[aria-orientation='horizontal'] {
+    margin-bottom: 10px;
+  }
+  .sl-inline-title {
+    color: var(--sl-vibrant);
+    font-weight: 590;
+    letter-spacing: -0.43px;
+  }
   .sl-toolbar,
-  .sl-tab-bar,
+  .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar {
+    color: var(--sl-vibrant);
+    --sl-chrome-fill: var(--sl-glass-small-fill);
+    --sl-chrome-shadow: var(--sl-glass-small-shadow);
+    --sl-chrome-blur: var(--sl-glass-small-blur);
+  }
   .sl-popup,
   .sl-confirm {
-    --sl-chrome-fill: color-mix(in srgb, var(--sl-panel) 78%, transparent);
-    --sl-chrome-edge: color-mix(in srgb, var(--sl-text) 14%, transparent);
-    --sl-chrome-shadow:
-      inset 0 0 0 0.5px var(--sl-chrome-edge), inset 0 1px 1px light-dark(#fffe, #fff3),
-      inset 0 -1px 2px light-dark(#0000000a, #0002), 0 2px 5px #00000008, 0 6px 24px #0000000c;
+    --sl-chrome-fill: var(--sl-glass-panel-fill);
+    --sl-chrome-shadow: var(--sl-glass-panel-shadow);
+    --sl-chrome-blur: var(--sl-glass-panel-blur);
+    border-radius: var(--sl-surface-radius, 34px);
   }
-  .sl-tab-bar,
+  .sl-bar-group,
+  .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar,
   .sl-confirm,
-  .sl-popup {
-    -webkit-backdrop-filter: blur(20px) saturate(155%);
-    backdrop-filter: blur(20px) saturate(155%);
+  .sl-popup:not(.sl-anchored-menu) {
+    -webkit-backdrop-filter: blur(var(--sl-chrome-blur));
+    backdrop-filter: blur(var(--sl-chrome-blur));
     background: var(--sl-chrome-fill);
     box-shadow: var(--sl-chrome-shadow);
   }
-  .sl-menu button {
-    min-height: 44px;
-    font-size: 1rem;
+  .sl-menu {
+    width: min(238px, calc(var(--sl-width, 100vw) - 20px));
+    padding: 10px 16px;
+    color: var(--sl-vibrant);
   }
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .sl-tab-bar,
-    .sl-popup,
+  .sl-menu button {
+    min-height: max(44px, var(--sl-control-height));
+    font-size: 1.0625rem;
+    line-height: 1.25rem;
+    letter-spacing: -0.43px;
+    gap: 8px;
+    padding-block: 10px;
+    padding-inline: 6px 8px;
+    border-radius: 20px;
+  }
+  .sl-menu-symbol,
+  .sl-menu button > .sl-icon {
+    flex: none;
+    width: 28px;
+    display: grid;
+    place-items: center;
+    letter-spacing: 0;
+  }
+  .sl-menu button > .sl-icon {
+    padding-inline: 3px;
+  }
+  .sl-menu .sl-mark {
+    order: -1;
+    flex: none;
+    width: 24px;
+    font-weight: 590;
+    text-align: center;
+    color: inherit;
+  }
+  .sl-menu small {
+    color: var(--sl-vibrant-secondary);
+    font-weight: 510;
+    font-size: 0.9375rem;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 45%;
+  }
+  .sl-menu hr {
+    background: light-dark(#e6e6e6, #1a1a1a);
+    margin-inline: 0;
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    .sl-bar-group,
+    .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar,
+    .sl-popup:not(.sl-anchored-menu),
     .sl-confirm {
       background: var(--sl-panel);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
       box-shadow: inset 0 0 0 1px var(--sl-line);
+    }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .sl-bar-group,
+    .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar,
+    .sl-popup,
+    .sl-confirm {
+      background: var(--sl-panel);
     }
   }
 }

@@ -365,7 +365,7 @@
     transform: translateX(calc((100% + 4px) * var(--sl-choice, 0) * var(--sl-direction)));
     border-radius: inherit;
     box-shadow: 0 2px 20px rgb(0 0 0 / 6%);
-    background: light-dark(var(--sl-panel), #636366);
+    background: light-dark(var(--sl-panel), rgb(255 255 255 / 27%));
   }
   .sl-segmented button {
     min-height: max(var(--sl-segment-face), var(--sl-control-height));
@@ -389,7 +389,7 @@
   .sl-tabs {
     --sl-tab-height: max(62px, 3.875rem);
     --sl-tab-rest: max(21px, var(--sl-bottom));
-    --sl-tab-clearance: calc(var(--sl-tab-height) + var(--sl-tab-rest) + 14px);
+    --sl-tab-clearance: calc(var(--sl-tab-height) + var(--sl-tab-rest) + 12px);
   }
   .sl-tab-bar {
     --sl-tab-motion: 0.32s cubic-bezier(0.21, 0.85, 0.24, 1.12);
@@ -414,8 +414,9 @@
     --sl-tab-offset: max(21px, env(safe-area-inset-left), env(safe-area-inset-right));
     inset: auto var(--sl-tab-offset) var(--sl-tab-rest);
     margin-inline: auto;
-    max-width: min(100%, calc(86px * var(--sl-tab-count) + 16px));
-    padding: 4px;
+    max-width: min(360px, calc(86px * var(--sl-tab-count) + 16px));
+    padding: 4px 10px;
+    scroll-padding-inline: 6px;
     border: none;
     border-radius: 99px;
     height: var(--sl-tab-height);
@@ -425,13 +426,20 @@
     --sl-tab-step: calc(var(--sl-tab-stride) + 2px);
     --sl-tab-insets: 10px;
   }
+  .sl-tabs[data-dock='side'][data-tabs='1'] {
+    --sl-tab-step: var(--sl-tab-stride);
+    --sl-tab-insets: 0px;
+  }
+  .sl-tabs[data-dock='side'][data-tabs='1'] > .sl-tab-bar {
+    padding-block: 0;
+  }
   .sl-tabs[data-dock='side'][data-tabs='3'] {
     --sl-tab-stride: calc(var(--sl-rail-button) + 5.666667px);
   }
   .sl-tabs[data-dock='side'] > .sl-tab-bar {
     padding-block: 6px;
+    scroll-padding-block: 5px;
     gap: 2px;
-    box-shadow: var(--sl-chrome-shadow);
   }
   .sl-tabs[data-dock='side'] .sl-tab {
     flex-basis: var(--sl-tab-stride);
@@ -440,7 +448,7 @@
     content: '';
     position: absolute;
     border-radius: 99px;
-    background: light-dark(#78788022, #ffffff24);
+    background: var(--sl-vibrant-fill);
     pointer-events: none;
     z-index: -1;
     transition: transform var(--sl-tab-motion);
@@ -448,17 +456,32 @@
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab-bar::before {
     inset-block: 4px;
     inset-inline-start: 4px;
-    width: max(48px, calc((100% - 8px) / var(--sl-tab-count)));
-    transform: translateX(calc(100% * var(--sl-selected-tab) * var(--sl-tab-direction, 1)));
+    /* The kit overlaps neighboring symbols. Only the painted selection
+       extends past its cell. Touch and keyboard destinations stay disjoint. */
+    width: calc(max(48px, (100% - 20px) / var(--sl-tab-count)) + 12px);
+    transform: translateX(calc((100% - 12px) * var(--sl-selected-tab) * var(--sl-tab-direction, 1)));
   }
   .sl-tabs[data-dock='side'] .sl-tab-bar::before {
-    top: 9px;
-    inset-inline: 3px;
-    height: calc(var(--sl-tab-stride) - 6px);
+    top: 1px;
+    inset-inline: 2px;
+    height: calc(var(--sl-tab-stride) + 10px);
     transform: translateY(calc(var(--sl-tab-step) * var(--sl-selected-tab)));
   }
-  .sl-tabs:not([data-dock='leading']) .sl-tab[aria-selected='true'] .sl-tab-symbol {
+  .sl-tabs[data-dock='side'][data-tabs='1'] .sl-tab-bar::before {
+    top: 2px;
+    height: calc(var(--sl-tab-stride) - 4px);
+  }
+  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab[aria-selected='true'] .sl-tab-symbol {
     background: none;
+    color: var(--sl-accent);
+  }
+  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab {
+    font-size: 0.625rem;
+    line-height: 0.75rem;
+    font-weight: 590;
+  }
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab {
+    padding-block: 6px 7px;
   }
   .sl-tab {
     gap: 1px;
@@ -493,6 +516,66 @@
     top: 2px;
     left: calc(50% + 3px);
   }
+  .sl-sheet {
+    --sl-sheet-corners: 38px 38px 0 0;
+    --sl-sheet-fill: var(--sl-panel);
+    background: var(--sl-sheet-fill);
+  }
+  .sl-sheet::backdrop,
+  .sl-confirm::backdrop {
+    background: rgb(0 0 0 / 20%);
+  }
+  .sl-sheet-head {
+    background: var(--sl-sheet-fill);
+    padding: 16px 16px 10px;
+  }
+  .sl-sheet-head :is(h2, button) {
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sl-sheet-head h2 {
+    font-weight: 590;
+  }
+  .sl-sheet-head button {
+    min-width: 44px;
+  }
+  .sl-sheet-head .sl-cancel {
+    text-align: start;
+  }
+  .sl-sheet-head :is(.sl-accept, .sl-done) {
+    text-align: end;
+  }
+  .sl-grabber::before {
+    width: 60px;
+    height: 4px;
+    background: light-dark(#ccc, var(--sl-fill-primary));
+  }
+  @media (max-width: 680px) {
+    :scope:not([data-sl-keyboard], [data-sl-side-bar], [data-sl-outer-landscape])
+      .sl-sheet[data-detent='medium'] {
+      --sl-sheet-corners: 38px 38px 58px 58px;
+      inset-inline: 6px;
+      bottom: calc(var(--sl-covered, 0px) + 6px);
+      width: calc(var(--sl-width, 100%) - 12px);
+      padding-bottom: max(16px, var(--sl-bottom));
+      box-shadow: var(--sl-glass-panel-shadow);
+    }
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more) or (forced-colors: active)) {
+        .sl-sheet[data-detent='medium'] {
+          --sl-sheet-fill: var(--sl-glass-panel-fill);
+          -webkit-backdrop-filter: blur(var(--sl-glass-panel-blur));
+          backdrop-filter: blur(var(--sl-glass-panel-blur));
+        }
+        .sl-sheet[data-detent='medium'] .sl-sheet-head {
+          background: transparent;
+        }
+      }
+    }
+  }
   .sl-confirm {
     width: min(300px, calc(var(--sl-width, 100vw) - 36px));
     border-radius: 34px;
@@ -500,43 +583,49 @@
     padding: 22px 14px 14px;
     overflow: auto;
   }
+  .sl-confirm :is(h2, p, button) {
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+  }
   .sl-confirm h2 {
     padding: 0 8px;
-    font-size: 1.08rem;
-    font-weight: 650;
+    font-weight: 590;
   }
   .sl-confirm p {
-    padding: 8px 8px 0;
-    font-size: 1rem;
+    padding: 10px 8px 0;
     overflow-wrap: anywhere;
   }
   .sl-confirm-actions {
     gap: 8px;
     border: none;
-    padding-top: 20px;
+    padding-top: 24px;
     flex-wrap: wrap;
   }
   .sl-confirm-actions button {
-    flex: 1 1 auto;
-    min-width: min(100%, 90px);
+    /* Both actions share a line at their intrinsic width. A long title
+       puts each on a full line instead of truncating the decision. */
+    flex: 1 0 132px;
+    min-width: auto;
+    max-width: 100%;
     min-height: max(48px, var(--sl-control-height));
     color: var(--sl-text);
-    background: var(--sl-hover);
-    padding: 9px 16px;
-    font-weight: 560;
+    background: var(--sl-fill-secondary);
+    padding: 13px 16px;
+    font-weight: 590;
     border-radius: 99px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .sl-confirm-actions button + button {
     border: none;
+    font-weight: 590;
   }
   .sl-confirm-actions button:not(.sl-cancel, .sl-danger) {
     color: var(--sl-on-accent);
     background: var(--sl-accent);
   }
   .sl-confirm-actions button.sl-danger {
-    color: var(--sl-on-danger);
-    background: var(--sl-critical);
+    background: var(--sl-fill-secondary);
   }
   .sl-spinner {
     width: 20px;

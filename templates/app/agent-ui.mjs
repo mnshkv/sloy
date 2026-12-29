@@ -138,6 +138,12 @@ const entries = {
   'TabBar::padding': tabBar('padding(12)', 'поля панели вкладок'),
   'TabBar::labels': tabBar('labels(true)', 'подписи вкладок'),
   'TabBar::blur': tabBar('blur(true)', 'размытие панели вкладок'),
+  'Sheet::presentation_detent': [
+    'Sheet::new("edit", "Правка", View::text("Черновик"), "back".into(), "save".into()).presentation_detent(SheetDetent::Medium)',
+    'SheetDetent|presentationDetents|UISheetPresentationController|Sheet - iPhone|высота шторки',
+    'Action',
+    'Sheet<String>',
+  ],
   'TabBar::selection_glass': tabBar(
     'selection_glass(Glass::regular().capsule().tint(ColorRole::Accent))',
     'стеклянный индикатор|выделение вкладки',

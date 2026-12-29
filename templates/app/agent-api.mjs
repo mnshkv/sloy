@@ -19,6 +19,7 @@ const extended = new Set([
   'Alert',
   'AlertAction',
   'Sheet',
+  'SheetDetent',
   'DateMode',
   'MenuAction',
   'FilterChip',

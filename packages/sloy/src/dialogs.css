@@ -101,7 +101,7 @@
     max-width: var(--sl-width, 100%);
     margin: 0;
     top: auto;
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--sl-sheet-corners, 24px 24px 0 0);
     --sl-from-opacity: 1;
     --sl-from-transform: translateY(100%);
     padding-bottom: var(--sl-bottom);
@@ -119,7 +119,7 @@
   overflow: hidden;
   max-height: calc(var(--sl-sheet-max) + var(--sl-bottom));
   padding: 0 0 var(--sl-bottom);
-  border-radius: 26px 26px 0 0;
+  border-radius: var(--sl-sheet-corners, 26px 26px 0 0);
 }
 :root[data-sl-axis='vertical'][data-sl-layout='stack']
   :is(.sl-sheet-adaptive, :where([data-sl-side-bar='shared']) .sl-sheet-single)
@@ -310,5 +310,38 @@
     height: 5px;
     background: #88889066;
     border-radius: 4px;
+  }
+}
+
+/* A model-selected height is a resting position. Keep the title and
+   actions in view while the body scrolls independently. The keyboard
+   temporarily uses the available height without replacing the form. */
+@media (max-width: 680px) {
+  .sl-sheet[data-detent] {
+    --sl-detent-room: calc(var(--sl-height) - max(var(--sl-safe), 12px));
+    --sl-detent-size: calc(var(--sl-height) - max(62px, var(--sl-safe)));
+    height: min(var(--sl-detent-size), var(--sl-detent-room));
+    max-height: var(--sl-detent-room);
+    overflow: hidden;
+  }
+  .sl-sheet[data-detent='medium'] {
+    --sl-detent-size: calc(var(--sl-height) / 2 + 22px);
+  }
+  :root:is([data-sl-keyboard], [data-sl-outer-landscape]) .sl-sheet[data-detent] {
+    --sl-detent-size: var(--sl-detent-room);
+  }
+  .sl-sheet[data-detent] > form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .sl-sheet[data-detent] .sl-sheet-head {
+    flex: none;
+  }
+  .sl-sheet[data-detent] .sl-sheet-body {
+    min-height: 0;
+    overflow: auto;
+    scroll-padding: 10px;
+    overscroll-behavior: contain;
   }
 }

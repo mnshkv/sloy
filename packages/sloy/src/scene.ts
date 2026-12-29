@@ -57,6 +57,7 @@ export interface Page<M> {
   search?: Search<M>
   onAppear?: M
 }
+export type SheetDetent = 'medium' | 'large'
 export interface Sheet<M> {
   id: string
   title: string
@@ -70,6 +71,8 @@ export interface Sheet<M> {
   autofocus?: boolean
   discardMessage?: string
   interactiveDismissDisabled?: boolean
+  /** Resting height on compact displays. Default is content-sized. */
+  detent?: SheetDetent
 }
 export interface Stack<M> {
   kind: 'stack'
@@ -146,6 +149,10 @@ function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions, r
       }
     }
     dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
+    if (next.detent !== dialog.el.dataset.detent) {
+      if (next.detent === 'medium' || next.detent === 'large') dialog.el.dataset.detent = next.detent
+      else delete dialog.el.dataset.detent
+    }
     if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
     dialog.ok.classList.toggle('sl-danger', !!next.destructive)
     dialog.el.classList.toggle('sl-sheet-adaptive', !next.destructive)

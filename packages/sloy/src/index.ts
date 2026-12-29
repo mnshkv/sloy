@@ -74,6 +74,7 @@ export {
   type Tool,
   type Page,
   type Sheet,
+  type SheetDetent,
   type Stack,
   type Scene,
   type SceneOptions,
