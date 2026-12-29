@@ -1509,6 +1509,24 @@ impl<T: PartialEq> crate::Navigation<T> {
     }
 }
 
+/// The last destination with a role occupies the detached trailing position
+/// of a compact HIG bar. Every tab is still a selectable destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TabRole {
+    Search,
+    Prominent,
+}
+
+/// Direction of content scrolling that minimizes an adaptive HIG bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TabBarMinimizeBehavior {
+    Never,
+    OnScrollDown,
+    OnScrollUp,
+}
+
 /// A top-level destination. Use stable IDs even when labels are localized.
 #[derive(Debug, Serialize)]
 pub struct Tab<M> {
@@ -1520,6 +1538,8 @@ pub struct Tab<M> {
     pub badge: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dot: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<TabRole>,
 }
 impl<M> Tab<M> {
     pub fn new(
@@ -1535,7 +1555,14 @@ impl<M> Tab<M> {
             on,
             badge: None,
             dot: false,
+            role: None,
         }
+    }
+    /// Use a search symbol and search content for a search destination.
+    /// The host preserves your localized label and action for both roles.
+    pub fn role(mut self, role: TabRole) -> Self {
+        self.role = Some(role);
+        self
     }
     pub fn badge(mut self, value: impl ToString) -> Self {
         self.badge = Some(value.to_string());
@@ -1584,6 +1611,10 @@ pub struct Tabs<M> {
     pub items: Vec<Tab<M>>,
     pub content: TabContent<M>,
     pub label: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub minimized: bool,
+    #[serde(rename = "minimizeBehavior", skip_serializing_if = "Option::is_none")]
+    pub minimize_behavior: Option<TabBarMinimizeBehavior>,
     #[cfg(feature = "extended-ui")]
     #[serde(rename = "bottomBar", skip_serializing_if = "Option::is_none")]
     pub bottom_bar: Option<crate::TabBar>,
@@ -1599,12 +1630,26 @@ impl<M> Tabs<M> {
             items: items.into_iter().collect(),
             content: content.into(),
             label: "Разделы".into(),
+            minimized: false,
+            minimize_behavior: None,
             #[cfg(feature = "extended-ui")]
             bottom_bar: None,
         }
     }
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = label.into();
+        self
+    }
+    /// Request a minimized bar initially or when this value changes. Tapping
+    /// the active destination expands it without resetting its navigation.
+    pub fn minimized(mut self, value: bool) -> Self {
+        self.minimized = value;
+        self
+    }
+    /// Minimize on deliberate scrolls in the specified direction. Reverse
+    /// scrolling restores all tabs. Custom bottom bars keep their geometry.
+    pub fn minimize_behavior(mut self, behavior: TabBarMinimizeBehavior) -> Self {
+        self.minimize_behavior = Some(behavior);
         self
     }
     /// Keep this bar below the content at every width. Without this option

@@ -7,6 +7,8 @@ import { glassElement, patchGlass, type Glass } from './glass.js'
 import type { UiEvent } from './view.js'
 import type { BackTarget } from './back.js'
 
+export type TabRole = 'search' | 'prominent'
+export type TabBarMinimizeBehavior = 'never' | 'onScrollDown' | 'onScrollUp'
 export type Tab<M> = {
   id: string
   label: string
@@ -14,6 +16,7 @@ export type Tab<M> = {
   on: M
   badge?: string
   dot?: boolean
+  role?: TabRole
 }
 export type TabBar = {
   buttonSize?: number
@@ -34,6 +37,8 @@ export type Tabs<M> = {
   items: readonly Tab<M>[]
   content: Stack<M> | Split<M> | ({ kind: 'page' } & Page<M>)
   bottomBar?: TabBar
+  minimized?: boolean
+  minimizeBehavior?: TabBarMinimizeBehavior
 }
 type Sink<M> = (event: UiEvent<M>) => void
 type Panel<M> = BackTarget & {
@@ -69,6 +74,64 @@ export function tabHost<M>(
   icons?: IconAssets,
 ) {
   const bar = h('div', { class: 'sl-tab-bar', role: 'tablist' })
+  let cluster: HTMLElement | undefined
+  let trailing: HTMLButtonElement | undefined
+  let previous: HTMLButtonElement | undefined
+  let requested = false
+  let compact = false
+  let minimized = false
+  let behavior: TabBarMinimizeBehavior = 'never'
+  let scrollSource: HTMLElement | undefined
+  let scrollAnchor = 0
+  const scrolled = (event: Event) => {
+    const target = event.target
+    if (
+      !compact ||
+      traits.keyboard ||
+      (bar.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) ||
+      !(target instanceof HTMLElement) ||
+      !target.classList.contains('sl-page-scroll') ||
+      target.closest('[hidden], [inert]')
+    )
+      return
+    // Ignore rubber-banding beyond the ends and small direction changes
+    // during momentum scrolling. The scroll root stays the same size.
+    const top = Math.max(0, Math.min(target.scrollTop, target.scrollHeight - target.clientHeight))
+    if (scrollSource !== target) {
+      scrollSource = target
+      scrollAnchor = 0
+    }
+    const delta = top - scrollAnchor
+    if (Math.abs(delta) < 16 && top !== 0) return
+    scrollAnchor = top
+    minimize(top > 0 && (behavior === 'onScrollDown' ? delta > 0 : delta < 0))
+  }
+  function presentation() {
+    compact =
+      !custom &&
+      entries.size > 1 &&
+      root.dataset.dock !== 'leading' &&
+      root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+    root.toggleAttribute('data-sl-compound', compact && !!trailing)
+    const small = compact && minimized
+    root.toggleAttribute('data-sl-minimized', small)
+    const shown = current?.button === trailing ? previous : current?.button
+    for (const { button } of entries.values()) {
+      const retained = small && button === shown
+      if (retained !== button.hasAttribute('aria-expanded')) {
+        if (retained) button.setAttribute('aria-expanded', 'false')
+        else button.removeAttribute('aria-expanded')
+      }
+      const hidden = small && button !== trailing && !retained
+      if (button.hidden !== hidden) button.hidden = hidden
+    }
+  }
+  function minimize(value: boolean) {
+    if (minimized === value) return
+    minimized = value
+    presentation()
+    if (!value) current?.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   const create = (tab: Tab<M>) => {
     const id = 'sl-tab-' + ++serial
     const glyph = h('span', { class: 'sl-tab-symbol', 'aria-hidden': true })
@@ -92,7 +155,13 @@ export function tabHost<M>(
     let panel: Panel<M> | undefined
     let last: SceneTraits | undefined
     let action = tab.on
-    button.onclick = () => sink({ action })
+    button.onclick = () => {
+      if (compact && minimized && button !== trailing) {
+        minimize(false)
+        if (current?.button === button) return
+      }
+      sink({ action })
+    }
     return {
       button,
       get panel() {
@@ -176,6 +245,7 @@ export function tabHost<M>(
     if (root.dataset.dock !== dock) {
       root.dataset.dock = dock
       bar.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal')
+      if (trailing || minimized || behavior !== 'never') presentation()
     }
     current?.show(traits)
     measure()
@@ -195,6 +265,7 @@ export function tabHost<M>(
       next = (index + buttons.length - 1) % buttons.length
     else return
     event.preventDefault()
+    if (minimized) minimize(false)
     buttons[next].focus()
     buttons[next].click()
   }
@@ -208,12 +279,48 @@ export function tabHost<M>(
       return current?.panel?.handleBack() ?? 'unhandled'
     },
     layout,
-    update({ items, content, selected, label, bottomBar }: Tabs<M>) {
+    update({
+      items,
+      content,
+      selected,
+      label,
+      bottomBar,
+      minimized: start = false,
+      minimizeBehavior = 'never',
+    }: Tabs<M>) {
       const ids = new Set(items.map(item => item.id))
       if (ids.size !== items.length || ids.has('') || !ids.has(selected))
         throw new Error('Tabs need unique nonempty IDs and an existing selection')
       const style = bottomBar && JSON.stringify(bottomBar)
       let geometryChanged = style !== custom
+      const hadPresentation = !!trailing || minimized || behavior !== 'never'
+      if (requested !== start) minimized = requested = start
+      if (behavior !== minimizeBehavior) {
+        behavior = minimizeBehavior
+        scrollSource = undefined
+        if (behavior === 'never') {
+          root.removeEventListener('scroll', scrolled, true)
+          minimized = start
+        } else root.addEventListener('scroll', scrolled, { capture: true, passive: true })
+      }
+      let detached: Tab<M> | undefined
+      if (
+        !bottomBar &&
+        items.length > 1 &&
+        root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+      ) {
+        for (const item of items) if (item.role) detached = item
+      }
+      const focus = bar.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : undefined
+      if (detached) {
+        if (!cluster) {
+          cluster = h('div', { class: 'sl-tab-cluster', role: 'presentation' })
+          bar.prepend(cluster)
+        }
+        if (detached !== items[items.length - 1]) items = [...items.filter(x => x !== detached), detached]
+      }
       if (geometryChanged) {
         custom = style
         root.toggleAttribute('data-sl-custom-tabs', !!bottomBar)
@@ -247,6 +354,7 @@ export function tabHost<M>(
           entries.delete(id)
         }
       }
+      trailing = undefined
       for (const [i, item] of items.entries()) {
         let entry = entries.get(item.id)
         if (!entry) entries.set(item.id, (entry = create(item)))
@@ -255,19 +363,40 @@ export function tabHost<M>(
           bar.dataset.choice = String(i)
           bar.style.setProperty('--sl-selected-tab', String(i))
         }
-        if (bar.children[i] !== entry.button) {
+        const separate = item === detached
+        if (separate) {
+          trailing = entry.button
+          if (trailing.dataset.slRole !== item.role) trailing.dataset.slRole = item.role
+        } else if (entry.button.hasAttribute('data-sl-role')) entry.button.removeAttribute('data-sl-role')
+        const parent = !separate && detached ? cluster! : bar
+        const slot = separate ? 1 : i
+        if (parent.children[slot] !== entry.button) {
           geometryChanged = true
-          bar.insertBefore(entry.button, bar.children[i] ?? null)
+          parent.insertBefore(entry.button, parent.children[slot] ?? null)
         }
       }
+      if (!detached && cluster) {
+        cluster.remove()
+        cluster = undefined
+      }
       const target = entries.get(selected)!
+      const changed = target !== current
       if (target !== current) {
         const travel = !!current
         current?.hide()
         current = target
+        scrollSource = undefined
         placeIndicator(travel)
-        target.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       } else if (geometryChanged) placeIndicator()
+      if (target.button !== trailing) previous = target.button
+      else if (!previous || previous === trailing || !bar.contains(previous))
+        previous = cluster!.querySelector('button')!
+      if (hadPresentation || trailing || minimized || behavior !== 'never') presentation()
+      if (focus && (document.activeElement !== focus || focus.hidden)) {
+        const next = bar.contains(focus) && !focus.hidden ? focus : target.button
+        next.focus({ preventScroll: true })
+      }
+      if (changed || geometryChanged) target.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       current.show(traits).update(
         content.kind !== 'page'
           ? content
@@ -280,6 +409,7 @@ export function tabHost<M>(
     },
     dispose() {
       observer.disconnect()
+      root.removeEventListener('scroll', scrolled, true)
       for (const entry of entries.values()) entry.dispose()
       current = undefined
       entries.clear()
@@ -288,6 +418,8 @@ export function tabHost<M>(
       delete root.dataset.tabs
       delete root.dataset.dock
       root.removeAttribute('data-sl-custom-tabs')
+      root.removeAttribute('data-sl-compound')
+      root.removeAttribute('data-sl-minimized')
       root.style.removeProperty('--sl-tab-inset')
       root.style.removeProperty('--sl-tab-count')
     },

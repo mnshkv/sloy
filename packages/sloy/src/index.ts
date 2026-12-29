@@ -78,6 +78,8 @@ export {
   type AlertAction,
   type Tab,
   type TabBar,
+  type TabBarMinimizeBehavior,
+  type TabRole,
   type Tabs,
   type Split,
   type Tool,

@@ -29,6 +29,12 @@
   z-index: 3;
   overflow: auto;
 }
+.sl-tab-cluster {
+  display: contents;
+}
+.sl-tab[hidden] {
+  display: none;
+}
 .sl-tab {
   display: flex;
   position: relative;

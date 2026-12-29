@@ -620,7 +620,11 @@
   .sl-tabs[data-dock='side'] .sl-tab {
     flex-basis: var(--sl-tab-stride);
   }
-  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab-bar::before {
+  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs], [data-sl-minimized])
+    :is(
+      .sl-tab-bar:not(:has(.sl-tab-cluster)),
+      .sl-tab-cluster:not(:has(+ [aria-selected='true']))
+    )::before {
     content: '';
     position: absolute;
     border-radius: 99px;
@@ -629,15 +633,15 @@
     z-index: -1;
     transition: transform var(--sl-tab-motion);
   }
-  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab-bar::before {
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) :is(.sl-tab-bar, .sl-tab-cluster)::before {
     inset-block: 4px;
     inset-inline-start: 4px;
     /* The kit overlaps neighboring symbols. Only the painted selection
        extends past its cell. Touch and keyboard destinations stay disjoint. */
-    width: calc(max(48px, (100% - 20px) / var(--sl-tab-count)) + 12px);
+    width: calc(max(48px, (100% - 20px) / var(--sl-group-count, var(--sl-tab-count))) + 12px);
     transform: translateX(calc((100% - 12px) * var(--sl-selected-tab) * var(--sl-tab-direction, 1)));
   }
-  .sl-tabs[data-dock='side'] .sl-tab-bar::before {
+  .sl-tabs[data-dock='side'] :is(.sl-tab-bar, .sl-tab-cluster)::before {
     top: 1px;
     inset-inline: 2px;
     height: calc(var(--sl-tab-stride) + 10px);
@@ -654,7 +658,11 @@
   .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab {
     font-size: 0.625rem;
     line-height: 0.75rem;
+    letter-spacing: -0.01em;
     font-weight: 590;
+  }
+  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab[aria-selected='false'] {
+    color: var(--sl-text);
   }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab {
     padding-block: 6px 7px;
@@ -691,6 +699,109 @@
   .sl-tabs[data-dock='side'] .sl-tab-badge {
     top: 2px;
     left: calc(50% + 3px);
+  }
+  /* Detached destinations retain the tablist's roving focus and their own
+     scrollable panel. The transparent space between capsules passes taps
+     through to the content below. */
+  .sl-tabs[data-sl-compound] > .sl-tab-bar {
+    --sl-group-count: calc(var(--sl-tab-count) - 1);
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    overflow: visible;
+    justify-content: space-between;
+    pointer-events: none;
+    & > :is(.sl-tab-cluster, .sl-tab) {
+      pointer-events: auto;
+      border-radius: 100px;
+    }
+    & > .sl-tab-cluster {
+      display: flex;
+      position: relative;
+      isolation: isolate;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+    }
+    & > .sl-tab .sl-tab-label {
+      display: none;
+    }
+  }
+  .sl-tabs[data-sl-compound][data-dock='bottom'] > .sl-tab-bar {
+    max-width: 360px;
+    gap: 8px;
+    padding: 0;
+    & > .sl-tab-cluster {
+      flex: 0 1 min(290px, calc(var(--sl-group-count) * 116px + 12px));
+      padding: 4px 10px;
+    }
+    & > .sl-tab {
+      flex: 0 0 var(--sl-tab-height);
+      padding: 0;
+    }
+  }
+  .sl-tabs[data-sl-compound][data-dock='side'] {
+    --sl-tab-stride: var(--sl-rail-button);
+    --sl-tab-insets: 20px;
+    & > .sl-tab-bar {
+      padding: 0;
+      gap: 12px;
+      & > .sl-tab-cluster {
+        flex: 1 1 0;
+        min-height: var(--sl-tab-stride);
+        flex-direction: column;
+        gap: 2px;
+        padding-block: 6px;
+      }
+    }
+  }
+  .sl-tabs[data-sl-minimized] {
+    & .sl-tab-label {
+      display: none;
+    }
+    & > .sl-tab-bar,
+    & > .sl-tab-bar > .sl-tab-cluster {
+      padding: 0;
+    }
+    & .sl-tab:not([data-sl-role]) {
+      flex: 1 0 100%;
+      padding: 0;
+    }
+    & > .sl-tab-bar > .sl-tab-cluster {
+      flex: 0 0 48px;
+    }
+  }
+  .sl-tabs[data-sl-minimized][data-dock='bottom'] {
+    --sl-tab-height: 48px;
+    --sl-tab-rest: max(28px, var(--sl-bottom));
+    & > .sl-tab-bar {
+      --sl-tab-offset: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
+      max-width: 346px;
+      padding: 0;
+    }
+    &:not([data-sl-compound]) > .sl-tab-bar {
+      width: 48px;
+      margin-inline: max(0px, (100% - 402px) / 2) auto;
+    }
+    & > .sl-tab-bar > .sl-tab-cluster {
+      flex-basis: 48px;
+      padding: 0;
+    }
+  }
+  .sl-tabs[data-sl-minimized][data-dock='side'] {
+    --sl-tab-rail: var(--sl-rail-button);
+    --sl-tab-stride: var(--sl-rail-button);
+    & > .sl-tab-bar {
+      padding: 0;
+    }
+    &[data-sl-compound] {
+      --sl-tab-rail: calc(2 * var(--sl-rail-button) + 12px);
+      & > .sl-tab-bar > .sl-tab-cluster {
+        padding: 0;
+        flex-basis: var(--sl-rail-button);
+      }
+    }
   }
   .sl-sheet {
     --sl-sheet-corners: 38px 38px 0 0;

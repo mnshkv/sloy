@@ -139,5 +139,30 @@ mod tests {
         let plain = serde_json::to_value(plain).unwrap();
         assert!(plain.get("bottomBar").is_none());
         assert!(plain["items"][0].get("dot").is_none());
+        assert!(plain["items"][0].get("role").is_none());
+        assert!(plain.get("minimized").is_none());
+        assert!(plain.get("minimizeBehavior").is_none());
+    }
+
+    #[test]
+    fn adaptive_tabs_separate_destination_intent_from_bar_state() {
+        let tabs = Tabs::new(
+            "home",
+            [
+                Tab::new("home", "Home", Icon::Home, 1),
+                Tab::new("find", "Search", Icon::Search, 2).role(TabRole::Search),
+            ],
+            Page::new("", View::text("Hello")),
+        )
+        .minimized(true)
+        .minimize_behavior(TabBarMinimizeBehavior::OnScrollDown);
+        let wire = serde_json::to_value(tabs).unwrap();
+        assert_eq!(wire["items"][1]["role"], "search");
+        assert_eq!(wire["minimized"], true);
+        assert_eq!(wire["minimizeBehavior"], "onScrollDown");
+        assert_eq!(
+            serde_json::to_value(TabRole::Prominent).unwrap(),
+            "prominent"
+        );
     }
 }

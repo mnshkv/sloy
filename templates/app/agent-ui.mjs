@@ -137,6 +137,19 @@ const entries = {
     'Page<String>',
   ],
   'Tabs::new': [tabs, 'TabView|вкладки', 'Action', 'Tabs<String>'],
+  'Tab::role': [
+    'Tab::new("search", "Поиск", Icon::Search, "search".into()).role(TabRole::Search)',
+    'TabRole|Search Role|Prominent Tab|отдельная вкладка поиска',
+    'Action',
+    'Tab<String>',
+  ],
+  'Tabs::minimized': [tabs + '.minimized(true)', 'Minimized|свернуть вкладки', 'Action', 'Tabs<String>'],
+  'Tabs::minimize_behavior': [
+    tabs + '.minimize_behavior(TabBarMinimizeBehavior::OnScrollDown)',
+    'tabBarMinimizeBehavior|свернуть при прокрутке',
+    'Action',
+    'Tabs<String>',
+  ],
   'Tab::indicator': [
     tab + '.indicator("Есть новые сообщения")',
     'точка на вкладке|непрочитанное',
