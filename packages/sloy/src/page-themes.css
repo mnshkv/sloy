@@ -155,12 +155,15 @@
     --sl-pressed-knob: inset 0 0 0 1px var(--sl-outline);
   }
 }
-/* Stop structural changes at nested themes. An HIG form can contain one
-   Material control, or the opposite, without leaking styles across it. */
+/* Stop structural changes at nested themes. A bare selector inside @scope
+   starts at a descendant. Use :where(:scope, :scope *) for controls that
+   can own a theme themselves, without changing selector specificity. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   /* Button - Content Area. The transparent band belongs to the button,
      leaving its full target available to touch and keyboard focus. */
-  .sl-button:where(:not(.sl-icon-button, .sl-content-button, .sl-menu-trigger, .sl-notice > *)):is(
+  :where(:scope, :scope *).sl-button:where(
+      :not(.sl-icon-button, .sl-content-button, .sl-menu-trigger, .sl-notice > *)
+    ):is(
       [data-sl-button-style],
       [data-sl-control-size],
       :where(:not(.sl-form-list > *, .sl-form-body > *, .sl-window-row > *))
@@ -177,49 +180,50 @@
     border-block: var(--sl-face-inset) solid transparent;
     background-clip: padding-box;
   }
-  .sl-button:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
+  :where(:scope, :scope *).sl-button:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
     --sl-face-radius: calc(22px - var(--sl-face-inset)) / 22px;
     --sl-face-padding: 7px 14px;
     --sl-face-inset: 5px;
     font-size: 0.9375rem;
     line-height: 1.25rem;
   }
-  :is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style][data-sl-control-size],
-  .sl-button[data-sl-control-size] {
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body)
+    > .sl-button[data-sl-button-style][data-sl-control-size],
+  :where(:scope, :scope *).sl-button[data-sl-control-size] {
     border-block: var(--sl-face-inset, 0px) solid transparent;
     background-clip: padding-box;
   }
-  .sl-button[data-sl-control-size='small'] {
+  :where(:scope, :scope *).sl-button[data-sl-control-size='small'] {
     --sl-face-padding: 4px 10px;
     --sl-face-inset: 8px;
   }
-  .sl-button[data-sl-button-style='bordered'] {
+  :where(:scope, :scope *).sl-button[data-sl-button-style='bordered'] {
     background-color: var(--sl-button-fill, var(--sl-fill-tertiary));
     box-shadow: none;
   }
-  .sl-button[data-sl-button-style='destructive'] {
+  :where(:scope, :scope *).sl-button[data-sl-button-style='destructive'] {
     background-color: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 14%, transparent));
   }
-  .sl-button[data-sl-button-style]:disabled {
+  :where(:scope, :scope *).sl-button[data-sl-button-style]:disabled {
     color: var(--sl-tertiary-label);
     background-color: var(--sl-fill-tertiary);
     opacity: 1;
   }
-  .sl-button[data-sl-button-style='plain']:disabled {
+  :where(:scope, :scope *).sl-button[data-sl-button-style='plain']:disabled {
     background-color: transparent;
   }
-  .sl-switch input {
+  :where(:scope, :scope *).sl-switch input {
     --sl-switch-travel: 22px;
     width: 64px;
     height: 28px;
     padding: 2px;
     background: var(--sl-tertiary-label);
   }
-  .sl-switch:not(.sl-list-row) input:disabled {
+  :where(:scope, :scope *).sl-switch:not(.sl-list-row) input:disabled {
     opacity: 0.5;
     cursor: default;
   }
-  .sl-switch input::before {
+  :where(:scope, :scope *).sl-switch input::before {
     width: 38px;
     height: 24px;
     border-radius: 99px;
@@ -228,20 +232,20 @@
       translate 0.26s var(--sl-ease),
       scale 0.2s var(--sl-ease);
   }
-  .sl-switch input:checked {
+  :where(:scope, :scope *).sl-switch input:checked {
     background: var(--sl-green);
   }
-  .sl-switch input:checked::before {
+  :where(:scope, :scope *).sl-switch input:checked::before {
     transform: none;
     translate: var(--sl-switch-travel);
   }
-  .sl-switch input:dir(rtl):checked::before {
+  :where(:scope, :scope *).sl-switch input:dir(rtl):checked::before {
     transform: none;
     translate: calc(-1 * var(--sl-switch-travel));
   }
   /* The pressed 58 by 38 face grows around the same centre. Keep the
      checked translation independent of the scale, including in RTL. */
-  .sl-switch input:enabled:active::before {
+  :where(:scope, :scope *).sl-switch input:enabled:active::before {
     scale: calc(58 / 38) calc(38 / 24);
     background: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
     box-shadow: var(--sl-pressed-knob);
@@ -286,7 +290,7 @@
     height: 4px;
     background: var(--sl-fill-primary);
   }
-  @scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+  @scope (:where(:scope, :scope *)[data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
     :scope,
     :scope * {
       &.sl-slider {
@@ -338,16 +342,16 @@
   }
   /* Keep the larger label hit area even when using the Mac control size. */
   @media (pointer: fine) and (hover: hover) and (min-width: 760px) {
-    .sl-switch input {
+    :where(:scope, :scope *).sl-switch input {
       --sl-switch-travel: 18px;
       width: 54px;
       height: 24px;
     }
-    .sl-switch input::before {
+    :where(:scope, :scope *).sl-switch input::before {
       width: 32px;
       height: 20px;
     }
-    .sl-switch input:checked {
+    :where(:scope, :scope *).sl-switch input:checked {
       background: var(--sl-accent);
     }
   }
@@ -359,7 +363,7 @@
     letter-spacing: 0.4px;
     line-height: 1.2059;
   }
-  .sl-form-section > h2 {
+  :where(:scope, :scope *).sl-form-section > h2 {
     color: var(--sl-muted);
     margin: 0;
     padding: 8px var(--sl-group-inset, 16px) 9px;
@@ -368,21 +372,21 @@
     font-weight: 590;
     letter-spacing: -0.43px;
   }
-  input.sl-field {
+  input:where(:scope, :scope *).sl-field {
     min-height: max(52px, var(--sl-control-height));
     font-size: max(16px, 1.0625rem);
     line-height: 1.25rem;
     font-weight: 510;
     letter-spacing: -0.43px;
   }
-  input.sl-field:where(:not(.sl-form-body > *, .sl-form-list > *)) {
+  input:where(:scope, :scope *).sl-field:where(:not(.sl-form-body > *, .sl-form-list > *)) {
     padding-inline: 16px;
   }
-  input.sl-field::placeholder {
+  input:where(:scope, :scope *).sl-field::placeholder {
     color: var(--sl-tertiary-label);
     opacity: 1;
   }
-  :is(.sl-form-list, .sl-form-body)
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body)
     > :is(.sl-toggle, .sl-picker, .sl-switch, .sl-link, .sl-button:not([data-sl-button-style])) {
     min-height: max(52px, var(--sl-control-height));
     font-size: 1.0625rem;
@@ -390,7 +394,8 @@
     font-weight: var(--sl-button-weight, 400);
     letter-spacing: -0.43px;
   }
-  :is(.sl-form-list, .sl-form-body) > .sl-button:not([data-sl-button-style]):disabled {
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body)
+    > .sl-button:not([data-sl-button-style]):disabled {
     color: light-dark(#aeaeb2, #636366);
     opacity: 1;
   }
@@ -432,23 +437,26 @@
     letter-spacing: normal;
     line-height: 1.25;
   }
-  .sl-heading,
+  :where(:scope, :scope *).sl-heading,
   .sl-sheet-head h2 {
     font-weight: 500;
     letter-spacing: 0;
   }
-  .sl-button {
+  :where(:scope, :scope *).sl-button {
     font-size: 0.875rem;
     line-height: 1.25rem;
     letter-spacing: 0.007em;
     font-weight: var(--sl-button-weight, 500);
   }
-  .sl-button:is([data-sl-button-style='prominent'], [data-sl-button-style='tinted']) {
+  :where(:scope, :scope *).sl-button:is(
+      [data-sl-button-style='prominent'],
+      [data-sl-button-style='tinted']
+    ) {
     padding: var(--sl-button-padding, 10px 16px);
     border-block: 4px solid transparent;
     background-clip: padding-box;
   }
-  .sl-button:not(.sl-icon-button)[data-sl-control-size='medium'] {
+  :where(:scope, :scope *).sl-button:not(.sl-icon-button)[data-sl-control-size='medium'] {
     border-block-width: 0;
     padding: var(--sl-button-padding, 16px 24px);
     font-size: 1rem;
@@ -456,7 +464,7 @@
     letter-spacing: 0.15px;
     border-radius: var(--sl-button-radius, 100px);
   }
-  .sl-button:not(.sl-icon-button)[data-sl-control-size='large'] {
+  :where(:scope, :scope *).sl-button:not(.sl-icon-button)[data-sl-control-size='large'] {
     border-block-width: 0;
     padding: var(--sl-button-padding, 32px 48px);
     font-size: 1.5rem;
@@ -465,7 +473,10 @@
     font-weight: var(--sl-button-weight, 400);
     border-radius: var(--sl-button-radius, 100px);
   }
-  .sl-button:is([data-sl-button-style='prominent'], [data-sl-button-style='tinted']):disabled {
+  :where(:scope, :scope *).sl-button:is(
+      [data-sl-button-style='prominent'],
+      [data-sl-button-style='tinted']
+    ):disabled {
     background-color: color-mix(in srgb, var(--sl-text) 10%, transparent);
     color: color-mix(in srgb, var(--sl-text) 38%, transparent);
     opacity: 1;
@@ -477,68 +488,68 @@
     padding-inline: 18px 8px;
     gap: 16px;
   }
-  .sl-field:not(.sl-form-body > *, .sl-form-list > *) {
+  :where(:scope, :scope *).sl-field:not(.sl-form-body > *, .sl-form-list > *) {
     border: 1px solid var(--sl-outline);
     border-radius: min(var(--sl-radius), 4px);
     min-height: max(56px, var(--sl-control-height));
     background: transparent;
   }
-  .sl-field:not(.sl-form-body > *, .sl-form-list > *):focus-visible {
+  :where(:scope, :scope *).sl-field:not(.sl-form-body > *, .sl-form-list > *):focus-visible {
     outline: 2px solid var(--sl-accent);
     outline-offset: -2px;
   }
-  .sl-switch input {
+  :where(:scope, :scope *).sl-switch input {
     width: 52px;
     height: 32px;
     padding: 2px;
     border: 2px solid var(--sl-outline);
     background: light-dark(#e6e0e9, #36343b);
   }
-  .sl-switch input::before {
+  :where(:scope, :scope *).sl-switch input::before {
     background: var(--sl-outline);
     box-shadow: none;
     transform: scale(0.6667);
   }
-  .sl-switch input:checked {
+  :where(:scope, :scope *).sl-switch input:checked {
     background: var(--sl-accent);
     border-color: var(--sl-accent);
   }
-  .sl-switch input:checked::before {
+  :where(:scope, :scope *).sl-switch input:checked::before {
     background: var(--sl-on-accent);
     transform: translateX(20px);
   }
-  .sl-switch input:dir(rtl):checked::before {
+  :where(:scope, :scope *).sl-switch input:dir(rtl):checked::before {
     transform: translateX(-20px);
   }
-  .sl-switch input:enabled:active::before {
+  :where(:scope, :scope *).sl-switch input:enabled:active::before {
     transform: translateX(var(--sl-press-shift, 0)) scale(calc(28 / 24));
   }
-  .sl-switch input:enabled:active:checked {
+  :where(:scope, :scope *).sl-switch input:enabled:active:checked {
     --sl-press-shift: 20px;
   }
-  .sl-switch input:enabled:active:dir(rtl):checked {
+  :where(:scope, :scope *).sl-switch input:enabled:active:dir(rtl):checked {
     --sl-press-shift: -20px;
   }
-  .sl-toggle input {
+  :where(:scope, :scope *).sl-toggle input {
     width: 18px;
     height: 18px;
     border-width: 2px;
     border-radius: 2px;
   }
-  .sl-toggle input:checked::after {
+  :where(:scope, :scope *).sl-toggle input:checked::after {
     width: 6px;
     height: 11px;
   }
-  .sl-toggle,
-  .sl-switch {
+  :where(:scope, :scope *).sl-toggle,
+  :where(:scope, :scope *).sl-switch {
     min-height: max(48px, var(--sl-control-height));
   }
-  .sl-progress .sl-track {
+  :where(:scope, :scope *).sl-progress .sl-track {
     background: var(--sl-primary-container);
     height: 4px;
     position: relative;
   }
-  .sl-progress[aria-valuenow] .sl-track::after {
+  :where(:scope, :scope *).sl-progress[aria-valuenow] .sl-track::after {
     content: '';
     position: absolute;
     inset-inline-end: 0;
@@ -554,7 +565,7 @@
    anchored to the centre of the thumb, including in a right-to-left row. */
 @media (forced-colors: none) {
   @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-    .sl-slider input {
+    :where(:scope, :scope *).sl-slider input {
       --sl-thumb-width: 38px;
       --sl-thumb-height: 24px;
       --sl-thumb-ink: #fff;
@@ -566,17 +577,17 @@
         background-image: var(--sl-slider-ticks);
       }
     }
-    .sl-slider:has(> input:disabled) > :is(.sl-slider-symbol, input) {
+    :where(:scope, :scope *).sl-slider:has(> input:disabled) > :is(.sl-slider-symbol, input) {
       opacity: 0.5;
     }
-    .sl-slider input:active:enabled {
+    :where(:scope, :scope *).sl-slider input:active:enabled {
       --sl-thumb-scale: 1.5 calc(38 / 24);
       --sl-thumb-ink: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
       --sl-thumb-shadow: var(--sl-pressed-knob);
     }
   }
   @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-    .sl-slider input {
+    :where(:scope, :scope *).sl-slider input {
       --sl-thumb-width: 4px;
       --sl-thumb-height: 44px;
       --sl-thumb-ink: var(--sl-accent);
@@ -589,29 +600,29 @@
         transparent 2.25px
       );
     }
-    .sl-slider input:dir(rtl) {
+    :where(:scope, :scope *).sl-slider input:dir(rtl) {
       --sl-stop-x: min(6px, 100% - var(--sl-b) - 2px);
     }
-    .sl-slider input:active:enabled {
+    :where(:scope, :scope *).sl-slider input:active:enabled {
       --sl-thumb-scale: 0.5 1;
       --sl-thumb-gap: 7px;
     }
-    .sl-slider[data-sl-control-size='small'] input {
+    :where(:scope, :scope *).sl-slider[data-sl-control-size='small'] input {
       --sl-track-height: 24px;
     }
-    .sl-slider[data-sl-control-size='medium'] input {
+    :where(:scope, :scope *).sl-slider[data-sl-control-size='medium'] input {
       --sl-track-height: 40px;
       --sl-thumb-height: 52px;
       height: max(52px, var(--sl-control-height));
     }
-    .sl-slider[data-sl-control-size='large'] input {
+    :where(:scope, :scope *).sl-slider[data-sl-control-size='large'] input {
       --sl-track-height: 56px;
       --sl-thumb-height: 68px;
       height: max(68px, var(--sl-control-height));
     }
   }
   @scope (:is([data-sl-theme='material3'],[data-sl-theme='hig'])) to ([data-sl-theme]) {
-    .sl-slider input {
+    :where(:scope, :scope *).sl-slider input {
       --sl-position: calc(
         (100% - var(--sl-thumb-width)) * var(--sl-slider-value) + var(--sl-thumb-width) / 2
       );
@@ -634,19 +645,19 @@
       border: 0;
       padding: 0;
     }
-    .sl-slider input:dir(rtl) {
+    :where(:scope, :scope *).sl-slider input:dir(rtl) {
       --sl-slide-towards: to left;
     }
-    .sl-slider input:disabled {
+    :where(:scope, :scope *).sl-slider input:disabled {
       opacity: 0.45;
       cursor: default;
     }
-    .sl-slider input::-webkit-slider-runnable-track {
+    :where(:scope, :scope *).sl-slider input::-webkit-slider-runnable-track {
       height: var(--sl-track-height);
       border-radius: 99px;
       background: var(--sl-track-fill);
     }
-    .sl-slider input::-webkit-slider-thumb {
+    :where(:scope, :scope *).sl-slider input::-webkit-slider-thumb {
       appearance: none;
       margin-top: calc((var(--sl-track-height) - var(--sl-thumb-height)) / 2);
       width: var(--sl-thumb-width);
@@ -656,12 +667,12 @@
       box-shadow: var(--sl-thumb-shadow, none);
       scale: var(--sl-thumb-scale, 1);
     }
-    .sl-slider input::-moz-range-track {
+    :where(:scope, :scope *).sl-slider input::-moz-range-track {
       height: var(--sl-track-height);
       border-radius: 99px;
       background: var(--sl-track-fill);
     }
-    .sl-slider input::-moz-range-thumb {
+    :where(:scope, :scope *).sl-slider input::-moz-range-thumb {
       width: var(--sl-thumb-width);
       height: var(--sl-thumb-height);
       border-radius: 99px;

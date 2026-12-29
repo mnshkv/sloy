@@ -963,3 +963,95 @@ test('compact popup button uses the native options and mirrored disclosure witho
   await state.evaluate(s => s.draw(false, false))
   await expect(page.getByText('Mode', { exact: true })).toHaveCSS('clip-path', 'none')
 })
+
+test('a control can itself be the theme root and switch presets without losing edits or focus', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    const root = document.documentElement
+    let text = 'Name'
+    const view = ui.createView<string>(main, event => {
+      if ('input' in event) text = event.input[1]
+    })
+    const draw = (name?: string) => {
+      root.dataset.slTheme = name === 'hig' ? 'material3' : 'hig'
+      const theme = name ? { name } : undefined
+      function controls(direct: boolean): View<string> {
+        function apply(
+          body: Extract<View<string>, { kind: 'styled' }>['body'],
+          style: import('@sloy/ui').ViewStyle = {},
+        ): View<string> {
+          return { kind: 'styled', style: { ...style, theme: direct ? theme : undefined }, body }
+        }
+        return {
+          kind: 'styled',
+          style: { theme: direct ? undefined : theme },
+          body: {
+            kind: 'column',
+            children: [
+              apply(
+                { kind: 'button', text: 'Play', on: 'play' },
+                { controlSize: 'small', buttonStyle: 'prominent' },
+              ),
+              apply({ kind: 'switch', label: 'Sync', checked: true, on: 'sync' }),
+              apply({ kind: 'field', label: 'Name', value: text, on: 'name' }),
+              apply(
+                { kind: 'slider', label: 'Volume', min: 0, max: 100, value: 50, on: 'volume' },
+                { labelsHidden: true },
+              ),
+              apply({ kind: 'colorWell', label: 'Color', value: 0xaf52de, on: 'color' }),
+              apply({
+                kind: 'segmented',
+                label: 'Period',
+                value: 'a',
+                options: [
+                  ['a', 'All'],
+                  ['b', 'Day'],
+                ],
+                on: 'period',
+              }),
+            ],
+          },
+        }
+      }
+      view.update({ kind: 'row', children: [controls(true), controls(false)] })
+    }
+    draw('hig')
+    const shapes = () =>
+      Array.from(main.querySelectorAll('.sl-column'), col =>
+        Array.from(
+          col.querySelectorAll(
+            '.sl-button,.sl-switch input, input.sl-field,.sl-slider,.sl-color-well,.sl-segmented',
+          ),
+          el => {
+            const s = getComputedStyle(el)
+            return [s.height, s.borderTopWidth, s.backgroundColor, s.fontSize, s.paddingBlockStart]
+          },
+        ),
+      )
+    return { draw, shapes }
+  }, './index.js')
+  const field = page.getByRole('textbox', { name: 'Name' }).first()
+  const original = await field.elementHandle()
+  await field.fill('Встреча')
+  await field.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 4))
+  for (const name of ['hig', 'material3', undefined]) {
+    await state.evaluate((s, n) => s.draw(n), name)
+    const [direct, group] = await state.evaluate(s => s.shapes())
+    expect(direct).toHaveLength(6)
+    expect(direct).toEqual(group)
+    expect(direct[1][0]).toBe(name === 'material3' ? '32px' : '28px')
+    if (name !== 'material3') expect(direct[3][0]).toBe('52px')
+    await expect(field).toHaveValue('Встреча')
+    expect(await original!.evaluate(n => n === document.activeElement)).toBe(true)
+    expect(
+      await field.evaluate(el => [
+        (el as HTMLInputElement).selectionStart,
+        (el as HTMLInputElement).selectionEnd,
+      ]),
+    ).toEqual([1, 4])
+  }
+  await expect(page.locator('main [data-sl-theme]')).toHaveCount(0)
+})

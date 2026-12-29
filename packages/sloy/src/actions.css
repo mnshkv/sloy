@@ -67,7 +67,7 @@
   max-width: min(calc(100% - 16px), 35rem);
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-snackbar {
+  :where(:scope, :scope *).sl-snackbar {
     --sl-action: var(--sl-toast-action, color-mix(in srgb, var(--sl-panel) 78%, var(--sl-accent)));
     --sl-critical: color-mix(in srgb, var(--sl-panel) 65%, var(--sl-danger));
     color: var(--sl-panel);
@@ -201,10 +201,10 @@
   outline-offset: -3px;
 }
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-actions:has(> .sl-action-tray) {
+  :where(:scope, :scope *).sl-actions:has(> .sl-action-tray) {
     background: var(--sl-soft);
   }
-  .sl-actions:has(> .sl-action-tray) > .sl-action-front {
+  :where(:scope, :scope *).sl-actions:has(> .sl-action-tray) > .sl-action-front {
     border-radius: 100px;
   }
   .sl-action-tray {

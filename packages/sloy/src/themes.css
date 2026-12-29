@@ -4,7 +4,7 @@
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   /* Content Area / Icon only and Title and Icon. The transparent border
      gives small circular buttons the same target as text buttons. */
-  .sl-button.sl-icon-button:is([data-sl-button-style], [data-sl-control-size]) {
+  :where(:scope, :scope *).sl-button.sl-icon-button:is([data-sl-button-style], [data-sl-control-size]) {
     --sl-icon-target: max(44px, var(--sl-control-height));
     width: var(--sl-icon-target);
     height: var(--sl-icon-target);
@@ -23,7 +23,7 @@
       font-size: inherit;
     }
   }
-  .sl-button.sl-action-button {
+  :where(:scope, :scope *).sl-button.sl-action-button {
     gap: 4px;
     --sl-button-symbol-width: 15px;
     &:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
@@ -39,19 +39,19 @@
   }
   /* Liquid Glass / Regular, Clear and Button - Glass. The visible
      surface is inset inside the original target at the two smaller sizes. */
-  .sl-glass[data-glass='regular'] {
+  :where(:scope, :scope *).sl-glass[data-glass='regular'] {
     --sl-glass-radius: 34px;
   }
-  .sl-glass[data-glass='clear'] {
+  :where(:scope, :scope *).sl-glass[data-glass='clear'] {
     --sl-glass-radius: 23px;
   }
-  .sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
+  :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
     --sl-glass-radius: 1000px;
     --sl-glass-label: 1.0625rem;
     --sl-glass-padding: 16px 20px;
     color: var(--sl-vibrant);
   }
-  .sl-glass[data-glass]:has(> .sl-glass-content > .sl-button:not(.sl-icon-button)) {
+  :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button:not(.sl-icon-button)) {
     &:is(
       [data-sl-control-size='small'],
       :not([data-sl-control-size]):has(> .sl-glass-content > [data-sl-control-size='small'])
@@ -68,7 +68,7 @@
       --sl-glass-padding: 8px 12px;
     }
   }
-  .sl-glass[data-glass]
+  :where(:scope, :scope *).sl-glass[data-glass]
     > .sl-glass-content
     > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button) {
     border: none;
@@ -79,17 +79,21 @@
     font-weight: var(--sl-button-weight, 510);
     letter-spacing: normal;
   }
-  .sl-glass[data-glass] > .sl-glass-content > .sl-icon-button:not([data-sl-button-style]) {
+  :where(:scope, :scope *).sl-glass[data-glass]
+    > .sl-glass-content
+    > .sl-icon-button:not([data-sl-button-style]) {
     width: max(50px, var(--sl-control-height));
     height: max(50px, var(--sl-control-height));
     font-size: 1.1875rem;
     font-weight: 590;
   }
-  .sl-glass[data-glass] > .sl-glass-content > .sl-button:disabled:not([data-sl-button-style]) {
+  :where(:scope, :scope *).sl-glass[data-glass]
+    > .sl-glass-content
+    > .sl-button:disabled:not([data-sl-button-style]) {
     color: var(--sl-vibrant);
     opacity: 0.5;
   }
-  .sl-glass[data-glass]:is(
+  :where(:scope, :scope *).sl-glass[data-glass]:is(
       [data-sl-button-role='destructive'],
       :has(> .sl-glass-content > :is([data-sl-button-role='destructive'], [data-destructive]))
     ):not(:has(> .sl-glass-content > .sl-button:disabled)) {
@@ -119,7 +123,7 @@
   .sl-section-footer {
     letter-spacing: -0.08px;
   }
-  .sl-list-row {
+  :where(:scope, :scope *).sl-list-row {
     min-height: max(52px, var(--sl-control-height));
     font-size: 1.0625rem;
     line-height: 1.375rem;
@@ -132,7 +136,7 @@
     height: 22px;
     font-size: 1.0625rem;
   }
-  @scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+  @scope (:where(:scope, :scope *)[data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
     :scope,
     :scope * {
       &.sl-form-field:is(.sl-form-list > *, .sl-form-body > *) {
@@ -146,10 +150,10 @@
       }
     }
   }
-  .sl-list-row[data-sl-navigation]::after {
+  :where(:scope, :scope *).sl-list-row[data-sl-navigation]::after {
     margin-inline-end: 0;
   }
-  .sl-list-row:has(.sl-row-detail:not([hidden])) {
+  :where(:scope, :scope *).sl-list-row:has(.sl-row-detail:not([hidden])) {
     min-height: max(68px, var(--sl-control-height));
   }
   .sl-row-content {
@@ -161,8 +165,8 @@
     letter-spacing: normal;
     margin-block-start: 0;
   }
-  .sl-list-row[data-sl-navigation]::after,
-  .sl-link::after {
+  :where(:scope, :scope *).sl-list-row[data-sl-navigation]::after,
+  :where(:scope, :scope *).sl-link::after {
     width: 8px;
     height: 8px;
     border-color: var(--sl-tertiary-label);
@@ -209,7 +213,7 @@
   /* Color Picker / Picker Button. Both swatch sizes keep the same
      native <input type=color> and the accessible 44px target. */
   @media (forced-colors: none) {
-    :is(.sl-color-picker input[type='color'], input.sl-color-well) {
+    :where(:scope, :scope *):is(.sl-color-picker input[type='color'], input.sl-color-well) {
       padding: 5px;
       border: 4px solid transparent;
       border-radius: 50%;
@@ -228,15 +232,15 @@
           )
           padding-box;
     }
-    .sl-color-picker[data-sl-control-size='small'] input[type='color'],
-    input.sl-color-well[data-sl-control-size='small'] {
+    :where(:scope, :scope *).sl-color-picker[data-sl-control-size='small'] input[type='color'],
+    input:where(:scope, :scope *).sl-color-well[data-sl-control-size='small'] {
       border-width: 8px;
     }
-    :is(.sl-color-picker input, input.sl-color-well)::-webkit-color-swatch {
+    :where(:scope, :scope *):is(.sl-color-picker input, input.sl-color-well)::-webkit-color-swatch {
       border: 0;
       box-shadow: 0 0 0 2px var(--sl-panel);
     }
-    input.sl-color-well[data-sl-empty] {
+    input:where(:scope, :scope *).sl-color-well[data-sl-empty] {
       --sl-well-overlay: radial-gradient(circle, #e4e4e4, transparent 80%);
       &::-webkit-color-swatch {
         opacity: 0;
@@ -245,7 +249,7 @@
         opacity: 0;
       }
     }
-    :is(.sl-color-picker input, input.sl-color-well)::-moz-color-swatch {
+    :where(:scope, :scope *):is(.sl-color-picker input, input.sl-color-well)::-moz-color-swatch {
       border: 0;
       border-radius: 50%;
       box-shadow: 0 0 0 2px var(--sl-panel);
@@ -273,11 +277,11 @@
   }
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-list-row {
+  :where(:scope, :scope *).sl-list-row {
     min-height: max(56px, var(--sl-control-height));
     gap: 16px;
   }
-  .sl-list-row:has(.sl-row-detail:not([hidden])) {
+  :where(:scope, :scope *).sl-list-row:has(.sl-row-detail:not([hidden])) {
     min-height: max(72px, var(--sl-control-height));
   }
   .sl-row-detail,
@@ -289,17 +293,17 @@
     font-size: 24px;
     color: var(--sl-muted);
   }
-  .sl-icon-button {
+  :where(:scope, :scope *).sl-icon-button {
     border-radius: 50%;
   }
-  .sl-segmented {
+  :where(:scope, :scope *).sl-segmented {
     background: transparent;
     padding: 0;
     border-block: 4px solid transparent;
     box-shadow: inset 0 0 0 1px var(--sl-outline);
     border-radius: var(--sl-radius);
   }
-  .sl-segmented:not([data-empty])::before {
+  :where(:scope, :scope *).sl-segmented:not([data-empty])::before {
     inset-block: 1px;
     inset-inline-start: 1px;
     width: calc((100% - 2px) / var(--sl-segments));
@@ -307,15 +311,15 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .sl-segmented:has(> :first-child[aria-checked='true'])::before {
+  :where(:scope, :scope *).sl-segmented:has(> :first-child[aria-checked='true'])::before {
     border-start-start-radius: var(--sl-radius);
     border-end-start-radius: var(--sl-radius);
   }
-  .sl-segmented:has(> :last-child[aria-checked='true'])::before {
+  :where(:scope, :scope *).sl-segmented:has(> :last-child[aria-checked='true'])::before {
     border-start-end-radius: var(--sl-radius);
     border-end-end-radius: var(--sl-radius);
   }
-  .sl-segmented button {
+  :where(:scope, :scope *).sl-segmented button {
     position: relative;
     min-height: max(40px, calc(var(--sl-control-height) - 8px));
     border-radius: 0;
@@ -323,20 +327,20 @@
     outline-offset: -3px;
     font-size: 0.875rem;
   }
-  .sl-segmented button::after {
+  :where(:scope, :scope *).sl-segmented button::after {
     content: '';
     position: absolute;
     inset: -4px 0;
   }
-  .sl-segmented button + button {
+  :where(:scope, :scope *).sl-segmented button + button {
     border-inline-start: 1px solid var(--sl-outline);
   }
-  .sl-segmented button[aria-checked='true'] {
+  :where(:scope, :scope *).sl-segmented button[aria-checked='true'] {
     color: var(--sl-on-secondary);
     font-weight: 500;
   }
   @container sl-page (min-width: 360px) {
-    .sl-segmented button[aria-checked='true']::before {
+    :where(:scope, :scope *).sl-segmented button[aria-checked='true']::before {
       content: '';
       display: inline-block;
       margin-inline-end: 8px;
@@ -380,7 +384,7 @@
     height: 24px;
   }
   .sl-tab-badge,
-  .sl-badge {
+  :where(:scope, :scope *).sl-badge {
     min-width: 16px;
     padding: 0 4px;
     font-size: 0.6875rem;
@@ -434,7 +438,7 @@
     min-height: max(48px, var(--sl-control-height));
     min-width: 48px;
   }
-  .sl-date-picker input {
+  :where(:scope, :scope *).sl-date-picker input {
     border: 1px solid var(--sl-outline);
     min-height: 48px;
     border-radius: min(8px, var(--sl-radius));
@@ -448,29 +452,29 @@
     border-block-start-color: currentColor;
     animation-duration: 1.05s;
   }
-  .sl-chips button {
+  :where(:scope, :scope *).sl-chips button {
     font-size: 0.875rem;
     font-weight: 500;
     letter-spacing: 0.006em;
   }
-  .sl-chips button > span {
+  :where(:scope, :scope *).sl-chips button > span {
     border-radius: 8px;
     padding-inline: 23px;
     background: none;
     box-shadow: inset 0 0 0 1px var(--sl-outline);
   }
-  .sl-chips button[aria-pressed='true'] > span {
+  :where(:scope, :scope *).sl-chips button[aria-pressed='true'] > span {
     padding-inline: 11px 16px;
     background: var(--sl-secondary);
     color: var(--sl-on-secondary);
     box-shadow: none;
   }
-  .sl-empty-state h2 {
+  :where(:scope, :scope *).sl-empty-state h2 {
     font-weight: 500;
     letter-spacing: normal;
     font-size: 1.375rem;
   }
-  .sl-empty-state .sl-status-symbol {
+  :where(:scope, :scope *).sl-empty-state .sl-status-symbol {
     width: 64px;
     height: 64px;
     border-radius: 20px;
@@ -478,12 +482,12 @@
     color: var(--sl-on-secondary);
     font-size: 2rem;
   }
-  .sl-notice {
+  :where(:scope, :scope *).sl-notice {
     background: var(--sl-raised);
     border-radius: 12px;
     font-size: 0.875rem;
   }
-  .sl-notice .sl-status-symbol {
+  :where(:scope, :scope *).sl-notice .sl-status-symbol {
     color: var(--sl-accent);
   }
 }
@@ -491,17 +495,17 @@
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   /* Segmented Control. A 32 or 50 point face with 2 point insets
      and 4 point gaps. Each option gets its entire column for input. */
-  .sl-segmented {
+  :where(:scope, :scope *).sl-segmented {
     --sl-segment-face: 32px;
     --sl-segment-inset: max(0px, calc((var(--sl-control-height) - var(--sl-segment-face)) / 2));
     background: transparent;
     padding: 0;
     border-radius: 100px;
   }
-  .sl-segmented[data-sl-control-size='large'] {
+  :where(:scope, :scope *).sl-segmented[data-sl-control-size='large'] {
     --sl-segment-face: 50px;
   }
-  .sl-segmented::after {
+  :where(:scope, :scope *).sl-segmented::after {
     content: '';
     position: absolute;
     inset: var(--sl-segment-inset) 0;
@@ -510,7 +514,7 @@
     z-index: -2;
     pointer-events: none;
   }
-  .sl-segmented:not([data-empty])::before {
+  :where(:scope, :scope *).sl-segmented:not([data-empty])::before {
     inset-block: calc(var(--sl-segment-inset) + 2px);
     inset-inline-start: 2px;
     width: calc(100% / var(--sl-segments) - 4px);
@@ -519,7 +523,7 @@
     box-shadow: 0 2px 20px rgb(0 0 0 / 6%);
     background: light-dark(var(--sl-panel), rgb(255 255 255 / 27%));
   }
-  .sl-segmented button {
+  :where(:scope, :scope *).sl-segmented button {
     min-height: max(var(--sl-segment-face), var(--sl-control-height));
     padding: calc(5px + var(--sl-segment-inset)) 8px;
     border-radius: inherit;
@@ -529,13 +533,13 @@
     font-weight: 510;
     outline-offset: -2px;
   }
-  .sl-segmented button[aria-checked='true'] {
+  :where(:scope, :scope *).sl-segmented button[aria-checked='true'] {
     font-weight: 590;
   }
-  .sl-segmented:has(button):not(:has(button:enabled)) {
+  :where(:scope, :scope *).sl-segmented:has(button):not(:has(button:enabled)) {
     opacity: 0.5;
   }
-  .sl-segmented:not(:has(button:enabled)) button {
+  :where(:scope, :scope *).sl-segmented:not(:has(button:enabled)) button {
     opacity: 1;
   }
   .sl-tabs {
@@ -845,21 +849,21 @@
   .sl-spinner > span:first-child {
     opacity: 1;
   }
-  .sl-activity[data-sl-control-size='small'] .sl-spinner {
+  :where(:scope, :scope *).sl-activity[data-sl-control-size='small'] .sl-spinner {
     --sl-indicator-size: 14px;
     --sl-spoke-width: 2px;
     --sl-spoke-height: 4px;
     width: var(--sl-indicator-size);
     height: var(--sl-indicator-size);
   }
-  .sl-activity[data-sl-control-size='large'] .sl-spinner {
+  :where(:scope, :scope *).sl-activity[data-sl-control-size='large'] .sl-spinner {
     --sl-indicator-size: 35px;
     --sl-spoke-width: 5px;
     --sl-spoke-height: 13px;
     width: var(--sl-indicator-size);
     height: var(--sl-indicator-size);
   }
-  .sl-date-picker input {
+  :where(:scope, :scope *).sl-date-picker input {
     border-radius: 100px;
     border-block: 5px solid transparent;
     background: var(--sl-fill-tertiary) padding-box;
@@ -868,7 +872,7 @@
     letter-spacing: -0.43px;
     padding: 6px 11px;
   }
-  .sl-date-picker input:focus {
+  :where(:scope, :scope *).sl-date-picker input:focus {
     color: var(--sl-action);
   }
 }
