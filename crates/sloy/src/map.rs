@@ -170,6 +170,11 @@ impl<M> View<M> {
             },
             Heading { text } => Heading { text },
             Text { text } => Text { text },
+            #[cfg(feature = "extended-ui")]
+            RichText { runs, trailing } => RichText {
+                runs: runs.into_iter().map(|run| run.map(f)).collect(),
+                trailing: trailing.map(|view| Box::new(view.map_with(f))),
+            },
             Button { text, on } => Button { text, on: f(on) },
             ToggleButton { text, pressed, on } => ToggleButton {
                 text,
@@ -235,6 +240,18 @@ impl<M> View<M> {
             GrowingEditor(field) => field.map(f).into(),
             #[cfg(feature = "extended-ui")]
             InfoRow(label) => InfoRow(label),
+            #[cfg(feature = "extended-ui")]
+            ContentButton { content, row, on } => ContentButton {
+                content: Box::new(crate::ControlLabel {
+                    label: content.label,
+                    body: content.body.map_with(f),
+                    leading: content.leading.map(|v| Box::new(v.map_with(f))),
+                    trailing: content.trailing.map(|v| Box::new(v.map_with(f))),
+                    selected: content.selected,
+                }),
+                row,
+                on: f(on),
+            },
             #[cfg(feature = "extended-ui")]
             ActionRow {
                 label,

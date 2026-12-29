@@ -18,6 +18,7 @@ export type Layout = {
   gap?: number
   align?: Align
   alignSelf?: Align
+  pushToEnd?: boolean
   justify?: Justify
   wrap?: boolean
   weight?: number
@@ -127,6 +128,7 @@ export function layoutBinding(el: HTMLElement) {
     apply('align-items', align && Object.hasOwn(alignment, align) ? alignment[align] : undefined)
     const self = layout.alignSelf
     apply('align-self', self && Object.hasOwn(alignment, self) ? alignment[self] : undefined)
+    apply('margin-inline-start', layout.pushToEnd ? 'auto' : undefined)
     apply(
       'justify-content',
       justify && Object.hasOwn(distribution, justify) ? distribution[justify] : undefined,

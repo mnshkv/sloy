@@ -10,6 +10,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+pub(crate) fn supported_link(url: &str) -> bool {
+    ["https://", "http://", "mailto:", "tel:"]
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+}
+
 wire_enum! {
     #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -104,11 +110,7 @@ impl Block {
                 if span.start >= span.end || span.end > units {
                     return Err("Invalid formatting range".into());
                 }
-                if span.mark == Mark::Link
-                    && !["https://", "http://", "mailto:", "tel:"]
-                        .iter()
-                        .any(|prefix| span.url.starts_with(prefix))
-                {
+                if span.mark == Mark::Link && !supported_link(&span.url) {
                     return Err("Unsupported link".into());
                 }
             }

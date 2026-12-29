@@ -1,3 +1,4 @@
+import type { IconAssets } from './symbol.js'
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
 import { pageSearch, type Search } from './search.js'
@@ -6,8 +7,17 @@ import { bindMenu, type MenuView } from './action-menu.js'
 import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
 import { bindRefresh } from './refreshable.js'
 import { bindGrowingEditor, growingElement, type GrowingEditor } from './growing-editor.js'
+import { bindRichText, richElement, type RichText } from './rich-text.js'
 import { formFieldElement, patchFormField, type FormField } from './form-field.js'
-import { listRowElement, patchListRow, type ListRow } from './list-row.js'
+import {
+  listRowElement,
+  patchListRow,
+  type ListRow,
+  contentButtonElement,
+  patchContentButton,
+  slots,
+  type ContentButton,
+} from './list-row.js'
 export type { MenuAction } from './action-menu.js'
 import {
   patchAnchor,
@@ -93,8 +103,10 @@ export type ImageView<M> = Tree<Primitive<M, 'images'> | Extract<Picture, { kind
 type ExtendedView<M> =
   | Control<M>
   | ListRow<M>
+  | ContentButton<M>
   | FormField<M>
   | GrowingEditor<M>
+  | RichText<M>
   | Picture
   | MenuView<M>
   | { kind: 'actionButton'; item: ActionItem<M> }
@@ -152,6 +164,7 @@ type Mounted<M> = {
   input?: HTMLInputElement | HTMLSelectElement
   style?: StyleState
   children?: Mounted<M>[]
+  slots?: Partial<Record<(typeof slots)[number], Mounted<M>>>
   text?: string
   selected?: boolean
   on?: M
@@ -163,6 +176,7 @@ type Mounted<M> = {
   actionButton?: ReturnType<typeof bindActionButton<M>>
   refresh?: ReturnType<typeof bindRefresh<M>>
   growing?: ReturnType<typeof bindGrowingEditor<M>>
+  rich?: ReturnType<typeof bindRichText<M>>
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
@@ -213,10 +227,15 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
     case 'switchRow':
     case 'infoRow':
       return listRowElement(kind)
+    case 'contentButton':
+      return contentButtonElement()
     case 'formField':
       return formFieldElement()
     case 'growingEditor':
       return growingElement()
+    case 'richText':
+      return richElement()
+
     case 'documentEditor':
       return h('div', 'sl-document-host')
     case 'transition':
@@ -379,6 +398,7 @@ class MountedControl<M> implements EventListenerObject {
       case 'iconButton':
       case 'destination':
       case 'actionRow':
+      case 'contentButton':
       case 'button':
       case 'navigationLink':
         return sink({ action: on! })
@@ -453,6 +473,7 @@ function mountNode<M>(
     case 'iconButton':
     case 'destination':
     case 'actionRow':
+    case 'contentButton':
     case 'button':
     case 'navigationLink':
     case 'stepper': {
@@ -883,23 +904,52 @@ class Editors extends Map<HTMLElement, EditorHandle> {
 function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>, host: ViewHost<M>) {
   const el = node.el
   switch (view.kind) {
+    case 'contentButton': {
+      patchContentButton(el, view)
+      const old = (node.slots ??= {})
+      for (const [i, key] of slots.entries()) {
+        const container = el.firstElementChild!.children[i] as HTMLElement
+        const value = view[key]
+        if (container.hidden !== !value) container.hidden = !value
+        if (value) {
+          const child = (old[key] = patch(value, sink, old[key], host, node.disabled))
+          if (child.el.parentElement !== container) container.replaceChildren(child.el)
+        } else if (old[key]) {
+          container.replaceChildren()
+          delete old[key]
+        }
+      }
+      break
+    }
+
+    case 'richText': {
+      const update = (node.rich ??= bindRichText<M>(el, action => sink({ action })))
+      const end = update(view, node.disabled)
+      if (end && view.trailing) patchChildren(end, node, [view.trailing], sink, host)
+      else node.children = undefined
+      break
+    }
     case 'growingEditor':
       ;(node.growing ??= bindGrowingEditor<M>(el, sink, nativeEdit))(view, node.disabled)
       break
     case 'refreshable': {
-      const group = (node.refresh ??= bindRefresh<M>(el, action => sink({ action })))
+      const group = (node.refresh ??= bindRefresh<M>(el, action => sink({ action }), host.options?.icons))
       group.update(view.item, view.refreshing, node.disabled)
       patchChildren(group.content, node, [view.body], sink, host)
       break
     }
     case 'actionButton':
     case 'snackbar': {
-      const update = (node.actionButton ??= bindActionButton<M>(el, action => sink({ action })))
+      const update = (node.actionButton ??= bindActionButton<M>(
+        el,
+        action => sink({ action }),
+        host.options?.icons,
+      ))
       update(view.item, node.disabled, view.kind === 'snackbar' ? view.message : undefined)
       break
     }
     case 'actions': {
-      const group = (node.actions ??= bindActions<M>(el, action => sink({ action })))
+      const group = (node.actions ??= bindActions<M>(el, action => sink({ action }), host.options?.icons))
       patchChildren(group.content, node, [view.body], sink, host)
       group.update(view, !!node.children![0].disabled)
       break
@@ -908,7 +958,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'checkRow':
     case 'switchRow':
     case 'infoRow':
-      patchListRow(el, view)
+      patchListRow(el, view, host.options?.icons)
       break
     case 'formField': {
       const input = node.input as HTMLInputElement
@@ -950,7 +1000,10 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       break
     }
     case 'menu':
-      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action })))(view, node.disabled)
+      ;(node.menu ??= bindMenu(el as HTMLButtonElement, action => sink({ action }), host.options?.icons))(
+        view,
+        node.disabled,
+      )
       break
     case 'filterChips':
       node.chips!(view.items, node.disabled)
@@ -959,7 +1012,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'emptyState':
     case 'notice':
       node.on = view.action?.[1]
-      patchControl(el, view, node.disabled)
+      patchControl(el, view, node.disabled, host.options?.icons)
       break
     case 'radioGroup':
     case 'icon':
@@ -972,7 +1025,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'code':
     case 'segmented':
     case 'destination':
-      patchControl(el, view, node.disabled)
+      patchControl(el, view, node.disabled, host.options?.icons)
       break
     case 'disclosure': {
       const button = el.firstElementChild as HTMLButtonElement
@@ -1028,6 +1081,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
 }
 
 type ViewOptions = {
+  icons?: IconAssets
   scrollRoot?: HTMLElement
   clearSearchLabel?: string
   editor?: EditorFactory

@@ -109,6 +109,12 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
         if (layout) view.style.layout = layout
         view.body = part.body
       } else view.body = part
+    } else if (view.kind === 'contentButton') {
+      if (view.leading) view.leading = expand(view.leading)
+      view.body = expand(view.body)
+      if (view.trailing) view.trailing = expand(view.trailing)
+    } else if (view.kind === 'richText') {
+      if (view.trailing) view.trailing = expand(view.trailing)
     } else if (view.kind === 'overlay') {
       view.body = expand(view.body)
       if (view.layer) view.layer = expand(view.layer)

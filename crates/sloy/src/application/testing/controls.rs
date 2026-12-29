@@ -583,6 +583,28 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 }
             }
             Button { text, on } | NavigationLink { text, on, .. } => self.tap(text, on),
+            #[cfg(feature = "extended-ui")]
+            ContentButton { content, on, .. } => {
+                self.candidate(&content.label, Binding::Tap(on, content.selected), false);
+            }
+            #[cfg(feature = "extended-ui")]
+            RichText { runs, trailing } => {
+                for run in runs {
+                    if let Some(on) = &run.on {
+                        self.tap(
+                            if run.label.is_empty() {
+                                &run.text
+                            } else {
+                                &run.label
+                            },
+                            on,
+                        );
+                    }
+                }
+                if let Some(end) = trailing {
+                    self.child(end);
+                }
+            }
             ToggleButton { text, on, pressed } => {
                 self.candidate(text, Binding::Tap(on, Some(*pressed)), false);
             }

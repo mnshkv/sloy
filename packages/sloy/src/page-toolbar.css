@@ -41,6 +41,13 @@
   flex: none;
   pointer-events: none;
 }
+.sl-local-icon {
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  forced-color-adjust: none;
+}
 .sl-toolbar .sl-icon {
   width: 24px;
   height: 24px;

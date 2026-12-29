@@ -24,7 +24,7 @@ export type { Tool } from './stack-types.js'
 export type Page<M> = StackTypes.Page<M, View<M>>
 export type Stack<M> = StackTypes.Stack<M, View<M>>
 export type Scene<M> = StackTypes.Scene<M, View<M>>
-export type SceneOptions = PageOptions & Pick<FullOptions, 'overflowLabel'>
+export type SceneOptions = PageOptions & Pick<FullOptions, 'overflowLabel' | 'icons'>
 export type LocalSceneOptions = SceneOptions & LocalPageOptions
 
 export function createScene<M>(

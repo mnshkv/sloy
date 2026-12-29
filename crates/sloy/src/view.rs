@@ -223,6 +223,12 @@ pub enum View<M> {
     Text {
         text: String,
     },
+    #[cfg(feature = "extended-ui")]
+    RichText {
+        runs: Vec<crate::TextRun<M>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        trailing: Option<Box<Self>>,
+    },
     Button {
         text: String,
         on: M,
@@ -272,6 +278,14 @@ pub enum View<M> {
     FormField(Box<crate::FormField<M>>),
     #[cfg(feature = "extended-ui")]
     InfoRow(Box<crate::RowLabel>),
+    #[cfg(feature = "extended-ui")]
+    ContentButton {
+        #[serde(flatten)]
+        content: Box<crate::ControlLabel<M>>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        row: bool,
+        on: M,
+    },
     #[cfg(feature = "extended-ui")]
     ActionRow {
         #[serde(flatten)]

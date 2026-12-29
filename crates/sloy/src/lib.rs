@@ -79,9 +79,9 @@ pub use application::{
 pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
-        ActionItem, CheckState, FieldPurpose, FormField, GrowingEditor, ListAnchor, MultiSelection,
-        PastedFile, RadioOption, RowLabel, Shortcut, SubmitLabel, SwipeEdge, TextCapitalization,
-        TextReplacement,
+        ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, GrowingEditor, ListAnchor,
+        Mark, MultiSelection, PastedFile, RadioOption, RowLabel, Shortcut, SubmitLabel, SwipeEdge,
+        TextCapitalization, TextReplacement, TextRun,
     };
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
@@ -143,6 +143,10 @@ mod lazy;
 #[cfg(feature = "extended-ui")]
 mod multi_selection;
 #[cfg(feature = "extended-ui")]
+mod rich_text;
+#[cfg(feature = "extended-ui")]
+pub use rich_text::TextRun;
+#[cfg(feature = "extended-ui")]
 mod row;
 #[cfg(feature = "extended-ui")]
 pub use lazy::ListAnchor;
@@ -199,7 +203,7 @@ pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 pub use multi_selection::{CheckState, MultiSelection};
 pub use retained::Retained;
 #[cfg(feature = "extended-ui")]
-pub use row::RowLabel;
+pub use row::{ControlLabel, RowLabel};
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 pub use style::{ButtonStyle, ColorRole, Theme, ViewModifier, ViewStyle};

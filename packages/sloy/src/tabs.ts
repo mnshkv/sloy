@@ -1,5 +1,5 @@
 import { h } from './dom.js'
-import { setSymbol, type SymbolContent } from './symbol.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { Stack, Page } from './scene.js'
 import type { BarAxis, SceneTraits } from './viewport.js'
 import type { UiEvent } from './view.js'
@@ -28,6 +28,7 @@ export function tabHost<M>(
   root: HTMLElement,
   sink: Sink<M>,
   mount: (el: HTMLElement, send: Sink<M>) => Panel<M>,
+  icons?: IconAssets,
 ) {
   const bar = h('div', { class: 'sl-tab-bar', role: 'tablist' })
   const create = (tab: Tab<M>) => {
@@ -70,7 +71,7 @@ export function tabHost<M>(
           badge.textContent = item.badge ?? ''
           badge.hidden = !item.badge
         }
-        setSymbol(glyph, item.symbol)
+        setSymbol(glyph, item.symbol, icons)
         if (button.getAttribute('aria-selected') !== String(selected)) {
           button.setAttribute('aria-selected', String(selected))
           button.tabIndex = selected ? 0 : -1

@@ -12,10 +12,11 @@ export {
 export type { ActionItem, SwipeEdge } from './actions.js'
 export type { ListAnchor } from './reading.js'
 export type { GrowingEditor, PastedFile, TextReplacement } from './growing-editor.js'
+export type { TextRun, RichText } from './rich-text.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'
 export type { FieldPurpose, FormField, SubmitLabel, TextCapitalization } from './form-field.js'
-export type { CheckState, ListRow, RowLabel } from './list-row.js'
+export type { CheckState, ContentButton, ControlLabel, ListRow, RowLabel } from './list-row.js'
 export {
   createView,
   render,
@@ -72,7 +73,7 @@ export {
   type SceneOptions,
   type LocalSceneOptions,
 } from './scene.js'
-export { setSymbol, type Icon, type SymbolContent } from './symbol.js'
+export { setSymbol, type Icon, type IconAssets, type SymbolContent } from './symbol.js'
 export * from './record-db.js'
 export * from './store.js'
 export { documentEditor } from './editor.js'

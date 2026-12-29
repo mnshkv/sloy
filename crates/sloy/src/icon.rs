@@ -52,6 +52,14 @@ wire_enum! {
 pub enum Symbol {
     Text(String),
     Icon { icon: Icon },
+    Asset { asset: String },
+}
+impl Symbol {
+    /// A monochrome local asset registered by the host under this name.
+    /// Its current color comes from the enclosing control, including states.
+    pub fn asset(key: impl Into<String>) -> Self {
+        Self::Asset { asset: key.into() }
+    }
 }
 impl From<Icon> for Symbol {
     fn from(icon: Icon) -> Self {

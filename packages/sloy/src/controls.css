@@ -810,3 +810,113 @@
   border-color: var(--sl-line);
   outline-offset: -2px;
 }
+
+.sl-rich {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sl-rich-flow {
+  position: relative;
+  min-width: 0;
+}
+.sl-rich-copy,
+.sl-rich-run {
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sl-rich-copy {
+  unicode-bidi: isolate;
+}
+.sl-rich-run[role] {
+  color: var(--sl-action, var(--sl-accent));
+  cursor: pointer;
+}
+.sl-rich-run[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.52;
+}
+.sl-rich-run[role='link'],
+.sl-rich-run[data-marks~='underline'] {
+  text-decoration-line: underline;
+}
+.sl-rich-run[data-marks~='bold'] {
+  font-weight: 700;
+}
+.sl-rich-run[data-marks~='italic'] {
+  font-style: italic;
+}
+.sl-rich-run[data-marks~='highlight'] {
+  background: color-mix(in srgb, var(--sl-bright) 38%, transparent);
+}
+.sl-rich-run[data-marks~='strike'] {
+  text-decoration-line: line-through;
+}
+.sl-rich-run:is([data-marks~='underline'], [role='link'])[data-marks~='strike'] {
+  text-decoration-line: underline line-through;
+}
+.sl-rich-reserve,
+.sl-rich-end {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: bottom;
+}
+.sl-rich-end {
+  padding-inline-start: 0.5em;
+  inline-size: max-content;
+}
+.sl-rich-end[data-measured] {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+}
+
+.sl-content-button {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  overflow: hidden;
+}
+.sl-content-label {
+  display: flex;
+  width: 100%;
+  gap: var(--sl-content-gap, 8px);
+  align-items: center;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.sl-content-label > [data-slot] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.sl-content-label > [data-slot='body'] {
+  flex: 1 1 auto;
+}
+.sl-content-label > :is([data-slot='leading'], [data-slot='trailing']) {
+  flex: none;
+  max-width: 35%;
+  overflow: clip;
+}
+.sl-content-row {
+  display: block;
+  width: 100%;
+  padding-block: 0;
+  text-align: start;
+  color: var(--sl-text);
+}
+.sl-content-row[aria-current='page'] {
+  background: var(--sl-secondary, var(--sl-hover));
+  color: var(--sl-on-secondary, var(--sl-text));
+}
+.sl-content-row:active {
+  background: var(--sl-hover);
+}
+@media (forced-colors: active) {
+  .sl-content-row[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

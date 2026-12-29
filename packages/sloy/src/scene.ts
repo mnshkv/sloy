@@ -3,7 +3,7 @@ import { alertHost, type Alert } from './alert.js'
 export type { Alert } from './alert.js'
 import { tabHost, type Tabs } from './tabs.js'
 export type { Tab, Tabs } from './tabs.js'
-import { setSymbol, type SymbolContent } from './symbol.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
@@ -97,6 +97,7 @@ export type SceneOptions = {
   signal?: AbortSignal
   /** Maps stable Rust image names to URLs supplied by a bundler or the host. */
   images?: ImageAssets
+  icons?: IconAssets
   editor?: EditorFactory
   axis?: () => BarPreference
   splitAt?: number
@@ -221,7 +222,7 @@ function pageTools<M>(
       on: tool.on,
       placement: tool.placement,
     }
-    setSymbol(control.button.firstElementChild!, tool.symbol)
+    setSymbol(control.button.firstElementChild!, tool.symbol, options.icons)
     control.button.onmousedown = e => {
       if (control.editorCommand) e.preventDefault()
     }
@@ -299,7 +300,7 @@ function pageTools<M>(
       control.shortcut = tool.shortcut
       control.button.classList.toggle('sl-danger', !!tool.destructive)
       if (control.symbol !== tool.symbol)
-        setSymbol(control.button.firstElementChild!, (control.symbol = tool.symbol))
+        setSymbol(control.button.firstElementChild!, (control.symbol = tool.symbol), options.icons)
       if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
     }
     if (rebuild) {
@@ -917,7 +918,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         single.update(scene)
       } else if (scene.kind === 'tabs') {
         if (!tabs) {
-          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options, fullPage))
+          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options, fullPage), options.icons)
           viewport = observeViewport(root, layout, options)
         }
         tabs.update(scene)

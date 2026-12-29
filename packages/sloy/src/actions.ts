@@ -3,7 +3,7 @@ import { checkAction, menuButton, presentationChanged, type MenuAction } from '.
 import { bindActionSwipe } from './action-swipe.js'
 import { closeSwipe, contextActions } from './gestures.js'
 import { activeScope, editingTarget, runShortcut, shortcutText } from './shortcuts.js'
-import { setSymbol } from './symbol.js'
+import { setSymbol, type IconAssets } from './symbol.js'
 
 export type SwipeEdge = 'leading' | 'trailing'
 export type ActionItem<M> = MenuAction<M> & {
@@ -15,7 +15,7 @@ export type ActionGroup<M> = { label: string; items: readonly ActionItem<M>[] }
 /** Standalone actions and snackbar actions share one native button. Update the
  * event even if only the Rust payload changed, without moving focus or
  * announcing the same status on every render. */
-export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void) {
+export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void, icons?: IconAssets) {
   const button =
     el instanceof HTMLButtonElement ? el : h('button', { type: 'button', class: 'sl-action-button' })
   const status = button === el ? undefined : h('span', { role: 'status', 'aria-atomic': 'true' })
@@ -37,7 +37,7 @@ export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void) 
     if (!item || presentationChanged(item, next)) {
       button.dataset.slAction = checkAction(next)
       if (label.textContent !== next.label) label.textContent = next.label
-      setSymbol(icon, next.symbol ?? '')
+      setSymbol(icon, next.symbol ?? '', icons)
       button.toggleAttribute('data-destructive', !!next.destructive)
       if (next.selected === undefined) button.removeAttribute('aria-pressed')
       else button.setAttribute('aria-pressed', String(next.selected))
@@ -53,7 +53,7 @@ export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void) 
 
 /** The content and More button are siblings. Never put action buttons
  * inside a native button, label or editable element. */
-export function bindActions<M>(row: HTMLElement, send: (action: M) => void) {
+export function bindActions<M>(row: HTMLElement, send: (action: M) => void, icons?: IconAssets) {
   const content = h('div', 'sl-action-content')
   const more = h(
     'button',
@@ -67,7 +67,7 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void) {
   )
   const front = h('div', 'sl-action-front', content, more)
   row.append(front)
-  const menu = menuButton(more, send, row)
+  const menu = menuButton(more, send, row, icons)
   let items: readonly ActionItem<M>[] = []
   let stopContext: (() => void) | undefined
   let stopSwipe: (() => void) | undefined
@@ -75,6 +75,7 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void) {
     !more.disabled &&
     target instanceof Element &&
     target.closest('.sl-actions') === row &&
+    !target.closest('.sl-rich-run[role]') &&
     !editingTarget(target) &&
     !target.closest('.sl-action-tray')
   return {
@@ -95,7 +96,7 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void) {
       if (more.disabled) return
       stopContext = contextActions(front, menu.show, undefined, accepts)
       if (items.some(item => item.swipe && !item.disabled)) {
-        stopSwipe = bindActionSwipe(row, front, more, () => items, accepts, menu.pick, menu.show)
+        stopSwipe = bindActionSwipe(row, front, more, () => items, accepts, menu.pick, menu.show, icons)
       }
     },
   }

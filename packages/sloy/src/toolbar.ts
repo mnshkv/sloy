@@ -158,7 +158,7 @@ export class Toolbar {
       shortcut,
       selected: b.hasAttribute('aria-pressed') ? b.getAttribute('aria-pressed') === 'true' : undefined,
       icon:
-        b.querySelector('svg')?.cloneNode(true) ??
+        b.querySelector('svg, .sl-local-icon')?.cloneNode(true) ??
         (b.textContent && b.textContent.length <= 3
           ? h('span', { class: 'sl-menu-symbol', 'aria-hidden': true }, b.textContent)
           : undefined),

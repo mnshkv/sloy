@@ -54,6 +54,8 @@ export const uiFiles = [
   'reading.d.ts',
   'growing-editor.js',
   'growing-editor.d.ts',
+  'rich-text.js',
+  'rich-text.d.ts',
   'shortcuts.js',
   'shortcuts.d.ts',
   'base.css',

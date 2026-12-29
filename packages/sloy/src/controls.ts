@@ -1,4 +1,4 @@
-import { setSymbol, type SymbolContent } from './symbol.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import { h, keyId } from './dom.js'
 import { reconcileChildren } from './reconcile.js'
 
@@ -460,19 +460,19 @@ function patchCopyable(el: HTMLElement, view: Copyable) {
   }
 }
 
-export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = false) {
+export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = false, icons?: IconAssets) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
     case 'icon':
-      setSymbol(el, view.symbol)
+      setSymbol(el, view.symbol, icons)
       break
     case 'iconButton':
       attr(el, 'aria-label', view.label)
       attr(el, 'title', view.label)
       if (view.pressed !== undefined) attr(el, 'aria-pressed', String(view.pressed))
       else if (el.hasAttribute('aria-pressed')) el.removeAttribute('aria-pressed')
-      setSymbol(first, view.symbol)
+      setSymbol(first, view.symbol, icons)
       break
     case 'radioGroup':
       radioChoices(el, view, disabled)
@@ -482,7 +482,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = fa
       break
     case 'emptyState':
     case 'notice':
-      setSymbol(first, view.symbol)
+      setSymbol(first, view.symbol, icons)
       text(el.children[1], view.kind === 'notice' ? view.text : view.title)
       if (view.kind === 'emptyState') text(el.children[2], view.detail)
       text(last, view.action?.[0] ?? '')
@@ -490,7 +490,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = fa
       last.toggleAttribute('disabled', disabled)
       break
     case 'label':
-      setSymbol(first, view.symbol)
+      setSymbol(first, view.symbol, icons)
       text(last, view.text)
       break
     case 'badge':
@@ -519,7 +519,7 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = fa
       if (view.selected) attr(el, 'aria-current', 'page')
       else if (el.hasAttribute('aria-current')) el.removeAttribute('aria-current')
       attr(el, 'aria-label', view.title)
-      setSymbol(first, view.symbol)
+      setSymbol(first, view.symbol, icons)
       text(last.firstElementChild!, view.title)
       text(last.lastElementChild!, view.detail)
       if (view.detail) attr(el, 'aria-description', view.detail)

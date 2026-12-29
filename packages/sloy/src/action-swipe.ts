@@ -2,7 +2,7 @@ import { backOwner } from './back.js'
 import { button, h } from './dom.js'
 import { claimSwipe, closeSwipe, edge, panX } from './gestures.js'
 import { activeScope, shortcutText } from './shortcuts.js'
-import { setSymbol } from './symbol.js'
+import { setSymbol, type IconAssets } from './symbol.js'
 import type { ActionItem, SwipeEdge } from './actions.js'
 
 /** Only the currently revealed row owns document listeners. A windowed
@@ -67,6 +67,7 @@ export function bindActionSwipe<M>(
   accepts: (target: EventTarget | null) => boolean,
   pick: (id: string) => void,
   openMenu: () => void,
+  icons?: IconAssets,
 ) {
   let release: (() => void) | undefined
   let tray: HTMLElement | undefined
@@ -139,7 +140,7 @@ export function bindActionSwipe<M>(
     panel.style.width = size - gap + 'px'
     for (const item of commands.slice(0, slots - Number(overflow))) {
       const icon = h('span', { 'aria-hidden': 'true' })
-      if (item.symbol) setSymbol(icon, item.symbol)
+      if (item.symbol) setSymbol(icon, item.symbol, icons)
       else icon.textContent = item.label
       const id = item.id
       const entry = button(

@@ -1,3 +1,4 @@
+import type { IconAssets } from './symbol.js'
 import { h } from './dom.js'
 import { bindActionButton, type ActionItem } from './actions.js'
 import { closeSwipe, edge, panY } from './gestures.js'
@@ -16,7 +17,7 @@ function atTop(target: Element) {
 const threshold = 72
 /** Pulling only changes a local progress indicator. An accepted release and
  * the always-available button invoke the same current model action once. */
-export function bindRefresh<M>(root: HTMLElement, send: (action: M) => void) {
+export function bindRefresh<M>(root: HTMLElement, send: (action: M) => void, icons?: IconAssets) {
   const button = h('button', { type: 'button', class: 'sl-action-button' })
   const progress = h('span', { class: 'sl-refresh-progress', 'aria-hidden': true })
   const head = h('div', 'sl-refresh-head', button, progress)
@@ -25,9 +26,13 @@ export function bindRefresh<M>(root: HTMLElement, send: (action: M) => void) {
   let refreshing = false
   let id: string | undefined
   let origin: Element | undefined
-  const updateButton = bindActionButton<M>(button, action => {
-    if (!refreshing) send(action)
-  })
+  const updateButton = bindActionButton<M>(
+    button,
+    action => {
+      if (!refreshing) send(action)
+    },
+    icons,
+  )
   const clear = () => {
     origin = undefined
     head.removeAttribute('data-pulling')

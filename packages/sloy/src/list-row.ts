@@ -1,5 +1,42 @@
 import { h, keyId } from './dom.js'
-import { setSymbol, type SymbolContent } from './symbol.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
+import type { View } from './view.js'
+
+export type ControlLabel<M> = {
+  label: string
+  body: View<M>
+  leading?: View<M>
+  trailing?: View<M>
+  selected?: boolean
+}
+export type ContentButton<M> = { kind: 'contentButton'; row?: boolean; on: M } & ControlLabel<M>
+export const slots = ['leading', 'body', 'trailing'] as const
+
+export function contentButtonElement() {
+  // The visible label belongs to one real button. No transparent hit layer,
+  // duplicate image names or independently tabbable adornments.
+  const label = h(
+    'span',
+    { class: 'sl-content-label', inert: true, 'aria-hidden': 'true' },
+    ...slots.map(slot => h('span', { 'data-slot': slot, hidden: true })),
+  )
+  return h('button', { type: 'button', class: 'sl-content-button' }, label)
+}
+
+export function patchContentButton<M>(el: HTMLElement, view: ContentButton<M>) {
+  if (!view.label.trim()) throw new TypeError('A content button needs an accessible name')
+  if (el.getAttribute('aria-label') !== view.label) el.setAttribute('aria-label', view.label)
+  el.classList.toggle('sl-content-row', !!view.row)
+  el.classList.toggle('sl-button', !view.row)
+  const state = view.row ? 'aria-current' : 'aria-pressed'
+  const selected =
+    view.selected === undefined ? null : view.row && view.selected ? 'page' : String(view.selected)
+  el.removeAttribute(view.row ? 'aria-pressed' : 'aria-current')
+  if (el.getAttribute(state) !== selected) {
+    if (selected === null) el.removeAttribute(state)
+    else el.setAttribute(state, selected)
+  }
+}
 
 export type RowLabel = {
   title: string
@@ -55,7 +92,7 @@ function optional(el: HTMLElement, value?: string) {
   if (el.hidden !== !value) el.hidden = !value
 }
 
-export function patchListRow<M>(el: HTMLElement, view: ListRow<M>) {
+export function patchListRow<M>(el: HTMLElement, view: ListRow<M>, icons?: IconAssets) {
   const symbol = el.firstElementChild as HTMLElement
   const content = el.children[1]
   const title = content.firstElementChild!.firstElementChild!
@@ -65,7 +102,7 @@ export function patchListRow<M>(el: HTMLElement, view: ListRow<M>) {
   if (title.textContent !== view.title) title.textContent = view.title
   optional(detail, view.subtitle)
   optional(value, view.value)
-  setSymbol(symbol, view.symbol ?? '')
+  setSymbol(symbol, view.symbol ?? '', icons)
   if (symbol.hidden !== !view.symbol) symbol.hidden = !view.symbol
   const description = view.subtitle
     ? view.value

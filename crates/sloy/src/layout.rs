@@ -171,6 +171,8 @@ pub struct Layout {
     pub align: Option<Align>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align_self: Option<Align>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub push_to_end: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub justify: Option<Justify>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -363,6 +365,11 @@ impl<M> View<M> {
     /// Override this child's cross-axis placement without changing its siblings.
     pub fn align_self(self, value: Align) -> Self {
         self.modify(|layout| layout.align_self = Some(value))
+    }
+    /// Use the remaining space before this item in its current row or flow
+    /// line. Honors the reading direction without a separate spacer item.
+    pub fn push_to_end(self) -> Self {
+        self.modify(|layout| layout.push_to_end = true)
     }
     pub fn justify(self, value: Justify) -> Self {
         self.modify(|layout| layout.justify = Some(value))

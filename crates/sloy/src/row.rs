@@ -3,6 +3,46 @@
 use crate::{Symbol, View};
 use serde::Serialize;
 
+/// Visual content for one native control. The three slots are decorative:
+/// use the accessible label to describe the item once, including relevant
+/// state such as unread counts. Put independent actions outside the slots.
+#[derive(Debug, Serialize)]
+pub struct ControlLabel<M> {
+    pub label: String,
+    pub body: View<M>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leading: Option<Box<View<M>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trailing: Option<Box<View<M>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+}
+
+impl<M> ControlLabel<M> {
+    pub fn new(label: impl Into<String>, body: View<M>) -> Self {
+        Self {
+            label: label.into(),
+            body,
+            leading: None,
+            trailing: None,
+            selected: None,
+        }
+    }
+    pub fn leading(mut self, view: View<M>) -> Self {
+        self.leading = Some(Box::new(view));
+        self
+    }
+    pub fn trailing(mut self, view: View<M>) -> Self {
+        self.trailing = Some(Box::new(view));
+        self
+    }
+    /// The current destination for a row, or a pressed state for a button.
+    pub fn selected(mut self, value: bool) -> Self {
+        self.selected = Some(value);
+        self
+    }
+}
+
 /// A row title with an optional leading symbol, second line and trailing value.
 /// Use plain text in a row constructor when only the title is needed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -56,6 +96,23 @@ impl From<&String> for RowLabel {
 }
 
 impl<M> View<M> {
+    /// A single button with custom leading, body and trailing views.
+    pub fn content_button(content: ControlLabel<M>, on: M) -> Self {
+        Self::ContentButton {
+            content: Box::new(content),
+            row: false,
+            on,
+        }
+    }
+    /// A full-width row with one action, optional current destination and
+    /// arbitrary visual slots. The host owns focus and keyboard activation.
+    pub fn content_row(content: ControlLabel<M>, on: M) -> Self {
+        Self::ContentButton {
+            content: Box::new(content),
+            row: true,
+            on,
+        }
+    }
     /// Noninteractive information. The value can wrap below the title.
     pub fn info_row(label: impl Into<RowLabel>) -> Self {
         Self::InfoRow(Box::new(label.into()))
@@ -104,6 +161,38 @@ mod tests {
     use super::*;
     use crate::Icon;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn composed_labels_have_one_action_and_directional_slots() {
+        let label = ControlLabel::new("Team, muted", View::text("Team"))
+            .leading(View::avatar("Team", 34))
+            .trailing(View::flow([
+                View::icon(Symbol::asset("mute")),
+                View::badge("99+").push_to_end(),
+            ]))
+            .selected(true);
+        let row = to_value(View::content_row(label, 1).map(|n| n + 7)).unwrap();
+        assert_eq!(row["kind"], "contentButton");
+        assert_eq!(row["label"], "Team, muted");
+        assert_eq!(row["leading"]["kind"], "avatar");
+        assert_eq!(
+            row["trailing"]["body"]["children"][0]["symbol"],
+            json!({"asset":"mute"})
+        );
+        assert_eq!(
+            row["trailing"]["body"]["children"][1]["style"]["layout"]["pushToEnd"],
+            true
+        );
+        assert_eq!(row["selected"], true);
+        assert_eq!(row["on"], 8);
+        let button = View::content_button(ControlLabel::new("Add", View::icon(Icon::Plus)), 42);
+        assert_eq!(
+            to_value(button).unwrap(),
+            json!({
+                "kind":"contentButton","label":"Add","body":{"kind":"icon","symbol":{"icon":"plus"}},"on":42
+            })
+        );
+    }
 
     #[test]
     fn row_metadata_survives_action_mapping_and_empty_slots_are_omitted() {

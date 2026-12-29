@@ -1,6 +1,7 @@
 import type { ModuleSource } from './bridge.js'
 import type { EditorFactory } from './editor-model.js'
 import type { ImageAssets } from './picture.js'
+import type { IconAssets } from './symbol.js'
 import type { StorageOperation } from './record-host.js'
 import type { BackResult } from './scene.js'
 import { bindAppearance, type Appearance } from './style.js'
@@ -25,6 +26,7 @@ type Options = {
   key: string
   editor?: EditorFactory
   images?: ImageAssets
+  icons?: IconAssets
   recycleRowButtons?: boolean
   onStorageError?: (reason: unknown, operation?: StorageOperation) => void
 }
@@ -102,7 +104,7 @@ export function session<M>(
   channel?: Channel,
   mapRoute?: (route: Route) => M | undefined,
 ): AppSession {
-  const { root, source, initial, key, beforeClose, editor, images, recycleRowButtons } = options
+  const { root, source, initial, key, beforeClose, editor, images, icons, recycleRowButtons } = options
   const controller = new AbortController()
   const { signal } = controller
   let phase: Phase = 'starting'
@@ -182,6 +184,7 @@ export function session<M>(
         key: storageKey,
         editor,
         images,
+        icons,
         recycleRowButtons,
         signal,
         externalBack: !!channel,

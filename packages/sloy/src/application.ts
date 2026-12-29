@@ -1,4 +1,5 @@
 import type { ImageAssets } from './picture.js'
+import type { IconAssets } from './symbol.js'
 import type { EditorFactory } from './editor-model.js'
 import type { StorageOperation } from './store.js'
 import { h } from './dom.js'
@@ -21,6 +22,7 @@ type Mount = (
   options: {
     key: string
     images?: ImageAssets
+    icons?: IconAssets
     editor?: EditorFactory
     recycleRowButtons?: boolean
     onStorageError(error: unknown, operation?: StorageOperation): void
@@ -35,6 +37,7 @@ export async function launchApp(
   {
     key,
     images,
+    icons,
     editor,
     recycleRowButtons,
     onStartError,
@@ -45,6 +48,7 @@ export async function launchApp(
   }: {
     key: string
     images?: ImageAssets
+    icons?: IconAssets
     /** Opt into document editing with mountLocal or mountScene. */
     editor?: EditorFactory
     /** Reuse untouched plain buttons removed from a fixed-height list. */
@@ -76,6 +80,7 @@ export async function launchApp(
     app = await mount(root, source, initial, {
       key,
       images,
+      icons,
       editor,
       recycleRowButtons,
       signal: owner.signal,

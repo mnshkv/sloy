@@ -51,14 +51,47 @@ const paths = {
   list: 'M3 5h1M3 12h1M3 19h1M8 5h13M8 12h13M8 19h13',
 }
 export type Icon = keyof typeof paths
-export type SymbolContent = string | { icon: Icon }
+export type IconAssets = Readonly<Record<string, string>>
+export type SymbolContent = string | { icon: Icon; asset?: never } | { asset: string; icon?: never }
 
-export function setSymbol(el: Element, content: SymbolContent) {
+// Resolve by registration only. Model text must never be interpreted as a URL
+// or markup. A Vite import may inline a small SVG or emit a hashed local file.
+function localIcon(name: string, assets?: IconAssets) {
+  const source = assets && Object.hasOwn(assets, name) ? assets[name] : undefined
+  if (!name.trim() || !source?.trim()) throw new TypeError('Unregistered icon: ' + name)
+  const url = new URL(source, document.baseURI)
+  const inline = /^data:image\/(?:svg\+xml|png|webp|gif|avif)[;,]/i.test(url.href)
+  const local =
+    url.origin === location.origin &&
+    (url.protocol === 'https:' || url.protocol === 'http:' || url.protocol === 'blob:')
+  if (
+    url.username ||
+    url.password ||
+    !(inline || local || (url.protocol === 'file:' && location.protocol === 'file:'))
+  )
+    throw new TypeError('Expected a local icon: ' + name)
+  return url.href
+}
+
+export function setSymbol(el: Element, content: SymbolContent, icons?: IconAssets) {
   if (typeof content === 'string') {
     if (el.hasAttribute('data-sl-icon')) {
       el.removeAttribute('data-sl-icon')
       el.textContent = content
     } else if (el.textContent !== content) el.textContent = content
+    return
+  }
+  if (content.asset !== undefined) {
+    const name = content.asset
+    const key = 'asset:' + name
+    if (el.getAttribute('data-sl-icon') === key) return
+    const url = localIcon(name, icons)
+    const mark = document.createElement('span')
+    mark.className = 'sl-icon sl-local-icon'
+    mark.setAttribute('aria-hidden', 'true')
+    mark.style.maskImage = 'url(' + JSON.stringify(url) + ')'
+    el.setAttribute('data-sl-icon', key)
+    el.replaceChildren(mark)
     return
   }
   const { icon } = content

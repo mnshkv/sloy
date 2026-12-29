@@ -2,7 +2,7 @@ import { h } from './dom.js'
 import { visibleTrigger } from './back.js'
 import { closeSwipe } from './gestures.js'
 import { menu, type Anchor, type Surface } from './surfaces.js'
-import { setSymbol, type SymbolContent } from './symbol.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import { activeScope, checkShortcut, runShortcut, shortcutText, type Shortcut } from './shortcuts.js'
 
 export type MenuAction<M> = {
@@ -50,12 +50,18 @@ export function presentationChanged<M>(old: MenuAction<M>, item: MenuAction<M>) 
     (old.symbol !== item.symbol &&
       (typeof old.symbol !== 'object' ||
         typeof item.symbol !== 'object' ||
-        old.symbol.icon !== item.symbol.icon))
+        old.symbol.icon !== item.symbol.icon ||
+        old.symbol.asset !== item.symbol.asset))
   )
 }
 
 /** The button and secondary input methods use the same modal lifetime. */
-export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void, scope: HTMLElement = el) {
+export function menuButton<M>(
+  el: HTMLButtonElement,
+  send: (action: M) => void,
+  scope: HTMLElement = el,
+  icons?: IconAssets,
+) {
   let label: string | undefined
   let items: readonly MenuAction<M>[] = []
   let open: Surface | undefined
@@ -80,7 +86,7 @@ export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void, 
     })
     const choices = items.map((item, index) => {
       const icon = item.symbol ? h('span', { class: 'sl-menu-symbol', 'aria-hidden': true }) : undefined
-      if (icon && item.symbol) setSymbol(icon, item.symbol)
+      if (icon && item.symbol) setSymbol(icon, item.symbol, icons)
       return {
         icon,
         text: item.label,
@@ -147,8 +153,8 @@ export function menuButton<M>(el: HTMLButtonElement, send: (action: M) => void, 
   }
 }
 
-export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void) {
-  const button = menuButton(el, send)
+export function bindMenu<M>(el: HTMLButtonElement, send: (action: M) => void, icons?: IconAssets) {
+  const button = menuButton(el, send, el, icons)
   return (next: MenuView<M>, blocked = false) => {
     if (el.textContent !== next.label) el.textContent = next.label
     button.update(next.label, next.items, blocked)
