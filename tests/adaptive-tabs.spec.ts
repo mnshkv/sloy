@@ -1,4 +1,4 @@
-import { test, expect, phone, duo, openRuntime } from './ui-fixtures'
+import { test, expect, phone, duo, openRuntime, topStripWidth } from './ui-fixtures'
 import type { Page } from '@playwright/test'
 import type { TabRole, TabBarMinimizeBehavior, Theme, View, Tabs } from '@sloy/ui'
 
@@ -430,7 +430,7 @@ test.describe('iPad top placement', () => {
     const top = page.locator('.sl-top-tabs'),
       bar = page.getByRole('tablist'),
       toggle = page.getByRole('button', { name: 'Folders' })
-    await expect(top).toHaveCSS('width', '491px')
+    const expectedWidth = await topStripWidth(top)
     await expect(top).toHaveCSS('height', '44px')
     await expect(toggle).toHaveCSS('width', '54px')
     await expect(toggle).toHaveCSS('height', '44px')
@@ -445,6 +445,7 @@ test.describe('iPad top placement', () => {
     const title = page.getByRole('heading')
     await expect(title).toHaveAccessibleDescription('Detail')
     const topBox = (await top.boundingBox())!
+    expect(topBox.width).toBe(expectedWidth)
     const body = (await page.locator('.sl-page-body').boundingBox())!
     expect(body.y - topBox.y).toBe(98)
     expect((await page.getByRole('button', { name: 'Back' }).boundingBox())!.x).toBe(10)

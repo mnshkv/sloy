@@ -515,9 +515,16 @@ test('Find and Replace retains separate inputs, respects the live command, IME a
       return [r.x - b.x, r.y - b.y, r.width, r.height]
     })
   })
+  // Text can expand either outer grid track. Done overhangs its track by 1pt.
+  const replace = (await action(dock, 'Replace').boundingBox())!
+  const done = (await action(dock, 'Done').boundingBox())!
+  const left = 24 + Math.max(62, replace.width) + 8
+  const right = 24 + Math.max(43, done.width - 1) + 8
+  const width = size.width - left - right
+  if (process.platform === 'darwin') expect([left, width]).toEqual([94, 233])
   expect(rects).toEqual([
-    [94, 10, 233, 36],
-    [94, 56, 233, 36],
+    [left, 10, width, 36],
+    [left, 56, width, 36],
   ])
   await field.press('Enter')
   await expect(action(page, 'Replace')).toBeDisabled()

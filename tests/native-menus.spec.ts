@@ -1,4 +1,4 @@
-import { test, expect, phone, openRuntime, action } from './ui-fixtures'
+import { test, expect, phone, openRuntime, action, samplePixels } from './ui-fixtures'
 import type { Locator, Page } from '@playwright/test'
 import type { ActionItem, View } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
@@ -153,8 +153,26 @@ test('HIG section titles blend on menu glass and leave disabled rows and contras
     document.documentElement.style.setProperty('--sl-glass-panel-fill', '#c8c8c8')
     return CSS.supports('mix-blend-mode', 'plus-darker')
   })
+  const mode = burn ? 'plus-darker' : 'multiply'
+  await expect(title).toHaveCSS('mix-blend-mode', mode)
+  // WebKitGTK can parse plus-darker without painting it. Compare the ink
+  // with an independent solid swatch on the same glass in that compositor.
+  const lightInk = await headingInk(title, 'light')
+  await title.evaluate((el, blend) => {
+    const swatch = document.createElement('div')
+    swatch.setAttribute('data-test-ink', '')
+    swatch.style.cssText = 'height:8px;width:8px;background:#bfbfbf;mix-blend-mode:' + blend
+    el.after(swatch)
+  }, mode)
+  const swatch = menu.locator('[data-test-ink]')
+  const [[reference]] = await samplePixels(swatch, [4, 4])
+  await swatch.evaluate(el => el.remove())
   // Linear Burn subtracts 64 from 200. Multiply scales 200 by 191/255.
-  expect(await headingInk(title, 'light')).toBeCloseTo(burn ? 136 : 150, -1)
+  const gtk = process.platform === 'linux' && browserName === 'webkit'
+  if (gtk && burn && reference === 191)
+    test.info().annotations.push({ type: 'WebKitGTK', description: 'plus-darker painted as normal' })
+  else expect(reference).toBeCloseTo(burn ? 136 : 150, -1)
+  expect(lightInk).toBeCloseTo(gtk ? reference : burn ? 136 : 150, -1)
   await page.evaluate(() => {
     const html = document.documentElement
     html.dataset.theme = 'dark'

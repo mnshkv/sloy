@@ -1,4 +1,4 @@
-import { expect, test, phone, duo, action, gesture, openRuntime } from './ui-fixtures'
+import { expect, test, phone, duo, action, gesture, openRuntime, topStripWidth } from './ui-fixtures'
 import type { Page } from '@playwright/test'
 import type { SidebarSplit, Split, Scene, UiEvent } from '@sloy/ui'
 
@@ -258,27 +258,34 @@ test('wide tabs follow only the visible sidebar, preserving the search and row i
     [197, 197, 200],
     [60, 60, 61],
   ])
-  expect(await strip.boundingBox()).toEqual({ x: 519.5, y: 32, width: 491, height: 44 })
-  const center = () =>
-    strip.evaluate(el => {
-      const { left, width } = el.getBoundingClientRect()
-      return left + width / 2
-    })
+  const expectedWidth = await topStripWidth(strip)
+  expect(await strip.boundingBox()).toMatchObject({ y: 32, width: expectedWidth, height: 44 })
+  // Splitting a fractional advance across two auto margins can leave a
+  // half layout unit on one side. Integral widths still center exactly.
+  const centeredAt = (target: number) =>
+    expect
+      .poll(async () => {
+        const { x, width } = (await strip.boundingBox())!
+        const error = Math.abs(x + width / 2 - target)
+        return error <= (Number.isInteger(width) ? 0 : 1 / 128)
+      })
+      .toBe(true)
+  await centeredAt(765)
   await tabs.evaluate(s => s.draw({ width: 400 }))
-  await expect.poll(center).toBe(805)
+  await centeredAt(805)
   await tabs.evaluate(s => s.draw({ plain: true }))
-  await expect.poll(center).toBe(605)
+  await centeredAt(605)
   await tabs.evaluate(s => s.draw({ width: 400, rtl: true }))
-  await expect.poll(center).toBe(405)
+  await centeredAt(405)
   await page.setViewportSize({ width: 720, height: 900 })
   await expect(sidebar).toHaveCSS('width', '360px')
-  await expect.poll(center).toBe(180)
+  await centeredAt(180)
   const bar = (await strip.boundingBox())!
   expect((await action(page, 'Add').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height)
   await page.setViewportSize(phone.viewport)
   await expect(strip).toHaveCount(0)
   await page.setViewportSize(size)
-  await expect.poll(center).toBe(405)
+  await centeredAt(405)
 })
 
 test.describe('Duo', () => {

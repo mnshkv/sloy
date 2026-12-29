@@ -170,7 +170,15 @@ test('a stacked sheet dims the previous panel once and keeps the whole backdrop 
   const [screen, panel] = await colors()
   await show(true)
   const [stackedScreen, stackedPanel] = await colors()
-  expect(screen).toEqual([194, 194, 198])
+  const parent = page.locator('dialog.sl-sheet').first()
+  expect(await parent.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(
+    'rgba(0, 0, 0, 0.2)',
+  )
+  // Compositing 20% black over #f2f2f7 produces (193.6, 193.6, 197.6).
+  // Linux software compositors can truncate all three channels together.
+  const reference = [194, 194, 198]
+  if (process.platform === 'linux') expect([reference, [193, 193, 197]]).toContainEqual(screen)
+  else expect(screen).toEqual(reference)
   expect(stackedScreen).toEqual(screen)
   for (const [i, channel] of stackedPanel.entries())
     expect(Math.abs(channel - panel[i] * 0.9)).toBeLessThanOrEqual(1)

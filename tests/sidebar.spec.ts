@@ -99,7 +99,11 @@ test('HIG Sidebar matches both window insets and all three row indentation level
     ['floating', 10],
   ] as const) {
     await host.evaluate((h, style) => h.draw({ toolbar: true, style }), style)
-    expect(await action(page, 'Edit').boundingBox()).toEqual({ x: 10, y: top, width: 60, height: 44 })
+    const edit = action(page, 'Edit')
+    const label = (await edit.locator('span').boundingBox())!
+    const width = Math.max(60, label.width + 2 * 14)
+    if (process.platform === 'darwin') expect(width).toBe(60)
+    expect(await edit.boundingBox()).toEqual({ x: 10, y: top, width, height: 44 })
     expect(await action(page, 'Add').boundingBox()).toEqual({ x: 210, y: top, width: 44, height: 44 })
     expect(await action(page, 'Sidebar').boundingBox()).toEqual({ x: 266, y: top, width: 44, height: 44 })
     expect(await page.locator('.sl-search-field').boundingBox()).toEqual({

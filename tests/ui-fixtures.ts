@@ -28,6 +28,17 @@ export const duo = {
 export const action = (where: Page | Locator, name: string) =>
   where.getByRole('button', { name, exact: true })
 
+// Two 54pt controls, two 4pt edges and five text tabs. Some system fonts
+// need more than the 75pt minimum once the 18pt side insets are included.
+export async function topStripWidth(strip: Locator) {
+  const labels = strip.locator('.sl-tab:not([data-sl-role]) .sl-tab-label')
+  await expect(labels).toHaveCount(5)
+  const widths = await labels.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width))
+  const width = widths.reduce((sum, w) => sum + Math.max(75, w + 36), 2 * 54 + 2 * 4)
+  if (process.platform === 'darwin') expect(width).toBe(491)
+  return width
+}
+
 export async function samplePixels(item: Locator, ...points: [number, number][]) {
   const frame = await item.screenshot({ scale: 'css' })
   return item.evaluate(
