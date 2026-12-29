@@ -505,7 +505,9 @@ export function menu(
   const body = h('div', { class: 'sl-menu', role: 'menu', 'aria-label': title })
   const owner = anchor instanceof HTMLElement ? anchor : anchor.owner
   const small = owner?.closest<HTMLElement>('[data-sl-control-size]')?.dataset.slControlSize === 'small'
-  if (small) body.dataset.slControlSize = 'small'
+  const edit = owner?.classList.contains('sl-edit-more')
+  if (edit) body.toggleAttribute('data-sl-edit', true)
+  if (small || edit) body.dataset.slControlSize = 'small'
   const content = menuContent(body, items, () => frame.close())
   if (panel && !body.childElementCount) body.hidden = true
   const frame = openPopup(

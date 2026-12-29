@@ -337,6 +337,29 @@ impl<M> MenuPanel<M> {
 }
 
 impl<M> View<M> {
+    /// A compact strip for editing the application's own selection.
+    /// Up to three leading commands remain visible. The disclosure offers
+    /// the full menu when space is limited, with the same IDs and shortcuts.
+    /// This does not intercept system text selection or clipboard events.
+    ///
+    /// ```
+    /// use sloy::prelude::*;
+    /// let actions = View::edit_menu("Edit selection", [
+    ///     ActionItem::new("move", "Move", 1),
+    ///     ActionItem::new("hide", "Hide", 2),
+    ///     ActionItem::new("remove", "Delete", 3).destructive(),
+    /// ]);
+    /// ```
+    pub fn edit_menu(
+        label: impl Into<String>,
+        items: impl IntoIterator<Item = ActionItem<M>>,
+    ) -> Self {
+        Self::EditMenu {
+            label: label.into(),
+            items: items.into_iter().map(ActionItem::menu_item).collect(),
+        }
+    }
+
     /// Pull down at the top of the content, or activate the accessible refresh
     /// button. Set refreshing while work is in flight to block duplicate requests.
     /// The content stays interactive, including during a refresh.
@@ -591,6 +614,10 @@ mod tests {
         assert_eq!(action["on"], 8);
         assert_eq!(action["id"], "new");
         assert_eq!(action["menuStyle"]["path"][1]["title"], "Date");
+        let edit = View::edit_menu("Selection", [item.clone().swipe(SwipeEdge::Leading)]);
+        let compact = to_value(edit.map(|n| n * 2)).unwrap();
+        assert_eq!(compact["kind"], "editMenu");
+        assert_eq!(compact["items"], wire["items"]);
         let row = View::text("Row").anchored_menu(
             "id",
             "Actions",

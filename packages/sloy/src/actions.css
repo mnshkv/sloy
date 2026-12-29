@@ -1,3 +1,81 @@
+.sl-edit-menu {
+  min-width: 0;
+  width: max-content;
+  max-width: 100%;
+  &[data-sl-condensed] {
+    width: 100%;
+  }
+}
+.sl-edit-strip {
+  display: flex;
+  width: max-content;
+  border-radius: var(--sl-surface-radius, 24px);
+  background: var(--sl-panel);
+  box-shadow: 0 3px 14px #0002;
+  color: var(--sl-text);
+  & > button {
+    position: relative;
+    flex: none;
+    min-height: max(44px, var(--sl-control-height, 44px));
+    font-size: 0.9375rem;
+    line-height: 1.125rem;
+    padding: 0 16px;
+    white-space: nowrap;
+    border-radius: inherit;
+    &:not(.sl-edit-more):first-child {
+      padding-inline-start: 20px;
+    }
+    &:not(.sl-edit-more):has(+ [hidden]:last-child) {
+      padding-inline-end: 20px;
+    }
+    & + button:not(.sl-edit-more) {
+      padding-inline-start: 17px;
+      &::before {
+        content: '';
+        position: absolute;
+        inset-inline-start: 0;
+        height: 1.125rem;
+        background: var(--sl-line);
+        width: 1px;
+      }
+    }
+    &[aria-pressed='true'] {
+      color: var(--sl-action, var(--sl-accent));
+      background: var(--sl-secondary);
+    }
+  }
+  & > .sl-edit-more {
+    padding: 0;
+    width: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    &::before,
+    &::after {
+      content: '';
+      grid-area: 1 / 1;
+    }
+    &::before {
+      width: 36px;
+      height: 36px;
+      background: var(--sl-vibrant-fill, var(--sl-secondary));
+      border-radius: 50%;
+    }
+    &::after {
+      width: 10px;
+      height: 10px;
+      border: solid currentColor;
+      border-width: 2px 2px 0 0;
+      transform: translateX(-2px) rotate(45deg);
+    }
+    &:dir(rtl)::after {
+      transform: translateX(2px) rotate(-135deg);
+    }
+  }
+  & > button:not([hidden]) ~ .sl-edit-more {
+    margin-inline-start: -4px;
+  }
+}
 .sl-action-button {
   display: inline-flex;
   justify-content: center;

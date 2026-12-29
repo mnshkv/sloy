@@ -96,13 +96,15 @@ export function menuButton<M>(
   send: (action: M) => void,
   scope: HTMLElement = el,
   icons?: IconAssets,
+  onClose?: () => void,
 ) {
   let label: string | undefined
   let items: readonly MenuAction<M>[] = []
   let open: Surface | undefined
   let panel: Panel | undefined
   const invoke = (item: MenuAction<M>) => {
-    if (item.disabled || el.disabled || !activeScope(el)) return
+    if (item.disabled || el.disabled || !activeScope(scope.classList.contains('sl-edit-menu') ? scope : el))
+      return
     closeSwipe()
     send(item.on)
   }
@@ -110,7 +112,7 @@ export function menuButton<M>(
     if (!event.metaKey && !event.ctrlKey) return
     if (
       scope !== el &&
-      (!(event.target instanceof Element) || event.target.closest('.sl-actions') !== scope)
+      (!(event.target instanceof Element) || event.target.closest('.sl-actions, .sl-edit-menu') !== scope)
     )
       return
     runShortcut(event, items, invoke)
@@ -161,6 +163,7 @@ export function menuButton<M>(
         extra?.dispose()
         el.setAttribute('aria-expanded', 'false')
         open = undefined
+        onClose?.()
       },
       extra?.el,
     )

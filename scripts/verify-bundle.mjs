@@ -118,6 +118,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/glass-optics.js',
     'packages/sloy/lib/rich-text.js',
     'packages/sloy/lib/menu-panel.js',
+    'packages/sloy/lib/edit-menu.js',
     'packages/sloy/lib/shortcuts.js',
     'templates/app/agent-api.mjs',
     'templates/app/agent-ui.mjs',

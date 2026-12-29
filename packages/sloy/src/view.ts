@@ -8,6 +8,7 @@ import { pageSearch, type Search } from './search.js'
 import { bindSectionIndex, type SectionIndex } from './section-index.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
 import { bindMenu, type MenuView } from './action-menu.js'
+import { bindEditMenu, type EditMenu } from './edit-menu.js'
 import { bindActionButton, bindActions, type ActionGroup, type ActionItem } from './actions.js'
 import { bindRefresh } from './refreshable.js'
 import { bindGrowingEditor, growingElement, type GrowingEditor } from './growing-editor.js'
@@ -132,6 +133,7 @@ type ExtendedView<M> =
   | RichText<M>
   | Picture
   | MenuView<M>
+  | EditMenu<M>
   | { kind: 'actionButton'; item: ActionItem<M> }
   | { kind: 'quickAction'; item: ActionItem<M> }
   | { kind: 'snackbar'; message: string; item: ActionItem<M> }
@@ -182,7 +184,7 @@ type ViewHost<M> = {
   images?: ImageAssets
   windowed?: WindowHost<M>
   jump?: (cells: HTMLElement, index: number) => void
-  indexes?: Map<HTMLElement, () => void>
+  cleanups?: Map<HTMLElement, () => void>
   /** The closest vertical Scroll in the current patch traversal. */
   scrollRoot?: HTMLElement
   options?: ViewOptions
@@ -210,6 +212,7 @@ type Mounted<M> = {
   value?: string
   search?: ReturnType<typeof pageSearch<M>>
   menu?: (view: MenuView<M>, disabled?: boolean) => void
+  editMenu?: ReturnType<typeof bindEditMenu<M>>
   actions?: ReturnType<typeof bindActions<M>>
   actionButton?: ReturnType<typeof bindActionButton<M>>
   colorPanel?: ReturnType<typeof bindColorPanel<M>>
@@ -310,6 +313,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return glassElement()
     case 'refreshable':
       return h('div', { class: 'sl-refreshable', role: 'group' })
+    case 'editMenu':
+      return h('div', { class: 'sl-edit-menu', role: 'group' })
     case 'quickAction':
       return h('button', { type: 'button', class: 'sl-quick-action sl-action-button' })
     case 'actionButton':
@@ -1138,6 +1143,13 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       patchChildren(group.content, node, [view.body], sink, host)
       break
     }
+    case 'editMenu':
+      if (!node.editMenu) {
+        node.editMenu = bindEditMenu(el, action => sink({ action }), host.options?.icons)
+        ;(host.cleanups ??= new Map()).set(el, node.editMenu.dispose)
+      }
+      node.editMenu.update(view, !!node.disabled)
+      break
     case 'quickAction':
     case 'actionButton':
     case 'snackbar': {
@@ -1174,7 +1186,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'indexedList': {
       if (!node.indexBar) {
         node.indexBar = bindSectionIndex(el, (cells, index) => host.jump?.(cells, index))
-        ;(host.indexes ??= new Map()).set(el, node.indexBar.dispose)
+        ;(host.cleanups ??= new Map()).set(el, node.indexBar.dispose)
       }
       const bar = node.indexBar
       bar.update(view, !!node.disabled)
@@ -1436,11 +1448,11 @@ export function createViewHost<M>(
       if (root.el.parentNode !== target) target.replaceChildren(root.el)
       extensions?.cancelReveals()
       host.editors?.prune(target)
-      if (host.indexes)
-        for (const [el, stop] of host.indexes)
+      if (host.cleanups)
+        for (const [el, stop] of host.cleanups)
           if (!target.contains(el)) {
             stop()
-            host.indexes.delete(el)
+            host.cleanups.delete(el)
           }
       // Measure only once the tree, including preceding siblings, is in place.
       if (lists)
@@ -1463,8 +1475,8 @@ export function createViewHost<M>(
     dispose() {
       host.editors?.prune()
       host.editors = undefined
-      if (host.indexes) for (const stop of host.indexes.values()) stop()
-      host.indexes = undefined
+      if (host.cleanups) for (const stop of host.cleanups.values()) stop()
+      host.cleanups = undefined
       if (lists) for (const list of lists.values()) list.dispose()
       lists = undefined
       if (root) extensions?.cancelReveals(root.el)

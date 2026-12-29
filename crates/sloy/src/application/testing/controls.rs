@@ -600,7 +600,12 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             #[cfg(feature = "extended-ui")]
             Transition { body, .. } | Glass { body, .. } => self.view(body),
             #[cfg(feature = "extended-ui")]
-            Menu { items, .. } => {
+            Menu { items, label } | EditMenu { items, label } => {
+                if matches!(view, EditMenu { .. }) && label.trim().is_empty() {
+                    self.error
+                        .get_or_insert_with(|| "An action group requires a label".into());
+                    return;
+                }
                 let outer = self.test_id.take();
                 let mut ids = HashSet::new();
                 for item in items {

@@ -3,6 +3,23 @@ use crate::ToolbarItem;
 use crate::view::RowTuple;
 use crate::{Page, Search, UiEvent, View};
 
+#[cfg(feature = "extended-ui")]
+impl<M> crate::MenuAction<M> {
+    fn map_with<N>(self, f: &mut impl FnMut(M) -> N) -> crate::MenuAction<N> {
+        crate::MenuAction {
+            menu_style: self.menu_style,
+            id: self.id,
+            shortcut: self.shortcut,
+            label: self.label,
+            on: f(self.on),
+            symbol: self.symbol,
+            selected: self.selected,
+            disabled: self.disabled,
+            destructive: self.destructive,
+        }
+    }
+}
+
 impl<M> Search<M> {
     fn map_with<N>(self, f: &mut impl FnMut(M) -> N) -> Search<N> {
         Search {
@@ -502,20 +519,12 @@ impl<M> View<M> {
             #[cfg(feature = "extended-ui")]
             Menu { label, items } => Menu {
                 label,
-                items: items
-                    .into_iter()
-                    .map(|item| crate::MenuAction {
-                        menu_style: item.menu_style,
-                        id: item.id,
-                        shortcut: item.shortcut,
-                        label: item.label,
-                        on: f(item.on),
-                        symbol: item.symbol,
-                        selected: item.selected,
-                        disabled: item.disabled,
-                        destructive: item.destructive,
-                    })
-                    .collect(),
+                items: items.into_iter().map(|item| item.map_with(f)).collect(),
+            },
+            #[cfg(feature = "extended-ui")]
+            EditMenu { label, items } => EditMenu {
+                label,
+                items: items.into_iter().map(|item| item.map_with(f)).collect(),
             },
             #[cfg(feature = "extended-ui")]
             ActionButton { item } => ActionButton {

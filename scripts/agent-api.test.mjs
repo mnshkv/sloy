@@ -202,6 +202,8 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Sidebar Row', 'SidebarRow::new'],
     ['Figma.Sidebar', 'Page::sidebar_style'],
     ['Figma.Quick Action', 'ActionItem::quick_action'],
+    ['Figma.Edit Menu', 'View::edit_menu'],
+    ['UIEditMenuInteraction', 'View::edit_menu'],
     ['Figma.Section Header', 'View::sidebar_section'],
     ['Figma.Index Bar', 'View::section_index'],
     ['Figma.Menu Items - Submenus', 'MenuStyle::submenu'],

@@ -636,6 +636,13 @@ const entries = {
   'MenuStyle::separator': menuStyle('.separator()', 'разделитель пунктов меню'),
   'MenuPanel::preview': anchoredMenu(preview, 'предпросмотр меню'),
   'MenuPanel::accessory': anchoredMenu(accessory, 'реакции|полоса действий'),
+  edit_menu: [
+    'View::edit_menu("Команды выделения", [' +
+      pin +
+      ', ActionItem::new("hide", "Скрыть", "hide".into())]).key("trip")',
+    'EditMenu|меню правки|команды выделения',
+    'Action',
+  ],
   'ActionItem::quick_action': [
     pin + '.symbol(Icon::Pin).quick_action().key("trip")',
     'QuickAction|быстрое действие|значок над подписью',
@@ -957,6 +964,7 @@ const interactions = {
   content_row: 'app.tap("Поездка")?;',
   content_button: 'app.tap("Поездка")?;',
   anchored_menu: tapPin,
+  edit_menu: tapPin,
   'MenuPanel::alignment': tapPin,
   'ActionItem::menu_style': tapPin,
   'MenuStyle::new': tapPin,
@@ -1118,6 +1126,7 @@ const apple = {
   sidebar_section: [null, 'Section Header'],
   swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
   menu: ['UIMenu', 'Menu'],
+  edit_menu: ['UIEditMenuInteraction', 'Edit Menu'],
   'ActionItem::menu_item': ['UIAction', 'Menu Items', 'Menu Items - iPad'],
   'ActionItem::quick_action': [null, 'Quick Action'],
   'MenuStyle::submenu': [null, 'Menu Items - Submenus', 'Menu Items - Submenus - iPad'],
