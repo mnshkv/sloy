@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { upgradeConfigurations } from './distribution.mjs'
 import { compareApi } from './check-api.mjs'
+import { compareAgent } from './check-agent-contract.mjs'
 // Only use a verified, unpacked previous SDK. Both generators run locally.
 if (process.argv.length < 3 || process.argv.length > 4)
   throw new Error('node scripts/check-upgrade.mjs <previous-sdk> [current-sdk]')
@@ -20,6 +21,12 @@ const { createApp, version } = await import(pathToFileURL(join(candidate, 'scrip
 const { upgradeProject } = await import(pathToFileURL(join(candidate, 'scripts/upgrade.mjs')).href)
 assert.equal(from, api.fromVersion)
 assert.equal(version, api.toVersion)
+// Alpha 7 is the first baseline for the complete SDK and project CLI contract.
+if (!/^0\.2\.0-alpha\.[1-6]$/.test(from)) {
+  const agent = compareAgent(previous, candidate)
+  assert.deepEqual(agent.errors, [], 'Incompatible CLI responses: ' + JSON.stringify(agent.errors))
+  console.log('verified', from, 'agent responses', agent.checked, 'including errors', agent.errorCases)
+}
 const tree = p =>
   new Map(
     readdirSync(p, { recursive: true, withFileTypes: true })

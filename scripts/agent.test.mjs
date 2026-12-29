@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { responseChanges } from './check-agent-contract.mjs'
 import { targets, templates, themes, version } from './new.mjs'
 
 const cli = resolve('scripts/sloy.mjs')
@@ -29,6 +30,51 @@ function run(cwd, args, error) {
   if (error) assert.equal(answer.error.code, error)
   return answer
 }
+
+test('agent contract admits additions and moved methods while retaining old commands and symbols', () => {
+  const context = {
+    version: '0.2.0-alpha.7',
+    templates: [{ template: 'app', model: 'Application', purpose: 'Приложение' }],
+    commands: { ui: ['node', 'agent.mjs', 'ui', '--json'] },
+    themes: ['hig', 'material3'],
+  }
+  const next = {
+    ...context,
+    version: '0.2.0-beta.1',
+    templates: [{ template: 'new' }, { ...context.templates[0], purpose: 'Другой текст' }],
+    commands: { ...context.commands, build: ['npm', 'run', 'build'] },
+    themes: ['material3', 'hig', 'custom'],
+  }
+  assert.deepEqual(responseChanges(context, next), [])
+  next.templates[1].model = 'UiApp'
+  next.commands.ui = next.commands.ui.slice(0, -1)
+  next.themes.shift()
+  assert.deepEqual(
+    responseChanges(context, next).map(x => x.path),
+    ['templates[app].model', 'commands.ui', 'themes'],
+  )
+  const button = { symbol: 'View::button', line: 1, file: 'view.rs', signature: 'pub fn button()' }
+  const result = { items: [button], total: 1 }
+  const moved = { items: [{ ...button, file: 'button.rs', line: 3 }], total: 4 }
+  assert.deepEqual(responseChanges(result, moved), [])
+  moved.items[0].symbol = 'View::label'
+  assert.equal(responseChanges(result, moved)[0].path, 'items[View::button]')
+})
+
+test('agent contract identifies changed fields, bad counts and machine-readable errors', () => {
+  const query = { scope: 'sdk', profile: 'page', total: 1, items: [{ symbol: 'View::row', line: 6 }] }
+  const next = { profile: 'stack', total: 0, items: [{ symbol: 'View::row', line: '6' }] }
+  assert.deepEqual(
+    responseChanges(query, next).map(x => x.path),
+    ['scope', 'profile', 'total', 'items[View::row].line'],
+  )
+  const failure = { schemaVersion: 1, ok: false, error: { code: 'INVALID_ARGUMENTS', message: 'Ошибка' } }
+  const changed = { schemaVersion: 2, ok: true, error: { code: 'NOT_SLOY_PROJECT', message: 'Описание' } }
+  assert.deepEqual(
+    responseChanges(failure, changed).map(x => x.path),
+    ['schemaVersion', 'ok', 'error.code'],
+  )
+})
 
 test('SDK discovery and CLI dry runs work without installing a project', t => {
   const dir = folder(t)

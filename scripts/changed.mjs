@@ -20,6 +20,7 @@ export function changedFiles(base, cwd = process.cwd()) {
 const related = new Map([
   ['playwright.config.ts', 'scripts/ci.test.mjs'],
   ['scripts/check-api.mjs', 'scripts/agent-api.test.mjs'],
+  ['scripts/check-agent-contract.mjs', 'scripts/agent.test.mjs'],
   ['scripts/api-types.mjs', 'scripts/agent-api.test.mjs'],
   ['scripts/check-links.mjs', 'scripts/changed.test.mjs'],
   ['scripts/distribution.mjs', 'scripts/changed.test.mjs'],

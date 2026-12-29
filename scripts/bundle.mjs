@@ -135,6 +135,7 @@ function copySource() {
       'capture-upgrade',
       'api-types',
       'check-api',
+      'check-agent-contract',
       'check-links',
       'check-upgrade',
       'check-offline',

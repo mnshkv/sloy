@@ -207,6 +207,7 @@ function checkSource(dir) {
     'playwright.config.ts',
     'scripts/bundle.mjs',
     'scripts/check-api.mjs',
+    'scripts/check-agent-contract.mjs',
     'scripts/api-types.mjs',
     'scripts/check-links.mjs',
     'scripts/check-upgrade.mjs',
