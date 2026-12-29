@@ -375,3 +375,227 @@ test('a lens follows the animated field, static palette, dark theme, resize and 
   await expect(lens.locator('canvas')).toHaveCount(0)
   await model.evaluate(m => m.dispose())
 })
+test('letterboxing and cross-origin images fall back without a second request, local cover can recover', async ({
+  page,
+}) => {
+  await requireWebGL(page)
+  const stripe =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="160"><rect width="40" height="160" fill="#328adc"/></svg>'
+  let requests = 0
+  const remote = 'https://pictures.invalid/sloy-glass.svg'
+  await page.route(remote, route => {
+    requests++
+    return route.fulfill({ contentType: 'image/svg+xml', body: stripe })
+  })
+  const model = await page.evaluateHandle(
+    async ({ stripe, remote }) => {
+      const entry = './index.js',
+        file = './shaders.js'
+      const ui: UI = await import(entry)
+      const shaders: Shaders = await import(file)
+      const view = ui.createView<string>(document.querySelector('main')!, () => {})
+      const url = URL.createObjectURL(new Blob([stripe], { type: 'image/svg+xml' }))
+      const update = (mode: 'contain' | 'cover' | 'remote') => {
+        view.update({
+          kind: 'styled',
+          style: { layout: { width: 'fill' } },
+          body: {
+            kind: 'overlay',
+            anchor: 'center',
+            body: {
+              kind: 'image',
+              source: mode === 'remote' ? remote : url,
+              fit: mode === 'contain' ? 'contain' : 'cover',
+              height: 160,
+              alt: 'Снимок',
+            },
+            layer: {
+              kind: 'glass',
+              material: { clear: true },
+              body: { kind: 'button', text: 'Фотография', on: 'photo' },
+            },
+          },
+        })
+      }
+      const host = shaders.enableShaders({ mesh: false })
+      update('cover')
+      return {
+        update,
+        dispose: () => {
+          host.dispose()
+          URL.revokeObjectURL(url)
+        },
+      }
+    },
+    { stripe, remote },
+  )
+  const lens = page.locator('sloy-glass')
+  await expect(lens).toHaveAttribute('data-sampled', '')
+  await model.evaluate(m => m.update('contain'))
+  await expect(lens).not.toHaveAttribute('data-sampled', '')
+  await expect(lens.locator('canvas')).toBeVisible()
+  await model.evaluate(m => m.update('cover'))
+  await expect(lens).toHaveAttribute('data-sampled', '')
+  await model.evaluate(m => m.update('remote'))
+  await expect(page.locator('.sl-image[data-loaded] img')).toHaveAttribute('src', remote)
+  await expect(lens).not.toHaveAttribute('data-sampled', '')
+  await expect(lens).toHaveAttribute('data-ready', '')
+  expect(requests).toBe(1)
+  await model.evaluate(m => m.update('cover'))
+  await expect(lens).toHaveAttribute('data-sampled', '')
+  await model.evaluate(m => m.dispose())
+})
+
+test('contrast suppresses the lens and its highlights while preserving the focused action', async ({
+  page,
+}) => {
+  await requireWebGL(page)
+  const host = await page.evaluateHandle(async () => {
+    const entry = './index.js',
+      file = './shaders.js'
+    const ui: UI = await import(entry)
+    const shaders: Shaders = await import(file)
+    const view = ui.createView<string>(document.querySelector('main')!, () => {})
+    view.update({
+      kind: 'glass',
+      material: { interactive: true, clear: true, radius: 999 },
+      body: { kind: 'button', text: 'Сохранить', on: 'save' },
+    })
+    return shaders.enableLiquidGlass()
+  })
+  const button = page.getByRole('button', { name: 'Сохранить' })
+  const lens = page.locator('sloy-glass')
+  await expect(lens.locator('canvas')).toBeVisible()
+  await button.focus()
+  await page.emulateMedia({ contrast: 'more' })
+  await expect(lens.locator('canvas')).toHaveCount(0)
+  await expect(lens).toHaveCSS('backdrop-filter', 'none')
+  const [background, mark] = await lens.evaluate(el => [
+    getComputedStyle(el).backgroundColor,
+    getComputedStyle(el, '::before').display,
+  ])
+  expect(background).toMatch(/^rgb\(/)
+  expect(mark).toBe('none')
+  await expect(button).toBeFocused()
+  await page.emulateMedia({ contrast: 'no-preference' })
+  await expect(lens.locator('canvas')).toBeVisible()
+  await expect(button).toBeFocused()
+  await host.evaluate(h => h.dispose())
+})
+
+for (const direction of ['ltr', 'rtl'] as const) {
+  test(
+    'selection glass moves behind live tabs and keeps measured insets in ' + direction,
+    async ({ page }) => {
+      const model = await page.evaluateHandle(async direction => {
+        const entry = './index.js',
+          file = './shaders.js'
+        const ui: UI = await import(entry)
+        const shaders: Shaders = await import(file)
+        document.documentElement.dir = direction
+        const root = document.querySelector('main')!
+        let selected = '1',
+          visible = true,
+          count = 3
+        const actions: string[] = []
+        const scene = ui.createScene<string>(root, event => {
+          if ('action' in event) {
+            selected = event.action
+            actions.push(selected)
+            render()
+          }
+        })
+        function render() {
+          scene.update({
+            kind: 'tabs',
+            selected,
+            items: Array.from({ length: count }, (_, index) => ({
+              id: String(index + 1),
+              label: 'Раздел ' + (index + 1),
+              on: String(index + 1),
+              symbol: { icon: 'home' as const },
+            })),
+            bottomBar: {
+              buttonSize: 64,
+              iconSize: 24,
+              gap: 12,
+              padding: 12,
+              labels: true,
+              selectionGlass: visible ? { interactive: true, tint: 'accent', radius: 30 } : undefined,
+            },
+            content: {
+              kind: 'page',
+              title: 'Раздел ' + selected,
+              body: { kind: 'text', text: 'Панель ' + selected },
+            },
+          })
+        }
+        render()
+        const marker = root.querySelector('.sl-tab-selection')
+        const host = shaders.enableLiquidGlass()
+        const aligned = () => {
+          const button = root.querySelector('[role=tab][aria-selected=true]')!
+          const box = button.getBoundingClientRect(),
+            glass = marker!.getBoundingClientRect()
+          return (
+            marker === root.querySelector('.sl-tab-selection') &&
+            Math.abs(box.x - glass.x) <= 1 &&
+            Math.abs(box.y - glass.y) <= 1 &&
+            Math.abs(box.width - glass.width) <= 1 &&
+            Math.abs(box.height - glass.height) <= 1
+          )
+        }
+        return {
+          aligned,
+          actions: () => actions,
+          toggle: () => {
+            visible = !visible
+            render()
+          },
+          expand: () => {
+            count = 9
+            render()
+          },
+          dispose: () => {
+            scene.dispose()
+            host.dispose()
+          },
+        }
+      }, direction)
+      const marker = page.locator('.sl-tab-selection')
+      const current = page.getByRole('tab', { selected: true })
+      const bar = page.getByRole('tablist')
+      await expect(marker).toHaveAttribute('aria-hidden', 'true')
+      await expect(marker).toHaveCSS('pointer-events', 'none')
+      await expect(page.getByRole('tab')).toHaveCount(3)
+      await expect.poll(() => model.evaluate(m => m.aligned())).toBe(true)
+      const height = await bar.evaluate(el => el.getBoundingClientRect().height)
+      await current.press(direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight')
+      await expect(current).toHaveAccessibleName('Раздел 2')
+      await expect(current).toBeFocused()
+      await expect(marker).toHaveCSS('transition-property', 'translate')
+      await expect.poll(() => model.evaluate(m => m.aligned())).toBe(true)
+      await page.getByRole('tab', { name: 'Раздел 3' }).tap()
+      await expect.poll(() => model.evaluate(m => m.aligned())).toBe(true)
+      expect(await model.evaluate(m => m.actions())).toEqual(['2', '3'])
+      expect(await bar.evaluate(el => el.getBoundingClientRect().height)).toBe(height)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 320, height: 510 })
+      await model.evaluate(m => m.expand())
+      await current.press('End')
+      await expect(current).toHaveAccessibleName('Раздел 9')
+      await expect(marker).toHaveCSS('transition-duration', '0s')
+      await expect.poll(() => model.evaluate(m => m.aligned())).toBe(true)
+      await expect(current).toBeInViewport()
+      await expect(marker).toBeInViewport()
+      await expect(page.locator('sloy-glass canvas')).toHaveCount(0)
+      await page.setViewportSize({ width: 690, height: 380 })
+      await expect.poll(() => model.evaluate(m => m.aligned())).toBe(true)
+      await model.evaluate(m => m.toggle())
+      await expect(marker).toHaveCount(0)
+      await expect(current).toBeFocused()
+      await expect(page.getByRole('tab')).toHaveCount(9)
+      await model.evaluate(m => m.dispose())
+    },
+  )
+}

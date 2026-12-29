@@ -49,22 +49,41 @@ function track(item: Surface, request: () => void) {
   }
   if (item.events) return
   item.events = new AbortController()
-  const control = item.el.parentElement!
+  const wrapper = item.el.parentElement!
+  // A tab selector is deliberately behind the controls. Track their common
+  // bar without redirecting pointer events or installing a second gesture.
+  const bar = wrapper.parentElement?.matches('[role="tablist"]') ? wrapper.parentElement : null
+  const control = bar ?? wrapper
   const options = { passive: true, signal: item.events.signal }
-  let bounds: DOMRect
+  let bounds: DOMRect | undefined
+  let measured: Element | undefined
   const point = (event: PointerEvent) => {
     if (!item.lens || !event.isPrimary) return
     const type = event.type
+    const selected =
+      bar && event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[role="tab"][aria-selected="true"]')
+        : null
     const exit =
+      (bar && !selected) ||
       type === 'pointerleave' ||
       type === 'pointercancel' ||
       (type === 'pointerup' && event.pointerType !== 'mouse')
     item.hover = exit ? 0 : 1
-    if (type === 'pointerdown') item.press = 1
+    if (!exit && type === 'pointerdown') {
+      item.press = 1
+      // A short touch may be released before the next animation frame.
+      item.lens.contact[2] = Math.max(0.7, item.lens.contact[2])
+      item.lens.contact[3] = Math.max(0.5, item.lens.contact[3])
+    }
     if (exit || type === 'pointerup') item.press = 0
-    if (!exit) {
-      if (!bounds || type === 'pointerenter' || type === 'pointerdown')
-        bounds = item.el.getBoundingClientRect()
+    if (exit) bounds = undefined
+    else {
+      const target = selected ?? item.el
+      if (!bounds || measured !== target || type === 'pointerenter' || type === 'pointerdown') {
+        measured = target
+        bounds = target.getBoundingClientRect()
+      }
       item.lens.contact[0] = (event.clientX - bounds.left) / Math.max(bounds.width, 1)
       item.lens.contact[1] = (event.clientY - bounds.top) / Math.max(bounds.height, 1)
     }

@@ -138,6 +138,10 @@ const entries = {
   'TabBar::padding': tabBar('padding(12)', 'поля панели вкладок'),
   'TabBar::labels': tabBar('labels(true)', 'подписи вкладок'),
   'TabBar::blur': tabBar('blur(true)', 'размытие панели вкладок'),
+  'TabBar::selection_glass': tabBar(
+    'selection_glass(Glass::regular().capsule().tint(ColorRole::Accent))',
+    'стеклянный индикатор|выделение вкладки',
+  ),
   'TabBar::colors': tabBar(
     'colors(ColorRole::Panel, ColorRole::Accent, ColorRole::Muted)',
     'цвета вкладок',

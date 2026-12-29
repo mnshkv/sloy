@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const glassSymbol = /^(?:Glass(?:$|::)|View::(?:glass_effect|mesh_gradient)$)/
+const glassSymbol = /^(?:Glass(?:$|::)|TabBar::selection_glass$|View::(?:glass_effect|mesh_gradient)$)/
 const conversationSymbol =
   /^(?:(?:ListAnchor|GrowingEditor|TextReplacement|PastedFile|TextRun|ControlLabel|MenuPanel|TabBar)(?:$|::|\.)|ListRange::anchored$|View::(?:anchored_list|rich_text|push_to_end|list_style|content_row|content_button|anchored_menu)$|Page::(?:bottom_bar|inline_title)$|Tabs::bottom_bar$|Tab::indicator$|Symbol::asset$)/
 
@@ -274,7 +274,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
               result.example = 'docs/selection.md'
             if (glassSymbol.test(symbol) && context.files?.['docs/glass.md'])
               result.example = 'docs/glass.md'
-            if (conversationSymbol.test(symbol) && context.files?.['docs/conversation.md'])
+            else if (conversationSymbol.test(symbol) && context.files?.['docs/conversation.md'])
               result.example = 'docs/conversation.md'
             if (
               /^(?:ActionItem::|Shortcut::|View::(?:context_menu|swipe_actions|snackbar)$)/.test(symbol) &&

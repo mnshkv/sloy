@@ -3,6 +3,7 @@ import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { Stack, Page, Split } from './scene.js'
 import type { SceneTraits } from './viewport.js'
 import { colorVariables, type ColorRole } from './roles.js'
+import { glassElement, patchGlass, type Glass } from './glass.js'
 import type { UiEvent } from './view.js'
 import type { BackTarget } from './back.js'
 
@@ -21,6 +22,7 @@ export type TabBar = {
   padding?: number
   labels?: boolean
   blur?: boolean
+  selectionGlass?: Glass
   background?: ColorRole
   selected?: ColorRole
   inactive?: ColorRole
@@ -143,10 +145,26 @@ export function tabHost<M>(
   let traits: SceneTraits
   let custom: string | undefined
   let vertical = false
+  let indicator: HTMLElement | undefined
+  // Offset coordinates stay relative to the scrollable bar in both writing
+  // directions. Animate selection only. A resize should snap to the new layout.
+  function placeIndicator(travel = false) {
+    const button = current?.button
+    if (!indicator || !button?.offsetWidth) return
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = button
+    const position = offsetLeft + 'px ' + offsetTop + 'px'
+    if (indicator.style.translate !== position) {
+      indicator.toggleAttribute('data-travel', travel && !!indicator.style.translate)
+      indicator.style.translate = position
+    }
+    if (indicator.style.width !== offsetWidth + 'px') indicator.style.width = offsetWidth + 'px'
+    if (indicator.style.height !== offsetHeight + 'px') indicator.style.height = offsetHeight + 'px'
+  }
   const measure = () => {
     const inset = !vertical && !traits.keyboard && bar.offsetHeight ? root.offsetHeight - bar.offsetTop : 0
     if (root.style.getPropertyValue('--sl-tab-inset') !== inset + 'px')
       root.style.setProperty('--sl-tab-inset', inset + 'px')
+    placeIndicator()
   }
   const observer = new ResizeObserver(measure)
   observer.observe(bar, { box: 'border-box' })
@@ -195,16 +213,30 @@ export function tabHost<M>(
       if (ids.size !== items.length || ids.has('') || !ids.has(selected))
         throw new Error('Tabs need unique nonempty IDs and an existing selection')
       const style = bottomBar && JSON.stringify(bottomBar)
-      if (style !== custom) {
+      let geometryChanged = style !== custom
+      if (geometryChanged) {
         custom = style
         root.toggleAttribute('data-sl-custom-tabs', !!bottomBar)
         if (bottomBar) tabStyle(bar, bottomBar)
+        if (bottomBar?.selectionGlass) {
+          if (!indicator) {
+            indicator = glassElement()
+            indicator.classList.add('sl-tab-selection')
+            indicator.setAttribute('aria-hidden', 'true')
+            bar.append(indicator)
+          }
+          patchGlass(indicator, bottomBar.selectionGlass)
+        } else {
+          indicator?.remove()
+          indicator = undefined
+        }
         // Changing the dock can change the effective column width.
         layout({ ...traits })
       }
       const name = label ?? 'Разделы'
       if (bar.getAttribute('aria-label') !== name) bar.setAttribute('aria-label', name)
       if (root.dataset.tabs !== String(items.length)) {
+        geometryChanged = true
         root.dataset.tabs = String(items.length)
         root.style.setProperty('--sl-tab-count', String(items.length))
       }
@@ -223,14 +255,19 @@ export function tabHost<M>(
           bar.dataset.choice = String(i)
           bar.style.setProperty('--sl-selected-tab', String(i))
         }
-        if (bar.children[i] !== entry.button) bar.insertBefore(entry.button, bar.children[i] ?? null)
+        if (bar.children[i] !== entry.button) {
+          geometryChanged = true
+          bar.insertBefore(entry.button, bar.children[i] ?? null)
+        }
       }
       const target = entries.get(selected)!
       if (target !== current) {
+        const travel = !!current
         current?.hide()
         current = target
+        placeIndicator(travel)
         target.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      }
+      } else if (geometryChanged) placeIndicator()
       current.show(traits).update(
         content.kind !== 'page'
           ? content
