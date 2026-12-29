@@ -1,9 +1,14 @@
 import { h } from './dom.js'
 import { colorVariables, type ColorRole } from './roles.js'
+import type { ControlSize } from './style.js'
 
 /** Optical styling only. The content remains ordinary, accessible HTML. */
 export interface Glass {
   clear?: boolean
+  /** Optical profile, independent of the size of the hit target. */
+  size?: ControlSize
+  /** Inactive surfaces retain their content without requesting a shader. */
+  active?: boolean
   /** Accent-backed regular glass, with the highlight above the tint. */
   prominent?: boolean
   tint?: ColorRole
@@ -28,6 +33,12 @@ export function patchGlass(el: HTMLElement, material?: Glass) {
     else delete el.dataset.glass
   }
   if (lens.hidden === !!material) lens.hidden = !material
+  const size = material?.size
+  if (el.dataset.glassSize !== size) {
+    if (size) el.dataset.glassSize = size
+    else delete el.dataset.glassSize
+  }
+  el.toggleAttribute('data-glass-inactive', material?.active === false)
   const variable = (name: string, value: string) => {
     if (el.style.getPropertyValue(name) === value) return
     if (value) el.style.setProperty(name, value)
@@ -39,7 +50,7 @@ export function patchGlass(el: HTMLElement, material?: Glass) {
       : material?.prominent
         ? 'accent'
         : undefined
-  if (material?.prominent) {
+  if (material?.prominent && material.active !== false) {
     if (el.dataset.prominent !== tint) el.dataset.prominent = tint
   } else if (el.hasAttribute('data-prominent')) delete el.dataset.prominent
   variable('--sl-glass-tint', tint ? 'var(' + colorVariables[tint] + ')' : '')
@@ -51,6 +62,6 @@ export function patchGlass(el: HTMLElement, material?: Glass) {
   const amount = material?.refraction
   const strength = amount !== undefined && Number.isFinite(amount) ? Math.min(100, Math.max(0, amount)) : 70
   if (lens.dataset.refraction !== String(strength)) lens.dataset.refraction = String(strength)
-  lens.toggleAttribute('data-interactive', !!material?.interactive)
+  lens.toggleAttribute('data-interactive', !!material?.interactive && material.active !== false)
   return el.lastElementChild as HTMLElement
 }

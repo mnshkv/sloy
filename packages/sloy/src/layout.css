@@ -129,6 +129,9 @@
   width: fit-content;
   max-width: 100%;
 }
+.sl-overlay[data-sl-fill-base] {
+  width: 100%;
+}
 .sl-overlay > :nth-child(2) {
   position: absolute;
   z-index: 1;

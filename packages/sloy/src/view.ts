@@ -840,10 +840,20 @@ function patch<M>(
       patchInsets(el, view.insets)
       patchChildren(el, node, [view.body], sink, host)
       break
-    case 'overlay':
+    case 'overlay': {
       patchAnchor(el, view.anchor)
       patchChildren(el, node, view.layer ? [view.body, view.layer] : [view.body], sink, host)
+      // A full-width image has only the intrinsic width of its alt text.
+      // A mesh has none. Carry the base's fill request through fit-content,
+      // including when the model removes or replaces the floating layer.
+      const first = node.children![0]
+      const width = first.el.style.width
+      el.toggleAttribute(
+        'data-sl-fill-base',
+        width === '100%' || (!width && (first.kind === 'image' || first.kind === 'meshGradient')),
+      )
       break
+    }
     case 'lazyList': {
       if (!host.windowed) throw new TypeError('Lazy lists require createView or a scene')
       node.value = view.scrollAnchor?.id

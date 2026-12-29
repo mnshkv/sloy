@@ -1,6 +1,6 @@
 //! Optical material behind live content. All sampling and animation belong
 //! to the optional host. Changing the material never changes the child's key.
-use crate::{ColorRole, View};
+use crate::{ColorRole, ControlSize, View};
 use serde::Serialize;
 
 /// A translucent surface with optional refraction and a pressure highlight.
@@ -12,6 +12,10 @@ pub struct Glass {
     clear: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     prominent: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<ControlSize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tint: Option<ColorRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -33,6 +37,8 @@ impl Glass {
         Self {
             clear: false,
             prominent: false,
+            size: None,
+            active: None,
             tint: None,
             radius: None,
             refraction: 70,
@@ -55,6 +61,19 @@ impl Glass {
             prominent: true,
             ..Self::regular()
         }
+    }
+    /// Choose a regular material independently of the content's hit target.
+    /// Small is the control material. Medium and Large share the panel
+    /// optics in iOS 27. Clear has its own optics at every size.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
+    }
+    /// Suspend the optics and keep a neutral backing. This is a material
+    /// state, independent of whether a button accepts input.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = (!active).then_some(false);
+        self
     }
     /// Use a role from the active theme, including any local overrides.
     pub fn tint(mut self, role: ColorRole) -> Self {
@@ -107,6 +126,24 @@ mod tests {
     use super::*;
     use crate::GrowingEditor;
     use serde_json::json;
+
+    #[test]
+    fn a_dormant_material_keeps_the_control_and_can_resume_its_own_tint() {
+        let film = Glass::prominent().size(ControlSize::Small).active(false);
+        assert_eq!(
+            serde_json::to_value(film).unwrap(),
+            json!({
+                "size":"small", "prominent":true, "active":false, "refraction":70
+            })
+        );
+        assert_eq!(
+            film.active(true),
+            Glass::prominent().size(ControlSize::Small)
+        );
+        let wire = serde_json::to_value(View::button("OK", 1).glass_effect(film)).unwrap();
+        assert_eq!(wire["body"]["on"], 1);
+        assert!(wire["body"].get("disabled").is_none());
+    }
 
     #[test]
     fn glass_keeps_action_mapping_keys_and_child_bindings() {

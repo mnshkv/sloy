@@ -727,3 +727,151 @@ test('glass uses the kit faces, independent touch targets and theme roles in eit
   await icon.tap()
   expect(await model.evaluate(m => m.events())).toEqual([{ action: 'Large' }, { action: 'done' }])
 })
+
+test('the optical profile is independent of hit testing, disabled state and shader admission', async ({
+  page,
+}) => {
+  await requireWebGL(page)
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const shaders = './shaders.js'
+    const { enableLiquidGlass }: Shaders = await import(shaders)
+    const events: UiEvent<string>[] = []
+    const host = ui.createView<string>(document.querySelector('main')!, e => events.push(e))
+    const surface = (material: Glass, id: string): View<string> => ({
+      kind: 'styled',
+      style: { layout: { width: 48, height: 48 } },
+      body: { kind: 'glass', material, body: { kind: 'text', text: id } },
+    })
+    function render(first: Glass) {
+      host.update({
+        kind: 'column',
+        children: [
+          surface(first, '1'),
+          surface({ size: 'large' }, '2'),
+          {
+            kind: 'glass',
+            material: { prominent: true, active: false },
+            body: { kind: 'button', text: 'Open', on: 'open' },
+          },
+        ],
+      })
+    }
+    render({ size: 'small', active: false })
+    const fx = enableLiquidGlass({ maxSurfaces: 1 })
+    return {
+      render,
+      events,
+      dispose: () => {
+        fx.dispose()
+        host.dispose()
+      },
+    }
+  }, './index.js')
+  const lenses = page.locator('sloy-glass')
+  const first = lenses.nth(0),
+    second = lenses.nth(1)
+  await expect(first).toHaveCSS('background-color', 'rgba(116, 116, 128, 0.08)')
+  await expect(first).toHaveCSS('border-radius', '100px')
+  await expect(first.locator('canvas')).toHaveCount(0)
+  await expect(second.locator('canvas')).toBeVisible()
+  const button = page.getByRole('button', { name: 'Open' })
+  await button.tap()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'open' }])
+  const state = () =>
+    first.evaluate(el => {
+      const css = getComputedStyle(el)
+      return [
+        css.getPropertyValue('--sl-lens-blur').trim(),
+        css.getPropertyValue('--sl-lens-light').trim(),
+        css.borderTopLeftRadius,
+      ]
+    })
+  await model.evaluate(m => m.render({ size: 'small', interactive: true }))
+  await expect(first.locator('canvas')).toBeVisible()
+  await expect(second.locator('canvas')).toHaveCount(0)
+  await expect(first).toHaveAttribute('data-interactive', '')
+  expect(await state()).toEqual(['6px', '0.25', '1000px'])
+  const image = await first.locator('canvas').elementHandle()
+  for (const size of ['medium', 'large'] as const) {
+    await model.evaluate((m, size) => m.render({ size }), size)
+    expect(await state()).toEqual(['16px', '0.25', '34px'])
+    expect(await image!.evaluate(el => el.isConnected)).toBe(true)
+  }
+  await model.evaluate(m => m.render({ clear: true }))
+  expect(await state()).toEqual(['6px', '0.4', '23px'])
+  await model.evaluate(m => m.render({ active: false, prominent: true, interactive: true }))
+  await expect(first).not.toHaveAttribute('data-interactive', '')
+  await expect(first.locator('canvas')).toHaveCount(0)
+  await expect(second.locator('canvas')).toBeVisible()
+  await model.evaluate(m => m.dispose())
+})
+
+test('an overlay follows the natural width of media, never the alt label or an empty mesh', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '320px'
+    const host = ui.createView<string>(root, () => {})
+    const image: View<string> = {
+      kind: 'image',
+      height: 196,
+      source:
+        'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22900%22%20height=%22520%22/%3E',
+      fit: 'cover',
+      alt: 'Coast',
+    }
+    const mesh: View<string> = {
+      kind: 'meshGradient',
+      height: 154,
+      animated: false,
+      colors: [0x291a63, 0x0088ff, 0xf45a97, 0xffc07a],
+    }
+    function measure(body: View<string>, overlay = true) {
+      host.update({
+        kind: 'overlay',
+        anchor: 'center',
+        body,
+        layer: overlay
+          ? {
+              kind: 'styled',
+              style: { layout: { width: 160, height: 160 } },
+              body: { kind: 'glass', material: {}, body: { kind: 'text', text: '' } },
+            }
+          : undefined,
+      })
+      const container = root.firstElementChild!,
+        base = container.firstElementChild!
+      return [
+        container.clientWidth,
+        base.clientWidth,
+        container.querySelector('sloy-glass')?.clientWidth ?? 0,
+      ]
+    }
+    return [
+      measure(image),
+      measure({ ...image, alt: '' }),
+      measure(mesh, false),
+      measure(mesh),
+      measure({ kind: 'styled', style: { layout: { width: 128 } }, body: image }),
+      measure({ kind: 'iconButton', label: 'Photo', symbol: { icon: 'photo' }, on: 'open' }, false),
+      measure({
+        kind: 'styled',
+        style: { layout: { width: 184 } },
+        body: { kind: 'button', text: 'Open', on: 'open' },
+      }),
+    ]
+  }, './index.js')
+  expect(result.slice(0, 5)).toEqual([
+    [320, 320, 160],
+    [320, 320, 160],
+    [320, 320, 0],
+    [320, 320, 160],
+    [128, 128, 128],
+  ])
+  expect(result[5][0]).toBeLessThan(100)
+  expect(result[5][0]).toBe(result[5][1])
+  expect(result[6]).toEqual([184, 184, 160])
+})

@@ -183,7 +183,12 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
     for (const item of surfaces.values()) {
       const { el } = item
       if (chosen.size === limit) break
-      if (!item.visible || el.closest('[hidden],[inert]') || (modal && !el.closest('dialog[open]')))
+      if (
+        !item.visible ||
+        el.closest('[hidden],[inert]') ||
+        el.parentElement?.hasAttribute('data-glass-inactive') ||
+        (modal && !el.closest('dialog[open]'))
+      )
         continue
       const rect = el.getBoundingClientRect()
       if (rect.width < 1 || rect.height < 1) continue
@@ -342,6 +347,8 @@ export function enableLiquidGlass(options: GlassOptions = {}): { dispose(): void
             'inert',
             'open',
             'data-glass',
+            'data-glass-size',
+            'data-glass-inactive',
             'data-prominent',
             'data-refraction',
             'data-interactive',

@@ -46,6 +46,12 @@
   :where(:scope, :scope *).sl-glass[data-glass='clear'] {
     --sl-glass-radius: 23px;
   }
+  :where(:scope, :scope *).sl-glass[data-glass='regular'][data-glass-size='small'] {
+    --sl-glass-radius: 1000px;
+    &[data-glass-inactive] {
+      --sl-glass-radius: 100px;
+    }
+  }
   :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
     --sl-glass-radius: 1000px;
     --sl-glass-label: 1.0625rem;
