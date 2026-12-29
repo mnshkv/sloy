@@ -2,11 +2,11 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**[Sloy 0.2 · Alpha 6](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.6)** позволяет связать одну [команду Rust](docs/COMPONENTS.md#действия-и-жесты) с контекстным меню, свайпом, сочетанием клавиш и адаптивной панелью. В полном профиле есть примеры с [отменой удаления](templates/app/actions.md), [групповым выбором](templates/app/selection.md) и [обновлением списка](templates/app/refresh.md).
+**[Sloy 0.2 · Alpha 7](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.7)** добавляет [адаптивную навигацию](docs/COMPONENTS.md), [эффекты стекла](templates/app/glass.md) и [шаблон переписки](templates/conversation/src/screens.rs). Агент может найти компонент по [имени из Figma Assets](docs/THEMING.md#от-макета-к-компоненту) и получить пример для выбранного профиля Rust.
 
-[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.6/docs/releases/v0.2.0-alpha.6.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.7/docs/releases/v0.2.0-alpha.7.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
 
-В исходной версии Sloy для проектов на Alpha 3–6 есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-36). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+Для проектов на Alpha 3–6 в SDK есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-36). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -14,11 +14,11 @@
 
 Для работы с агентом достаточно распаковать SDK и описать нужный сценарий. В корне SDK есть `AGENTS.md`, а генератор добавляет инструкции под выбранный шаблон и режим запуска. Сайт позволяет скопировать задание для агента вместе с параметрами скачанного проекта. Код остаётся в ZIP.
 
-В созданном приложении выполните `node agent.mjs context --json`. Запрос `node agent.mjs api View::button --json` покажет сигнатуру и место в локальном Rust API. После `npm ci` команда `node agent.mjs check --json` собирает ошибки Rust и TypeScript за один вызов. Команда `node agent.mjs test --json` запускает тесты Rust и показывает, какой сценарий упал и на какой строке. В проектах Alpha 6 команда `node agent.mjs verify --json` объединяет проверки, тесты модели и сборку с проверкой готовых файлов. [Полный путь от задачи до проверки](docs/SDK.md#sloy-ai-first).
+В созданном приложении выполните `node agent.mjs context --json`. Запрос `node agent.mjs api View::button --json` покажет сигнатуру и место в локальном Rust API. После `npm ci` команда `node agent.mjs check --json` собирает ошибки Rust и TypeScript за один вызов. Команда `node agent.mjs test --json` запускает тесты Rust и показывает, какой сценарий упал и на какой строке. Начиная с Alpha 6 команда `node agent.mjs verify --json` объединяет проверки, тесты модели и сборку с проверкой готовых файлов. [Полный путь от задачи до проверки](docs/SDK.md#sloy-ai-first).
 
 ## Длинная лента с полем ввода
 
-В ветке разработки после Alpha 6 появился шаблон [conversation](templates/conversation/src/screens.rs). Компоненты истории, панели ввода, вкладок и меню доступны и по отдельности. В [примере для существующего приложения](templates/app/conversation.md) есть тест привязок модели.
+В Alpha 7 появился шаблон [conversation](templates/conversation/src/screens.rs). Компоненты истории, панели ввода, вкладок и меню доступны и по отдельности. В [примере для существующего приложения](templates/app/conversation.md) есть тест привязок модели.
 
 ```sh
 # Из корня исходного репозитория
@@ -100,7 +100,7 @@ npm run dev
 | --- | --- |
 | [app](templates/project/lib.rs) | `npm run new` создаёт чистый проект с `Application`, типизированными маршрутами и генераторами экранов и компонентов |
 | [tabs](templates/tabs/src/lib.rs) | Вкладки с отдельными путями, запрос JSON, избранное в IndexedDB, поиск, отправка, счётчик на иконке и управление экраном |
-| [conversation](templates/conversation/src/lib.rs) | Ветка разработки. Две колонки внутри вкладки, история по ключам, черновики, реакции и обсуждения |
+| [conversation](templates/conversation/src/lib.rs) | Две колонки внутри вкладки, история по ключам, черновики, реакции и обсуждения |
 | [minimal](templates/minimal/lib.rs) | Один экран, `State<i32>`, индикатор прогресса, пошаговый ввод и сохранение значения |
 | [stack](templates/app/src/lib.rs) | Список, переход к форме, отмена свайпом и сохранение. Используется по умолчанию в `npm run create` |
 | [split](templates/split/lib.rs) | Три колонки, поле поиска, фильтр и выбор раздела. На узком экране колонки открываются по очереди |

@@ -1,7 +1,7 @@
 [package]
 name = "sloy"
 edition = "2024"
-version = "0.2.0-alpha.6"
+version = "0.2.0-alpha.7"
 description = "Declarative app state, scenes, and a WASM bridge for Sloy"
 publish = false
 license-file = "../../LICENSE"

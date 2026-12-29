@@ -432,7 +432,7 @@ fn library(opened: bool) -> Scene<&'static str> {
 
 ## Действия и жесты
 
-В полном профиле Alpha 6 задайте команду через `ActionItem::new(id, label, on)`. Её можно показать сразу в нескольких местах. Каждое срабатывание отправляет в модель одно событие `UiEvent::Action(on)`.
+В полном профиле задайте команду через `ActionItem::new(id, label, on)`. Её можно показать сразу в нескольких местах. Каждое срабатывание отправляет в модель одно событие `UiEvent::Action(on)`.
 
 ```rust
 use sloy::prelude::*;
@@ -809,7 +809,7 @@ let view: View<Action> = controls(*self.amount.get()).map(Action::Edit);
 
 ## История и поле ввода
 
-Ветка разработки после Alpha 6. Полный пример с `Application::update` и тестом ответа находится в [руководстве для проекта](../templates/app/conversation.md). Готовый шаблон `conversation` связывает эти компоненты в [двух колонках](../templates/conversation/src/screens.rs). Для поиска по API используйте `node agent.mjs ui "место чтения" --json`.
+Полный пример с `Application::update` и тестом ответа находится в [руководстве для проекта](../templates/app/conversation.md). Готовый шаблон `conversation` связывает эти компоненты в [двух колонках](../templates/conversation/src/screens.rs). Для поиска по API используйте `node agent.mjs ui "место чтения" --json`.
 
 ```rust
 use sloy::prelude::*;

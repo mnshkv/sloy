@@ -149,7 +149,7 @@ assert!(app.set_slider("Интервал", 17).is_err());
 
 ### Действия в строках и на панели
 
-В полном профиле Alpha 6 метод `app.tap(Target::action("archive"))?` находит команду по стабильному идентификатору в активной сцене. Когда одно действие есть у нескольких строк или дублируется на панели, задайте ключ строки.
+В полном профиле метод `app.tap(Target::action("archive"))?` находит команду по стабильному идентификатору в активной сцене. Когда одно действие есть у нескольких строк или дублируется на панели, задайте ключ строки.
 
 ```rust
 let pin = sloy::testing::Target::action_in("trip", "pin");
@@ -206,7 +206,7 @@ app.tap(save)?;
 
 ## Переписка с историей и вводом
 
-В полном профиле после Alpha 6 есть [шаблон conversation](../templates/conversation/src/lib.rs). Из исходного SDK создайте проект и проверьте его тесты.
+В полном профиле Alpha 7 есть [шаблон conversation](../templates/conversation/src/lib.rs). Из исходного SDK создайте проект и проверьте его тесты.
 
 ```sh
 node scripts/sloy.mjs new ../Chat --template conversation --target web --theme material3

@@ -20,7 +20,7 @@ npm run create -- ../MyNotes --template notes --name "Заметки"
 | --- | --- |
 | [app](../templates/project/lib.rs) | Чистый проект, модули экранов и компонентов, `sloy::routes!` |
 | [tabs](../templates/tabs/src/lib.rs) | Расписание, вкладки, запросы, локальные записи и тесты на Rust |
-| [conversation](../templates/conversation/src/screens.rs) | Вкладки с `Split`, история со стабильной позицией, растущий редактор и действия у записи. Добавлен после Alpha 6 |
+| [conversation](../templates/conversation/src/screens.rs) | Вкладки с `Split`, история со стабильной позицией, растущий редактор и действия у записи. Добавлен в Alpha 7 |
 | [minimal](../templates/minimal/lib.rs) | Один экран с `State` и локальным снимком |
 | [stack](../templates/app/src/lib.rs) | Стек экранов, правка и отмена |
 | [split](../templates/split/lib.rs) | Адаптивные колонки, поиск и выбор |
