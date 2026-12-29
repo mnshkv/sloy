@@ -14,7 +14,14 @@ import {
 import { basename, extname, join, resolve } from 'node:path'
 import { npmCommand } from './npm.mjs'
 import { createApp, localizeCrateLicense, uiFiles, version } from './new.mjs'
-import { output, references, sourceTests, starters, frameworkManifest } from './distribution.mjs'
+import {
+  output,
+  references,
+  sourceDocs,
+  sourceTests,
+  starters,
+  frameworkManifest,
+} from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
 mkdirSync(output, { recursive: true })
@@ -112,11 +119,10 @@ function copySource() {
   ])
   for (const name of [
     'LICENSE',
-    'AGENTS.md',
+    ...sourceDocs,
     'Cargo.toml',
     'Cargo.lock',
     'rust-toolchain.toml',
-    'README.md',
     'package-lock.json',
     'playwright.config.ts',
     'vite.catalog.config.mjs',
@@ -124,19 +130,11 @@ function copySource() {
     '.gitignore',
     '.prettierignore',
     '.prettierrc.json',
-    'docs/BETA.md',
-    'docs/FRAMEWORK.md',
-    'docs/APPLICATIONS.md',
-    'docs/SDK.md',
-    'docs/COMPONENTS.md',
-    'docs/THEMING.md',
-    'docs/DOCUMENTS.md',
-    'docs/PLATFORM.md',
-    'docs/MINIAPPS.md',
     'scripts/upgrade-releases.json',
     ...[
       'capture-upgrade',
       'check-api',
+      'check-links',
       'check-upgrade',
       'check-offline',
       'check-upgrade-pwa',

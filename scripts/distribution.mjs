@@ -2,6 +2,21 @@ import { resolve } from 'node:path'
 export const output = resolve('artifacts/next')
 export const references = ['catalog.html', 'themes.html']
 
+// Repository-only guides can refer to files outside the source archive.
+export const sourceDocs = [
+  'AGENTS.md',
+  'README.md',
+  'docs/BETA.md',
+  'docs/FRAMEWORK.md',
+  'docs/APPLICATIONS.md',
+  'docs/SDK.md',
+  'docs/COMPONENTS.md',
+  'docs/THEMING.md',
+  'docs/DOCUMENTS.md',
+  'docs/PLATFORM.md',
+  'docs/MINIAPPS.md',
+]
+
 // Public Playwright sources, sorted by filename. Local QA files can also
 // be TypeScript, and the source ZIP must rebuild without a Git checkout.
 export const sourceTests = [

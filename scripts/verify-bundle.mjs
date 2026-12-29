@@ -13,7 +13,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
+import { checkDocument } from './check-links.mjs'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { webkit } from '@playwright/test'
@@ -206,6 +207,7 @@ function checkSource(dir) {
     'playwright.config.ts',
     'scripts/bundle.mjs',
     'scripts/check-api.mjs',
+    'scripts/check-links.mjs',
     'scripts/check-upgrade.mjs',
     'scripts/check-upgrade-pwa.mjs',
     'scripts/check-upgrade-web.mjs',
@@ -260,13 +262,7 @@ function checkSource(dir) {
   checkLinks(dir)
 }
 function checkLinks(dir) {
-  for (const file of list(dir).filter(path => path.endsWith('.md'))) {
-    for (const [, url] of read(join(dir, file)).matchAll(/\]\(([^)]+)\)/g)) {
-      const path = url.split('#')[0]
-      if (path && !/^https?:\/\//.test(path))
-        assert(existsSync(resolve(dir, dirname(file), path)), file + ' links to missing file ' + path)
-    }
-  }
+  for (const file of list(dir)) if (file.endsWith('.md')) checkDocument(dir, file)
 }
 function checkSize(dir, template) {
   const options = { cwd: dir, env, encoding: 'utf8' }

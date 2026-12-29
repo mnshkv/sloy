@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { changedChecks, changedFiles } from './changed.mjs'
+import { checkDocument } from './check-links.mjs'
 
 test('changed includes staged, unstaged, renamed and new files, with an optional base', t => {
   const dir = mkdtempSync(join(tmpdir(), 'sloy diff-'))
@@ -90,9 +91,22 @@ test('only selected browser specs run, with fresh fixtures after source changes'
   ])
 })
 
-test('an empty diff, missing tests, docs and benchmarks never fall back to all tests', () => {
+test('a repository guide is not available to the source README just because it exists locally', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sloy links-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, 'docs'))
+  writeFileSync(join(dir, 'docs/CHECKS.md'), '[README](../README.md#tests)')
+  writeFileSync(join(dir, 'README.md'), '[Checks](docs/CHECKS.md)')
+  assert.throws(() => checkDocument(dir, 'README.md', true), /missing from the source ZIP/)
+  checkDocument(dir, 'docs/CHECKS.md', true)
+  assert.deepEqual(changedChecks(['README.md']).commands, [
+    ['node', 'scripts/check-links.mjs', 'README.md'],
+  ])
+})
+
+test('an empty diff, missing tests and benchmarks never fall back to all tests', () => {
   assert.deepEqual(changedChecks([]), { commands: [], unmatched: [] })
-  const files = ['docs/CHECKS.md', 'scripts/benchmark.test.mjs', 'tests/removed.spec.ts']
+  const files = ['LICENSE', 'scripts/benchmark.test.mjs', 'tests/removed.spec.ts']
   assert.deepEqual(
     changedChecks(files, file => !file.includes('removed')),
     { commands: [], unmatched: files },

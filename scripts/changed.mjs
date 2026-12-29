@@ -21,6 +21,8 @@ export function changedFiles(base, cwd = process.cwd()) {
 const related = new Map([
   ['.github/workflows/functional.yml', 'scripts/ci.test.mjs'],
   ['scripts/check-api.mjs', 'scripts/agent-api.test.mjs'],
+  ['scripts/check-links.mjs', 'scripts/changed.test.mjs'],
+  ['scripts/distribution.mjs', 'scripts/changed.test.mjs'],
   ['scripts/new.mjs', 'scripts/agent.test.mjs'],
   ['scripts/sloy.mjs', 'scripts/agent.test.mjs'],
   ['scripts/upgrade-files.mjs', 'scripts/upgrade.test.mjs'],
@@ -37,6 +39,7 @@ const related = new Map([
 export function changedChecks(files, exists = existsSync) {
   const commands = []
   const unmatched = []
+  const docs = []
   const modules = new Set()
   const models = new Set()
   const specs = new Set()
@@ -44,6 +47,10 @@ export function changedChecks(files, exists = existsSync) {
   let wire = false
   const paths = [...new Set(files.map(file => posix.normalize(file)))].sort()
   for (const file of paths) {
+    if (/^(?:AGENTS|README|docs\/[\w-]+)\.md$/.test(file) && exists(file)) {
+      docs.push(file)
+      continue
+    }
     const rust = /^crates\/sloy\/src\/(\w+)(?:\/.*)?\.rs$/.exec(file)
     if (rust && rust[1] !== 'lib') {
       modules.add(rust[1] + '::')
@@ -68,6 +75,7 @@ export function changedChecks(files, exists = existsSync) {
     else unmatched.push(file)
   }
 
+  if (docs.length) commands.push(['node', 'scripts/check-links.mjs', ...docs])
   if (modules.size)
     commands.push(['node', 'scripts/rust.mjs', 'test', '--locked', '-p', 'sloy', '--lib', '--', ...modules])
   for (const name of models)
