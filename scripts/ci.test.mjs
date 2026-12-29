@@ -148,6 +148,14 @@ test('the ARM runner can serialize Playwright without changing the local default
 
 test('local mode accepts an explicit scope without adding any general CI steps', () => {
   assert.deepEqual(plan('changed', 'scripts/ci.mjs'), ['node --test scripts/ci.test.mjs'])
+  assert.equal(
+    plan('changed', 'tests/growing-editor.spec.ts:7').at(-1),
+    'SLOY_TEST_SERVERS= npm run test:e2e -- tests/growing-editor.spec.ts:7',
+  )
+  assert.equal(
+    plan('changed', 'tests/application.spec.ts', 'tests/conversation.spec.ts').at(-1),
+    'SLOY_TEST_SERVERS=conversation,tabs npm run test:e2e -- tests/application.spec.ts tests/conversation.spec.ts',
+  )
   assert.equal(run(['changed', '--base', 'HEAD', 'scripts/ci.mjs', '--dry-run']).status, 2)
   assert.equal(run(['pr', '--base', 'HEAD', '--dry-run']).status, 2)
 })

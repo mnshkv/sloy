@@ -4,7 +4,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { npmCommand } from './npm.mjs'
-import { changedChecks, changedFiles } from './changed.mjs'
+import { browserServers, changedChecks, changedFiles } from './changed.mjs'
 
 const usage = `node scripts/ci.mjs [pr|sdk|site|all]... [--offline] [--functional] [--dry-run]
 node scripts/ci.mjs runner [--dry-run]
@@ -105,10 +105,17 @@ function main() {
   if (existsSync('.tools/rustup/toolchains')) env.RUSTUP_HOME = resolve('.tools/rustup')
   if (values.offline) Object.assign(env, { CARGO_NET_OFFLINE: 'true', npm_config_offline: 'true' })
   for (const [tool, ...args] of commands) {
-    console.log('>', tool, ...args)
+    const servers =
+      local && tool === 'npm' && args[1] === 'test:e2e'
+        ? browserServers(args.slice(3)).join(',')
+        : undefined
+    console.log('>', ...(servers === undefined ? [] : ['SLOY_TEST_SERVERS=' + servers]), tool, ...args)
     if (values['dry-run']) continue
     const [program, ...prefix] = tool === 'npm' ? npmCommand() : [process.execPath]
-    const result = spawnSync(program, [...prefix, ...args], { stdio: 'inherit', env })
+    const result = spawnSync(program, [...prefix, ...args], {
+      stdio: 'inherit',
+      env: servers === undefined ? env : { ...env, SLOY_TEST_SERVERS: servers },
+    })
     if (result.error) throw result.error
     if (result.status !== 0) {
       process.exitCode = result.status ?? 1

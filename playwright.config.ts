@@ -1,5 +1,15 @@
 import { defineConfig } from '@playwright/test'
-const baseURL = 'http://127.0.0.1:14976/'
+const ports = {
+  counter: 14974,
+  packing: 14975,
+  catalog: 14976,
+  notebook: 14977,
+  tabs: 14978,
+  conversation: 14979,
+}
+const baseURL = 'http://127.0.0.1:' + ports.catalog + '/'
+// test:changed supplies an exact list. An empty list only needs page.route.
+const servers = process.env.SLOY_TEST_SERVERS?.split(',')
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
@@ -16,28 +26,15 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     actionTimeout: 5000,
   },
-  webServer: [
-    {
-      command: 'node scripts/serve.mjs examples/catalog/dist',
-      env: { PORT: '14976' },
-      url: baseURL,
-      reuseExistingServer: false,
-      timeout: 10000,
-    },
-    ...Object.entries({
-      counter: 14974,
-      packing: 14975,
-      notebook: 14977,
-      tabs: 14978,
-      conversation: 14979,
-    }).map(([app, port]) => ({
+  webServer: Object.entries(ports)
+    .filter(([name]) => !servers || servers.includes(name))
+    .map(([app, port]) => ({
       command: 'node scripts/serve.mjs examples/' + app + '/dist',
       env: { PORT: String(port) },
       url: 'http://127.0.0.1:' + port + '/',
       reuseExistingServer: false,
       timeout: 10000,
     })),
-  ],
   projects: [
     { name: 'WebKit', use: { browserName: 'webkit' } },
     { name: 'Chromium', use: { browserName: 'chromium' } },

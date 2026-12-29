@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { changedChecks, changedFiles } from './changed.mjs'
+import { browserServers, changedChecks, changedFiles } from './changed.mjs'
+import { sourceTests } from './distribution.mjs'
 import { checkDocument } from './check-links.mjs'
 
 test('changed includes staged, unstaged, renamed and new files, with an optional base', t => {
@@ -74,27 +75,101 @@ test('module filters and adjacent tests are deduplicated without widening to the
   ])
 })
 
-test('only selected browser specs run, with fresh fixtures after source changes', () => {
+const ui = ['npm', 'run', 'build:ui']
+const browser = (...specs) => ['npm', 'run', 'test:e2e', '--', ...specs]
+const fixtures = (...names) => [
+  ui,
+  [
+    'node',
+    'scripts/rust.mjs',
+    'build',
+    '--locked',
+    '--release',
+    '--target',
+    'wasm32-unknown-unknown',
+    ...names.flatMap(name => ['-p', name]),
+  ],
+  ['node', 'scripts/build-examples.mjs', ...names],
+]
+
+test('runtime-only specs need no example on a fresh checkout and accept explicit lines', () => {
+  const spec = 'tests/growing-editor.spec.ts'
+  const first = spec + ':432'
+  const second = spec + ':538:1'
+  const source = 'packages/sloy/src/growing-editor.ts'
+  assert.deepEqual(changedChecks([spec], path => path === spec).commands, [ui, browser(spec)])
+  assert.deepEqual(changedChecks([source, first, second], () => true).commands, [
+    ui,
+    browser(first, second),
+  ])
+  assert.deepEqual(browserServers([first, second]), [])
+  for (const bad of [spec + ':0', spec + ':-1', spec + ':5:1:2', spec + ':foo']) {
+    assert.deepEqual(
+      changedChecks([bad], () => true),
+      { commands: [], unmatched: [bad] },
+    )
+  }
+  assert.deepEqual(changedChecks(['packages/sloy/src/viewport.ts'], () => true).commands, [
+    ui,
+    browser('tests/scene-lifetime.spec.ts'),
+  ])
+})
+
+test('only selected Wasm and served examples are rebuilt, with no unrelated servers', () => {
   const spec = 'tests/reactivity.spec.ts'
-  const browser = ['npm', 'run', 'test:e2e', '--', spec]
-  const build = ['npm', 'run', 'build']
-  assert.deepEqual(changedChecks([spec], () => true).commands, [browser])
-  assert.deepEqual(changedChecks([spec], path => path === spec).commands, [build, browser])
+  const app = 'tests/application.spec.ts'
+  assert.deepEqual(changedChecks([spec], () => true).commands, [browser(spec)])
+  assert.deepEqual(changedChecks([spec], path => path === spec).commands, [
+    ...fixtures('conversation'),
+    browser(spec),
+  ])
   const plan = changedChecks(
     ['packages/sloy/src/retained.ts', spec, 'scripts/check-reactivity.mjs'],
     () => true,
   )
   assert.deepEqual(plan.commands, [
-    ['npm', 'run', 'build:ui'],
+    ui,
     ['node', 'scripts/check-reactivity.mjs', '--functional'],
-    browser,
+    browser(spec),
   ])
   const model = changedChecks(['templates/conversation/src/lib.rs', spec], () => true)
-  assert.deepEqual(model.commands.slice(-2), [build, browser])
-  assert.deepEqual(changedChecks(['packages/sloy/src/viewport.ts'], () => true).commands, [
-    ['npm', 'run', 'build:ui'],
-    ['npm', 'run', 'test:e2e', '--', 'tests/scene-lifetime.spec.ts'],
+  assert.deepEqual(model.commands.slice(1), [...fixtures('conversation'), browser(spec)])
+  const empty = changedChecks(
+    [spec, app, 'scripts/check-application.mjs'],
+    path => !path.includes('/dist/'),
+  )
+  assert.deepEqual(empty.commands, [
+    ...fixtures('conversation', 'tabs'),
+    ['node', 'scripts/check-application.mjs', '--functional'],
+    browser(app, spec),
   ])
+  assert.deepEqual(browserServers([spec, app + ':15', app]), ['tabs'])
+  assert.deepEqual(changedChecks(['packages/sloy/src/tabs.css', app], () => true).commands, [
+    ...fixtures('tabs'),
+    browser('tests/adaptive-tabs.spec.ts', app),
+  ])
+  assert.deepEqual(
+    changedChecks(['tests/framework.spec.ts'], path => !path.includes('counter/dist')).commands,
+    [...fixtures('counter'), browser('tests/framework.spec.ts')],
+  )
+})
+
+test('local fixture plans include every example requested by a shipped browser spec', () => {
+  const ports = ['counter', 'packing', 'catalog', 'notebook', 'tabs', 'conversation']
+  for (const file of sourceTests.filter(name => name.endsWith('.spec.ts'))) {
+    const spec = 'tests/' + file
+    const source = readFileSync(spec, 'utf8')
+    const { commands, unmatched } = changedChecks([spec], path => !path.includes('/dist/'))
+    assert.deepEqual(unmatched, [])
+    const built = commands.find(cmd => cmd[1] === 'scripts/build-examples.mjs')?.slice(2) ?? []
+    const servers = browserServers([spec])
+    for (const [, port] of source.matchAll(/127\.0\.0\.1:(1497[4-9])/g))
+      assert(servers.includes(ports[Number(port) - 14974]), 'Missing server for ' + spec)
+    if (source.includes("page.goto('./')")) assert(servers.includes('catalog'), spec)
+    for (const [, name] of source.matchAll(/examples\/(\w+)\/dist\//g))
+      assert(built.includes(name), 'Missing Wasm for ' + spec)
+    for (const name of servers) assert(built.includes(name), 'Missing build for ' + spec)
+  }
 })
 
 test('a repository guide is not available to the source README just because it exists locally', t => {

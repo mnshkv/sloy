@@ -19,6 +19,8 @@ export function changedFiles(base, cwd = process.cwd()) {
 // Names that differ between a source file and its nearest regression test.
 const related = new Map([
   ['playwright.config.ts', 'scripts/ci.test.mjs'],
+  ['scripts/build-examples.mjs', 'scripts/changed.test.mjs'],
+  ['scripts/rust.mjs', 'scripts/changed.test.mjs'],
   ['scripts/check-api.mjs', 'scripts/agent-api.test.mjs'],
   ['scripts/check-agent-contract.mjs', 'scripts/agent.test.mjs'],
   ['scripts/api-types.mjs', 'scripts/agent-api.test.mjs'],
@@ -33,6 +35,10 @@ const related = new Map([
   ['templates/app/agent-ui.mjs', 'scripts/agent-api.test.mjs'],
   ['templates/app/agent-check.mjs', 'scripts/agent-check.test.mjs'],
   ['packages/sloy/src/retained.ts', 'tests/reactivity.spec.ts'],
+  ['packages/sloy/src/editor.ts', 'tests/document.spec.ts'],
+  ['packages/sloy/src/model-json.ts', 'tests/reactivity.spec.ts'],
+  ['packages/sloy/src/tabs.ts', 'tests/adaptive-tabs.spec.ts'],
+  ['packages/sloy/src/tabs.css', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/bridge.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
   ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
@@ -40,16 +46,70 @@ const related = new Map([
   ['packages/sloy/src/viewport.ts', 'tests/scene-lifetime.spec.ts'],
 ])
 
-// openRuntime serves these tests straight from the UI library. Changes to
-// that library alone don't require recompiling the example Wasm modules.
-const runtimeSpecs = new Set([
-  'tests/accessory.spec.ts',
-  'tests/material-surfaces.spec.ts',
-  'tests/native-menus.spec.ts',
-  'tests/reactivity.spec.ts',
-  'tests/runtime.spec.ts',
-  'tests/scene-lifetime.spec.ts',
+// Most specs intercept /runtime/ and read the UI library directly. Only a
+// few navigate to an example origin or load its Wasm into their own page.
+const served = new Map([
+  ['tests/application.spec.ts', ['tabs']],
+  ['tests/catalog.spec.ts', ['catalog']],
+  ['tests/conversation.spec.ts', ['conversation']],
+  ['tests/framework.spec.ts', ['counter', 'packing']],
+  ['tests/notebook.spec.ts', ['notebook']],
 ])
+const imported = new Map([
+  ['tests/host-back.spec.ts', ['packing']],
+  ['tests/host.spec.ts', ['packing', 'tabs']],
+  ['tests/reactivity.spec.ts', ['conversation']],
+  ['tests/runtime.spec.ts', ['counter', 'notebook', 'packing']],
+  ['scripts/check-application.mjs', ['tabs']],
+  ['scripts/check-reactivity.mjs', ['catalog', 'conversation']],
+])
+const specPath = path => path.split(':', 1)[0]
+export function browserServers(specs) {
+  return [...new Set(specs.flatMap(spec => served.get(specPath(spec)) ?? []))].sort()
+}
+
+function fixtureBuilds(specs, wire, paths, exists) {
+  const servers = new Set(browserServers(specs))
+  const wasm = [...specs, ...wire].flatMap(test => imported.get(specPath(test)) ?? [])
+  const examples = new Set([...servers, ...wasm])
+  const changed = prefix => paths.some(path => path.startsWith(prefix))
+  const ui = changed('packages/sloy/')
+  const generated = new Set(['notebook', 'tabs', 'conversation'])
+  const needed = [...examples].sort().filter(name => {
+    const dist = 'examples/' + name + '/dist/'
+    const template = generated.has(name)
+    return (
+      !exists(dist + (template ? 'app' : name) + '.wasm') ||
+      (servers.has(name) && (ui || !exists(dist + 'index.html'))) ||
+      (name === 'catalog' &&
+        servers.has(name) &&
+        (!exists(dist + 'catalog.html') || !exists(dist + 'themes.html'))) ||
+      changed('crates/sloy/') ||
+      changed('examples/' + name + '/') ||
+      (template && (changed('templates/' + name + '/') || changed('templates/app/'))) ||
+      changed('scripts/build-examples.mjs') ||
+      changed('scripts/rust.mjs')
+    )
+  })
+  const builds = []
+  if (ui || needed.length || !exists('packages/sloy/lib/index.js')) builds.push(['npm', 'run', 'build:ui'])
+  if (needed.length) {
+    builds.push(
+      [
+        'node',
+        'scripts/rust.mjs',
+        'build',
+        '--locked',
+        '--release',
+        '--target',
+        'wasm32-unknown-unknown',
+        ...needed.flatMap(name => ['-p', name]),
+      ],
+      ['node', 'scripts/build-examples.mjs', ...needed],
+    )
+  }
+  return builds
+}
 
 export function changedChecks(files, exists = existsSync) {
   const commands = []
@@ -59,7 +119,7 @@ export function changedChecks(files, exists = existsSync) {
   const models = new Set()
   const specs = new Set()
   const node = new Set()
-  let wire = false
+  const wire = new Set()
   const paths = [...new Set(files.map(file => posix.normalize(file)))].sort()
   for (const file of paths) {
     if (/^(?:AGENTS|README|docs\/[\w-]+)\.md$/.test(file) && exists(file)) {
@@ -77,8 +137,8 @@ export function changedChecks(files, exists = existsSync) {
       models.add(model[1] || model[2])
       continue
     }
-    if (file === 'scripts/check-reactivity.mjs' && exists(file)) {
-      wire = true
+    if (file.startsWith('scripts/') && imported.has(file) && exists(file)) {
+      wire.add(file)
       continue
     }
     if (file === 'scripts/check-runner.mjs' && exists(file)) {
@@ -89,7 +149,7 @@ export function changedChecks(files, exists = existsSync) {
     const test =
       related.get(file) ??
       (source ? 'tests/' + source[1] + '.spec.ts' : file.replace(/(?:\.test)?\.mjs$/, '.test.mjs'))
-    if (/^tests\/[\w-]+\.spec\.ts$/.test(test) && exists(test)) specs.add(test)
+    if (/^tests\/[\w-]+\.spec\.ts(?::[1-9]\d*){0,2}$/.test(test) && exists(specPath(test))) specs.add(test)
     else if (/^scripts\/(?!bench)[\w-]+\.test\.mjs$/.test(test) && exists(test)) node.add(test)
     else unmatched.push(file)
   }
@@ -100,26 +160,18 @@ export function changedChecks(files, exists = existsSync) {
   for (const name of models)
     commands.push(['node', 'scripts/rust.mjs', 'test', '--locked', '-p', name, '--lib'])
 
-  // Playwright starts one server per example. Rebuild shared fixtures on
-  // source changes, but reuse them when iterating on just a test.
-  const fixtures = ['catalog', 'conversation', 'counter', 'notebook', 'packing', 'tabs']
-  const sources = paths.filter(path => /^(crates|examples|templates|packages)\//.test(path))
-  const missing = fixtures.some(name => !exists('examples/' + name + '/dist/index.html'))
-  const uiOnly =
-    sources.every(path => path.startsWith('packages/sloy/src/')) &&
-    [...specs].every(spec => runtimeSpecs.has(spec))
+  // An explicit line narrows a spec even if a changed source also selected it.
+  for (const spec of specs) if (specPath(spec) !== spec) specs.delete(specPath(spec))
   if (node.has('scripts/create-sloy.test.mjs')) commands.push(['npm', 'run', 'bundle'])
-  else if ((wire || specs.size) && (missing || (sources.length && !uiOnly)))
-    commands.push(['npm', 'run', 'build'])
-  else if (
-    ((wire || specs.size) && (sources.length || !exists('packages/sloy/lib/index.js'))) ||
-    node.has('scripts/agent.test.mjs') ||
-    node.has('scripts/upgrade.test.mjs')
-  )
-    commands.push(['npm', 'run', 'build:ui'])
+  else {
+    const builds = wire.size || specs.size ? fixtureBuilds([...specs], wire, paths, exists) : []
+    if (!builds.length && (node.has('scripts/agent.test.mjs') || node.has('scripts/upgrade.test.mjs')))
+      builds.push(['npm', 'run', 'build:ui'])
+    commands.push(...builds)
+  }
 
   if (node.size) commands.push(['node', '--test', ...node])
-  if (wire) commands.push(['node', 'scripts/check-reactivity.mjs', '--functional'])
+  for (const file of wire) commands.push(['node', file, '--functional'])
   if (specs.size) commands.push(['npm', 'run', 'test:e2e', '--', ...specs])
   return { commands, unmatched }
 }

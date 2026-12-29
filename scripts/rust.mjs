@@ -23,9 +23,18 @@ if (status !== 0) process.exit(status ?? 1)
 if (wasm) {
   const target = process.env.CARGO_TARGET_DIR || resolve(crate || '.', 'target')
   if (crate && !out) throw new Error('Specify --wasm-out for a separate workspace')
-  for (const name of crate
+  const selected = args.flatMap((arg, i) => {
+    if (arg === '--package' || arg === '-p') return [args[i + 1]]
+    if (arg.startsWith('--package=')) return [arg.slice('--package='.length)]
+    return []
+  })
+  const examples = ['counter', 'packing', 'catalog', 'notebook', 'tabs', 'conversation']
+  const names = crate
     ? [basename(crate)]
-    : ['counter', 'packing', 'catalog', 'notebook', 'tabs', 'conversation']) {
+    : selected.length && !args.includes('--workspace')
+      ? examples.filter(name => selected.includes(name))
+      : examples
+  for (const name of names) {
     const dest = out || 'examples/' + name + '/public'
     mkdirSync(dest, { recursive: true })
     copyFileSync(
