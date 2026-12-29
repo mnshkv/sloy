@@ -8,6 +8,42 @@ type UI = typeof import('@sloy/ui')
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
 
+test('a connect client can retry an installed launch through the public UI entry point', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const { retryLaunch, connect }: UI = await import(entry)
+    const scriptURL = new URL('./sw.js', document.baseURI).href
+    const calls: string[] = []
+    const waiting = Object.assign(new EventTarget(), {
+      scriptURL,
+      state: 'installed',
+      postMessage: (command: string) => calls.push(command),
+    })
+    const worker = Object.assign(new EventTarget(), {
+      controller: { scriptURL },
+      getRegistration: async () => ({ waiting, scope: new URL('./', scriptURL).href }),
+    })
+    Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true })
+    const button = document.createElement('button')
+    document.body.append(button)
+    try {
+      await Promise.all([retryLaunch(button), retryLaunch(button)])
+      return {
+        connect: typeof connect,
+        calls,
+        disabled: button.disabled,
+        busy: button.getAttribute('aria-busy'),
+      }
+    } finally {
+      button.remove()
+      worker.dispatchEvent(new Event('controllerchange'))
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
+  }, './index.js')
+  expect(result).toEqual({ connect: 'function', calls: ['activate'], disabled: true, busy: 'true' })
+})
+
 test('an explicit cancel still works when interactive dismissal is disabled and disposal removes nested prompts', async ({
   page,
 }) => {

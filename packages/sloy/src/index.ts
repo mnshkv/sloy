@@ -109,6 +109,7 @@ export class Queue {
   }
 }
 export * from './pwa.js'
+export { retryLaunch } from './pwa-retry.js'
 export * from './platform.js'
 export type { ImageAssets } from './picture.js'
 export { launchApp } from './application.js'
