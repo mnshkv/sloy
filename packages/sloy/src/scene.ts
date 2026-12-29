@@ -2,7 +2,7 @@ import type { ImageAssets } from './picture.js'
 import { alertHost, type Alert } from './alert.js'
 export type { Alert } from './alert.js'
 import { tabHost, type Tabs } from './tabs.js'
-export type { Tab, Tabs } from './tabs.js'
+export type { Tab, TabBar, Tabs } from './tabs.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
@@ -76,17 +76,14 @@ export interface Stack<M> {
   back: M
   backLabel?: string
 }
-type BaseScene<M> =
-  | ({ kind: 'page' } & Page<M>)
-  | Stack<M>
-  | Tabs<M>
-  | ({
-      kind: 'split'
-      current: Column
-      showSidebar: boolean
-      back: M
-      dismiss: M
-    } & Record<Column, Page<M>>)
+export type Split<M> = {
+  kind: 'split'
+  current: Column
+  showSidebar: boolean
+  back: M
+  dismiss: M
+} & Record<Column, Page<M>>
+type BaseScene<M> = ({ kind: 'page' } & Page<M>) | Stack<M> | Tabs<M> | Split<M>
 type Underlay<M> = BaseScene<M> | { kind: 'presented'; base: BaseScene<M>; sheet: Sheet<M> }
 type ContentScene<M> = Underlay<M> | { kind: 'alert'; base: Underlay<M>; alert: Alert<M> }
 export type Scene<M> = ContentScene<M> | { kind: 'themed'; theme: Theme; base: ContentScene<M> }
@@ -828,13 +825,116 @@ export function createStackScene<M>(
   }
 }
 
+// Top-level and tab-owned splits share exactly the same panes, gestures and
+// action lifetimes. Only the outermost host observes the physical viewport.
+function splitHost<M>(
+  root: HTMLElement,
+  sink: Sink<M>,
+  options: SceneOptions,
+  initial: Split<M>,
+  changed?: (traits: SceneTraits) => void,
+  parent?: SceneTraits,
+) {
+  let scene = initial
+  const panes = {
+    sidebar: pageHost(sink, options, fullPage),
+    content: pageHost(sink, options, fullPage),
+    detail: pageHost(sink, options, fullPage),
+  }
+  const layout = (traits: SceneTraits) => {
+    const collapsed = traits.layout === 'stack'
+    panes.detail.axis(traits.axis, collapsed)
+    panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+    panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
+    changed?.(traits)
+  }
+  const split = new NavigationSplitView(
+    {
+      ...options,
+      externalBack: true,
+      root,
+      current: initial.current,
+      sidebar: initial.showSidebar,
+      panes: { sidebar: panes.sidebar.el, content: panes.content.el, detail: panes.detail.el },
+      dismissLabel: options.dismissLabel ?? 'Скрыть боковую панель',
+      onBack: () => sink({ action: scene.back }),
+      onDismissSidebar: () => sink({ action: scene.dismiss }),
+      onChange: layout,
+    },
+    parent,
+  )
+  layout(split.traits)
+  return {
+    get canGoBack() {
+      return split.canGoBack
+    },
+    handleBack: () => split.handleBack(),
+    refresh: () => split.refresh(),
+    swapSide: () => split.swapSide(),
+    layout: (traits: SceneTraits) => split.updateFromParent(traits),
+    update(next: Split<M>) {
+      scene = next
+      split.select(next.current, next.showSidebar)
+      for (const column of ['sidebar', 'content', 'detail'] as const) panes[column].update(next[column])
+    },
+    dispose() {
+      split.dispose()
+      for (const pane of Object.values(panes)) pane.dispose()
+    },
+  }
+}
+
+function tabPanel<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions) {
+  let stack: ReturnType<typeof stackHost<M>> | undefined
+  let split: ReturnType<typeof splitHost<M>> | undefined
+  let traits: SceneTraits
+  return {
+    get canGoBack() {
+      return (stack ?? split)?.canGoBack ?? false
+    },
+    handleBack: (): BackResult => (stack ?? split)?.handleBack() ?? 'unhandled',
+    suspend() {
+      stack?.suspend()
+    },
+    layout(next: SceneTraits) {
+      traits = next
+      if (split) split.layout(next)
+      else {
+        root.dataset.axis = next.axis
+        stack?.axis(next.axis)
+      }
+    },
+    update(next: Stack<M> | Split<M>) {
+      if (next.kind === 'split') {
+        stack?.dispose()
+        stack = undefined
+        split ??= splitHost(root, sink, options, next, undefined, traits)
+        split.update(next)
+      } else {
+        split?.dispose()
+        split = undefined
+        if (!stack) {
+          root.dataset.axis = traits.axis
+          stack = stackHost(root, sink, options, fullPage)
+          stack.axis(traits.axis)
+        }
+        stack.update(next)
+      }
+    },
+    dispose() {
+      stack?.dispose()
+      split?.dispose()
+    },
+  }
+}
+
 /** Retains a page, path or set of columns until the root kind changes.
  * For custom persistence or effects, send events to your own store. */
 export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions = {}) {
   type Host = ReturnType<typeof pageHost<M>>
-  let single: Host | undefined, panes: Record<Column, Host> | undefined
+  let single: Host | undefined
   let viewport: ReturnType<typeof observeViewport> | undefined
-  let split: NavigationSplitView | undefined
+  let split: ReturnType<typeof splitHost<M>> | undefined
   let stack: ReturnType<typeof stackHost<M>> | undefined
   let tabs: ReturnType<typeof tabHost<M>> | undefined
   const back = sceneBack(root, () => stack ?? tabs ?? split, options)
@@ -846,12 +946,6 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   const layout = (traits: SceneTraits) => {
     stack?.axis(traits.axis)
     tabs?.layout(traits)
-    if (panes) {
-      const collapsed = traits.layout === 'stack'
-      panes.detail.axis(traits.axis, collapsed)
-      panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
-      panes.sidebar.axis(collapsed ? traits.axis : 'horizontal', collapsed)
-    }
     back.refresh()
     changes?.change(traits)
   }
@@ -868,12 +962,8 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
     split?.dispose()
     viewport?.dispose()
     single?.dispose()
-    if (panes) for (const pane of Object.values(panes)) pane.dispose()
-    current = single = panes = viewport = split = stack = undefined
+    current = single = viewport = split = stack = undefined
     clearScene(root)
-  }
-  const route = (kind: 'back' | 'dismiss') => {
-    if (current?.kind === 'split') sink({ action: current[kind] })
   }
   return {
     get canGoBack() {
@@ -918,7 +1008,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         single.update(scene)
       } else if (scene.kind === 'tabs') {
         if (!tabs) {
-          tabs = tabHost(root, sink, (el, send) => stackHost(el, send, options, fullPage), options.icons)
+          tabs = tabHost(root, sink, (el, send) => tabPanel(el, send, options), options.icons)
           viewport = observeViewport(root, layout, options)
         }
         tabs.update(scene)
@@ -929,27 +1019,8 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         }
         stack.update(scene)
       } else {
-        if (!panes) {
-          panes = {
-            sidebar: pageHost(sink, options, fullPage),
-            content: pageHost(sink, options, fullPage),
-            detail: pageHost(sink, options, fullPage),
-          }
-          split = new NavigationSplitView({
-            ...options,
-            externalBack: true,
-            root,
-            current: scene.current,
-            sidebar: scene.showSidebar,
-            panes: { sidebar: panes.sidebar.el, content: panes.content.el, detail: panes.detail.el },
-            dismissLabel: options.dismissLabel ?? 'Скрыть боковую панель',
-            onBack: () => route('back'),
-            onDismissSidebar: () => route('dismiss'),
-            onChange: layout,
-          })
-          layout(split.traits)
-        } else split!.select(scene.current, scene.showSidebar)
-        for (const column of ['sidebar', 'content', 'detail'] as const) panes[column].update(scene[column])
+        split ??= splitHost(root, sink, options, scene, layout)
+        split.update(scene)
       }
       if (presented) {
         if (form) form.update(presented)

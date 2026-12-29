@@ -1408,6 +1408,8 @@ pub struct Tab<M> {
     pub on: M,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub badge: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dot: bool,
 }
 impl<M> Tab<M> {
     pub fn new(
@@ -1422,10 +1424,19 @@ impl<M> Tab<M> {
             symbol: symbol.into(),
             on,
             badge: None,
+            dot: false,
         }
     }
     pub fn badge(mut self, value: impl ToString) -> Self {
         self.badge = Some(value.to_string());
+        self.dot = false;
+        self
+    }
+    /// Show a small indicator, including on the selected tab. Its meaning is
+    /// included in the accessible name rather than left to color alone.
+    pub fn indicator(mut self, description: impl Into<String>) -> Self {
+        self.badge = Some(description.into());
+        self.dot = true;
         self
     }
 }
@@ -1435,6 +1446,14 @@ impl<M> Tab<M> {
 pub enum TabContent<M> {
     Page(Page<M>),
     Stack(Stack<M>),
+    #[cfg(feature = "extended-ui")]
+    Split(Box<Split<M>>),
+}
+#[cfg(feature = "extended-ui")]
+impl<M> From<Split<M>> for TabContent<M> {
+    fn from(value: Split<M>) -> Self {
+        Self::Split(Box::new(value))
+    }
 }
 impl<M> From<Page<M>> for TabContent<M> {
     fn from(value: Page<M>) -> Self {
@@ -1455,6 +1474,9 @@ pub struct Tabs<M> {
     pub items: Vec<Tab<M>>,
     pub content: TabContent<M>,
     pub label: String,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "bottomBar", skip_serializing_if = "Option::is_none")]
+    pub bottom_bar: Option<crate::TabBar>,
 }
 impl<M> Tabs<M> {
     pub fn new(
@@ -1467,10 +1489,19 @@ impl<M> Tabs<M> {
             items: items.into_iter().collect(),
             content: content.into(),
             label: "Разделы".into(),
+            #[cfg(feature = "extended-ui")]
+            bottom_bar: None,
         }
     }
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = label.into();
+        self
+    }
+    /// Keep this bar below the content at every width. Without this option
+    /// the standard bar chooses bottom, leading or side placement.
+    #[cfg(feature = "extended-ui")]
+    pub fn bottom_bar(mut self, bar: crate::TabBar) -> Self {
+        self.bottom_bar = Some(bar);
         self
     }
 }

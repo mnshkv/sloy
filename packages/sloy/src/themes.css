@@ -250,18 +250,18 @@
   .sl-tab-bar:dir(rtl) {
     --sl-tab-direction: -1;
   }
-  .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) > .sl-tab-panel {
     bottom: 0;
   }
-  .sl-tabs[data-dock='bottom']:not([data-keyboard]) .sl-page-bottom {
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) .sl-page-bottom {
     --sl-panel-inset: var(--sl-tab-clearance);
   }
-  .sl-tabs[data-dock='bottom']:not([data-keyboard])
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard])
     :is(.sl-page-scroll:not([data-sl-docked]), .sl-page-overlay) {
     padding-bottom: var(--sl-tab-clearance);
     scroll-padding-bottom: var(--sl-tab-clearance);
   }
-  .sl-tabs[data-dock='bottom'] > .sl-tab-bar {
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) > .sl-tab-bar {
     --sl-tab-offset: max(21px, env(safe-area-inset-left), env(safe-area-inset-right));
     inset: auto var(--sl-tab-offset) var(--sl-tab-rest);
     margin-inline: auto;
@@ -287,7 +287,7 @@
   .sl-tabs[data-dock='side'] .sl-tab {
     flex-basis: var(--sl-tab-stride);
   }
-  .sl-tabs:not([data-dock='leading']) .sl-tab-bar::before {
+  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab-bar::before {
     content: '';
     position: absolute;
     border-radius: 99px;
@@ -296,7 +296,7 @@
     z-index: -1;
     transition: transform var(--sl-tab-motion);
   }
-  .sl-tabs[data-dock='bottom'] .sl-tab-bar::before {
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab-bar::before {
     inset-block: 4px;
     inset-inline-start: 4px;
     width: max(48px, calc((100% - 8px) / var(--sl-tab-count)));

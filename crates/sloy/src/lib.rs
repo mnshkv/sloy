@@ -81,7 +81,7 @@ pub mod prelude {
     pub use crate::{
         ActionItem, CheckState, ControlLabel, FieldPurpose, FormField, GrowingEditor, ListAnchor,
         Mark, MultiSelection, PastedFile, RadioOption, RowLabel, Shortcut, SubmitLabel, SwipeEdge,
-        TextCapitalization, TextReplacement, TextRun,
+        TabBar, TextCapitalization, TextReplacement, TextRun,
     };
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
@@ -160,6 +160,10 @@ pub use search::{LiteralFilter, SearchKey, TextQuery};
 mod state;
 mod store;
 mod style;
+#[cfg(feature = "extended-ui")]
+mod tab_bar;
+#[cfg(feature = "extended-ui")]
+pub use tab_bar::TabBar;
 mod view;
 #[cfg(not(feature = "serde-json-input"))]
 mod wire;

@@ -1,28 +1,64 @@
 import { h } from './dom.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
-import type { Stack, Page } from './scene.js'
-import type { BarAxis, SceneTraits } from './viewport.js'
+import type { Stack, Page, Split } from './scene.js'
+import type { SceneTraits } from './viewport.js'
+import { colorVariables, type ColorRole } from './roles.js'
 import type { UiEvent } from './view.js'
 import type { BackTarget } from './back.js'
 
-export type Tab<M> = { id: string; label: string; symbol: SymbolContent; on: M; badge?: string }
+export type Tab<M> = {
+  id: string
+  label: string
+  symbol: SymbolContent
+  on: M
+  badge?: string
+  dot?: boolean
+}
+export type TabBar = {
+  buttonSize?: number
+  iconSize?: number
+  gap?: number
+  padding?: number
+  labels?: boolean
+  blur?: boolean
+  background?: ColorRole
+  selected?: ColorRole
+  inactive?: ColorRole
+}
 export type Tabs<M> = {
   kind: 'tabs'
   selected: string
   label?: string
   items: readonly Tab<M>[]
-  content: Stack<M> | ({ kind: 'page' } & Page<M>)
+  content: Stack<M> | Split<M> | ({ kind: 'page' } & Page<M>)
+  bottomBar?: TabBar
 }
 type Sink<M> = (event: UiEvent<M>) => void
 type Panel<M> = BackTarget & {
-  update(model: Stack<M>): void
-  axis(value: BarAxis): void
+  update(model: Stack<M> | Split<M>): void
+  layout(value: SceneTraits): void
   suspend(): void
   dispose(): void
 }
 let serial = 0
 
-/** One viewport observer and one active stack. Only visited tabs own view
+function tabStyle(bar: HTMLElement, style: TabBar) {
+  const length = (n: number | undefined, fallback: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, n != null && Number.isFinite(n) ? n : fallback)) + 'px'
+  const color = (role: ColorRole | undefined, fallback: ColorRole) =>
+    'var(' + colorVariables[role && Object.hasOwn(colorVariables, role) ? role : fallback] + ')'
+  bar.style.setProperty('--sl-tab-size', length(style.buttonSize, 56, 44, 96))
+  bar.style.setProperty('--sl-tab-icon', length(style.iconSize, 24, 12, 40))
+  bar.style.setProperty('--sl-tab-spacing', length(style.gap, 8, 0, 48))
+  bar.style.setProperty('--sl-tab-padding', length(style.padding, 8, 0, 48))
+  bar.style.setProperty('--sl-tab-background', color(style.background, 'panel'))
+  bar.style.setProperty('--sl-tab-selected', color(style.selected, 'accent'))
+  bar.style.setProperty('--sl-tab-inactive', color(style.inactive, 'muted'))
+  bar.toggleAttribute('data-labels', !!style.labels)
+  bar.toggleAttribute('data-blur', !!style.blur)
+}
+
+/** One viewport observer and one active panel. Only visited tabs own view
  * trees. Inactive panels are inert and have no platform back watcher. */
 export function tabHost<M>(
   root: HTMLElement,
@@ -52,6 +88,7 @@ export function tabHost<M>(
     })
     root.append(el)
     let panel: Panel<M> | undefined
+    let last: SceneTraits | undefined
     let action = tab.on
     button.onclick = () => sink({ action })
     return {
@@ -71,6 +108,7 @@ export function tabHost<M>(
           badge.textContent = item.badge ?? ''
           badge.hidden = !item.badge
         }
+        badge.toggleAttribute('data-dot', !!item.dot)
         setSymbol(glyph, item.symbol, icons)
         if (button.getAttribute('aria-selected') !== String(selected)) {
           button.setAttribute('aria-selected', String(selected))
@@ -79,16 +117,17 @@ export function tabHost<M>(
       },
       hide() {
         el.hidden = true
+        last = undefined
         panel?.suspend()
       },
-      show(axis: BarAxis) {
+      show(traits: SceneTraits) {
         if (el.hidden) el.hidden = false
         panel ??= mount(el, event => {
           if (!el.hidden) sink(event)
         })
-        if (el.dataset.axis !== axis) {
-          el.dataset.axis = axis
-          panel.axis(axis)
+        if (last !== traits) {
+          last = traits
+          panel.layout(traits)
         }
         return panel
       },
@@ -101,8 +140,28 @@ export function tabHost<M>(
   }
   const entries = new Map<string, ReturnType<typeof create>>()
   let current: ReturnType<typeof create> | undefined
-  let axis: BarAxis = 'horizontal'
+  let traits: SceneTraits
+  let custom: string | undefined
   let vertical = false
+  const measure = () => {
+    const inset = !vertical && !traits.keyboard && bar.offsetHeight ? root.offsetHeight - bar.offsetTop : 0
+    if (root.style.getPropertyValue('--sl-tab-inset') !== inset + 'px')
+      root.style.setProperty('--sl-tab-inset', inset + 'px')
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(bar, { box: 'border-box' })
+  const layout = (next: SceneTraits) => {
+    traits = next
+    const bottom = traits.layout === 'stack' || traits.width < 720
+    const dock = custom ? 'bottom' : traits.axis === 'vertical' ? 'side' : bottom ? 'bottom' : 'leading'
+    vertical = dock !== 'bottom'
+    if (root.dataset.dock !== dock) {
+      root.dataset.dock = dock
+      bar.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal')
+    }
+    current?.show(traits)
+    measure()
+  }
   bar.onkeydown = event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     const buttons = Array.from(bar.querySelectorAll('button'))
@@ -130,23 +189,19 @@ export function tabHost<M>(
     handleBack() {
       return current?.panel?.handleBack() ?? 'unhandled'
     },
-    layout(traits: SceneTraits) {
-      axis = traits.axis
-      // The unfolded inner display in portrait has room for two columns,
-      // but its tabs still sit below the content, including with the IME up.
-      const bottom = traits.layout === 'stack' || traits.width < 720
-      const dock = axis === 'vertical' ? 'side' : bottom ? 'bottom' : 'leading'
-      vertical = dock !== 'bottom'
-      if (root.dataset.dock !== dock) {
-        root.dataset.dock = dock
-        bar.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal')
-      }
-      current?.show(axis)
-    },
-    update({ items, content, selected, label }: Tabs<M>) {
+    layout,
+    update({ items, content, selected, label, bottomBar }: Tabs<M>) {
       const ids = new Set(items.map(item => item.id))
       if (ids.size !== items.length || ids.has('') || !ids.has(selected))
         throw new Error('Tabs need unique nonempty IDs and an existing selection')
+      const style = bottomBar && JSON.stringify(bottomBar)
+      if (style !== custom) {
+        custom = style
+        root.toggleAttribute('data-sl-custom-tabs', !!bottomBar)
+        if (bottomBar) tabStyle(bar, bottomBar)
+        // Changing the dock can change the effective column width.
+        layout({ ...traits })
+      }
       const name = label ?? 'Разделы'
       if (bar.getAttribute('aria-label') !== name) bar.setAttribute('aria-label', name)
       if (root.dataset.tabs !== String(items.length)) {
@@ -176,8 +231,8 @@ export function tabHost<M>(
         current = target
         target.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
-      current.show(axis).update(
-        content.kind === 'stack'
+      current.show(traits).update(
+        content.kind !== 'page'
           ? content
           : {
               kind: 'stack',
@@ -187,6 +242,7 @@ export function tabHost<M>(
       )
     },
     dispose() {
+      observer.disconnect()
       for (const entry of entries.values()) entry.dispose()
       current = undefined
       entries.clear()
@@ -194,6 +250,8 @@ export function tabHost<M>(
       root.classList.remove('sl-tabs')
       delete root.dataset.tabs
       delete root.dataset.dock
+      root.removeAttribute('data-sl-custom-tabs')
+      root.style.removeProperty('--sl-tab-inset')
       root.style.removeProperty('--sl-tab-count')
     },
   }

@@ -16,6 +16,7 @@
   position: absolute;
   inset: 0;
   height: auto;
+  width: auto;
 }
 .sl-tab-bar {
   position: absolute;
@@ -90,7 +91,7 @@
   background: var(--sl-hover);
 }
 .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
-  bottom: calc(var(--sl-tab-height) + var(--sl-bottom));
+  bottom: var(--sl-tab-inset, calc(var(--sl-tab-height) + var(--sl-bottom)));
   --sl-panel-inset: 0px;
 }
 .sl-tabs[data-dock='bottom'] > .sl-tab-bar {
@@ -165,5 +166,67 @@
 @media (forced-colors: active) {
   .sl-tab[aria-selected='true'] {
     outline: 2px solid Highlight;
+  }
+}
+
+/* A dot keeps its spoken description in the tab's name. */
+.sl-tabs .sl-tab .sl-tab-badge[data-dot] {
+  top: max(3px, calc(50% - 18px));
+  left: calc(50% + 7px);
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
+}
+.sl-tabs[data-sl-custom-tabs][data-dock='bottom'] > .sl-tab-bar {
+  height: auto;
+  justify-content: safe center;
+  gap: var(--sl-tab-spacing);
+  padding: var(--sl-tab-padding) max(var(--sl-tab-padding), env(safe-area-inset-right))
+    max(var(--sl-tab-padding), var(--sl-bottom)) max(var(--sl-tab-padding), env(safe-area-inset-left));
+  background: var(--sl-tab-background);
+  color: var(--sl-tab-inactive);
+  border: none;
+}
+.sl-tabs[data-sl-custom-tabs] .sl-tab {
+  flex: 0 1 var(--sl-tab-size);
+  min-width: 44px;
+  min-height: var(--sl-tab-size);
+  padding: 0;
+  border-radius: 18px;
+}
+.sl-tabs[data-sl-custom-tabs] .sl-tab[aria-selected='true'] {
+  color: var(--sl-tab-selected);
+}
+.sl-tabs[data-sl-custom-tabs] .sl-tab .sl-tab-symbol,
+:root[data-sl-theme] .sl-tabs[data-sl-custom-tabs] .sl-tab[aria-selected='true'] .sl-tab-symbol {
+  flex: 0 0 auto;
+  min-height: 0;
+  height: var(--sl-tab-icon);
+  width: var(--sl-tab-icon);
+  font-size: var(--sl-tab-icon);
+  color: inherit;
+  background: none;
+}
+.sl-tabs[data-sl-custom-tabs] .sl-tab .sl-tab-symbol .sl-icon {
+  width: 100%;
+  height: 100%;
+}
+.sl-tabs[data-sl-custom-tabs] .sl-tab-bar:not([data-labels]) .sl-tab-label {
+  display: none;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .sl-tabs[data-sl-custom-tabs][data-dock='bottom'] > .sl-tab-bar[data-blur] {
+      background: color-mix(in srgb, var(--sl-tab-background) 82%, transparent);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+    }
+  }
+}
+@media (max-height: 500px) {
+  .sl-tabs[data-sl-custom-tabs] .sl-tab {
+    min-height: 44px;
   }
 }

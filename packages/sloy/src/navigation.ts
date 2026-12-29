@@ -31,7 +31,7 @@ export interface SplitOptions {
  * selection. Layout changes never destroy the views or modify the route. */
 export class NavigationSplitView {
   private readonly backdrop: HTMLButtonElement
-  private readonly viewport: ReturnType<typeof observeViewport>
+  private readonly viewport?: ReturnType<typeof observeViewport>
   private readonly cleanups: Array<() => void> = []
   private current: Column
   private sidebar: boolean
@@ -67,7 +67,10 @@ export class NavigationSplitView {
   get vertical() {
     return this.traits.axis === 'vertical'
   }
-  constructor(private readonly options: SplitOptions) {
+  constructor(
+    private readonly options: SplitOptions,
+    parent?: SceneTraits,
+  ) {
     const { root, panes } = options
     this.current = options.current
     this.sidebar = options.sidebar ?? true
@@ -84,20 +87,8 @@ export class NavigationSplitView {
       el.dataset.column = column
     }
     root.replaceChildren(panes.sidebar, panes.content, panes.detail, this.backdrop)
-    this.viewport = observeViewport(
-      root,
-      traits => {
-        const previous = this.traits
-        this.traits = traits
-        if (!previous || traits.layout !== previous.layout) {
-          closeSwipe()
-          this.focused = false
-          this.layout()
-        }
-        if (previous) options.onChange?.(traits, previous)
-      },
-      options,
-    )
+    if (parent) this.updateFromParent(parent)
+    else this.viewport = observeViewport(root, traits => this.applyTraits(traits), options)
     // History entries in standalone WebKit trigger a second, system-owned
     // edge animation. Route changes stay internal on that platform.
     this.cleanups.push(
@@ -136,6 +127,28 @@ export class NavigationSplitView {
     })
     this.cleanups.push(() => cancelAnimationFrame(frame))
   }
+  private applyTraits(traits: SceneTraits) {
+    const previous = this.traits
+    this.traits = traits
+    if (!previous || traits.layout !== previous.layout) {
+      closeSwipe()
+      this.focused = false
+      this.layout()
+    }
+    if (previous) this.options.onChange?.(traits, previous)
+  }
+  /** A split inside a tab shares the outer viewport and Back owner. It
+   * chooses columns from the panel width left after a leading tab bar. */
+  updateFromParent(parent: SceneTraits) {
+    if (this.viewport || this.disposed) return
+    const { root, splitAt = 640, columnsAt = 1041 } = this.options
+    const width = root.clientWidth || parent.width
+    const layout = width < splitAt ? 'stack' : width < columnsAt ? 'split' : 'columns'
+    root.dataset.axis = parent.axis
+    root.dataset.layout = layout
+    root.toggleAttribute('data-keyboard', parent.keyboard)
+    this.applyTraits({ ...parent, width, layout })
+  }
   private layout() {
     const { panes, root } = this.options
     const wide = this.traits.layout === 'columns'
@@ -167,15 +180,15 @@ export class NavigationSplitView {
     }
   }
   swapSide() {
-    this.viewport.swapSide()
+    this.viewport?.swapSide()
   }
   refresh() {
-    this.viewport.refresh()
+    this.viewport?.refresh()
   }
   dispose() {
     this.disposed = true
     this.back?.dispose()
-    this.viewport.dispose()
+    this.viewport?.dispose()
     for (const cleanup of this.cleanups) cleanup()
     this.backdrop.remove()
     for (const el of Object.values(this.options.panes)) {

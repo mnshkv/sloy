@@ -46,7 +46,7 @@
   overflow: auto;
   /* Keep the scrollport open to the bottom edge. Only the last row
      needs to clear the home indicator. */
-  padding-bottom: max(12px, var(--sl-bottom));
+  padding-bottom: max(12px, var(--sl-panel-inset, var(--sl-bottom)));
   overscroll-behavior: contain;
   scroll-padding-block: 24px;
   min-width: 0;

@@ -369,6 +369,11 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 match &tabs.content {
                     crate::TabContent::Page(page) => self.page(page),
                     crate::TabContent::Stack(stack) => self.stack(stack),
+                    crate::TabContent::Split(split) => self.page(match split.current {
+                        crate::Column::Sidebar => &split.sidebar,
+                        crate::Column::Content => &split.content,
+                        crate::Column::Detail => &split.detail,
+                    }),
                 }
             }
             #[cfg(feature = "extended-ui")]
