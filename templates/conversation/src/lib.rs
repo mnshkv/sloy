@@ -89,7 +89,6 @@ struct History {
     first: i64,
     next: i64,
     sent: BTreeMap<i64, String>,
-    reactions: BTreeMap<i64, Reaction>,
 }
 
 impl History {
@@ -99,7 +98,6 @@ impl History {
             first: 1,
             next: count + 1,
             sent: BTreeMap::new(),
-            reactions: BTreeMap::new(),
         }
     }
     fn index(&self, id: i64) -> Option<usize> {
@@ -148,6 +146,7 @@ struct Conversation {
     range: State<ListRange>,
     draft: State<Draft>,
     bookmarks: State<BTreeSet<i64>>,
+    reactions: State<BTreeMap<i64, Reaction>>,
 }
 impl Conversation {
     fn new(count: i64) -> Self {
@@ -156,6 +155,7 @@ impl Conversation {
             range: State::default(),
             draft: State::default(),
             bookmarks: State::default(),
+            reactions: State::default(),
         }
     }
 }
@@ -182,7 +182,10 @@ impl Default for Model {
 }
 impl Model {
     fn current(&self) -> &Conversation {
-        match self.room.get() {
+        self.conversation(*self.room.get())
+    }
+    fn conversation(&self, room: Room) -> &Conversation {
+        match room {
             Room::Studio => &self.studio,
             Room::Trip => &self.trip,
         }
@@ -279,9 +282,11 @@ impl Application for Model {
                     if let Some(index) = h.index(id) {
                         h.ids.remove(index);
                     }
-                    h.reactions.remove(&id);
                     h.sent.remove(&id);
                 });
+                if conv.reactions.get().contains_key(&id) {
+                    conv.reactions.update(|items| items.remove(&id));
+                }
                 if conv.bookmarks.get().contains(&id) {
                     conv.bookmarks.update(|saved| saved.remove(&id));
                 }
@@ -292,11 +297,13 @@ impl Application for Model {
                     self.thread.set(None);
                 }
             }
-            Tap(React(id, reaction)) => self.get_mut(room).history.update(|h| {
-                if h.index(id).is_some() && h.reactions.insert(id, reaction) == Some(reaction) {
-                    h.reactions.remove(&id);
-                }
-            }),
+            Tap(React(id, reaction)) if self.current().history.get().index(id).is_some() => {
+                self.get_mut(room).reactions.update(|items| {
+                    if items.insert(id, reaction) == Some(reaction) {
+                        items.remove(&id);
+                    }
+                })
+            }
             _ => {}
         }
         Ok(())

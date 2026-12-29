@@ -123,13 +123,8 @@ impl Reader {
     }
 
     fn depend_on(&mut self, part: &Component) {
-        for dep in &part.deps {
+        for dep in part.dependencies() {
             self.record(dep.clone());
-        }
-        if let Some(selected) = &part.selected {
-            for dep in &selected.deps {
-                self.record(dep.clone());
-            }
         }
     }
 
@@ -215,6 +210,14 @@ struct Component {
     deps: Vec<Dependency>,
     children: Vec<String>,
     container: Option<Container>,
+}
+
+impl Component {
+    fn dependencies(&self) -> impl Iterator<Item = &Dependency> {
+        self.deps
+            .iter()
+            .chain(self.selected.iter().flat_map(|s| &s.deps))
+    }
 }
 
 /// Storage owned by one export. No dependencies are shared across mounts.
@@ -339,6 +342,54 @@ impl Scope {
         })
     }
 
+    fn select<T: PartialEq + 'static, M>(
+        mut self,
+        key: &str,
+        inputs: Inputs,
+        read: impl FnOnce() -> T,
+        build: impl FnOnce(&T) -> View<M>,
+    ) -> View<M> {
+        let last = self
+            .previous
+            .as_mut()
+            .filter(|part| part.inputs == inputs)
+            .and_then(|part| part.selected.take());
+        let (selected, equal) = match last {
+            Some(s)
+                if s.value.is::<T>()
+                    && !s.deps.is_empty()
+                    && s.deps.iter().all(Dependency::live) =>
+            {
+                (s, true)
+            }
+            previous => {
+                let value = read();
+                // A new branch can select the same value via different State
+                // reads. Replace its dependencies even on a body cache hit.
+                let deps = ACTIVE.with_borrow_mut(|pass| {
+                    let reader = pass.as_mut().unwrap().reader.as_mut().unwrap();
+                    std::mem::take(&mut reader.deps).into_values().collect()
+                });
+                let equal =
+                    previous.as_ref().and_then(|s| s.value.downcast_ref::<T>()) == Some(&value);
+                (
+                    Selection {
+                        value: Box::new(value),
+                        deps,
+                    },
+                    equal,
+                )
+            }
+        };
+        let reuse = equal
+            && self
+                .previous
+                .as_ref()
+                .is_some_and(|part| part.deps.iter().all(Dependency::live));
+        let body = (!reuse).then(|| Box::new(build(selected.value.downcast_ref::<T>().unwrap())));
+        self.finish(key, inputs, Some(selected), body)
+    }
+
     fn finish<M>(
         self,
         key: &str,
@@ -442,48 +493,11 @@ impl<M> View<M> {
         build: impl FnOnce(&T) -> Self,
     ) -> Self {
         let key = id.to_string();
-        let Some(mut scope) = Scope::enter(&key) else {
+        let Some(scope) = Scope::enter(&key) else {
             return build(&read()).keyed(key);
         };
-        let last = scope
-            .previous
-            .as_mut()
-            .and_then(|part| part.selected.take());
-        let (selected, equal) = match last {
-            Some(s)
-                if s.value.is::<T>()
-                    && !s.deps.is_empty()
-                    && s.deps.iter().all(Dependency::live) =>
-            {
-                (s, true)
-            }
-            previous => {
-                let value = read();
-                // A new branch can select the same value via different State
-                // reads. Replace its dependencies even on a body cache hit.
-                let deps = ACTIVE.with_borrow_mut(|pass| {
-                    let reader = pass.as_mut().unwrap().reader.as_mut().unwrap();
-                    std::mem::take(&mut reader.deps).into_values().collect()
-                });
-                let equal =
-                    previous.as_ref().and_then(|s| s.value.downcast_ref::<T>()) == Some(&value);
-                (
-                    Selection {
-                        value: Box::new(value),
-                        deps,
-                    },
-                    equal,
-                )
-            }
-        };
-        let reuse = equal
-            && scope
-                .previous
-                .as_ref()
-                .is_some_and(|part| part.deps.iter().all(Dependency::live));
-        let body = (!reuse).then(|| Box::new(build(selected.value.downcast_ref::<T>().unwrap())));
         scope
-            .finish(&key, Inputs::Selection, Some(selected), body)
+            .select(&key, Inputs::Selection, read, build)
             .keyed(key)
     }
 }

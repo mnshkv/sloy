@@ -4,7 +4,7 @@ use super::{ACTIVE, Dependency, Inputs, Reader, Scope, next_revision};
 use crate::{Application, Retained, Scene, View};
 use std::ptr;
 
-type Draw<A> = Box<dyn Fn(&A) -> View<<A as Application>::Action>>;
+type Draw<A> = Box<dyn Fn(&A, Scope, &str, Inputs) -> View<<A as Application>::Action>>;
 
 struct Region<A: Application> {
     name: String,
@@ -57,6 +57,36 @@ pub(crate) fn region<A: Application>(
     let Some(scope) = Scope::enter(&key) else {
         return draw(model).keyed(key);
     };
+    register(model, key, scope, move |app, scope, key, inputs| {
+        scope.finish(key, inputs, None, Some(Box::new(draw(app))))
+    })
+}
+
+pub(crate) fn select_region<A: Application, T: PartialEq + 'static>(
+    model: &A,
+    key: String,
+    read: impl Fn(&A) -> T + 'static,
+    build: impl Fn(&A, &T) -> View<A::Action> + 'static,
+) -> View<A::Action> {
+    let Some(mut scope) = Scope::enter(&key) else {
+        return build(model, &read(model)).keyed(key);
+    };
+    // Only the retained renderer has stable captures. A new registration can
+    // close over a different action or selector even when the id is unchanged.
+    if let Some(previous) = &mut scope.previous {
+        previous.selected = None;
+    }
+    register(model, key, scope, move |app, scope, key, inputs| {
+        scope.select(key, inputs, || read(app), |value| build(app, value))
+    })
+}
+
+fn register<A: Application>(
+    model: &A,
+    key: String,
+    scope: Scope,
+    draw: impl Fn(&A, Scope, &str, Inputs) -> View<A::Action> + 'static,
+) -> View<A::Action> {
     // Register only the mounted model's direct regions. A region inside
     // another builder is an ordinary dependency of that builder.
     let independent = scope.outer.as_ref().is_some_and(|r| r.path == "@")
@@ -65,8 +95,11 @@ pub(crate) fn region<A: Application>(
             pass.owner == Some(ptr::from_ref(model).cast())
                 && pass.root.as_ref().is_some_and(|root| root.is::<Root<A>>())
         });
-    let body = Box::new(draw(model));
+    let view = draw(model, scope, &key, Inputs::Region { independent });
     if independent {
+        let View::Retained { name, .. } = &view else {
+            unreachable!("a region always finishes its observation scope")
+        };
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
             let root = pass
@@ -76,15 +109,13 @@ pub(crate) fn region<A: Application>(
                 .downcast_mut::<Root<A>>()
                 .unwrap();
             root.regions.push(Region {
-                name: pass.reader.as_ref().unwrap().path.clone(),
+                name: name.clone(),
                 key: key.clone(),
                 draw: Box::new(draw),
             });
         });
     }
-    scope
-        .finish(&key, Inputs::Region { independent }, None, Some(body))
-        .keyed(key)
+    view.keyed(key)
 }
 
 impl<A: Application> Root<A> {
@@ -123,8 +154,7 @@ impl<A: Application> Root<A> {
         for part in &self.regions {
             let clean = ACTIVE.with_borrow(|active| {
                 active.as_ref().unwrap().previous[&part.name]
-                    .deps
-                    .iter()
+                    .dependencies()
                     .all(Dependency::live)
             });
             if clean {
@@ -132,12 +162,11 @@ impl<A: Application> Root<A> {
             }
             refreshed = true;
             let scope = Scope::enter(&part.key).unwrap();
-            let body = (part.draw)(model);
-            let view = scope.finish(
+            let view = (part.draw)(
+                model,
+                scope,
                 &part.key,
                 Inputs::Region { independent: true },
-                None,
-                Some(Box::new(body)),
             );
             // The existing scene owns the key and any outer modifiers.
             // An equal selection may have renewed its reads with no wire edit.

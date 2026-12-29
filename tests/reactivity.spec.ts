@@ -57,7 +57,15 @@ test('a Wasm reaction after typing sends one row and leaves the adjacent menu an
   try {
     const draft = page.getByRole('textbox', { name: 'Сообщение' })
     await expect(page.locator('.sl-actions[data-key="10000"]')).toBeInViewport()
+    await session.evaluate(({ frames }) => {
+      frames.length = 0
+    })
     await draft.fill('Сохранить выделение')
+    const initial = await session.evaluate(({ frames }) => frames)
+    expect(initial.some(frame => frame.full)).toBe(false)
+    expect(
+      initial.flatMap(frame => frame.regions ?? []).filter(name => name.includes(':preview-')),
+    ).toEqual(['@/14:preview-studio'])
     const result = await session.evaluate(({ app, frames }) => {
       const input = document.querySelector<HTMLTextAreaElement>('textarea')!
       input.setSelectionRange(2, 7)

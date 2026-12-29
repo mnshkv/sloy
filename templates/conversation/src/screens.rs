@@ -36,63 +36,52 @@ impl Model {
     }
 
     fn rooms(&self) -> Page<Action> {
-        Page::new("Разговоры", self.region("rooms", Self::room_rows).gap(4))
+        let rows = [Room::Studio, Room::Trip].map(|room| {
+            self.select_region(
+                format!("preview-{}", room.id()),
+                move |app| !app.conversation(room).draft.get().empty(),
+                move |app, &draft| app.preview(room, draft),
+            )
+        });
+        Page::new("Разговоры", View::column(rows).gap(4))
     }
 
-    fn room_rows(&self) -> View<Action> {
-        View::column([Room::Studio, Room::Trip].map(|room| {
-            let conv = match room {
-                Room::Studio => &self.studio,
-                Room::Trip => &self.trip,
-            };
-            // Subsequent keystrokes don't change the draft indicator.
-            // Messages are immutable while their ids stay the same.
-            let history = conv.history.get();
-            View::select(
-                room.id(),
-                || {
-                    let ids = &conv.history.get().ids;
-                    (
-                        ids.len(),
-                        ids.last().copied(),
-                        !conv.draft.get().empty(),
-                        *self.room.get() == room,
-                    )
-                },
-                |&(count, last, draft, selected)| {
-                    let avatar = View::icon(if room == Room::Studio {
-                        Icon::Palette
-                    } else {
-                        Icon::Photo
-                    })
-                    .frame(40, 40)
-                    .surface(Surface::Tint)
-                    .corner_radius(20);
-                    let subtitle = if draft {
-                        "Черновик"
-                    } else {
-                        last.map_or("Нет сообщений", |id| history.text(room, id))
-                    };
-                    let body = View::column([
-                        View::text(room.title())
-                            .font_weight(FontWeight::Semibold)
-                            .line_limit(1),
-                        caption(subtitle).line_limit(1),
-                    ])
-                    .gap(3);
-                    View::content_row(
-                        ControlLabel::new(room.title(), body)
-                            .leading(avatar.padding(Insets::new(0, 0, 0, 8)))
-                            .trailing(View::badge(count).padding(Insets::new(0, 8, 0, 0)))
-                            .selected(selected),
-                        Action::Select(room),
-                    )
-                    .min_height(60)
-                    .corner_radius(14)
-                },
-            )
-        }))
+    fn preview(&self, room: Room, draft: bool) -> View<Action> {
+        let history = self.conversation(room).history.get();
+        let avatar = View::icon(if room == Room::Studio {
+            Icon::Palette
+        } else {
+            Icon::Photo
+        })
+        .frame(40, 40)
+        .surface(Surface::Tint)
+        .corner_radius(20);
+        let subtitle = if draft {
+            "Черновик"
+        } else {
+            history
+                .ids
+                .last()
+                .map_or("Нет сообщений", |&id| history.text(room, id))
+        };
+        let body = View::column([
+            View::text(room.title())
+                .font_weight(FontWeight::Semibold)
+                .line_limit(1),
+            caption(subtitle).line_limit(1),
+        ])
+        .gap(3);
+        View::content_row(
+            ControlLabel::new(room.title(), body)
+                .leading(avatar.padding(Insets::new(0, 0, 0, 8)))
+                .trailing(View::badge(history.ids.len()).padding(Insets::new(0, 8, 0, 0)))
+                .selected(*self.room.get() == room),
+            Action::Select(room),
+        )
+        .min_height(60)
+        .corner_radius(14)
     }
+
     fn detail(&self) -> Page<Action> {
         let room = *self.room.get();
         let conversation = self.current();
@@ -174,9 +163,8 @@ impl Conversation {
                 View::select(
                     id,
                     || {
-                        let history = self.history.get();
                         (
-                            history.reactions.get(&id).copied(),
+                            self.reactions.get().get(&id).copied(),
                             self.bookmarks.get().contains(&id),
                         )
                     },

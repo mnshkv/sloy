@@ -849,6 +849,12 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['View::select', 'View::select', 'state.rs', 'pub fn select<T: PartialEq'],
     ['Application::TRACK_VIEW', 'Application::TRACK_VIEW', 'application.rs', 'const TRACK_VIEW: bool'],
     ['Application::region', 'Application::region', 'application.rs', 'fn region('],
+    [
+      'Application::select_region',
+      'Application::select_region',
+      'application.rs',
+      'fn select_region<T: PartialEq',
+    ],
     ['Context::invalidate_view', 'Context::invalidate_view', 'application.rs', 'pub fn invalidate_view('],
     ['View::button_style', 'View::button_style', 'style.rs', 'pub fn button_style('],
     ['View::document_editor', 'View::document_editor', 'document.rs', 'pub fn document_editor('],

@@ -41,6 +41,19 @@ pub trait Application: Default + 'static {
         root::region(self, id.to_string(), draw)
     }
 
+    /// A region that only rebuilds when its selected value or a State read
+    /// by the builder changes. Read the current model through the arguments.
+    /// On a new parent projection both closures run again so captured inputs
+    /// (including action payloads) are always current.
+    fn select_region<T: PartialEq + 'static>(
+        &self,
+        id: impl ToString,
+        read: impl Fn(&Self) -> T + 'static,
+        build: impl Fn(&Self, &T) -> View<Self::Action> + 'static,
+    ) -> View<Self::Action> {
+        root::select_region(self, id.to_string(), read, build)
+    }
+
     /// Called once on both first run and restore, before the first view.
     fn start(&mut self, _rows: Records<Self::Record>, _cx: &mut Context<Self>) -> AppResult {
         Ok(())

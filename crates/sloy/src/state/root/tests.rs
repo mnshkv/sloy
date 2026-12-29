@@ -10,6 +10,7 @@ struct Model {
     title: State<String>,
     values: [State<usize>; 2],
     hidden: State<usize>,
+    recipient: State<usize>,
     plain: usize,
     calls: Cell<usize>,
     draws: [Cell<usize>; 2],
@@ -73,6 +74,24 @@ impl Application for Model {
     fn view(&self) -> Scene<String> {
         self.calls.set(self.calls.get() + 1);
         let title = self.title.get();
+        if let Some(route) = title.strip_prefix("select:") {
+            let target = format!("{route}/{}", self.plain);
+            let badge = self.select_region(
+                "badge",
+                |app| {
+                    app.draws[0].set(app.draws[0].get() + 1);
+                    *app.values[app.hidden.get() % 2].get() > 0
+                },
+                move |app, unread| {
+                    app.draws[1].set(app.draws[1].get() + 1);
+                    View::button(
+                        unread.to_string(),
+                        format!("{target}/{}", app.recipient.get()),
+                    )
+                },
+            );
+            return Page::new(title, badge).into();
+        }
         if title == "mapped" {
             let child = self.region("child", |app| {
                 View::button("Open", app.values[0].get().to_string())
@@ -144,6 +163,56 @@ impl Host {
         let m = &self.bridge.app.model;
         [m.calls.get(), m.draws[0].get(), m.draws[1].get()]
     }
+}
+
+#[test]
+fn direct_selector_renews_branch_dependencies_without_rebuilding_an_equal_button() {
+    let mut h = Host::default();
+    h.bridge.app.model.title.set("select:mail".into());
+    let first = h.act("save");
+    assert_eq!(first["scene"]["body"]["body"]["body"]["on"], "mail/0/0");
+    let ack = h.ack();
+    // The second folder has the same unread status. Rebind the dependencies
+    // even though neither the host nor the builder should see an update.
+    assert_eq!(h.act("noop"), json!({"unchanged":true}));
+    assert_eq!(h.ack(), ack);
+    assert_eq!(h.calls(), [1, 2, 1]);
+    assert_eq!(h.act("first"), json!({"unchanged":true}));
+    assert_eq!(h.calls(), [1, 2, 1]);
+    let patch = h.act("replace");
+    assert_eq!(patch["regions"][0]["name"], "@/5:badge");
+    assert_eq!(patch["regions"][0]["body"]["text"], "true");
+    assert_eq!(h.calls(), [1, 3, 2]);
+    assert_eq!(h.act("both"), json!({"unchanged":true}));
+    assert_eq!(h.calls(), [1, 4, 2]);
+    // A read made only while building can change the action independently.
+    h.bridge.app.model.recipient.set(3);
+    let patch = h.act("save");
+    assert_eq!(patch["regions"][0]["body"]["on"], "mail/0/3");
+    assert_eq!(patch["commands"][0]["toast"], "saved");
+    assert_eq!(h.calls(), [1, 4, 3]);
+}
+
+#[test]
+fn selector_rebinds_captures_and_reconciles_unchanged_edits_on_the_current_root() {
+    let mut h = Host::default();
+    h.bridge.app.model.title.set("select:mail".into());
+    h.act("save");
+    h.bridge.app.model.title.set("select:work".into());
+    let scene = h.act("save");
+    assert_eq!(scene["scene"]["body"]["body"]["body"]["on"], "work/0/0");
+    let scene = h.act("plain");
+    assert_eq!(scene["scene"]["body"]["body"]["body"]["on"], "work/1/0");
+    assert_eq!(h.calls(), [3, 3, 3]);
+    h.bridge.app.model.values[0].update(|_| {});
+    let root = h.root.clone();
+    let edit = h.step(json!({"input":["edit","rejected"]}));
+    assert_eq!(edit, json!({"root":root, "regions":[]}));
+    assert_eq!(h.calls(), [3, 4, 3]);
+    let patch = h.act("first");
+    assert_eq!(patch["regions"][0]["body"]["on"], "work/1/0");
+    let fallback = h.send(json!({"action":"save"}), json!({}));
+    assert_eq!(fallback["ok"]["scene"]["body"]["body"]["on"], "work/1/0");
 }
 
 #[test]

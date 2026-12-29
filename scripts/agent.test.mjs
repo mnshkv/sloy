@@ -183,6 +183,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
         ['api', 'State::update'],
         ['api', 'Application::TRACK_VIEW'],
         ['api', 'Application::region'],
+        ['api', 'Application::select_region'],
         ['api', 'Context::invalidate_view'],
       ]) {
         assert.equal(run(app, ['agent.mjs', command, term]).example, 'docs/reactivity.md', term)
