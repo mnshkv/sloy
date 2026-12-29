@@ -463,7 +463,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       }
       bar?.update(page.toolbar ?? [])
       if (page.search && !search) {
-        search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск')
+        search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск', 'page', options.icons)
         scroll.insertBefore(search.el, content)
       }
       search?.update(page.search)

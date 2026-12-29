@@ -1294,6 +1294,8 @@ pub struct Search<M> {
     pub on: M,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submit: Option<M>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<(String, crate::Symbol, M)>,
 }
 
 impl<M> Search<M> {
@@ -1303,11 +1305,29 @@ impl<M> Search<M> {
             value: value.into(),
             on,
             submit: None,
+            accessory: None,
         }
     }
     pub fn submit(mut self, action: M) -> Self {
         self.submit = Some(action);
         self
+    }
+    /// A trailing action for an empty query. Replaced by Clear while typing.
+    /// The application supplies both the symbol and the behavior.
+    pub fn accessory(
+        mut self,
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        action: M,
+    ) -> Self {
+        self.accessory = Some((label.into(), symbol.into(), action));
+        self
+    }
+}
+
+impl<M> From<Search<M>> for View<M> {
+    fn from(search: Search<M>) -> Self {
+        Self::SearchField(Box::new(search))
     }
 }
 

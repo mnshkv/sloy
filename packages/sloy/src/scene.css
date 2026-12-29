@@ -417,6 +417,25 @@
 .sl-search-field:focus-within {
   box-shadow: 0 0 0 2px var(--sl-accent);
 }
+/* Search accessories and slider endpoints are also available in Page. */
+.sl-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.sl-local-icon {
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  forced-color-adjust: none;
+}
+.sl-search-accessory > span {
+  display: grid;
+  place-items: center;
+}
 .sl-search-icon {
   flex: none;
   position: relative;
@@ -465,7 +484,7 @@
   width: 44px;
   border-radius: 50%;
 }
-.sl-search-field button span {
+.sl-search-field .sl-search-clear > span {
   width: 20px;
   height: 20px;
   font-weight: 500;

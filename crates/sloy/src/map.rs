@@ -9,7 +9,10 @@ impl<M> Search<M> {
             label: self.label,
             value: self.value,
             on: f(self.on),
-            submit: self.submit.map(f),
+            submit: self.submit.map(&mut *f),
+            accessory: self
+                .accessory
+                .map(|(label, symbol, on)| (label, symbol, f(on))),
         }
     }
 }
@@ -690,7 +693,11 @@ mod tests {
                 V::toggle_button("Pin", false, "pin"),
             ]),
         )
-        .searchable(Search::new("Find", "word", "query").submit("open"))
+        .searchable(
+            Search::new("Find", "word", "query")
+                .submit("open")
+                .accessory("Filter", crate::Icon::Filter, "filter"),
+        )
         .on_appear("show");
         let first = serde_json::to_value(&page).unwrap();
         assert!(first.get("overlay").is_none());
@@ -706,6 +713,10 @@ mod tests {
         assert_eq!(screen["onAppear"], json!([42, "show"]));
         assert_eq!(screen["search"]["on"], json!([42, "query"]));
         assert_eq!(screen["search"]["submit"], json!([42, "open"]));
+        assert_eq!(
+            screen["search"]["accessory"],
+            json!(["Filter", {"icon":"filter"}, [42, "filter"]])
+        );
         let rows = &screen["body"]["children"];
         assert_eq!(rows[0]["body"]["submit"], json!([42, "submit"]));
         assert_eq!(rows[1]["on"], json!([42, "pin"]));

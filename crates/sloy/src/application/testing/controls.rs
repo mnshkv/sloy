@@ -335,6 +335,16 @@ impl<'a, M> Walk<'a, '_, '_, M> {
     fn tap(&mut self, label: &'a str, on: &'a M) {
         self.candidate(label, Binding::Tap(on, None), false);
     }
+    fn search(&mut self, search: &'a crate::Search<M>) {
+        self.field(&search.label, &search.on, search.submit.as_ref());
+        if search.value.is_empty()
+            && let Some((label, _, on)) = &search.accessory
+        {
+            let outer = self.test_id.take();
+            self.tap(label, on);
+            self.test_id = outer;
+        }
+    }
     fn field(&mut self, label: &'a str, on: &'a M, submit: Option<&'a M>) {
         self.candidate(
             label,
@@ -435,7 +445,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
         #[cfg(feature = "extended-ui")]
         let mut ids = HashSet::new();
         if let Some(search) = &page.search {
-            self.field(&search.label, &search.on, search.submit.as_ref());
+            self.search(search);
         }
         #[cfg(feature = "stack")]
         for item in &page.toolbar {
@@ -709,7 +719,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             Field {
                 label, on, submit, ..
             } => self.field(label, on, submit.as_ref()),
-            SearchField(search) => self.field(&search.label, &search.on, search.submit.as_ref()),
+            SearchField(search) => self.search(search),
             TextEditor { label, on, .. } => self.field(label, on, None),
             #[cfg(feature = "extended-ui")]
             GrowingEditor(editor) => self.field(&editor.label, &editor.on, editor.submit.as_ref()),

@@ -235,7 +235,11 @@ impl Application for Demo {
                 View::text_editor("Description", "", "body".to_owned()),
             ]),
         )
-        .searchable(Search::new("Query", "", "query".to_owned()).submit("search".to_owned()))
+        .searchable(
+            Search::new("Query", &self.name, "query".to_owned())
+                .submit("search".to_owned())
+                .accessory("Filters", Icon::Filter, "filters".to_owned()),
+        )
         .overlay(View::button("Help", "help".to_owned()));
         #[cfg(feature = "extended-ui")]
         if self.page == "tabs" {
@@ -558,6 +562,18 @@ fn choices_use_bound_keys_and_validate_before_dispatch() -> AppResult {
         app.tap("Share")?;
         assert_eq!(app.model().events, ["choices", "boxes", "plan", "share"]);
     }
+    Ok(())
+}
+
+#[test]
+fn an_empty_query_exposes_one_search_accessory() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.tap("Filters")?;
+    app.fill("Query", "apple")?;
+    assert!(app.tap("Filters").is_err());
+    app.fill("Query", "")?;
+    app.tap("Filters")?;
+    assert_eq!(app.model().events, ["filters", "query", "query", "filters"]);
     Ok(())
 }
 

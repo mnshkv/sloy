@@ -376,8 +376,16 @@
     color: var(--sl-vibrant-secondary);
     opacity: 1;
   }
-  .sl-search-field:has(button[hidden]) {
+  .sl-search-field:not(:has(button:not([hidden]))) {
     padding-inline-end: 11px;
+  }
+  .sl-search-field .sl-search-accessory {
+    font-size: 1.0625rem;
+    padding-inline-start: 5px;
+    & .sl-icon {
+      width: 17px;
+      height: 22px;
+    }
   }
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {

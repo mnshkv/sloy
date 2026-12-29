@@ -30,6 +30,7 @@ export type SceneOptions = Pick<
   | 'splitAt'
   | 'columnsAt'
   | 'clearSearchLabel'
+  | 'icons'
   | 'onChange'
   | 'recycleRowButtons'
   | 'externalBack'
@@ -45,7 +46,9 @@ export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) 
 export function createView<M>(
   target: HTMLElement,
   sink: (event: UiEvent<M>) => void,
-  options: { scrollRoot?: HTMLElement; recycleRowButtons?: boolean; clearSearchLabel?: string } = {},
+  options: Pick<SceneOptions, 'recycleRowButtons' | 'clearSearchLabel' | 'icons'> & {
+    scrollRoot?: HTMLElement
+  } = {},
 ): { update(view: View<M>): void; dispose(): void } {
   return createViewHost(target, sink, options)
 }

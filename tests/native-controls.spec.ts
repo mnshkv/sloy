@@ -798,3 +798,69 @@ test('compact control groups preserve names, nested label preferences, hints and
   await expect(field).toHaveValue('')
   await expect(field).toBeFocused()
 })
+
+test('sidebar search gives Clear and its custom action one trailing slot and never submits IME edits', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.cssText = 'width:200px;padding:0'
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(main, e => events.push(e), { clearSearchLabel: 'Clear' })
+    const draw = (name = 'Filters', disabled = false, value = '') =>
+      view.update({
+        kind: 'styled',
+        style: { disabled },
+        body: {
+          kind: 'searchField',
+          label: 'Search',
+          value,
+          on: 'query',
+          submit: 'find',
+          accessory: name ? [name, { icon: 'filter' }, name] : undefined,
+        },
+      })
+    draw()
+    return { draw, events: () => events.splice(0) }
+  }, './index.js')
+  const input = page.getByRole('searchbox', { name: 'Search' })
+  const clear = page.getByRole('button', { name: 'Clear' })
+  const filters = page.getByRole('button', { name: 'Filters' })
+  const button = await filters.elementHandle()
+  const original = await input.elementHandle()
+  const symbol = filters.locator('.sl-icon')
+  await expect(page.locator('.sl-search-field')).toHaveCSS('height', '44px')
+  expect((await input.boundingBox())!.x).toBe(40)
+  expect((await symbol.boundingBox())!.x).toBe(172)
+  await expect(filters).toHaveCSS('width', '44px')
+  await filters.tap()
+  expect(await model.evaluate(x => x.events())).toEqual([{ action: 'Filters' }])
+  await input.focus()
+  await input.evaluate(el => {
+    const i = el as HTMLInputElement
+    i.dispatchEvent(new CompositionEvent('compositionstart'))
+    i.value = '文'
+    i.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))
+  })
+  await expect(clear).toBeVisible()
+  await expect(filters).toHaveCount(0)
+  await button!.evaluate(n => (n as HTMLButtonElement).click())
+  expect(await model.evaluate(x => x.events())).toEqual([])
+  await input.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend')))
+  expect(await model.evaluate(x => x.events())).toEqual([{ input: ['query', '文'] }])
+  await clear.tap()
+  await expect(input).toBeFocused()
+  await expect(filters).toBeVisible()
+  await model.evaluate(x => x.draw('Updated', true))
+  await expect(page.getByRole('button', { name: 'Updated' })).toBeDisabled()
+  await model.evaluate(x => x.draw('Updated'))
+  await button!.press('Enter')
+  expect(await model.evaluate(x => x.events())).toEqual([{ input: ['query', ''] }, { action: 'Updated' }])
+  await model.evaluate(x => x.draw(''))
+  await button!.evaluate(n => (n as HTMLButtonElement).click())
+  await expect(page.getByRole('button')).toHaveCount(0)
+  expect(await original!.evaluate(n => n.isConnected)).toBe(true)
+  expect(await model.evaluate(x => x.events())).toEqual([])
+})

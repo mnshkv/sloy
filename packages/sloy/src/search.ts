@@ -1,4 +1,5 @@
 import { button, h } from './dom.js'
+import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { UiEvent } from './view.js'
 
 /** A controlled search binding for a custom bar or an ordinary Sloy page.
@@ -83,7 +84,13 @@ export function bindSearch(
   }
 }
 
-export type Search<M> = { label: string; value: string; on: M; submit?: M | null }
+export type Search<M> = {
+  label: string
+  value: string
+  on: M
+  submit?: M | null
+  accessory?: readonly [label: string, symbol: SymbolContent, on: M]
+}
 
 /** The sticky page bar and inline fields share a controlled keyboard binding.
  * A deferred compositionend can outlive the view that owned the query. */
@@ -91,18 +98,26 @@ export function pageSearch<M>(
   sink: (event: UiEvent<M>) => void,
   clearLabel: string,
   placement: 'page' | 'inline' = 'page',
+  icons?: IconAssets,
 ) {
   const input = h('input')
   let model: Search<M> | undefined
+  let accessory: HTMLButtonElement | undefined
   const binding = bindSearch(input, {
     change: value => {
+      updateActions()
       if (input.isConnected && model) sink({ input: [model.on, value] })
     },
     submit: () => {
       if (input.isConnected && !input.disabled && model?.submit != null) sink({ action: model.submit })
     },
   })
-  const clear = button(clearLabel, h('span', { 'aria-hidden': 'true' }, '×'), binding.clear)
+  const clear = button(
+    clearLabel,
+    h('span', { 'aria-hidden': 'true' }, '×'),
+    binding.clear,
+    'sl-search-clear',
+  )
   clear.addEventListener('mousedown', event => event.preventDefault())
   const el = h(
     'div',
@@ -116,12 +131,52 @@ export function pageSearch<M>(
     ),
   )
   el.hidden = true
+  function updateActions() {
+    if (clear.hidden !== !input.value) clear.hidden = !input.value
+    if (accessory && accessory.hidden !== !!input.value) accessory.hidden = !!input.value
+  }
+  // Reflect provisional IME edits without forwarding them to the model.
+  input.addEventListener('input', updateActions)
   return {
     el,
     update(next?: Search<M>, disabled = false) {
       model = next
       if (el.hidden !== !next) el.hidden = !next
       if (input.disabled !== disabled) input.disabled = clear.disabled = disabled
+      const item = next?.accessory
+      if (!item) {
+        accessory?.remove()
+        accessory = undefined
+      } else {
+        const [label, symbol] = item
+        if (!label.trim()) throw new TypeError('A search accessory needs an accessible name')
+        if (!accessory) {
+          accessory = button(
+            label,
+            h('span', { 'aria-hidden': 'true' }),
+            e => {
+              if (
+                !accessory?.isConnected ||
+                e.currentTarget !== accessory ||
+                input.disabled ||
+                input.value ||
+                !model?.accessory
+              )
+                return
+              sink({ action: model.accessory[2] })
+            },
+            'sl-search-accessory',
+          )
+          accessory.addEventListener('mousedown', event => event.preventDefault())
+          clear.after(accessory)
+        }
+        if (accessory.disabled !== disabled) accessory.disabled = disabled
+        if (accessory.title !== label) {
+          accessory.title = label
+          accessory.setAttribute('aria-label', label)
+        }
+        setSymbol(accessory.firstElementChild!, symbol, icons)
+      }
       if (!next) return
       if (input.placeholder !== next.label) {
         input.placeholder = next.label
@@ -129,9 +184,11 @@ export function pageSearch<M>(
         el.setAttribute('aria-label', next.label)
       }
       binding.update(next.value)
-      if (clear.hidden !== !next.value) clear.hidden = !next.value
+      updateActions()
     },
     dispose() {
+      model = undefined
+      input.removeEventListener('input', updateActions)
       binding.dispose()
       el.remove()
     },

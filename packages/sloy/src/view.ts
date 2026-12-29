@@ -476,6 +476,7 @@ function mountNode<M>(
       },
       host.options?.clearSearchLabel ?? 'Очистить поиск',
       'inline',
+      host.options?.icons,
     )
     if (key !== undefined) search.el.setAttribute('data-key', key)
     return { kind, key, el: search.el, search }
