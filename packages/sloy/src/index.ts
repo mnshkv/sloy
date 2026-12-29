@@ -59,6 +59,7 @@ export {
   type ViewStyle,
   type ListStyle,
   type ButtonStyle,
+  type ButtonRole,
   type ControlSize,
 } from './style.js'
 export { bindSearch, type Search } from './search.js'

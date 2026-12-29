@@ -36,6 +36,8 @@ fn serialize_colors<S: serde::Serializer>(
 pub struct Theme {
     #[serde(skip_serializing_if = "String::is_empty")]
     name: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    kit_colors: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     radius: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,6 +61,13 @@ impl Theme {
     }
     pub fn hig() -> Self {
         Self::new("hig")
+    }
+    /// Use the original foreground and fill pairs of the Apple kit.
+    /// Some small labels have less contrast than the HIG preset's default.
+    /// Increased contrast, forced colors and custom color pairs take priority.
+    pub fn kit_colors(mut self) -> Self {
+        self.kit_colors = self.name == "hig";
+        self
     }
     pub fn material3() -> Self {
         Self::new("material3")
@@ -125,6 +134,15 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// The intent of a button is independent from its fill and border.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ButtonRole {
+        Normal,
+        Destructive,
+    }
+}
+
+wire_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ButtonStyle {
         Prominent,
@@ -148,6 +166,8 @@ pub struct ViewStyle {
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_role: Option<ButtonRole>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_size: Option<ControlSize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,6 +273,11 @@ impl<M> View<M> {
     pub fn button_style(self, value: ButtonStyle) -> Self {
         self.styled(|style| style.button_style = Some(value))
     }
+    /// Style an operation consistently across plain, bordered, prominent and
+    /// glass buttons. The role never confirms or executes the operation.
+    pub fn button_role(self, role: ButtonRole) -> Self {
+        self.styled(|style| style.button_role = Some(role))
+    }
 
     /// Select a preset for a button, segmented control, activity indicator,
     /// color picker or slider. Each theme uses its available variants.
@@ -296,6 +321,27 @@ mod tests {
     #[cfg(feature = "extended-ui")]
     use crate::{Page, Sheet};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn button_intent_and_kit_palette_are_independent_of_presentation() {
+        let button = View::button("Remove", 1)
+            .button_role(ButtonRole::Destructive)
+            .button_style(ButtonStyle::Plain)
+            .theme(Theme::hig().kit_colors())
+            .map(|n| n + 1);
+        let wire = to_value(button).unwrap();
+        assert_eq!(wire["style"]["buttonRole"], "destructive");
+        assert_eq!(wire["style"]["buttonStyle"], "plain");
+        assert_eq!(
+            wire["style"]["theme"],
+            json!({"name":"hig","kitColors":true})
+        );
+        assert_eq!(wire["body"]["on"], 2);
+        assert_eq!(
+            to_value(Theme::material3().kit_colors()).unwrap(),
+            json!({"name":"material3"})
+        );
+    }
 
     #[test]
     fn modifiers_preserve_keys_actions_and_do_not_nest() {

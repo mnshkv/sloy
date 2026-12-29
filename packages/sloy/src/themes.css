@@ -2,6 +2,41 @@
 
 /* Controls, tabs and dialogs from the full host. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  /* Content Area / Icon only and Title and Icon. The transparent border
+     gives small circular buttons the same target as text buttons. */
+  .sl-button.sl-icon-button:is([data-sl-button-style], [data-sl-control-size]) {
+    --sl-icon-target: max(44px, var(--sl-control-height));
+    width: var(--sl-icon-target);
+    height: var(--sl-icon-target);
+    border: var(--sl-face-inset, 0px) solid transparent;
+    border-radius: 50%;
+    background-clip: padding-box;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    &:is(:not([data-sl-control-size]), [data-sl-control-size='large']) {
+      --sl-icon-target: max(50px, var(--sl-control-height));
+      font-size: 1.0625rem;
+      line-height: 1.375rem;
+    }
+    & > .sl-glyph {
+      font-size: inherit;
+    }
+  }
+  .sl-button.sl-action-button {
+    gap: 4px;
+    --sl-button-symbol-width: 15px;
+    &:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
+      --sl-button-symbol-width: 14px;
+    }
+    &[data-sl-control-size='small'] {
+      gap: 3px;
+    }
+    & .sl-icon {
+      width: var(--sl-button-symbol-width);
+      height: 1em;
+    }
+  }
   /* Liquid Glass / Regular, Clear and Button - Glass. The visible
      surface is inset inside the original target at the two smaller sizes. */
   .sl-glass[data-glass='regular'] {
@@ -53,6 +88,18 @@
   .sl-glass[data-glass] > .sl-glass-content > .sl-button:disabled:not([data-sl-button-style]) {
     color: var(--sl-vibrant);
     opacity: 0.5;
+  }
+  .sl-glass[data-glass]:is(
+      [data-sl-button-role='destructive'],
+      :has(> .sl-glass-content > :is([data-sl-button-role='destructive'], [data-destructive]))
+    ):not(:has(> .sl-glass-content > .sl-button:disabled)) {
+    color: var(--sl-critical);
+    &[data-prominent] > sloy-glass {
+      background: var(--sl-danger);
+    }
+    &[data-prominent] > .sl-glass-content {
+      color: var(--sl-on-danger);
+    }
   }
   /* Row / Regular and Tall. Explicitly sized virtual rows still
      take their height from the list's positioning contract. */

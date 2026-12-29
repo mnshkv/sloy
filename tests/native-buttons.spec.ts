@@ -1,0 +1,202 @@
+import { expect, openRuntime, phone, test } from './ui-fixtures'
+import type { ButtonStyle, ControlSize, View } from '@sloy/ui'
+
+type UI = typeof import('@sloy/ui')
+test.use({ ...phone, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+test.beforeEach(async ({ page }) => {
+  await page.addStyleTag({ url: './themes.css' })
+})
+
+test('HIG content and glass buttons preserve the Asset dimensions, paints and target across roles', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const root = document.documentElement
+    const scope = ui.createThemeScope(root)
+    scope.update({ name: 'hig', kitColors: true })
+    const appearance = ui.bindAppearance('light')
+    const main = document.querySelector('main')!
+    const view = ui.createView<string>(main, () => {})
+    type Spec = {
+      size: ControlSize
+      type: 'button' | 'iconButton' | 'actionButton'
+      style: Extract<ButtonStyle, 'prominent' | 'bordered' | 'plain'>
+      glass: boolean
+      destructive: boolean
+      disabled: boolean
+    }
+    const matrix: Spec[] = []
+    for (const size of ['small', 'medium', 'large'] as const)
+      for (const type of ['button', 'iconButton', 'actionButton'] as const)
+        for (const style of ['prominent', 'bordered', 'plain'] as const)
+          for (const destructive of [true, false])
+            for (const disabled of [false, true]) {
+              const spec = { size, type, style, destructive, disabled }
+              matrix.push({ ...spec, glass: false })
+              if (
+                style !== 'bordered' &&
+                (type === 'button' || (type === 'iconButton' && size === 'large'))
+              )
+                matrix.push({ ...spec, glass: true })
+            }
+
+    function make({ style, size, glass, type, disabled, destructive }: Spec, index: number): View<string> {
+      const label = glass ? 'Label' : 'Play'
+      const on = String(index)
+      const symbol = { icon: 'done' } as const
+      const content: View<string> =
+        type === 'button'
+          ? { kind: type, on, text: label }
+          : type === 'iconButton'
+            ? { kind: type, on, label, symbol }
+            : { kind: type, item: { id: on, label, on, symbol } }
+      const body: View<string> = {
+        kind: 'styled',
+        body: content,
+        style: {
+          buttonRole: destructive ? 'destructive' : 'normal',
+          controlSize: size,
+          buttonStyle: glass ? undefined : style,
+          disabled,
+        },
+      }
+      return glass ? { kind: 'glass', material: { prominent: style === 'prominent' }, body } : body
+    }
+    view.update({ kind: 'column', children: matrix.map(make) })
+    // Composite onto a known surface. Direct unpremultiplication loses
+    // several channels of precision for the 12% tertiary fill.
+    const pixel = document.createElement('canvas').getContext('2d')!
+    const paint = (value: string) => {
+      pixel.fillStyle = 'white'
+      pixel.fillRect(0, 0, 1, 1)
+      pixel.fillStyle = value
+      pixel.fillRect(0, 0, 1, 1)
+      return Array.from(pixel.getImageData(0, 0, 1, 1).data)
+    }
+    const errors: unknown[] = []
+    const nodes = Array.from(main.querySelectorAll('button'))
+    for (const dark of [false, true]) {
+      appearance.setMode(dark ? 'dark' : 'light')
+      nodes.forEach((button, i) => {
+        const spec = matrix[i]
+        const { size, type, style, destructive, disabled, glass } = spec
+        const face = button.closest('.sl-glass')?.querySelector('sloy-glass') ?? button
+        const box = face.getBoundingClientRect()
+        const f = getComputedStyle(face)
+        const css = getComputedStyle(button)
+        const target = button.getBoundingClientRect()
+        const check = (name: string, actual: number, expected: number, delta = 0) => {
+          if (!(Math.abs(actual - expected) <= delta)) errors.push({ dark, spec, name, actual, expected })
+        }
+        const ink = (name: string, actual: string, expected: string) => {
+          const reference = paint(expected)
+          if (paint(actual).some((c, j) => Math.abs(c - reference[j]) > 1))
+            errors.push({ dark, spec, name, actual, expected })
+        }
+        const height = { small: 28, medium: 34, large: 50 }[size]
+        check(
+          'height',
+          box.height - parseFloat(f.borderBlockStartWidth) - parseFloat(f.borderBlockEndWidth),
+          height,
+        )
+        check('target', Math.min(44, target.height, target.width), 44)
+        check('disabled', Number(button.disabled), Number(disabled))
+        check('opacity', Number(css.opacity), glass && disabled ? 0.5 : 1)
+        if (type === 'iconButton') {
+          check(
+            'diameter',
+            box.width - parseFloat(f.borderInlineStartWidth) - parseFloat(f.borderInlineEndWidth),
+            height,
+          )
+        } else {
+          const padding = { small: 10, medium: glass ? 12 : 14, large: 20 }[size]
+          check('start', parseFloat(css.paddingInlineStart), padding)
+          check('end', parseFloat(css.paddingInlineEnd), padding)
+          if (type === 'actionButton') {
+            check(
+              'symbol',
+              button.querySelector('.sl-icon')!.getBoundingClientRect().width,
+              size === 'large' ? 15 : 14,
+            )
+            check('gap', parseFloat(css.columnGap), size === 'small' ? 3 : 4)
+          }
+        }
+        const title = size === 'large' || (glass && size === 'medium') ? 17 : 15
+        check('font', parseFloat(css.fontSize), type === 'iconButton' && glass ? 19 : title)
+        const accent = destructive ? (dark ? '#ff4245' : '#ff383c') : dark ? '#0091ff' : '#0088ff'
+        const prominent = style === 'prominent'
+        const vibrant = dark ? '#f5f5f5' : '#1a1a1a'
+        const tertiary = dark ? 'rgba(235,235,245,.3)' : 'rgba(60,60,67,.3)'
+        const fill = dark ? 'rgba(118,118,128,.24)' : 'rgba(118,118,128,.12)'
+        if (!glass || !disabled) {
+          ink(
+            'label',
+            css.color,
+            disabled ? tertiary : prominent ? '#fff' : glass && !destructive ? vibrant : accent,
+          )
+        }
+        if (prominent && !disabled) ink('prominent', f.backgroundColor, accent)
+        else if (!glass)
+          ink(
+            'fill',
+            f.backgroundColor,
+            style === 'plain' ? 'transparent' : disabled || !destructive ? fill : accent + '24',
+          )
+      })
+    }
+    return { count: nodes.length, errors: errors.slice(0, 4) }
+  }, './index.js')
+  expect(result).toEqual({ count: 140, errors: [] })
+})
+
+test('opt-in kit colors restore the host theme and yield to accessible and custom color pairs', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    const scope = ui.createThemeScope(main)
+    const view = ui.createView<string>(main, () => {})
+    ui.bindAppearance('light')
+    const draw = (role: boolean) =>
+      view.update({
+        kind: 'styled',
+        style: { buttonStyle: 'prominent', buttonRole: role ? 'destructive' : undefined },
+        body: { kind: 'button', text: 'Delete', on: 'delete' },
+      })
+    scope.update({ name: 'hig', kitColors: true })
+    draw(true)
+    return { scope, draw }
+  }, './index.js')
+  const button = page.getByRole('button', { name: 'Delete' })
+  await button.focus()
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await state.evaluate(s =>
+    s.scope.update({ name: 'hig', kitColors: true, colors: { danger: [0xffff00, 0x0000ff] } }),
+  )
+  await expect(button).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await state.evaluate(s => s.scope.update({ name: 'hig', kitColors: true }))
+  await page.emulateMedia({ contrast: 'more' })
+  if (await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches)) {
+    await expect(button).toHaveCSS('background-color', 'rgb(233, 21, 45)')
+  }
+  await page.emulateMedia({ contrast: 'no-preference' })
+  await state.evaluate(s => s.draw(false))
+  await expect(button).toHaveCSS('background-color', 'rgb(0, 136, 255)')
+  await expect(button).not.toHaveAttribute('data-sl-button-role')
+  await state.evaluate(s => s.scope.update({ name: 'hig' }))
+  await expect(button).toHaveCSS('color', 'rgb(0, 0, 0)')
+  await state.evaluate(s => s.scope.update({ name: 'material3', kitColors: true }))
+  await expect(button).toHaveCSS('background-color', 'rgb(103, 80, 164)')
+  await expect(page.locator('main')).not.toHaveAttribute('data-sl-kit-colors')
+  await state.evaluate(s => {
+    s.scope.update({ name: 'hig', kitColors: true })
+    s.scope.update()
+  })
+  await expect(page.locator('main')).not.toHaveAttribute('data-sl-kit-colors')
+  await expect(page.locator('main')).not.toHaveAttribute('data-sl-theme')
+  await expect(button).toBeFocused()
+})

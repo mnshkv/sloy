@@ -556,7 +556,15 @@ const entries = {
   when_some: [title + '.when_some(Some(2), View::line_limit)', 'ifLet|условие'],
   style: [title + '.style("subtitle")', 'css|стиль'],
   theme: [box + '.theme(Theme::material3())', 'тема'],
+  'Theme::kit_colors': [
+    box + '.theme(Theme::hig().kit_colors())',
+    'kitColors|iOS Kit colors|цвета макета',
+  ],
   button_style: [button + '.button_style(ButtonStyle::Tinted)', 'стиль кнопки'],
+  button_role: [
+    'View::button("Удалить", "delete".into()).button_role(ButtonRole::Destructive).button_style(ButtonStyle::Bordered)',
+    'buttonRole|ButtonRole|роль кнопки|деструктивное действие',
+  ],
   control_size: [
     button + '.control_size(ControlSize::Small)',
     'controlSize|ControlSize|размер кнопки|размер сегментов|размер индикатора',

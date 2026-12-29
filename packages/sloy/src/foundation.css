@@ -164,6 +164,22 @@ svg {
   background: var(--sl-button-fill, transparent);
   color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
 }
+.sl-button[data-sl-button-role='destructive'] {
+  --sl-button-ink: var(--sl-on-danger, white);
+  --sl-button-fill: var(--sl-danger);
+}
+.sl-button:is([data-sl-button-role='destructive'], [data-destructive])[data-sl-button-style='plain'] {
+  --sl-button-fill: transparent;
+  --sl-button-ink: var(--sl-critical, var(--sl-danger));
+}
+.sl-button:is([data-sl-button-role='destructive'], [data-destructive]):is(
+    [data-sl-button-style='bordered'],
+    [data-sl-button-style='tinted'],
+    [data-sl-button-style='destructive']
+  ) {
+  --sl-button-fill: color-mix(in srgb, var(--sl-danger) 14%, transparent);
+  --sl-button-ink: var(--sl-critical, var(--sl-danger));
+}
 .sl-button[data-sl-button-style='destructive'] {
   color: var(--sl-button-ink, var(--sl-critical, var(--sl-danger)));
   background: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 6%, var(--sl-panel)));

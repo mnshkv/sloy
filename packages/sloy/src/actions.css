@@ -231,11 +231,11 @@
   }
   .sl-swipe-button:not([data-destructive]) {
     background: light-dark(#aeaeb2, #636366);
-    color: light-dark(#000, #fff);
+    color: var(--sl-on-swipe-neutral);
   }
   .sl-swipe-button[aria-pressed='true']:not([data-destructive]) {
     background: light-dark(#ff8d28, #ff9230);
-    color: #000;
+    color: var(--sl-on-swipe-selected);
   }
   .sl-swipe-button > .sl-swipe-symbol,
   .sl-swipe-button > span:has(.sl-icon) {

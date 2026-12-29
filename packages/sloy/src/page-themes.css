@@ -35,6 +35,8 @@
   --sl-danger: light-dark(#ff383c, #ff4245);
   --sl-green: light-dark(#34c759, #30d158);
   --sl-on-danger: #000;
+  --sl-on-swipe-neutral: light-dark(#000, #fff);
+  --sl-on-swipe-selected: #000;
   --sl-outline: #8e8e93;
   --sl-secondary: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-panel));
   /* Preserve system blue/red for fills. Small labels need more contrast. */
@@ -54,6 +56,18 @@
   --sl-body-size: 1.0625rem;
   --sl-caption-size: 0.8125rem;
   --sl-label-weight: 550;
+}
+/* Match the original Asset colors on request. The regular HIG preset
+   prioritizes small-label contrast. Keep system and author overrides. */
+@media not ((prefers-contrast: more) or (forced-colors: active)) {
+  [data-sl-theme='hig'][data-sl-kit-colors] {
+    --sl-on-accent: #fff;
+    --sl-on-danger: #fff;
+    --sl-action: var(--sl-accent);
+    --sl-critical: var(--sl-danger);
+    --sl-on-swipe-neutral: #fff;
+    --sl-on-swipe-selected: #fff;
+  }
 }
 @media (prefers-contrast: more) {
   :root[data-sl-theme='hig'],
@@ -156,7 +170,8 @@
     font-size: 1.0625rem;
     font-weight: var(--sl-button-weight, 400);
     line-height: 1.375rem;
-    letter-spacing: -0.43px;
+    /* System fonts already apply tracking at the chosen optical size. */
+    letter-spacing: normal;
     padding: var(--sl-button-padding, var(--sl-face-padding));
     border-radius: var(--sl-button-radius, var(--sl-face-radius, 1000px));
     border-block: var(--sl-face-inset) solid transparent;
@@ -168,7 +183,6 @@
     --sl-face-inset: 5px;
     font-size: 0.9375rem;
     line-height: 1.25rem;
-    letter-spacing: -0.23px;
   }
   :is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style][data-sl-control-size],
   .sl-button[data-sl-control-size] {

@@ -30,6 +30,8 @@ function valid(pair?: ColorPair): pair is ColorPair {
 /** Metrics in CSS pixels. Theme names are selectors, never raw CSS. */
 export type Theme = {
   name?: string
+  /** Opt in to the foreground and fill pairs of the Apple kit. */
+  kitColors?: boolean
   radius?: number
   spacing?: number
   controlHeight?: number
@@ -37,12 +39,14 @@ export type Theme = {
 }
 export type ListStyle = 'plain' | 'grouped'
 export type ControlSize = 'small' | 'medium' | 'large'
+export type ButtonRole = 'normal' | 'destructive'
 export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
 export type ViewStyle = {
   name?: string
   testId?: string
   requestFocus?: string
   buttonStyle?: ButtonStyle
+  buttonRole?: ButtonRole
   controlSize?: ControlSize
   listStyle?: ListStyle
   theme?: Theme
@@ -69,6 +73,7 @@ function modifier<T extends string | undefined>(el: HTMLElement, key: string, pr
 export function createThemeScope(el: HTMLElement) {
   const overrides = new Map<string, [string, string]>()
   let original: string | null | undefined
+  let originalKit: string | null | undefined
   let hasColors = false
   function property(name: string, value?: string) {
     const previous = overrides.get(name)
@@ -85,10 +90,15 @@ export function createThemeScope(el: HTMLElement) {
   function update(theme?: Theme) {
     if (theme?.name) {
       if (original === undefined) original = el.getAttribute('data-sl-theme')
+      if (originalKit === undefined) originalKit = el.getAttribute('data-sl-kit-colors')
+      el.toggleAttribute('data-sl-kit-colors', theme.name === 'hig' && !!theme.kitColors)
       if (el.getAttribute('data-sl-theme') !== theme.name) el.setAttribute('data-sl-theme', theme.name)
     } else if (original !== undefined) {
       if (original === null) el.removeAttribute('data-sl-theme')
       else el.setAttribute('data-sl-theme', original)
+      if (originalKit == null) el.removeAttribute('data-sl-kit-colors')
+      else el.setAttribute('data-sl-kit-colors', originalKit)
+      originalKit = undefined
       original = undefined
     }
     for (const [key, name, min, max] of dimensions) {
@@ -128,6 +138,7 @@ export type StyleState = {
   requestFocus?: string
   focusPending?: boolean
   buttonStyle?: ButtonStyle
+  buttonRole?: ButtonRole
   controlSize?: ControlSize
   listStyle?: ListStyle
   scope?: ReturnType<typeof createThemeScope>
@@ -175,6 +186,7 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
   }
   state.listStyle = modifier(el, 'data-sl-list-style', state.listStyle, style?.listStyle)
   state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
+  state.buttonRole = modifier(el, 'data-sl-button-role', state.buttonRole, style?.buttonRole)
   state.controlSize = modifier(el, 'data-sl-control-size', state.controlSize, style?.controlSize)
   if (style?.theme) (state.scope ??= createThemeScope(el)).update(style.theme)
   else if (state.scope) {

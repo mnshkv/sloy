@@ -85,14 +85,14 @@ pub mod prelude {
         TextRun,
     };
     pub use crate::{
-        Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle,
-        ColorRole, Column, Context, ControlSize, DateMode, DisplaySettings, Environment,
-        FilterChip, FontWeight, HttpError, Icon, ImageFit, Insets, Justify, Layout, Length,
-        ListRange, ListStyle, LiteralFilter, MenuAction, Navigation, Opacity, Page, PhotoResult,
-        PhotoSource, PickedPhoto, Placement, PlatformError, PlatformRequest, PlatformResult,
-        Records, Request, Retained, RowHeight, Scene, Search, Shadow, ShareContent, Sheet,
-        SheetDetent, Split, Stack, State, Surface, Symbol, Tab, Tabs, TextAlign, TextStyle, Theme,
-        ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
+        Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
+        ButtonStyle, ColorRole, Column, Context, ControlSize, DateMode, DisplaySettings,
+        Environment, FilterChip, FontWeight, HttpError, Icon, ImageFit, Insets, Justify, Layout,
+        Length, ListRange, ListStyle, LiteralFilter, MenuAction, Navigation, Opacity, Page,
+        PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError, PlatformRequest,
+        PlatformResult, Records, Request, Retained, RowHeight, Scene, Search, Shadow, ShareContent,
+        Sheet, SheetDetent, Split, Stack, State, Surface, Symbol, Tab, Tabs, TextAlign, TextStyle,
+        Theme, ToolbarItem, Transition, UiEvent, View, ViewModifier, app,
     };
     pub use serde::{Deserialize, Serialize};
     pub use std::time::Duration;
@@ -216,7 +216,9 @@ pub use retained::Retained;
 pub use row::{ControlLabel, FormSection, RowLabel};
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
-pub use style::{ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle};
+pub use style::{
+    ButtonRole, ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle,
+};
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
     Search, Sheet, SheetDetent, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition,
