@@ -1125,3 +1125,106 @@ test('HIG section styles keep one heading and keep grouped destructive actions o
   expect(await original!.evaluate(n => n.isConnected)).toBe(true)
   await expect(action).toBeFocused()
 })
+
+test('native date and time keep their local values inside scalable 34px faces', async ({ page }) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, e => events.push(e))
+    const draw = (lang: string, large = false) => {
+      document.documentElement.lang = lang
+      document.documentElement.style.fontSize = large ? '24px' : '16px'
+      view.update({
+        kind: 'styled',
+        style: { labelsHidden: true },
+        body: {
+          kind: 'column',
+          children: [
+            {
+              kind: 'datePicker',
+              mode: 'date',
+              label: 'Date',
+              value: '2026-04-01',
+              min: '2025-01-01',
+              max: '2028-01-01',
+              on: 'date',
+            },
+            { kind: 'datePicker', mode: 'time', label: 'Time', value: '09:41', on: 'time' },
+            {
+              kind: 'datePicker',
+              mode: 'datetime-local',
+              label: 'Start',
+              value: '2026-04-01T09:41',
+              on: 'start',
+            },
+          ],
+        },
+      })
+    }
+    draw('en-US')
+    return { draw, events: () => events }
+  }, './index.js')
+  const faces = () =>
+    page.locator('.sl-date-picker input').evaluateAll(inputs =>
+      inputs.map(n => {
+        const c = getComputedStyle(n)
+        const { height } = n.getBoundingClientRect()
+        return [height, height - parseFloat(c.borderTopWidth) - parseFloat(c.borderBottomWidth)]
+      }),
+    )
+  for (const locale of ['en-US', 'ru-RU', 'de-DE']) {
+    await state.evaluate((s, locale) => s.draw(locale), locale)
+    expect(await faces()).toEqual([
+      [44, 34],
+      [44, 34],
+      [44, 34],
+    ])
+    await expect(page.getByLabel('Start')).toHaveValue('2026-04-01T09:41')
+    await expect(page.getByLabel('Date')).toHaveAttribute('min', '2025-01-01')
+  }
+  await state.evaluate(s => s.draw('ru-RU', true))
+  expect(await faces()).toEqual([
+    [55, 45],
+    [55, 45],
+    [55, 45],
+  ])
+  await page.getByLabel('Time').fill('23:49')
+  expect(await state.evaluate(s => s.events())).toEqual([{ input: ['time', '23:49'] }])
+})
+
+test('a direct tap in a grouped text field keeps the insertion caret while keyboard focus has a ring', async ({
+  page,
+}) => {
+  await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const view = ui.createView<string>(document.querySelector('main')!, () => {})
+    view.update({
+      kind: 'section',
+      title: '',
+      children: [
+        {
+          kind: 'styled',
+          style: { labelsHidden: true },
+          body: { kind: 'formField', label: 'Name', value: 'Value', on: 'name', clearButton: 'Clear' },
+        },
+        { kind: 'formField', label: 'Next', value: '', on: 'next' },
+      ],
+    })
+  }, './index.js')
+  const input = page.getByRole('textbox', { name: 'Name' })
+  const clear = page.getByRole('button', { name: 'Clear' })
+  await input.tap()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveCSS('outline-style', 'none')
+  await expect(clear).toHaveCSS('width', '44px')
+  const glyph = await clear.locator('span').boundingBox(),
+    field = await input.boundingBox()
+  expect(field!.x + field!.width - glyph!.x - glyph!.width / 2).toBe(10)
+  // WebKit can skip buttons when full keyboard access is disabled.
+  const next = page.getByRole('textbox', { name: 'Next' })
+  await next.focus()
+  await next.press('Shift+Tab')
+  if (await clear.evaluate(el => el === document.activeElement)) await clear.press('Shift+Tab')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveCSS('outline-style', 'solid')
+})

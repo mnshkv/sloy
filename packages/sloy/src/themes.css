@@ -158,6 +158,14 @@
           border: none;
           border-radius: 0;
           background: transparent;
+          letter-spacing: normal;
+        }
+        & > .sl-field-clear {
+          margin-inline-end: 0;
+          & > span {
+            justify-self: end;
+            margin-inline-end: 1px;
+          }
         }
       }
     }
@@ -876,16 +884,25 @@
     height: var(--sl-indicator-size);
   }
   :where(:scope, :scope *).sl-date-picker input {
+    /* The OS date editor adds its own line box. Center it in a 34px face
+       and let its localized value determine the width. */
+    height: max(var(--sl-control-height), 1.375rem + 22px);
     border-radius: 100px;
     border-block: 5px solid transparent;
     background: var(--sl-fill-tertiary) padding-box;
     font-size: max(16px, 1.0625rem);
     line-height: 1.375rem;
-    letter-spacing: -0.43px;
-    padding: 6px 11px;
+    letter-spacing: normal;
+    padding: 0 11px;
   }
   :where(:scope, :scope *).sl-date-picker input:focus {
     color: var(--sl-action);
+  }
+  @media (forced-colors: none) and (prefers-contrast: no-preference) {
+    :where(:scope, :scope *).sl-form-field
+      input[data-sl-touch-focus]:focus-visible:not([aria-invalid='true']) {
+      outline: none;
+    }
   }
 }
 

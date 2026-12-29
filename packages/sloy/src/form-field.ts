@@ -42,11 +42,23 @@ export type FormField<M> = {
 
 export function formFieldElement() {
   const id = 'sl-field-' + keyId()
+  const input = h('input', { id, class: 'sl-field', type: 'text' })
+  // Text inputs match :focus-visible on direct taps too. Only suppress the
+  // extra HIG ring for the duration of an actual touch or pen focus.
+  const clearTouch = () => input.removeAttribute('data-sl-touch-focus')
+  input.addEventListener('pointerdown', event =>
+    input.toggleAttribute(
+      'data-sl-touch-focus',
+      event.pointerType === 'touch' || event.pointerType === 'pen',
+    ),
+  )
+  input.addEventListener('pointercancel', clearTouch)
+  input.addEventListener('blur', clearTouch)
   return h(
     'div',
     'sl-form-field',
     h('label', { for: id }, h('span'), h('span', { 'aria-hidden': 'true', hidden: true }, ' *')),
-    h('input', { id, class: 'sl-field', type: 'text' }),
+    input,
     h('span', {
       id: id + '-detail',
       class: 'sl-field-detail',
