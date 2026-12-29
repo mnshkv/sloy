@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import test from 'node:test'
 import { createApp, version } from './new.mjs'
-import { hash, runtimeFiles } from './upgrade-files.mjs'
+import { hash, runtimeFiles, releaseHistory } from './upgrade-files.mjs'
 import { upgradeProject } from './upgrade.mjs'
 
 const previous = '0.2.0-alpha.5'
@@ -76,6 +76,7 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
     'theme.css',
     'src/lib.rs',
     'main.ts',
+    'vite.config.mjs',
     'public/manifest.webmanifest',
   ])
     appendFileSync(file(path), secret)
@@ -85,6 +86,8 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
     const value = JSON.parse(s)
     value.version = previous
     value.scripts.postinstall = secret
+    value.scripts.check = secret
+    value.devDependencies.extra = secret
     return JSON.stringify(value, null, '\t') + '\r\n'
   })
   update('package-lock.json', s =>
@@ -95,12 +98,37 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
   const plan = run({ dryRun: true })
   assert.equal(plan.ok, true)
   assert.equal(plan.applied, false)
+  assert.deepEqual(plan.migrationChain, [previous, version])
+  assert.equal(plan.operation, 'upgrade')
+  assert.deepEqual(
+    plan.userDiffs.map(x => x.path),
+    [
+      'main.ts',
+      'package.json',
+      'public/manifest.webmanifest',
+      'src/lib.rs',
+      'theme.css',
+      'vite.config.mjs',
+    ],
+  )
+  assert.deepEqual(
+    plan.userDiffs.find(x => x.path === 'package.json'),
+    {
+      path: 'package.json',
+      status: 'modified',
+      scripts: ['check', 'postinstall'],
+      devDependencies: ['extra'],
+    },
+  )
+  const entry = plan.userDiffs.find(x => x.path === 'main.ts')
+  assert(entry.line > 1 && entry.projectLines === 1)
   assert.deepEqual(plan.preserved, ['AGENTS.md', 'README.md', 'docs/actions.md', 'docs/forms.md'])
   assert.deepEqual(tree(root), before)
   assert(!JSON.stringify(plan).includes(secret))
   const done = run()
   assert(done.ok && done.applied)
   assert.deepEqual(done.files, plan.files)
+  assert(!Object.hasOwn(done, 'userDiffs'))
   assert.equal(JSON.parse(read(root, 'package.json')).version, previous)
   assert.equal(JSON.parse(read(root, 'package.json')).sloy.version, version)
   assert(!read(root, done.backup).includes(secret))
@@ -114,6 +142,65 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
   before['src/lib.rs'] = hash(readFileSync(file('src/lib.rs')))
   assert(run({ rollback: true }).applied)
   assert.deepEqual(tree(root), before)
+})
+
+test('the release chain retains distinct trusted manifests and omits app-owned config', t => {
+  const { root, update } = fixture(t)
+  const releases = releaseHistory()
+  assert.deepEqual(
+    releases.slice(0, 4).map(x => x.version),
+    [3, 4, 5, 6].map(n => '0.2.0-alpha.' + n),
+  )
+  assert.equal(new Set(releases.map(x => x.files['vendor/sloy/Cargo.toml'][0])).size, releases.length)
+  for (const { files } of releases) assert(!Object.hasOwn(files, 'vite.config.mjs'))
+  update('package.json', s => s.replace(version, releases[0].version))
+  const before = tree(root)
+  const plan = upgradeProject(root, { dryRun: true })
+  assert.deepEqual(
+    plan.migrationChain.slice(0, 4),
+    releases.slice(0, 4).map(x => x.version),
+  )
+  assert(plan.conflicts.includes('vendor/ui/index.js'))
+  assert.deepEqual(tree(root), before)
+})
+
+test('a same-version SDK refresh requires a released entry, is reversible and cannot overwrite a journal', t => {
+  const { root, file, update } = fixture(t)
+  update('vendor/ui/index.js', s => '// public build\n' + s)
+  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  const files = {}
+  for (const path of runtimeFiles(createApp, options).keys()) files[path] = [hash(readFileSync(file(path)))]
+  const run = flags => upgradeProject(root, flags, { version, files })
+  const before = tree(root)
+  const plan = run({ dryRun: true })
+  assert.equal(plan.operation, 'refresh')
+  assert.deepEqual(plan.migrationChain, [version])
+  assert.deepEqual(plan.files, ['vendor/ui/index.js'])
+  writeFileSync(file('upgrade.sloy.json'), '{}')
+  assert.throws(() => run(), { code: 'BACKUP_EXISTS' })
+  rmSync(file('upgrade.sloy.json'))
+  assert(run().applied)
+  assert.deepEqual(run().files, [])
+  assert(run({ rollback: true }).applied)
+  assert.deepEqual(tree(root), before)
+  update('vendor/ui/index.js', s => s + '// local')
+  assert.deepEqual(run().conflicts, ['vendor/ui/index.js'])
+})
+
+test('review does not follow an app symlink, read oversized files or execute local checks', t => {
+  const { root, parent, file } = fixture(t)
+  renameSync(file('main.ts'), join(parent, 'private.ts'))
+  symlinkSync(join(parent, 'private.ts'), file('main.ts'), 'file')
+  writeFileSync(file('vite.config.mjs'), 'a'.repeat(1024 * 1024 + 1))
+  rmSync(file('theme.css'))
+  const plan = upgradeProject(root, { dryRun: true })
+  assert(plan.ok)
+  assert.deepEqual(plan.userDiffs, [
+    { path: 'main.ts', status: 'skipped', reason: 'UNSAFE_PROJECT_PATH' },
+    { path: 'theme.css', status: 'missing' },
+    { path: 'vite.config.mjs', status: 'skipped', reason: 'PREVIEW_LIMIT' },
+  ])
+  assert.deepEqual(plan.files, [])
 })
 
 test('changed vendors, new filename collisions, and mixed lock files all block the first write', t => {

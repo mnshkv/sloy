@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -12,9 +12,12 @@ import { lookupUi } from '../templates/app/agent-ui.mjs'
 if (process.argv.length !== 3) throw new Error('node scripts/check-upgrade.mjs <unpacked-sloy-sdk>')
 const previous = resolve(process.argv[2])
 const load = path => import(pathToFileURL(join(previous, path)).href)
-const { createApp: old } = await load('scripts/new.mjs')
-const { scan: oldScan } = await load('templates/app/agent-api.mjs')
-const { lookupUi: oldUi } = await load('templates/app/agent-ui.mjs')
+const { createApp: old, version: from } = await load('scripts/new.mjs')
+// Alpha 3 predates the UI index and kept its API scanner private.
+const { scan: oldScan = scan } = await load('templates/app/agent-api.mjs')
+const oldUi = existsSync(join(previous, 'templates/app/agent-ui.mjs'))
+  ? (await load('templates/app/agent-ui.mjs')).lookupUi
+  : undefined
 // Check the API an agent could discover in each shipped profile. This does
 // not cover exhaustive matches or struct literals, documented separately.
 const src = 'crates/sloy/src'
@@ -28,7 +31,7 @@ for (const profile of ['full', 'page', 'stack', 'stack-images']) {
   const available = new Set(current.map(key))
   const missing = saved.map(key).filter(item => !available.has(item))
   assert.deepEqual(missing, [], profile + ' lost API signatures: ' + missing.join(', '))
-  const before = oldUi({ root: oldRoot, profile })
+  const before = oldUi?.({ root: oldRoot, profile }) ?? { views: [], modifiers: [] }
   const after = lookupUi({ root, profile })
   for (const category of ['views', 'modifiers']) {
     const hidden = before[category].filter(item => !after[category].includes(item))
@@ -70,6 +73,12 @@ try {
         const before = tree(app)
         const plan = upgradeProject(app, { dryRun: true })
         assert(plan.ok, plan.conflicts.join(', '))
+        assert.equal(plan.migrationChain[0], from)
+        assert.equal(plan.migrationChain.at(-1), plan.toVersion)
+        assert.deepEqual(
+          plan.userDiffs.map(d => d.path),
+          from === '0.2.0-alpha.3' && opts.template === 'app' ? ['src/lib.rs'] : [],
+        )
         assert(plan.files.length > 0, 'Expected a previous version')
         cmp(tree(app), before)
         const migrate = upgradeProject(app)
@@ -83,9 +92,14 @@ try {
         const folder = join(temp, 'expected')
         mkdirSync(folder)
         const fresh = createApp(join(folder, 'My project'), v)
-        cmp(current, tree(fresh))
+        const expected = tree(fresh)
+        // App-owned code always keeps the original tests and comments,
+        // including for starters whose examples changed between releases.
+        for (const [path, bytes] of before) if (path.startsWith('src/')) expected.set(path, bytes)
+        cmp(current, expected)
         const rollback = upgradeProject(app, { rollback: true })
         assert(rollback.ok, rollback.conflicts.join(', '))
+        assert.deepEqual(rollback.migrationChain, plan.migrationChain.toReversed())
         cmp(tree(app), before)
         rmSync(app, { recursive: true })
         rmSync(folder, { recursive: true })

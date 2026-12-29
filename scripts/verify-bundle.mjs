@@ -60,7 +60,7 @@ function checkSDK(dir) {
     'AGENTS.md',
     'scripts/upgrade.mjs',
     'scripts/upgrade-files.mjs',
-    'scripts/upgrade-alpha5.json',
+    'scripts/upgrade-releases.json',
     'templates/app/agent-guide.md',
     'templates/app/records.md',
     'templates/app/forms.md',

@@ -3,7 +3,7 @@ import { resolve, join, dirname } from 'node:path'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { failure } from '../templates/app/agent.mjs'
 import { createApp, version } from './new.mjs'
-import { guide, hash, runtimeFiles } from './upgrade-files.mjs'
+import { guide, hash, runtimeFiles, releaseHistory, projectDifferences } from './upgrade-files.mjs'
 
 const backup = 'upgrade.sloy.json' // Already ignored by generated projects.
 const staging = '.sloy-upgrading'
@@ -18,7 +18,7 @@ const same = (a, b) => a === b || (a !== null && b !== null && a.equals(b))
 
 // Only paths supplied by the SDK can become filenames. Don't follow a project
 // symlink (even a parent of a new file) or read a pipe/device as a manifest.
-function read(root, path) {
+function read(root, path, limit = Infinity) {
   let file = root
   for (const part of path.split('/')) {
     file = join(file, part)
@@ -26,6 +26,8 @@ function read(root, path) {
     if (!entry) return null
     if (file === join(root, path) ? !entry.isFile() : !entry.isDirectory())
       throw failure('UNSAFE_PROJECT_PATH', 'Нужен обычный файл без символических ссылок: ' + path)
+    if (entry.isFile() && entry.size > limit)
+      throw failure('PREVIEW_LIMIT', 'Файл слишком большой для сравнения.')
   }
   return readFileSync(file)
 }
@@ -34,6 +36,21 @@ function json(bytes, path) {
     if (bytes) return JSON.parse(bytes)
   } catch {}
   throw failure('INVALID_MANIFEST', 'Проверьте файл ' + path)
+}
+
+// The original --name is only present in the generated document, not in
+// package.json. Decode the three entities emitted by new.mjs, without
+// evaluating any project markup or loading its scripts.
+function projectTitle(root) {
+  try {
+    const title = read(root, 'index.html', 128 * 1024)
+      ?.toString()
+      .match(/<title>([^<>\r\n]{1,4096})<\/title>/i)?.[1]
+    if (title?.trim() && !/[\x00-\x1f\x7f]/.test(title))
+      return title.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+  } catch {
+    // The per-file diagnostic below describes unreadable documents.
+  }
 }
 
 // In this migration no dependency graph changes. Patch only the version in
@@ -75,7 +92,7 @@ function options(config) {
   return { template, target, theme, compact, shaders }
 }
 
-function inspect(root, { rollback = false, dryRun = false }, base) {
+function inspect(root, { rollback = false, dryRun = false }, releases) {
   if (!stat(root)?.isDirectory())
     throw failure('INVALID_PROJECT', 'Укажите папку созданного приложения Sloy.')
   if (stat(join(root, staging))) throw busy()
@@ -90,15 +107,18 @@ function inspect(root, { rollback = false, dryRun = false }, base) {
   )
     throw failure('INVALID_PROJECT', 'Нужен созданный SDK проект с локальными vendor/sloy и vendor/ui.')
   const installed = config.version
-  if (installed !== version && installed !== base.version)
-    throw failure(
-      'UNSUPPORTED_VERSION',
-      'Поддерживается обновление с ' + base.version + ' до ' + version + '.',
-    )
+  const chain = releases.map(release => release.version)
+  if (!chain.includes(version)) chain.push(version)
+  if (!chain.includes(installed))
+    throw failure('UNSUPPORTED_VERSION', 'Поддерживаемые версии SDK — ' + chain.join(', ') + '.')
   const project = options(config)
-  const current = runtimeFiles(createApp, project)
-  const from = rollback ? version : installed
-  const to = rollback ? base.version : version
+  const starter = dryRun ? new Map() : undefined
+  const current = runtimeFiles(
+    createApp,
+    dryRun ? { ...project, name: projectTitle(root) } : project,
+    starter,
+    root,
+  )
   const changes = [],
     preserved = [],
     conflicts = []
@@ -106,15 +126,28 @@ function inspect(root, { rollback = false, dryRun = false }, base) {
     failure('INVALID_BACKUP', 'Копия ' + backup + ' не подходит к этому проекту и версии SDK.')
   const journal = read(root, backup)
   const saved = rollback && journal ? json(journal, backup) : undefined
+  const base = releases.find(release => release.version === (rollback ? saved?.from : installed))
   if (
     rollback &&
     (!saved?.files ||
-      saved.from !== base.version ||
+      !base ||
       saved.to !== version ||
+      (installed !== saved.from && installed !== version) ||
       !isDeepStrictEqual(saved.project, project))
   )
     throw invalid()
-  if (!rollback && installed !== version && journal)
+  const from = rollback ? version : installed
+  const to = rollback ? base.version : version
+  // An unpacked development SDK can still share the published version.
+  // Only a verified released entry point opts into a same-version refresh.
+  const marker = 'vendor/ui/index.js'
+  const entry = installed === version && base && !rollback ? read(root, marker) : null
+  const refresh = !!(
+    entry &&
+    !same(entry, current.get(marker)) &&
+    base.files[marker]?.includes(hash(entry))
+  )
+  if (!rollback && (installed !== version || refresh) && journal)
     throw failure(
       'BACKUP_EXISTS',
       'Сохранён файл ' + backup + '. Проверьте предыдущую операцию перед обновлением.',
@@ -125,7 +158,7 @@ function inspect(root, { rollback = false, dryRun = false }, base) {
 
   for (const [path, latest] of current) {
     const bytes = read(root, path)
-    const allowed = base.files[path]
+    const allowed = base?.files[path]
     const pristine = buf => (allowed ? !!buf && allowed.includes(hash(buf)) : buf === null)
     if (rollback) {
       // Untrusted journals cannot introduce paths or executable content.
@@ -145,7 +178,7 @@ function inspect(root, { rollback = false, dryRun = false }, base) {
       if (!pristine(prior)) throw invalid()
       if (!same(bytes, latest) && !same(bytes, prior)) conflicts.push(path)
       else add(path, bytes, prior)
-    } else if (installed === version ? same(bytes, latest) : pristine(bytes)) {
+    } else if (installed === version && !refresh ? same(bytes, latest) : pristine(bytes)) {
       add(path, bytes, latest)
     } else if (guide(path)) {
       preserved.push(path)
@@ -168,6 +201,11 @@ function inspect(root, { rollback = false, dryRun = false }, base) {
     project,
     fromVersion: from,
     toVersion: to,
+    migrationChain: rollback ? chain.slice(chain.indexOf(to)).reverse() : chain.slice(chain.indexOf(from)),
+    operation: rollback ? 'rollback' : refresh ? 'refresh' : from === to ? 'current' : 'upgrade',
+    ...(starter && {
+      userDiffs: projectDifferences(starter, path => read(root, path, 1024 * 1024), manifest),
+    }),
     dryRun,
     rollback,
     files: changes.map(({ path }) => path).sort(),
@@ -234,13 +272,9 @@ function commit(root, { report, changes, journal }) {
   }
 }
 
-export function upgradeProject(
-  directory,
-  flags = {},
-  base = JSON.parse(readFileSync(new URL('./upgrade-alpha5.json', import.meta.url))),
-) {
+export function upgradeProject(directory, flags = {}, base) {
   const root = resolve(directory)
-  const result = inspect(root, flags, base)
+  const result = inspect(root, flags, base ? [base] : releaseHistory())
   const { report } = result
   if (report.ok && !report.dryRun && (report.files.length || report.rollback)) commit(root, result)
   if (report.files.length || result.journal) report.backup = backup
@@ -273,7 +307,25 @@ export function upgrade(args) {
       : report.ok
         ? 'Без изменений'
         : 'Конфликт'
-  console.log(label + ' · ' + report.fromVersion + ' → ' + report.toVersion + ' · ' + report.directory)
+  console.log(label + ' · ' + report.migrationChain.join(' → ') + ' · ' + report.directory)
+  if (report.operation === 'refresh')
+    console.log('Перенос из опубликованной сборки в локальную сборку той же версии.')
+  for (const diff of report.userDiffs ?? []) {
+    const details =
+      diff.status === 'missing'
+        ? 'нет файла'
+        : diff.status === 'skipped'
+          ? 'сравнение пропущено'
+          : diff.line
+            ? 'с строки ' +
+              diff.line +
+              ' · строк в проекте ' +
+              diff.projectLines +
+              ', в шаблоне ' +
+              diff.templateLines
+            : [diff.scripts, diff.dependencies, diff.devDependencies].flat().filter(Boolean).join(', ')
+    console.log('Файл приложения ' + diff.path + ' · ' + details)
+  }
   if (report.error) console.log(report.error.message)
   for (const path of report.conflicts) console.log('! ' + path)
   if (report.ok) for (const path of report.files) console.log('  ' + path)

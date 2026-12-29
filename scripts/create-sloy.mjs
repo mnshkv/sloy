@@ -65,7 +65,7 @@ try {
     'scripts/new.mjs',
     'scripts/upgrade.mjs',
     'scripts/upgrade-files.mjs',
-    'scripts/upgrade-alpha5.json',
+    'scripts/upgrade-releases.json',
     'scripts/npm.mjs',
     'AGENTS.md',
     'templates/app/agent.mjs',

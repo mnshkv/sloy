@@ -6,7 +6,7 @@
 
 [Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.6/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.6/docs/releases/v0.2.0-alpha.6.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
 
-Для приложения на Alpha 5 начните с [предпросмотра обновления SDK](docs/SDK.md#переход-с-alpha-5-на-alpha-6). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+В исходной версии Sloy для проектов на Alpha 3–6 есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-36). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
