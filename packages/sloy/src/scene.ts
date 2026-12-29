@@ -303,6 +303,9 @@ function pageTools<M>(
   if (el.isConnected) updateEditing()
   return {
     el: bar.el,
+    get hasCommands() {
+      return items.length > 0 && (collapsed || items.some(t => !t.collapsedOnly))
+    },
     heading(value?: HTMLElement) {
       hasTitle = !!value
       bar.el.hidden = !hasTitle && !controls.length
@@ -375,7 +378,6 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   let mode: TitleDisplayMode | undefined
   let inline = false
   let folded = false
-  let hasCommands = false
   let stopFolding: (() => void) | undefined
   const placeHeading = () => {
     const pinned = inline || folded
@@ -389,7 +391,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     else if (!inBar) scroll.before(heading)
   }
   const syncFolding = () => {
-    const active = !!bar && hasCommands && !!title && mode === 'large' && el.dataset.bar !== 'vertical'
+    const active = mode === 'large' && !!title && el.dataset.bar !== 'vertical' && !!bar?.hasCommands
     if (active === !!stopFolding) return
     if (!active) {
       stopFolding?.()
@@ -441,7 +443,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       if (changed) el.dataset.bar = axis
       bar?.axis(axis, stacked)
       if (inline && changed) placeHeading()
-      if (changed) syncFolding()
+      syncFolding()
     },
     update(page: Page<M>) {
       if (page.keyboardBar && !features?.keyboardBar) unsupportedView('keyboardBar')
@@ -483,7 +485,6 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       const nextMode = page.titleDisplayMode ?? (page.inlineTitle ? 'inline' : undefined)
       const modeChanged = mode !== nextMode
       mode = nextMode
-      hasCommands = !!page.toolbar?.length
       const createBar = !bar && features && !!page.toolbar?.length
       if (createBar) {
         bar = features.pageTools(el, tree, sink, options, floating)
@@ -496,8 +497,8 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         inline = nextInline
         placeHeading()
       }
-      syncFolding()
       bar?.update(page.toolbar ?? [])
+      syncFolding()
       if (page.search && !search) {
         search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск', 'page', options.icons)
         scroll.insertBefore(search.el, content)
@@ -594,14 +595,24 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   }
 }
 
-function withBack<M>(page: Page<M>, route: { back: M; backLabel?: string }): Page<M> {
+function withBack<M>(
+  page: Page<M>,
+  route: { back: M; backLabel?: string },
+  collapsedOnly = false,
+): Page<M> {
   const items = page.toolbar ?? []
   return items.some(t => t.placement === 'navigation')
     ? page
     : {
         ...page,
         toolbar: [
-          { placement: 'navigation', symbol: '‹', label: route.backLabel || 'Назад', on: route.back },
+          {
+            placement: 'navigation',
+            symbol: '‹',
+            label: route.backLabel || 'Назад',
+            on: route.back,
+            collapsedOnly,
+          },
           ...items,
         ],
       }
@@ -932,9 +943,6 @@ function splitHost<M>(
   }
   const current = (s: SplitContent<M>): Column =>
     s.kind === 'split' ? s.current : s.showDetail ? 'detail' : 'content'
-  const detail = (small: boolean) =>
-    scene.kind === 'sidebarSplit' && small ? withBack(scene.detail, scene) : scene.detail
-  let wasStacked: boolean | undefined
   let returnFocus: HTMLElement | undefined
   const focusMaterial = () => {
     if (scene.kind === 'sidebarSplit')
@@ -950,8 +958,6 @@ function splitHost<M>(
     panes.detail.axis(traits.axis, collapsed)
     panes.content.axis(collapsed ? traits.axis : 'horizontal', collapsed)
     panes.sidebar?.axis(collapsed ? traits.axis : 'horizontal', collapsed)
-    if (pair && wasStacked !== undefined && collapsed !== wasStacked) panes.detail.update(detail(collapsed))
-    wasStacked = collapsed
     changed?.(traits)
   }
   const split = new NavigationSplitView(
@@ -1007,7 +1013,9 @@ function splitHost<M>(
           root.style.setProperty('--sl-pair-width', size)
         panes.content.update(next.sidebar)
       }
-      panes.detail.update(detail(split.stacked))
+      // A fold changes the toolbar only. Replaying a previous model frame
+      // here would overwrite native edits still awaiting acknowledgement.
+      panes.detail.update(next.kind === 'sidebarSplit' ? withBack(next.detail, next, true) : next.detail)
       if (changed && current(next) === 'content') {
         if (returnFocus?.isConnected && returnFocus.matches('a,button'))
           returnFocus.focus({ preventScroll: true })

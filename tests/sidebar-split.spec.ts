@@ -312,3 +312,66 @@ test.describe('Duo', () => {
     expect(await h.evaluate(s => s.events)).toEqual([{ action: 'close' }])
   })
 })
+
+for (const owner of ['root', 'tab'] as const) {
+  test(
+    'folding a ' + owner + ' split preserves unacknowledged edits until the next model frame',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 951, height: 587 })
+      const session = await mount(page)
+      const render = (value: string) =>
+        session.evaluate(
+          (s, { owner, value }) =>
+            s.draw(
+              {
+                showDetail: true,
+                detail: {
+                  ...s.initial.detail,
+                  titleDisplayMode: 'large',
+                  search: { label: 'Search', value: '', on: 'filter' },
+                  bottomBar: { kind: 'growingEditor', label: 'Draft', value, on: 'draft' },
+                },
+              },
+              owner,
+            ),
+          { owner, value },
+        )
+      await render('ABCD')
+      const back = action(page, 'All albums')
+      const body = page.getByRole('textbox', { name: 'Where' })
+      const search = page.getByRole('searchbox')
+      const input = page.getByRole('textbox', { name: 'Draft' })
+      await expect(back).toHaveCount(0)
+      await expect(page.locator('.sl-title-threshold')).toHaveCount(0)
+      await body.fill('Milano')
+      await search.fill('Mi')
+      await input.focus()
+      await input.evaluate(el => (el as HTMLTextAreaElement).setSelectionRange(2, 3))
+      await input.press('Backspace')
+      await expect(input).toHaveValue('ABD')
+      const before = await input.elementHandle()
+      const events = await session.evaluate(s => s.events)
+      expect(events.filter(e => 'input' in e && e.input[0] === 'draft')).toEqual([
+        { input: ['draft', 'ABD'] },
+      ])
+      for (const small of [true, false]) {
+        await page.setViewportSize(small ? { width: 466, height: 596 } : { width: 951, height: 587 })
+        await expect(back).toHaveCount(small ? 1 : 0)
+        expect(
+          await before!.evaluate(el => {
+            const field = el as HTMLTextAreaElement
+            return [field === document.activeElement, field.value, field.selectionStart, field.selectionEnd]
+          }),
+        ).toEqual([true, 'ABD', 2, 2])
+        await expect(body).toHaveValue('Milano')
+        await expect(search).toHaveValue('Mi')
+        expect(await session.evaluate(s => s.events)).toEqual(events)
+      }
+      await render('ABCD')
+      await expect(input).toHaveValue('ABCD')
+      await expect(body).toHaveValue('Bolzano')
+      await expect(search).toHaveValue('')
+      await session.evaluate(s => s.host.dispose())
+    },
+  )
+}
