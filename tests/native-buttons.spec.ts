@@ -200,3 +200,69 @@ test('opt-in kit colors restore the host theme and yield to accessible and custo
   await expect(page.locator('main')).not.toHaveAttribute('data-sl-theme')
   await expect(button).toBeFocused()
 })
+
+test('quick actions keep the asset geometry, labels, current command, and focus across mode changes', async ({
+  page,
+}) => {
+  const app = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const appearance = ui.bindAppearance('light')
+    const scope = ui.createThemeScope(document.documentElement)
+    scope.update({ name: 'hig', kitColors: true })
+    const events: string[] = []
+    const view = ui.createView<string>(document.querySelector('main')!, e => {
+      'action' in e && events.push(e.action)
+    })
+    function draw(dark: boolean, destructive: boolean, disabled = false, caption = 'Label') {
+      appearance.setMode(dark ? 'dark' : 'light')
+      view.update({
+        kind: 'quickAction',
+        item: {
+          id: 'star',
+          label: caption,
+          on: dark ? 'next' : 'first',
+          selected: dark,
+          symbol: { icon: 'star' },
+          shortcut: { key: 's' },
+          destructive,
+          disabled,
+        },
+      })
+    }
+    draw(false, false)
+    return { events, draw }
+  }, './index.js')
+  const action = page.getByRole('button', { name: 'Label' })
+  await expect(action).toHaveCSS('width', '70px')
+  await expect(action).toHaveCSS('height', '57px')
+  await expect(action).toHaveCSS('color', 'rgb(26, 26, 26)')
+  await expect(action).toHaveAttribute('aria-pressed', 'false')
+  expect(
+    await action.evaluate(el => {
+      const root = el.getBoundingClientRect()
+      const icon = el.firstElementChild!.getBoundingClientRect()
+      const title = el.lastElementChild!.getBoundingClientRect()
+      return [icon.x - root.x, icon.y - root.y, icon.width, icon.height, title.y - root.y, title.height]
+    }),
+  ).toEqual([4, 6, 62, 22, 33, 18])
+  await action.tap()
+  await action.focus()
+  await app.evaluate(h => h.draw(false, true))
+  await expect(action).toBeFocused()
+  await expect(action).toHaveCSS('color', 'rgb(255, 56, 60)')
+  await app.evaluate(h => h.draw(true, true))
+  await expect(action).toHaveCSS('color', 'rgb(255, 66, 69)')
+  await expect(action).toHaveAttribute('aria-pressed', 'true')
+  await action.press('Enter')
+  await app.evaluate(h => h.draw(true, false, true))
+  await expect(action).toHaveCSS('color', 'rgb(245, 245, 245)')
+  await expect(action).toBeDisabled()
+  await action.dispatchEvent('click')
+  expect(await app.evaluate(h => h.events)).toEqual(['first', 'next'])
+  await app.evaluate(h => h.draw(false, false, false, 'Закрепить в избранном'))
+  const localized = page.getByRole('button', { name: 'Закрепить в избранном' })
+  await expect(localized).toBeEnabled()
+  expect(await localized.evaluate(el => el.clientHeight > 57 && el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+})

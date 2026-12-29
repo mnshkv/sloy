@@ -199,6 +199,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Empty States', 'View::empty_state_style'],
     ['Figma.Sidebar Row', 'SidebarRow::new'],
     ['Figma.Sidebar', 'Page::sidebar_style'],
+    ['Figma.Quick Action', 'ActionItem::quick_action'],
     ['Figma.Section Header', 'View::sidebar_section'],
     ['Figma.Index Bar', 'View::section_index'],
     ['Figma.Menu Items - Submenus', 'MenuStyle::submenu'],

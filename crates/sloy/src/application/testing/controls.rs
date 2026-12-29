@@ -622,7 +622,10 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
-            ActionButton { item } | Snackbar { item, .. } | Refreshable { item, .. } => {
+            ActionButton { item }
+            | QuickAction { item }
+            | Snackbar { item, .. }
+            | Refreshable { item, .. } => {
                 let outer = self.test_id;
                 let refreshing = if let Refreshable {
                     body, refreshing, ..

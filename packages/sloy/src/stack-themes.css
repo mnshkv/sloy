@@ -226,6 +226,9 @@
     background: light-dark(#e6e6e6, #1a1a1a);
     margin: 10px 8px;
   }
+  .sl-scrim {
+    background: rgb(0 0 0 / 20%);
+  }
   .sl-menu .sl-menu-controls {
     margin-inline: -6px;
     & > button {

@@ -58,6 +58,15 @@
   --sl-caption-size: 0.8125rem;
   --sl-label-weight: 550;
 }
+/* Text Selection supplies the highlight. The platform retains selection
+   handles, magnification and edit commands. Keep contrast adjustments. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+    :is(:scope, :scope *)::selection {
+      background-color: color-mix(in srgb, var(--sl-accent) 25%, transparent);
+    }
+  }
+}
 /* Match the original Asset colors on request. The regular HIG preset
    prioritizes small-label contrast. Keep system and author overrides. */
 @media not ((prefers-contrast: more) or (forced-colors: active)) {

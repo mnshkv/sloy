@@ -223,6 +223,15 @@ impl<M> ActionItem<M> {
         }
     }
 
+    /// Show a quick action with a symbol above its caption. Use `View::flow`
+    /// for a group that can wrap. The action identity, shortcut and states
+    /// are shared with the button and menu presentations.
+    pub fn quick_action(self) -> View<M> {
+        View::QuickAction {
+            item: self.direct(),
+        }
+    }
+
     fn direct(mut self) -> Box<Self> {
         self.swipe = None;
         Box::new(self)
@@ -503,17 +512,22 @@ mod tests {
                 .selected(true)
         };
         let mut calls = 0;
-        let body =
-            View::column([command().button(), View::snackbar("Saved", command())]).map(|p| {
-                calls += 1;
-                p.0
-            });
-        assert_eq!(calls, 2);
+        let body = View::column([
+            command().button(),
+            View::snackbar("Saved", command()),
+            command().quick_action(),
+        ])
+        .map(|p| {
+            calls += 1;
+            p.0
+        });
+        assert_eq!(calls, 3);
         let children = &to_value(body).unwrap()["children"];
         assert_eq!(children[0]["kind"], "actionButton");
         assert_eq!(children[1]["kind"], "snackbar");
         assert_eq!(children[1]["message"], "Saved");
-        for index in 0..2 {
+        assert_eq!(children[2]["kind"], "quickAction");
+        for index in 0..3 {
             assert_eq!(
                 children[index]["item"],
                 json!({

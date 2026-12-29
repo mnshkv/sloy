@@ -513,6 +513,10 @@ impl<M> View<M> {
                 item: Box::new(item.map(f)),
             },
             #[cfg(feature = "extended-ui")]
+            QuickAction { item } => QuickAction {
+                item: Box::new(item.map(f)),
+            },
+            #[cfg(feature = "extended-ui")]
             Snackbar { message, item } => Snackbar {
                 message,
                 item: Box::new(item.map(f)),

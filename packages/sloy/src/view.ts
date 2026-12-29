@@ -133,6 +133,7 @@ type ExtendedView<M> =
   | Picture
   | MenuView<M>
   | { kind: 'actionButton'; item: ActionItem<M> }
+  | { kind: 'quickAction'; item: ActionItem<M> }
   | { kind: 'snackbar'; message: string; item: ActionItem<M> }
   | { kind: 'refreshable'; refreshing: boolean; item: ActionItem<M>; body: View<M> }
   | ({ kind: 'actions'; body: View<M> } & ActionGroup<M>)
@@ -309,6 +310,8 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
       return glassElement()
     case 'refreshable':
       return h('div', { class: 'sl-refreshable', role: 'group' })
+    case 'quickAction':
+      return h('button', { type: 'button', class: 'sl-quick-action sl-action-button' })
     case 'actionButton':
       return h('button', { type: 'button', class: 'sl-button sl-action-button' })
     case 'snackbar':
@@ -1135,6 +1138,7 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       patchChildren(group.content, node, [view.body], sink, host)
       break
     }
+    case 'quickAction':
     case 'actionButton':
     case 'snackbar': {
       const update = (node.actionButton ??= bindActionButton<M>(

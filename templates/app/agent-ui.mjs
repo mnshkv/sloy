@@ -589,6 +589,11 @@ const entries = {
   'MenuStyle::separator': menuStyle('.separator()', 'разделитель пунктов меню'),
   'MenuPanel::preview': anchoredMenu(preview, 'предпросмотр меню'),
   'MenuPanel::accessory': anchoredMenu(accessory, 'реакции|полоса действий'),
+  'ActionItem::quick_action': [
+    pin + '.symbol(Icon::Pin).quick_action().key("trip")',
+    'QuickAction|быстрое действие|значок над подписью',
+    'Action',
+  ],
   'ActionItem::button': [
     pin + '.symbol(Icon::Pin).selected(true).button().key("trip")',
     'ActionButton|кнопка действия|кнопка команды',
@@ -926,6 +931,7 @@ const interactions = {
   'ActionItem::swipe_tint': tapPin,
   'ActionItem::menu_item': tapPin,
   'ActionItem::button': tapPin,
+  'ActionItem::quick_action': tapPin,
   snackbar: 'app.tap(sloy::testing::Target::action("undo"))?;',
   refreshable: 'app.tap(sloy::testing::Target::action("refresh"))?;',
   'ActionItem::toolbar': 'app.tap(sloy::testing::Target::toolbar_action("pin"))?;',
@@ -1046,6 +1052,7 @@ const apple = {
   swipe_actions: ['UISwipeActionsConfiguration', 'Row with Swipe Actions'],
   menu: ['UIMenu', 'Menu'],
   'ActionItem::menu_item': ['UIAction', 'Menu Items'],
+  'ActionItem::quick_action': [null, 'Quick Action'],
   'MenuStyle::submenu': [null, 'Menu Items - Submenus'],
   'MenuStyle::separator': [null, 'Separator'],
   'MenuStyle::section': [null, 'Section Title'],

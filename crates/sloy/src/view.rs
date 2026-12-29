@@ -451,6 +451,10 @@ pub enum View<M> {
         item: Box<crate::ActionItem<M>>,
     },
     #[cfg(feature = "extended-ui")]
+    QuickAction {
+        item: Box<crate::ActionItem<M>>,
+    },
+    #[cfg(feature = "extended-ui")]
     Snackbar {
         message: String,
         item: Box<crate::ActionItem<M>>,

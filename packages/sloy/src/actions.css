@@ -19,6 +19,47 @@
   width: 1.2em;
   height: 1.2em;
 }
+.sl-action-button.sl-quick-action {
+  flex-direction: column;
+  align-self: center;
+  width: max(70px, 4.375rem);
+  min-height: 57px;
+  padding: 6px 4px;
+  gap: 5px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 510;
+  letter-spacing: 0;
+  color: var(--sl-vibrant, var(--sl-text));
+  border-radius: 20px;
+  text-align: center;
+  & > span {
+    max-width: 100%;
+  }
+  & > [aria-hidden]:not(:empty) {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 1.375rem;
+    font-size: 1.125rem;
+    line-height: 1.375rem;
+  }
+  & .sl-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  &[data-destructive] {
+    color: var(--sl-critical, var(--sl-danger));
+  }
+  &[aria-pressed='true'] {
+    background: var(--sl-vibrant-fill, var(--sl-hover));
+  }
+}
+@media (forced-colors: active) {
+  .sl-quick-action[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}
 .sl-action-button[data-destructive] {
   --sl-button-fill: var(--sl-danger);
   --sl-button-ink: var(--sl-on-danger, white);
