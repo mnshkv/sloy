@@ -22,3 +22,32 @@ export async function withBuild(directory, run) {
     }
   }
 }
+
+// Wait for the new worker to finish installing. registration.update() alone
+// resolves before an incomplete release has been rejected.
+export async function updateServiceWorker(page) {
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready
+    const result = new Promise(resolve => {
+      registration.addEventListener(
+        'updatefound',
+        () => {
+          const installing = registration.installing
+          if (!installing) return resolve('redundant')
+          const onState = () => {
+            if (['installed', 'redundant'].includes(installing.state)) resolve(installing.state)
+          }
+          installing.addEventListener('statechange', onState)
+          onState()
+        },
+        { once: true },
+      )
+    })
+    window.sloyInstall = null
+    result.then(state => {
+      window.sloyInstall = state
+    })
+    await registration.update()
+  })
+  return page.waitForFunction(() => window.sloyInstall).then(handle => handle.jsonValue())
+}

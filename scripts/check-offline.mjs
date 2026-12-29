@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { webkit, chromium } from '@playwright/test'
 import { buildOffline, verifyOffline } from '../packages/sloy/offline.mjs'
-import { withBuild } from './test-server.mjs'
+import { updateServiceWorker, withBuild } from './test-server.mjs'
 
 const fixture = mkdtempSync(join(tmpdir(), 'Sloy partial update '))
 const file = name => join(fixture, name)
@@ -23,32 +23,6 @@ function publish(version) {
   return build
 }
 
-async function update(page) {
-  await page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready
-    const result = new Promise(resolve => {
-      registration.addEventListener(
-        'updatefound',
-        () => {
-          const installing = registration.installing
-          if (!installing) return resolve('redundant')
-          const onState = () => {
-            if (['installed', 'redundant'].includes(installing.state)) resolve(installing.state)
-          }
-          installing.addEventListener('statechange', onState)
-          onState()
-        },
-        { once: true },
-      )
-    })
-    window.sloyInstall = null
-    result.then(state => {
-      window.sloyInstall = state
-    })
-    await registration.update()
-  })
-  return page.waitForFunction(() => window.sloyInstall).then(handle => handle.jsonValue())
-}
 async function exercise(engine) {
   const first = publish(1)
   await withBuild(fixture, async url => {
@@ -93,18 +67,18 @@ async function exercise(engine) {
       assert.notEqual(second.hash, first.hash)
       put('app.wasm', moduleBytes(1))
       assert.throws(() => verifyOffline(fixture), /mismatch/)
-      assert.equal(await update(page), 'redundant', 'mixed Wasm and HTML accepted')
+      assert.equal(await updateServiceWorker(page), 'redundant', 'mixed Wasm and HTML accepted')
       assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting), false)
       await reloadOffline(first, 1)
       put('app.wasm', moduleBytes(2))
       const index = readFileSync(file('index.html'))
       put('index.html', html(1))
       assert.throws(() => verifyOffline(fixture), /mismatch/)
-      assert.equal(await update(page), 'redundant', 'stale HTML accepted')
+      assert.equal(await updateServiceWorker(page), 'redundant', 'stale HTML accepted')
       await assertBuild(first, 1)
       put('index.html', index)
       assert.deepEqual(verifyOffline(fixture), second)
-      assert.equal(await update(page), 'installed')
+      assert.equal(await updateServiceWorker(page), 'installed')
       await page.evaluate(async () => {
         const registration = await navigator.serviceWorker.ready
         const previous = navigator.serviceWorker.controller

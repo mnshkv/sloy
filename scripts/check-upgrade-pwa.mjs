@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, webkit } from '@playwright/test'
 import { npmCommand } from './npm.mjs'
-import { withBuild } from './test-server.mjs'
+import { updateServiceWorker, withBuild } from './test-server.mjs'
 
 const [oldSDK, currentSDK = '.'] = process.argv.slice(2)
 if (!oldSDK) throw new Error('node scripts/check-upgrade-pwa.mjs <previous-sdk> [current-sdk]')
@@ -70,18 +70,38 @@ async function exercise(engine) {
       ]) {
         await check(text, enabled)
         const previous = await buildId()
-        // Publish a complete build, never a live workspace or a partially copied file tree.
+        // Keep the origin and storage key stable when replacing the release.
         const next = root + '-next'
         cpSync(join(temp, stage), next, { recursive: true })
         const deployed = JSON.parse(readFileSync(join(next, 'release.json'), 'utf8')).hash
         const sameWorker = readFileSync(join(next, 'sw.js')).equals(readFileSync(join(root, 'sw.js')))
         assert.equal(sameWorker, deployed === previous)
+        const interrupted = stage === 'after' && !sameWorker
+        const wasm = join(temp, engine.name() + '.wasm')
+        if (interrupted) renameSync(join(next, 'app.wasm'), wasm)
         renameSync(root, root + '-' + stage)
         renameSync(next, root)
+        const accept = page.getByRole('button', { name: 'Обновить', exact: true })
+        if (interrupted) {
+          // A partial upload must leave the working app and its data available.
+          assert.equal(await updateServiceWorker(page), 'redundant')
+          assert.equal(
+            await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting),
+            false,
+          )
+          assert.equal(await accept.count(), 0)
+          await page.context().setOffline(true)
+          await page.reload()
+          await check(text, enabled)
+          assert.equal(await buildId(), previous)
+          assert.equal(page.url(), url)
+          renameSync(wasm, join(root, 'app.wasm'))
+          await page.context().setOffline(false)
+          console.log(engine.name(), 'incomplete update rejected, original profile reopened offline')
+        }
         await page.evaluate(async () => {
           await (await navigator.serviceWorker.ready).update()
         })
-        const accept = page.getByRole('button', { name: 'Обновить', exact: true })
         if (sameWorker) {
           // Updating only the agent can leave the production bundle identical.
           // No update must be offered for an already active build.
@@ -100,6 +120,7 @@ async function exercise(engine) {
         }
         const current = await buildId()
         assert.equal(current, deployed)
+        assert.equal(page.url(), url)
         if (stage === 'rollback') assert.equal(current, initial)
         await check(text, enabled)
         await page.context().setOffline(true)
