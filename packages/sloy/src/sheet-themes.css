@@ -1,0 +1,402 @@
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-sheet {
+    --sl-sheet-corners: 38px 38px 0 0;
+    --sl-sheet-fill: var(--sl-panel);
+    background: var(--sl-sheet-fill);
+  }
+  .sl-sheet::backdrop,
+  .sl-confirm::backdrop {
+    background: rgb(0 0 0 / 20%);
+  }
+  .sl-sheet-head {
+    background: var(--sl-sheet-fill);
+    padding: 16px 16px 10px;
+  }
+  .sl-sheet-head :is(h2, button) {
+    font-size: 1.0625rem;
+    line-height: 1.375rem;
+    letter-spacing: -0.43px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sl-sheet-head h2 {
+    font-weight: 590;
+  }
+  .sl-sheet-head button {
+    min-width: 44px;
+  }
+  .sl-sheet-head .sl-cancel {
+    text-align: start;
+  }
+  .sl-sheet-head :is(.sl-accept, .sl-done) {
+    text-align: end;
+  }
+  .sl-grabber::before {
+    width: 60px;
+    height: 4px;
+    background: light-dark(#ccc, #333);
+  }
+
+  /* The detent belongs to the model. All placements reuse the same dialog,
+     scrollport and inputs, including while a keyboard covers part of it. */
+  .sl-sheet[data-detent] {
+    --sl-sheet-button: 44px;
+    --sl-sheet-inset: 16px;
+    --sl-sheet-gap: 12px;
+    --sl-sheet-handle: 6px;
+    overflow: hidden;
+    & > form {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      container: sl-sheet / size;
+    }
+    & .sl-sheet-head {
+      flex: none;
+      min-height: 0;
+      padding: var(--sl-sheet-inset) var(--sl-sheet-inset) 10px;
+      column-gap: var(--sl-sheet-gap);
+      row-gap: 10px;
+      background: transparent;
+      grid-template-columns: var(--sl-sheet-nav,) auto minmax(0, 1fr) var(--sl-sheet-extra,) auto;
+    }
+    & .sl-sheet-body {
+      min-height: 0;
+      overflow: auto;
+      padding-inline: var(--sl-sheet-inset);
+      overscroll-behavior: contain;
+      scroll-padding: 10px;
+    }
+    & .sl-sheet-head h2 {
+      text-align: center;
+      margin: 0;
+    }
+    & .sl-sheet-title,
+    & .sl-sheet-subtitle {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .sl-sheet-head h2:has(.sl-sheet-subtitle) {
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+      letter-spacing: -0.23px;
+      padding-block: 2px;
+      & .sl-sheet-subtitle {
+        margin-top: -2px;
+        letter-spacing: -0.08px;
+        font-weight: 510;
+      }
+    }
+    &.sl-sheet-icons .sl-sheet-head > button {
+      width: var(--sl-sheet-button);
+      height: var(--sl-sheet-button);
+      padding: 0;
+      color: var(--sl-vibrant);
+      background: var(--sl-panel);
+      border-radius: 50%;
+      font-size: 1.25rem;
+      box-shadow: var(--sl-glass-small-shadow);
+    }
+    &.sl-sheet-icons .sl-sheet-head > .sl-accept:not([data-neutral]) {
+      background: var(--sl-bright);
+      color: var(--sl-on-bright);
+      box-shadow: inset 0 1px 2px #ffffff70;
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+    &:is([data-sl-title='large'], [data-sl-title='inlineLarge']) .sl-sheet-head h2 {
+      font-size: 1.75rem;
+      line-height: 2.125rem;
+      font-weight: 700;
+      letter-spacing: 0.38px;
+      padding: 0;
+      text-align: start;
+      & .sl-sheet-subtitle {
+        margin: 0;
+      }
+    }
+    &[data-sl-title='inlineLeading'] .sl-sheet-head h2 {
+      text-align: start;
+    }
+    &[data-sl-title='large'] {
+      & .sl-sheet-head h2 {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      & .sl-sheet-subtitle {
+        font-size: 0.9375rem;
+        line-height: 1.25rem;
+        letter-spacing: -0.23px;
+      }
+      & .sl-accept {
+        grid-column: -2;
+        grid-row: 1;
+      }
+      & .sl-sheet-accessory {
+        grid-column: -3;
+        grid-row: 1;
+      }
+    }
+    &:not([data-dismiss-disabled]) {
+      & .sl-sheet-head,
+      & .sl-sheet-head h2,
+      & .sl-grabber {
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: grab;
+      }
+      & .sl-grabber {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        width: 64px;
+        height: 16px;
+        top: calc(var(--sl-sheet-handle) - 6px);
+        left: calc(50% - 32px);
+        z-index: 1;
+        &::before {
+          content: '';
+          border-radius: 100px;
+        }
+      }
+    }
+    &[data-under-sheet] .sl-grabber {
+      visibility: hidden;
+    }
+  }
+
+  @media (max-width: 680px) {
+    :scope:not([data-sl-keyboard], [data-sl-duo]) .sl-sheet[data-detent='medium'] {
+      --sl-sheet-corners: 38px 38px 58px 58px;
+      inset-inline: 6px;
+      bottom: calc(var(--sl-covered, 0px) + 6px);
+      width: calc(var(--sl-width, 100%) - 12px);
+      padding-bottom: max(16px, var(--sl-bottom));
+      box-shadow: var(--sl-glass-panel-shadow);
+    }
+    :scope:not([data-sl-keyboard], [data-sl-duo]) .sl-sheet[data-detent='large'] {
+      &[data-under-sheet] {
+        width: calc(var(--sl-width, 100%) - 32px);
+        inset-inline: 16px;
+      }
+      &[data-stacked]:not([data-under-sheet]) {
+        --sl-detent-size: calc(var(--sl-height) - max(62px, var(--sl-safe)) - 10px);
+      }
+    }
+  }
+  /* Sheet – iPad. Preserve the standard centered, content-sized panel on
+     short landscape windows. */
+  @media (min-width: 681px) {
+    :scope:not([data-sl-duo]) .sl-sheet[data-detent] {
+      --sl-sheet-inset: 10px;
+      height: min(852px, calc(var(--sl-height) - var(--sl-safe) - var(--sl-bottom) - 40px));
+      border-radius: 32px;
+      padding: 0;
+      @media (min-height: 680px) {
+        width: min(936px, calc(var(--sl-width) - 80px));
+      }
+    }
+  }
+
+  /* Inner and outer displays share the 8 pt outer margin. A pane belongs
+     to this window. Never extend a dialog into an unavailable system strip. */
+  :scope[data-sl-duo] .sl-sheet[data-detent] {
+    --sl-sheet-button: 48px;
+    --sl-sheet-handle: 10px;
+    --sl-sheet-margin: 8px;
+    --sl-sheet-space: calc(var(--sl-height) - max(8px, var(--sl-safe)) - var(--sl-sheet-margin));
+    --sl-detent-size: var(--sl-sheet-space);
+    --sl-from-opacity: 1;
+    --sl-from-transform: translateY(100%);
+    position: fixed;
+    inset: auto 0 calc(var(--sl-covered, 0px) + var(--sl-sheet-margin));
+    margin: 0 auto;
+    width: calc(var(--sl-width) - 16px);
+    max-width: none;
+    height: min(var(--sl-sheet-space), var(--sl-detent-size));
+    max-height: var(--sl-sheet-space);
+    padding: 0 0 max(0px, var(--sl-bottom) - var(--sl-sheet-margin));
+    border-radius: 40px;
+    box-shadow: var(--sl-glass-panel-shadow);
+    & .sl-sheet-head {
+      padding-bottom: 12px;
+    }
+    & .sl-sheet-head h2 {
+      text-align: start;
+    }
+    &:is(:has(.sl-sheet-subtitle), [data-sl-title='large'], [data-sl-title='inlineLarge']) {
+      & .sl-sheet-head {
+        padding-bottom: 10px;
+      }
+      --sl-sheet-gap: 10px;
+      & .sl-sheet-head:not(:has(.sl-sheet-navigation)) .sl-cancel {
+        margin-inline-end: 2px;
+      }
+      &:not([data-sl-title='large']) .sl-sheet-head > h2:has(+ .sl-sheet-accessory) {
+        margin-inline-end: 2px;
+      }
+    }
+    &[data-sl-title='inline'] .sl-sheet-head h2 {
+      text-align: center;
+    }
+    &:is([data-sl-title='large'], [data-sl-title='inlineLarge']) .sl-sheet-head h2 {
+      font-size: 1.75rem;
+      line-height: 2.125rem;
+    }
+    & .sl-sheet-head > button .sl-icon {
+      width: 26px;
+      height: 26px;
+    }
+  }
+  :scope[data-sl-duo]:not([data-sl-keyboard], [data-sl-outer-landscape]) .sl-sheet[data-detent='medium'] {
+    --sl-detent-size: 356px;
+  }
+  :scope[data-sl-duo='inner'] .sl-sheet[data-detent] {
+    max-width: 653px;
+    @media (orientation: landscape) {
+      &:is([data-presentation-side='left'], [data-presentation-side='right']) {
+        width: calc(var(--sl-width) / 2 - 8px);
+        width: calc(round(up, var(--sl-width) / 2, 1px) - 8px);
+      }
+      &[data-presentation-side='left'] {
+        margin-left: 8px;
+      }
+      &[data-presentation-side='right'] {
+        margin-right: 8px;
+      }
+      @media (horizontal-viewport-segments: 2) {
+        &[data-presentation-side='left'] {
+          width: calc(env(viewport-segment-width 0 0) - 8px);
+        }
+        &[data-presentation-side='right'] {
+          width: calc(env(viewport-segment-width 1 0) - 8px);
+        }
+      }
+    }
+  }
+  :scope[data-sl-outer-landscape] .sl-sheet[data-detent] {
+    --sl-sheet-margin: 0px;
+    --sl-sheet-handle: 0px;
+    border-radius: 40px 40px 20px 20px;
+    & .sl-grabber {
+      visibility: hidden;
+    }
+  }
+
+  /* The vertical action column is physical, even in RTL. Its origin is
+     relative to the display when the clock occupies part of the web view. */
+  :scope:is([data-sl-duo='outer'], [data-sl-duo='paired']) .sl-sheet[data-detent] {
+    --sl-sheet-left: 16px;
+    --sl-sheet-right: 76px;
+    --sl-sheet-rail-left: auto;
+    --sl-sheet-rail-right: 16px;
+    --sl-sheet-rail-top: 16px;
+    & .sl-sheet-head,
+    & .sl-sheet-body {
+      padding-left: var(--sl-sheet-left);
+      padding-right: var(--sl-sheet-right);
+    }
+    &.sl-sheet-icons .sl-sheet-head {
+      min-height: 76px;
+      display: flex;
+      & h2 {
+        text-align: start;
+      }
+    }
+    &.sl-sheet-icons .sl-sheet-head > button {
+      position: absolute;
+      top: var(--sl-sheet-rail-top);
+      left: var(--sl-sheet-rail-left);
+      right: var(--sl-sheet-rail-right);
+      margin: 0;
+      &:nth-of-type(2) {
+        margin-top: var(--sl-sheet-pitch, 60px);
+      }
+      &:nth-of-type(3) {
+        margin-top: calc(2 * var(--sl-sheet-pitch, 60px));
+      }
+      &:nth-of-type(4) {
+        margin-top: calc(3 * var(--sl-sheet-pitch, 60px));
+      }
+    }
+    /* When the keyboard leaves no room below the clock, put commands
+       alongside the title, keeping the status area clear. */
+    @container sl-sheet (height < 344px) {
+      &.sl-sheet-icons .sl-sheet-head {
+        display: grid;
+        padding-block: 10px;
+        min-height: 0;
+        gap: 6px;
+        & > button {
+          position: static;
+          margin: 0;
+        }
+        --sl-sheet-pitch: 0px;
+        & h2 {
+          font-size: 1.0625rem;
+          line-height: 1.375rem;
+          padding: 0;
+        }
+      }
+    }
+  }
+  :scope[data-sl-side-bar='shared']:is([data-sl-duo='outer'], [data-sl-duo='paired'])
+    .sl-sheet[data-detent] {
+    & .sl-sheet-head {
+      --sl-sheet-rail-top: max(
+        16px,
+        calc(100cqh + var(--sl-sheet-margin) + var(--sl-rail-top) - var(--sl-height))
+      );
+    }
+  }
+  :scope[data-sl-duo='paired'][data-sl-window-side='left'] .sl-sheet[data-detent] {
+    --sl-sheet-left: 76px;
+    --sl-sheet-right: 16px;
+    --sl-sheet-rail-left: 16px;
+    --sl-sheet-rail-right: auto;
+    & .sl-sheet-head {
+      --sl-sheet-rail-top: 16px;
+    }
+  }
+  :scope[data-sl-duo='outer'][data-sl-outer-landscape] .sl-sheet[data-detent] {
+    --sl-sheet-left: 20px;
+    &.sl-sheet-icons .sl-sheet-head {
+      padding-top: 24px;
+      min-height: 84px;
+      --sl-sheet-rail-top: 24px;
+    }
+  }
+
+  /* WebKit without the transparency preference treats its negation as
+     unknown too. Test support first and honor explicit requests for opacity. */
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @media (max-width: 680px) {
+      :scope:not([data-sl-outer-landscape]) .sl-sheet[data-detent='medium'] {
+        --sl-sheet-fill: var(--sl-sheet-opaque, var(--sl-glass-panel-fill));
+        -webkit-backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
+        backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
+      }
+    }
+    :scope[data-sl-duo='inner'] .sl-sheet[data-detent='medium'] {
+      --sl-sheet-fill: var(--sl-sheet-opaque, var(--sl-glass-panel-fill));
+      -webkit-backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
+      backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
+    }
+    .sl-sheet[data-detent].sl-sheet-icons .sl-sheet-head > button:is(:not(.sl-accept), [data-neutral]) {
+      background: var(--sl-sheet-opaque, var(--sl-glass-small-fill));
+      -webkit-backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-small-blur)));
+      backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-small-blur)));
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      .sl-sheet[data-detent] {
+        --sl-sheet-opaque: var(--sl-panel);
+        --sl-sheet-filter: none;
+      }
+    }
+  }
+}

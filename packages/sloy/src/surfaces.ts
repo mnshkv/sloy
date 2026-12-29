@@ -17,7 +17,7 @@ export type Surface = {
 function focusContainer(el: HTMLDialogElement) {
   if (
     matchMedia('(pointer: coarse)').matches &&
-    !document.activeElement?.matches(':focus-visible') &&
+    !document.activeElement?.matches(':focus-visible:not(dialog[autofocus])') &&
     !el.querySelector('[autofocus]')
   )
     el.autofocus = true
@@ -219,7 +219,22 @@ export function sheetForm(title: string, content: Child[], options: SheetOptions
     h('div', 'sl-sheet-body', ...content, error),
   )
   dialog.el.append(form)
-  return { ...dialog, form, heading, ok, cancel, error }
+  return {
+    ...dialog,
+    form,
+    heading,
+    ok,
+    cancel,
+    error,
+    show(anchor?: HTMLElement) {
+      focusContainer(dialog.el)
+      dialog.show(anchor)
+      // Some engines still pick the first button on showModal(). Keep the
+      // focus ring on actual keyboard targets, not an automatic touch target.
+      if (dialog.el.autofocus && dialog.el.open && document.activeElement !== dialog.el)
+        dialog.el.focus({ preventScroll: true })
+    },
+  }
 }
 
 export function sheet(
@@ -249,7 +264,6 @@ export function sheet(
       dialog.cancel.disabled = false
     }
   }
-  focusContainer(dialog.el)
   dialog.show(options.owner)
   return dialog
 }

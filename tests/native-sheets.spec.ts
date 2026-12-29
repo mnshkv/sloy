@@ -1,0 +1,291 @@
+import { expect, test, phone, openRuntime } from './ui-fixtures'
+import type { Locator, Page } from '@playwright/test'
+import type { Scene, Sheet, UiEvent } from '@sloy/ui'
+
+const size = { width: 402, height: 874 }
+test.use({ ...phone, viewport: size, screen: size, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+test.beforeEach(async ({ page }) => {
+  await page.addStyleTag({ url: './themes.css' })
+})
+
+async function present(page: Page, initial: Partial<Sheet<string>> = {}) {
+  return page.evaluateHandle(
+    async ({ entry, initial }) => {
+      const { createScene }: typeof import('@sloy/ui') = await import(entry)
+      const events: UiEvent<string>[] = []
+      const host = createScene<string>(document.querySelector('main')!, e => events.push(e), {
+        externalBack: true,
+      })
+      const sheet: Sheet<string> = {
+        id: 'editor',
+        title: 'Draft',
+        detent: 'large',
+        cancel: 'close',
+        confirm: 'save',
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Save',
+        body: {
+          kind: 'column',
+          children: [
+            // At scrollTop=52 the caret must still be visible. WebKit
+            // scrolls an obscured selection into view on the next frame.
+            { kind: 'infoRow', title: 'Account' },
+            { kind: 'formField', label: 'Name', value: 'Before', on: 'name' },
+            ...Array.from({ length: 20 }, (_, i) => ({ kind: 'infoRow' as const, title: 'Row ' + i })),
+          ],
+        },
+        ...initial,
+      }
+      function draw(changes: Partial<Sheet<string>> = {}, alert = false) {
+        const base: Scene<string> = {
+          kind: 'presented',
+          base: { kind: 'page', title: 'Home', body: { kind: 'text', text: 'List' } },
+          sheet: { ...sheet, ...changes },
+        }
+        host.update({
+          kind: 'themed',
+          theme: { name: 'hig', kitColors: true },
+          base: alert
+            ? {
+                kind: 'alert',
+                base,
+                alert: { id: 'question', title: 'Continue?', message: '', dismiss: 'dismiss' },
+              }
+            : base,
+        })
+      }
+      draw()
+      return { host, draw, sheet, events }
+    },
+    { entry: './index.js', initial },
+  )
+}
+
+const box = async (loc: Locator, relative?: Locator) => {
+  const b = (await loc.boundingBox())!,
+    r = await relative?.boundingBox()
+  return [b.x - (r?.x || 0), b.y - (r?.y || 0), b.width, b.height].map(Math.round)
+}
+
+test('stacked sheets keep the parent editor, native focus and actions isolated under another form and an alert', async ({
+  page,
+}) => {
+  const model = await present(page)
+  const dialogs = page.locator('dialog.sl-sheet'),
+    parent = dialogs.first()
+  const field = parent.getByRole('textbox', { name: 'Name' })
+  const saved = await field.elementHandle()
+  await field.focus()
+  await field.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 5))
+  const scroll = parent.locator('.sl-sheet-body')
+  await scroll.evaluate(el => (el.scrollTop = 52))
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(52)
+  const child: Sheet<string> = {
+    id: 'picker',
+    title: 'City',
+    body: { kind: 'text', text: 'Choose a city' },
+    cancel: 'back',
+    confirm: 'apply',
+    confirmLabel: 'Apply',
+    detent: 'large',
+    navigation: ['Previous', { icon: 'back' }, 'prev'],
+    accessory: ['Share', { icon: 'share' }, 'share'],
+  }
+  await model.evaluate((m, sheet) => m.draw({ sheet }), child)
+  await expect(dialogs).toHaveCount(2)
+  await expect.poll(() => box(parent)).toEqual([16, 62, 370, 812])
+  const top = dialogs.last()
+  await expect.poll(() => box(top)).toEqual([0, 72, 402, 802])
+  await expect(parent.locator('.sl-grabber')).toBeHidden()
+  await expect(top.locator('.sl-grabber')).toBeVisible()
+  await parent.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit())
+  await parent.locator('.sl-cancel').evaluate(b => (b as HTMLButtonElement).click())
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await top.getByRole('button', { name: 'Previous' }).tap()
+  await top.getByRole('button', { name: 'Share' }).tap()
+  await model.evaluate(
+    (m, sheet) =>
+      m.draw({ sheet: { ...sheet, accessory: ['More', { icon: 'plus' }, 'more'], disabled: true } }, true),
+    child,
+  )
+  await expect(page.locator('dialog')).toHaveCount(3)
+  expect(await model.evaluate(m => m.host.handleBack())).toBe('handled')
+  await expect(page.locator('dialog')).toHaveCount(2)
+  await expect(top.getByRole('button', { name: 'Apply' })).toBeDisabled()
+  await top.getByRole('button', { name: 'More' }).tap()
+  expect(await model.evaluate(m => m.host.handleBack())).toBe('handled')
+  await model.evaluate(m => m.draw())
+  await expect(dialogs).toHaveCount(1)
+  await expect.poll(() => box(parent)).toEqual([0, 62, 402, 812])
+  await expect(field).toBeFocused()
+  await expect(parent.locator('.sl-grabber')).toBeVisible()
+  expect(
+    await saved!.evaluate(el => {
+      const input = el as HTMLInputElement
+      return [input === document.activeElement, input.selectionStart, input.selectionEnd]
+    }),
+  ).toEqual([true, 1, 5])
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(52)
+  expect(await model.evaluate(m => m.events)).toEqual(
+    ['prev', 'share', 'dismiss', 'more', 'back'].map(action => ({ action })),
+  )
+  await model.evaluate((m, sheet) => m.draw({ sheet }, true), child)
+  await model.evaluate(m => m.host.dispose())
+  await expect(page.locator('dialog')).toHaveCount(0)
+  expect(await model.evaluate(m => m.events.length)).toBe(5)
+})
+
+test('cyclic JS presentations fail before replacing the active editor', async ({ page }) => {
+  const model = await present(page)
+  await expect(
+    model.evaluate(m => {
+      const child = { ...m.sheet }
+      child.sheet = child
+      m.draw({ sheet: child })
+    }),
+  ).rejects.toThrow(/Cyclic sheet/)
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Save' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'save' }])
+})
+
+for (const [name, w, h, x, y, width, height, left, top, okLeft, okTop] of [
+  ['Outer portrait', 466, 678, 8, 314, 450, 356, 386, 16, 386, 76],
+  ['Viewport without system strip', 382, 678, 8, 314, 366, 356, 302, 16, 302, 76],
+  ['Outer landscape', 678, 466, 8, 8, 662, 458, 598, 24, 598, 84],
+  ['Inner portrait', 669, 951, 8, 587, 653, 356, 16, 16, 589, 16],
+  ['Inner landscape', 951, 669, 149, 305, 653, 356, 16, 16, 589, 16],
+  ['iPad', 1194, 962, 129, 55, 936, 852, 10, 10, 882, 10],
+] as const)
+  test.describe(name, () => {
+    const viewport = { width: w, height: h }
+    test.use({ viewport, screen: w === 382 ? { width: 466, height: h } : viewport })
+    test('detented header fits the usable screen and keeps the same controls above the keyboard', async ({
+      page,
+    }) => {
+      const model = await present(page, {
+        detent: 'medium',
+        symbols: [{ icon: 'close' }, { icon: 'share' }],
+        confirmationProminent: false,
+      })
+      const dialog = page.getByRole('dialog'),
+        cancel = dialog.getByRole('button', { name: 'Cancel' }),
+        save = dialog.getByRole('button', { name: 'Save' })
+      await expect.poll(() => box(dialog)).toEqual([x, y, width, height])
+      const side = w === 1194 ? 44 : 48
+      expect(await box(cancel, dialog)).toEqual([left, top, side, side])
+      expect(await box(save, dialog)).toEqual([okLeft, okTop, side, side])
+      const input = dialog.getByRole('textbox')
+      const handle = await input.elementHandle()
+      await input.focus()
+      await input.evaluate(el => (el as HTMLInputElement).setSelectionRange(2, 5))
+      const visible = Math.min(312, h - 200)
+      await page.evaluate(height => {
+        Object.defineProperty(visualViewport!, 'height', { value: height, configurable: true })
+        visualViewport!.dispatchEvent(new Event('resize'))
+      }, visible)
+      await expect(page.locator('html')).toHaveAttribute('data-sl-keyboard', '')
+      await expect(input).toBeFocused()
+      for (const button of [cancel, save]) {
+        const [x, y, width, height] = await box(button)
+        expect(x).toBeGreaterThanOrEqual(0)
+        expect(x + width).toBeLessThanOrEqual(w)
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(y + height).toBeLessThanOrEqual(visible)
+        if (w === 466) expect(x + width).toBeLessThanOrEqual(382)
+      }
+      await page.evaluate(() => {
+        Reflect.deleteProperty(visualViewport!, 'height')
+        visualViewport!.dispatchEvent(new Event('resize'))
+      })
+      await expect.poll(() => box(dialog)).toEqual([x, y, width, height])
+      expect(
+        await handle!.evaluate(el => {
+          const input = el as HTMLInputElement
+          return [document.activeElement === input, input.selectionStart, input.selectionEnd]
+        }),
+      ).toEqual([true, 2, 5])
+      await save.tap()
+      expect(await model.evaluate(m => m.events)).toEqual([{ action: 'save' }])
+    })
+  })
+
+test('HIG sheet uses a translucent panel on supported engines and a solid panel at higher contrast', async ({
+  page,
+}) => {
+  const model = await present(page, { detent: 'medium' })
+  const dialog = page.getByRole('dialog')
+  const glass = await page.evaluate(
+    () =>
+      (CSS.supports('backdrop-filter', 'blur(1px)') ||
+        CSS.supports('-webkit-backdrop-filter', 'blur(1px)')) &&
+      !matchMedia(
+        '(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
+      ).matches,
+  )
+  if (glass) {
+    await expect(dialog).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.7)')
+    await expect(dialog).toHaveCSS('backdrop-filter', 'blur(16px)')
+    await expect(dialog.locator('.sl-cancel')).toHaveCSS('backdrop-filter', 'blur(6px)')
+  }
+  await expect(dialog.locator(':focus-visible')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  // macOS WebKit tabs to the first field unless Full Keyboard Access is on.
+  const keyboardTarget = dialog.locator(':is(button, input):focus-visible')
+  await expect(keyboardTarget).toHaveCount(1)
+  await expect(keyboardTarget).toHaveCSS('outline-style', 'solid')
+  await page.emulateMedia({ contrast: 'more' })
+  if (await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches)) {
+    await expect(dialog).toHaveCSS('backdrop-filter', 'none')
+    await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(dialog.locator('.sl-cancel')).toHaveCSS('backdrop-filter', 'none')
+  }
+  await model.evaluate(m => m.draw({ detent: 'medium', destructive: true, confirmLabel: 'Erase' }))
+  await expect(dialog.getByRole('button', { name: 'Erase' })).toHaveText('Erase')
+})
+
+test.describe('Duo inner display', () => {
+  const viewport = { width: 951, height: 669 }
+  test.use({ viewport, screen: viewport })
+  test('sheet anchors to either physical pane in both directions, keeping the contents and toolbar live', async ({
+    page,
+  }) => {
+    const model = await present(page, {
+      detent: 'medium',
+      titleDisplayMode: 'inlineLeading',
+      subtitle: 'Subtitle',
+      accessory: ['Share', { icon: 'share' }, 'share'],
+    })
+    const dialog = page.getByRole('dialog'),
+      head = dialog.locator('.sl-sheet-head')
+    const input = await dialog.getByRole('textbox').elementHandle()
+    const modes = [
+      ['inlineLeading', 74],
+      ['inlineLarge', 76],
+      ['large', 138],
+    ] as const
+    for (const dir of ['ltr', 'rtl']) {
+      await page.evaluate(dir => (document.documentElement.dir = dir), dir)
+      for (const presentationSide of ['left', 'right', 'full'] as const) {
+        for (const [titleDisplayMode, height] of modes) {
+          await model.evaluate((m, changes) => m.draw(changes), { presentationSide, titleDisplayMode })
+          expect(await box(dialog)).toEqual(
+            presentationSide === 'full'
+              ? [149, 305, 653, 356]
+              : [presentationSide === 'left' ? 8 : 475, 305, 468, 356],
+          )
+          expect((await box(head))[3]).toBe(height)
+          const cancel = await box(dialog.locator('.sl-cancel'), dialog)
+          const save = await box(dialog.locator('.sl-accept'), dialog)
+          expect(cancel[0] < save[0]).toBe(dir === 'ltr')
+          expect(await input!.evaluate(el => el.isConnected)).toBe(true)
+        }
+      }
+    }
+    await head.getByRole('button', { name: 'Share' }).tap()
+    expect(await model.evaluate(m => m.events)).toEqual([{ action: 'share' }])
+    await model.evaluate(m => m.host.dispose())
+    await expect(page.locator('html')).not.toHaveAttribute('data-sl-duo', /.+/)
+  })
+})

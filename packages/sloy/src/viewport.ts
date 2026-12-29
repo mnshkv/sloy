@@ -231,6 +231,28 @@ export function observeViewport(
     const sideBar = spaceFor(geometry, detected, landscape)
     const axis = preference === 'automatic' ? axisFor(geometry, detected, landscape) : preference
     html.toggleAttribute('data-sl-outer-landscape', axis === 'vertical' && landscape)
+    // The portrait inner display has horizontal navigation and no side
+    // status area. A matched display (or a fold signal) distinguishes it
+    // from a regular resizable window around the split-layout breakpoint.
+    const innerPortrait =
+      geometry.touch &&
+      w >= 590 &&
+      w <= 750 &&
+      Math.abs(w / baseline - 669 / 951) < 0.012 &&
+      (geometry.segmented || Math.abs(Math.min(screen.width, screen.height) - w) < 3)
+    const duo = innerPortrait
+      ? 'inner'
+      : axis !== 'vertical' || sideBar === 'none'
+        ? undefined
+        : side !== 'full'
+          ? 'paired'
+          : w >= 750 && !landscape
+            ? 'inner'
+            : 'outer'
+    if (html.dataset.slDuo !== duo) {
+      if (duo) html.dataset.slDuo = duo
+      else delete html.dataset.slDuo
+    }
     // On a fold, screen.width can still describe the previous panel.
     if (sideBar !== 'none') hasSideDisplay = true
     set('--sl-height', visible + 'px')
@@ -326,6 +348,7 @@ export function observeViewport(
       delete html.dataset.slLayout
       delete html.dataset.slWindowSide
       delete html.dataset.slSideBar
+      delete html.dataset.slDuo
       html.removeAttribute('data-sl-keyboard')
       html.removeAttribute('data-sl-outer-landscape')
     },

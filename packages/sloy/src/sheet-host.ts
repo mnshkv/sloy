@@ -1,0 +1,168 @@
+import { button, h } from './dom.js'
+import { setSymbol, type SymbolContent } from './symbol.js'
+import { confirmDiscard, sheetForm } from './surfaces.js'
+import { createView, type UiEvent, type View } from './view.js'
+import type { SceneOptions, TitleDisplayMode } from './scene.js'
+import type { WindowSide } from './viewport.js'
+
+export type SheetDetent = 'medium' | 'large'
+export interface Sheet<M> {
+  id: string
+  title: string
+  subtitle?: string
+  titleDisplayMode?: TitleDisplayMode
+  presentationSide?: WindowSide
+  symbols?: readonly [cancel: SymbolContent, confirm: SymbolContent]
+  /** Optional commands outside the cancel and submit paths. */
+  navigation?: readonly [label: string, symbol: SymbolContent, on: M]
+  accessory?: readonly [label: string, symbol: SymbolContent, on: M]
+  confirmationProminent?: boolean
+  body: View<M>
+  cancel: M
+  confirm: M
+  cancelLabel?: string
+  confirmLabel?: string
+  disabled?: boolean
+  destructive?: boolean
+  autofocus?: boolean
+  discardMessage?: string
+  interactiveDismissDisabled?: boolean
+  /** Resting height on compact displays. Default is content-sized. */
+  detent?: SheetDetent
+  /** An optional child presented without remounting the parent form. */
+  sheet?: Sheet<M>
+}
+
+export function sheetHost<M>(
+  initial: Sheet<M>,
+  sink: (event: UiEvent<M>) => void,
+  options: SceneOptions,
+  root: HTMLElement,
+) {
+  const content = h('div', 'sl-sheet-content')
+  const tree = createView(content, sink, options)
+  let model = initial,
+    disposing = true
+  const dialog = sheetForm(initial.title, [content], {
+    label: initial.confirmLabel || 'Готово',
+    cancel: initial.cancelLabel,
+    danger: initial.destructive,
+    beforeDismiss: (reason, signal) => {
+      if (model.interactiveDismissDisabled && reason !== 'button') return false
+      return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
+    },
+    onClose: () => {
+      if (!disposing && !options.signal?.aborted) sink({ action: model.cancel })
+    },
+  })
+  dialog.form.onsubmit = e => {
+    e.preventDefault()
+    if (!model.disabled && !disposing) sink({ action: model.confirm })
+  }
+  const title = h('span', 'sl-sheet-title', initial.title)
+  dialog.heading.replaceChildren(title)
+  let subtitle: HTMLElement | undefined
+  function command(slot: 'accessory' | 'navigation', before: HTMLButtonElement) {
+    let item: HTMLButtonElement | undefined
+    return () => {
+      const action = model[slot]
+      if (!action) {
+        item?.remove()
+        item = undefined
+        return
+      }
+      const [label, symbol] = action
+      if (!item) {
+        item = button(
+          label,
+          '',
+          () => {
+            const current = model[slot]
+            if (current && !disposing && !options.signal?.aborted && item?.isConnected)
+              sink({ action: current[2] })
+          },
+          'sl-sheet-' + slot,
+        )
+        before.before(item)
+      }
+      if (item.title !== label) {
+        item.title = label
+        item.setAttribute('aria-label', label)
+      }
+      setSymbol(item, symbol, options.icons)
+    }
+  }
+  const accessory = command('accessory', dialog.ok)
+  const navigation = command('navigation', dialog.cancel)
+  const update = (next: Sheet<M>) => {
+    model = next
+    if (title.textContent !== next.title) {
+      title.textContent = next.title
+      dialog.el.setAttribute('aria-label', next.title)
+    }
+    if (next.subtitle) {
+      if (!subtitle) {
+        subtitle = h('span', 'sl-sheet-subtitle')
+        dialog.heading.append(subtitle)
+      }
+      if (subtitle.textContent !== next.subtitle) subtitle.textContent = next.subtitle
+    } else if (subtitle) {
+      subtitle.remove()
+      subtitle = undefined
+    }
+    if (dialog.el.dataset.slTitle !== next.titleDisplayMode) {
+      if (next.titleDisplayMode) dialog.el.dataset.slTitle = next.titleDisplayMode
+      else delete dialog.el.dataset.slTitle
+    }
+    if (dialog.el.dataset.presentationSide !== next.presentationSide) {
+      if (next.presentationSide) dialog.el.dataset.presentationSide = next.presentationSide
+      else delete dialog.el.dataset.presentationSide
+    }
+    // Destructive commands always keep their visible, localized labels.
+    const icons =
+      !next.destructive &&
+      !!(next.symbols || (next.detent && document.documentElement.dataset.slTheme === 'hig'))
+    dialog.el.classList.toggle('sl-sheet-icons', icons)
+    for (const [b, label, symbol] of [
+      [dialog.cancel, next.cancelLabel || 'Отмена', next.symbols?.[0] ?? { icon: 'close' }],
+      [dialog.ok, next.confirmLabel || 'Готово', next.symbols?.[1] ?? { icon: 'done' }],
+    ] as const) {
+      if (b.title !== label) {
+        b.title = label
+        b.setAttribute('aria-label', label)
+      }
+      setSymbol(b, icons ? symbol : label, options.icons)
+    }
+    accessory()
+    navigation()
+    dialog.ok.toggleAttribute('data-neutral', next.confirmationProminent === false)
+    dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
+    if (next.detent !== dialog.el.dataset.detent) {
+      if (next.detent === 'medium' || next.detent === 'large') dialog.el.dataset.detent = next.detent
+      else delete dialog.el.dataset.detent
+    }
+    if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
+    dialog.ok.classList.toggle('sl-danger', !!next.destructive)
+    dialog.el.classList.toggle(
+      'sl-sheet-adaptive',
+      !next.destructive && !icons && !next.accessory && !next.navigation,
+    )
+    tree.update(next.body)
+  }
+  const dispose = () => {
+    disposing = true
+    dialog.close()
+    tree.dispose()
+  }
+  try {
+    update(initial)
+    if (initial.autofocus)
+      content.querySelector<HTMLElement>('input[type=text],textarea')?.setAttribute('autofocus', '')
+    dialog.show(root)
+    disposing = false
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  return { id: initial.id, el: dialog.el, update, dispose }
+}

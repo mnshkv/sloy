@@ -287,7 +287,7 @@ impl Application for Demo {
                 .into();
         }
         #[cfg(feature = "extended-ui")]
-        if self.page == "help" || self.page == "alert" {
+        if matches!(self.page.as_str(), "help" | "alert" | "picker") {
             let sheet = Sheet::new(
                 "help",
                 "Help",
@@ -320,6 +320,25 @@ impl Application for Demo {
             )
             .labels("Close", "Save")
             .disabled(self.name.is_empty());
+            let sheet = if self.page == "picker" {
+                sheet.sheet(
+                    Sheet::new(
+                        "choose",
+                        "Choose",
+                        View::text("City"),
+                        "help".into(),
+                        "confirm".into(),
+                    )
+                    .labels("Back", "Apply")
+                    .subtitle("Current selection")
+                    .title_display_mode(TitleDisplayMode::InlineLeading)
+                    .symbols(Icon::Back, Icon::Done)
+                    .presentation_side(WindowSide::Right)
+                    .accessory("Share", Icon::Share, "share".into()),
+                )
+            } else {
+                sheet
+            };
             let scene = Scene::from(home).sheet(sheet);
             return if self.page == "alert" {
                 scene
@@ -346,6 +365,25 @@ impl Application for Demo {
         }
         Scene::from(home).theme("material3")
     }
+}
+
+#[test]
+#[cfg(feature = "extended-ui")]
+fn child_sheet_exposes_only_its_own_controls() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("picker".into())?;
+    assert!(app.tap("Save").is_err());
+    assert!(app.fill("Name", "behind").is_err());
+    app.tap("Back")?;
+    assert!(app.tap("Apply").is_err());
+    app.fill("Name", "draft")?;
+    app.action("picker".into())?;
+    app.tap("Share")?;
+    assert_eq!(
+        app.model().events,
+        ["picker", "help", "draft", "picker", "share"]
+    );
+    Ok(())
 }
 
 #[test]

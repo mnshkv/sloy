@@ -1887,6 +1887,16 @@ pub enum SheetDetent {
     Large,
 }
 
+/// Physical window position, independent of text direction.
+#[cfg(feature = "extended-ui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowSide {
+    Full,
+    Left,
+    Right,
+}
+
 /// Modal form projected from the same state as the parent scene. Keep the
 /// same id while editing. To dismiss, return the base scene without the form.
 #[derive(Debug, Serialize)]
@@ -1894,6 +1904,27 @@ pub enum SheetDetent {
 pub struct Sheet<M> {
     pub id: String,
     pub title: String,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_display_mode: Option<TitleDisplayMode>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<(crate::Symbol, crate::Symbol)>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<(String, crate::Symbol, M)>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmation_prominent: Option<bool>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<(String, crate::Symbol, M)>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presentation_side: Option<crate::WindowSide>,
     pub body: View<M>,
     pub cancel: M,
     pub confirm: M,
@@ -1908,6 +1939,9 @@ pub struct Sheet<M> {
     pub interactive_dismiss_disabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detent: Option<SheetDetent>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<Box<Sheet<M>>>,
 }
 
 impl<M> Sheet<M> {
@@ -1923,6 +1957,20 @@ impl<M> Sheet<M> {
             title: title.into(),
             body,
             cancel,
+            #[cfg(feature = "extended-ui")]
+            subtitle: None,
+            #[cfg(feature = "extended-ui")]
+            title_display_mode: None,
+            #[cfg(feature = "extended-ui")]
+            symbols: None,
+            #[cfg(feature = "extended-ui")]
+            navigation: None,
+            #[cfg(feature = "extended-ui")]
+            confirmation_prominent: None,
+            #[cfg(feature = "extended-ui")]
+            accessory: None,
+            #[cfg(feature = "extended-ui")]
+            presentation_side: None,
             confirm,
             cancel_label: "Отмена".into(),
             confirm_label: "Готово".into(),
@@ -1932,11 +1980,71 @@ impl<M> Sheet<M> {
             discard_message: None,
             interactive_dismiss_disabled: false,
             detent: None,
+            #[cfg(feature = "extended-ui")]
+            sheet: None,
         }
     }
     pub fn labels(mut self, cancel: impl Into<String>, confirm: impl Into<String>) -> Self {
         self.cancel_label = cancel.into();
         self.confirm_label = confirm.into();
+        self
+    }
+    /// Secondary information below the title in the persistent header.
+    #[cfg(feature = "extended-ui")]
+    pub fn subtitle(mut self, text: impl Into<String>) -> Self {
+        self.subtitle = Some(text.into());
+        self
+    }
+    #[cfg(feature = "extended-ui")]
+    pub fn title_display_mode(mut self, mode: TitleDisplayMode) -> Self {
+        self.title_display_mode = Some(mode);
+        self
+    }
+    /// Replace the close and confirmation symbols where the host uses
+    /// icon buttons. Keep `labels` descriptive for assistive technology.
+    #[cfg(feature = "extended-ui")]
+    pub fn symbols(
+        mut self,
+        cancel: impl Into<crate::Symbol>,
+        confirm: impl Into<crate::Symbol>,
+    ) -> Self {
+        self.symbols = Some((cancel.into(), confirm.into()));
+        self
+    }
+    /// An independent leading command, e.g. Back within a multistep sheet.
+    /// Unlike Cancel it does not request dismissal or discard the draft.
+    #[cfg(feature = "extended-ui")]
+    pub fn navigation(
+        mut self,
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        on: M,
+    ) -> Self {
+        self.navigation = Some((label.into(), symbol.into(), on));
+        self
+    }
+    /// Use a neutral glass button for a secondary confirmation such as Share.
+    #[cfg(feature = "extended-ui")]
+    pub fn confirmation_prominent(mut self, prominent: bool) -> Self {
+        self.confirmation_prominent = Some(prominent);
+        self
+    }
+    /// A command beside the primary action. It never submits the form.
+    #[cfg(feature = "extended-ui")]
+    pub fn accessory(
+        mut self,
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        on: M,
+    ) -> Self {
+        self.accessory = Some((label.into(), symbol.into(), on));
+        self
+    }
+    /// On a wide folding display, anchor a detented sheet to the physical
+    /// half containing the initiating control. Single windows stay local.
+    #[cfg(feature = "extended-ui")]
+    pub fn presentation_side(mut self, side: crate::WindowSide) -> Self {
+        self.presentation_side = Some(side);
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -1961,6 +2069,14 @@ impl<M> Sheet<M> {
     /// sizing. Updating the detent with the same sheet id preserves edits.
     pub fn presentation_detent(mut self, detent: impl Into<Option<SheetDetent>>) -> Self {
         self.detent = detent.into();
+        self
+    }
+    /// Present another sheet over this one. Keep the parent's `id` and
+    /// omit this modifier on return to resume the same editor. Only the
+    /// topmost sheet receives actions, including Back and dismissal.
+    #[cfg(feature = "extended-ui")]
+    pub fn sheet(mut self, child: Self) -> Self {
+        self.sheet = Some(Box::new(child));
         self
     }
     /// Require the visible cancel button instead of a gesture or backdrop.
@@ -2108,7 +2224,8 @@ impl<M> Scene<M> {
             alert: Box::new(alert),
         }
     }
-    /// A scene has one sheet slot. Replacing the sheet never nests it.
+    /// Replace the scene's sheet slot. Use `parent.sheet(child)` on the
+    /// sheet itself to preserve a parent draft under a second form.
     pub fn sheet(self, sheet: Sheet<M>) -> Self {
         let base = match self {
             Self::Themed { theme, base } => return base.sheet(sheet).theme(theme),

@@ -37,6 +37,14 @@ const alert = (call, aliases, events = 'Action') => [
   events,
   'Alert<String>',
 ]
+const sheet = (call, aliases) => [
+  'Sheet::new("edit", "Правка", View::text("Черновик"), "back".into(), "save".into())' +
+    '.presentation_detent(SheetDetent::Medium)' +
+    call,
+  aliases,
+  'Action',
+  'Sheet<String>',
+]
 const erase = 'AlertAction::new("Удалить", "delete".into()).destructive()'
 const itinerary = 'View::button("Маршрут", "open".into()).key("trip")'
 const pin = 'ActionItem::new("pin", "Закрепить", "pin".into())'
@@ -272,12 +280,27 @@ const entries = {
     'Action',
     'AlertAction<String>',
   ],
-  'Sheet::presentation_detent': [
-    'Sheet::new("edit", "Правка", View::text("Черновик"), "back".into(), "save".into()).presentation_detent(SheetDetent::Medium)',
+  'Sheet::presentation_detent': sheet(
+    '',
     'SheetDetent|presentationDetents|UISheetPresentationController|Sheet - iPhone|высота шторки',
-    'Action',
-    'Sheet<String>',
-  ],
+  ),
+  'Sheet::sheet': sheet(
+    '.sheet(Sheet::new("city", "Город", View::text("Выбор города"), "return".into(), "apply".into()).presentation_detent(SheetDetent::Large))',
+    'nested sheet|stacked sheets|вложенная шторка',
+  ),
+  'Sheet::presentation_side': sheet('.presentation_side(WindowSide::Left)', 'folded sheet|сторона шторки'),
+  'Sheet::subtitle': sheet('.subtitle("Шаг 1 из 3")', 'подзаголовок шторки'),
+  'Sheet::title_display_mode': sheet(
+    '.title_display_mode(TitleDisplayMode::InlineLarge)',
+    'заголовок шторки',
+  ),
+  'Sheet::symbols': sheet('.symbols(Icon::Close, Icon::Done)', 'значки шторки'),
+  'Sheet::confirmation_prominent': sheet(
+    '.labels("Закрыть", "Поделиться").symbols(Icon::Close, Icon::Share).confirmation_prominent(false)',
+    'стиль подтверждения',
+  ),
+  'Sheet::navigation': sheet('.navigation("Назад", Icon::Back, "previous".into())', 'навигация шторки'),
+  'Sheet::accessory': sheet('.accessory("Справка", Icon::Document, "help".into())', 'команда шторки'),
   'TabBar::selection_glass': tabBar(
     'selection_glass(Glass::regular().capsule().tint(ColorRole::Accent))',
     'стеклянный индикатор|выделение вкладки',
@@ -918,7 +941,21 @@ const apple = {
   context_menu: ['UIContextMenuInteraction', 'Context Menu'],
   'Alert::new': ['UIAlertController', 'Alert'],
   'Alert::actions': ['UIAlertController.Style.actionSheet', 'Action Sheet'],
-  'Sheet::presentation_detent': ['UISheetPresentationController', 'Sheet - iPhone'],
+  'Sheet::presentation_detent': [
+    'UISheetPresentationController',
+    'Sheet - iPhone',
+    'Sheet - iPad',
+    'Grabber',
+  ],
+  'Sheet::presentation_side': [
+    null,
+    'iPhone Duo/Sheets/Inner - Portrait',
+    'iPhone Duo/Sheets/Outer - Portrait',
+    'iPhone Duo/Sheets/Inner - Landscape',
+    'iPhone Duo/Sheets/Outer - Landscape',
+    'iPhone Duo/Sheets/Inner - Portrait - Folded',
+    'iPhone Duo/Sheets/Inner - Landscape - Folded',
+  ],
   'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
   'BottomToolbar::new': ['UIToolbar', 'Toolbar - Bottom - iPhone', 'Toolbar - Bottom - iPad'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],

@@ -23,7 +23,8 @@ import { presentationChanged } from './action-menu.js'
 export type { BackResult } from './back.js'
 import { backSwipe, motionTarget } from './gestures.js'
 import { Toolbar, type Placement, type ToolbarItem } from './toolbar.js'
-import { confirmDiscard, sheetForm } from './surfaces.js'
+import { sheetHost, type Sheet } from './sheet-host.js'
+export type { Sheet, SheetDetent } from './sheet-host.js'
 import { pageSearch, type Search } from './search.js'
 import { createView, createViewHost, unsupportedView, type UiEvent, type View } from './view.js'
 import { observeViewport, type BarAxis, type BarPreference, type SceneTraits } from './viewport.js'
@@ -62,23 +63,6 @@ export interface Page<M> {
   search?: Search<M>
   onAppear?: M
 }
-export type SheetDetent = 'medium' | 'large'
-export interface Sheet<M> {
-  id: string
-  title: string
-  body: View<M>
-  cancel: M
-  confirm: M
-  cancelLabel?: string
-  confirmLabel?: string
-  disabled?: boolean
-  destructive?: boolean
-  autofocus?: boolean
-  discardMessage?: string
-  interactiveDismissDisabled?: boolean
-  /** Resting height on compact displays. Default is content-sized. */
-  detent?: SheetDetent
-}
 export interface Stack<M> {
   kind: 'stack'
   pages: readonly { id: string; page: Page<M> }[]
@@ -116,70 +100,6 @@ export type SceneOptions = {
   onChange?: (traits: SceneTraits) => void
 }
 type Sink<M> = (event: UiEvent<M>) => void
-
-function sheetHost<M>(initial: Sheet<M>, sink: Sink<M>, options: SceneOptions, root: HTMLElement) {
-  const content = h('div', 'sl-sheet-content')
-  const tree = createView(content, sink, options)
-  let model = initial,
-    disposing = true
-  const dialog = sheetForm(initial.title, [content], {
-    label: initial.confirmLabel || 'Готово',
-    cancel: initial.cancelLabel,
-    danger: initial.destructive,
-    beforeDismiss: (reason, signal) => {
-      if (model.interactiveDismissDisabled && reason !== 'button') return false
-      return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
-    },
-    onClose: () => {
-      if (!disposing && !options.signal?.aborted) sink({ action: model.cancel })
-    },
-  })
-  dialog.form.onsubmit = e => {
-    e.preventDefault()
-    if (!model.disabled && !disposing) sink({ action: model.confirm })
-  }
-  const update = (next: Sheet<M>) => {
-    model = next
-    if (dialog.heading.textContent !== next.title) {
-      dialog.heading.textContent = next.title
-      dialog.el.setAttribute('aria-label', next.title)
-    }
-    for (const [b, label] of [
-      [dialog.cancel, next.cancelLabel || 'Отмена'],
-      [dialog.ok, next.confirmLabel || 'Готово'],
-    ] as const) {
-      if (b.textContent !== label) {
-        b.textContent = b.title = label
-        b.setAttribute('aria-label', label)
-      }
-    }
-    dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
-    if (next.detent !== dialog.el.dataset.detent) {
-      if (next.detent === 'medium' || next.detent === 'large') dialog.el.dataset.detent = next.detent
-      else delete dialog.el.dataset.detent
-    }
-    if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
-    dialog.ok.classList.toggle('sl-danger', !!next.destructive)
-    dialog.el.classList.toggle('sl-sheet-adaptive', !next.destructive)
-    tree.update(next.body)
-  }
-  const dispose = () => {
-    disposing = true
-    dialog.close()
-    tree.dispose()
-  }
-  try {
-    update(initial)
-    if (initial.autofocus)
-      content.querySelector<HTMLElement>('input[type=text],textarea')?.setAttribute('autofocus', '')
-    dialog.show(root)
-    disposing = false
-  } catch (error) {
-    dispose()
-    throw error
-  }
-  return { id: initial.id, el: dialog.el, update, dispose }
-}
 
 function pageTools<M>(
   el: HTMLElement,
@@ -1049,7 +969,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   const theme = sceneTheme()
   const changes = sceneChanges(options)
   let current: BaseScene<M> | undefined
-  let form: ReturnType<typeof sheetHost<M>> | undefined
+  const forms: ReturnType<typeof sheetHost<M>>[] = []
   let prompt: ReturnType<typeof alertHost<M>> | undefined
   const layout = (traits: SceneTraits) => {
     stack?.axis(traits.axis)
@@ -1062,8 +982,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
     theme()
     prompt?.dispose()
     prompt = undefined
-    form?.dispose()
-    form = undefined
+    while (forms.length) forms.pop()!.dispose()
     tabs?.dispose()
     tabs = undefined
     stack?.dispose()
@@ -1086,23 +1005,30 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
       const alert = outer.kind === 'alert' ? outer.alert : undefined
       const scene = content.kind === 'presented' ? content.base : content
       const presented = content.kind === 'presented' ? content.sheet : undefined
+      // JS clients can pass an object graph. Rust frames are always trees.
+      if (presented?.sheet) {
+        const seen = new Set<Sheet<M>>()
+        for (let layer: Sheet<M> | undefined = presented; layer; layer = layer.sheet) {
+          if (seen.has(layer)) throw new Error('Cyclic sheet presentation')
+          seen.add(layer)
+        }
+      }
       if (current && current.kind !== scene.kind) reset()
       // Full-screen scenes and their modal surfaces share a single document.
       theme(frame.kind === 'themed' ? frame.theme : undefined)
-      if (
-        prompt &&
-        (prompt.id !== alert?.id ||
-          !prompt.el.open ||
-          form?.id !== presented?.id ||
-          (form && !form.el.open))
-      ) {
+      // Retain the common prefix. Removing children top-down lets the
+      // browser restore focus in its native dialog stack, even under an alert.
+      let kept = 0
+      let next = presented
+      while (next && forms[kept]?.id === next.id && forms[kept].el.open) {
+        kept++
+        next = next.sheet
+      }
+      if (prompt && (prompt.id !== alert?.id || !prompt.el.open || kept < forms.length || next)) {
         prompt.dispose()
         prompt = undefined
       }
-      if (form && (form.id !== presented?.id || !form.el.open)) {
-        form.dispose()
-        form = undefined
-      }
+      while (forms.length > kept) forms.pop()!.dispose()
       if (!current) {
         back.mount()
         root.classList.add('sl-scene')
@@ -1130,9 +1056,17 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         split ??= splitHost(root, sink, options, scene, layout)
         split.update(scene)
       }
-      if (presented) {
-        if (form) form.update(presented)
-        else form = sheetHost(presented, sink, options, root)
+      let depth = 0
+      for (let layer = presented; layer; layer = layer.sheet) {
+        let form = forms[depth]
+        if (form) form.update(layer)
+        else {
+          form = sheetHost(layer, sink, options, root)
+          forms.push(form)
+        }
+        form.el.toggleAttribute('data-stacked', depth > 0)
+        form.el.toggleAttribute('data-under-sheet', !!layer.sheet)
+        depth++
       }
       if (alert) {
         if (prompt) prompt.update(alert)

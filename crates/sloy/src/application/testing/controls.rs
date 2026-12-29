@@ -413,7 +413,17 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             }
             #[cfg(feature = "extended-ui")]
             Scene::Presented { sheet, .. } => {
+                let mut sheet = sheet.as_ref();
+                while let Some(child) = sheet.sheet.as_deref() {
+                    sheet = child;
+                }
+                if let Some((label, _, on)) = &sheet.navigation {
+                    self.tap(label, on);
+                }
                 self.tap(&sheet.cancel_label, &sheet.cancel);
+                if let Some((label, _, on)) = &sheet.accessory {
+                    self.tap(label, on);
+                }
                 self.candidate(
                     &sheet.confirm_label,
                     Binding::Tap(&sheet.confirm, None),

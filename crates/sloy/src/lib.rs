@@ -83,7 +83,7 @@ pub mod prelude {
         FormField, FormSection, Glass, GrowingEditor, ListAnchor, Mark, MenuAlignment, MenuPanel,
         MenuStyle, MultiSelection, PastedFile, RadioOption, RowLabel, SectionHeaderStyle, Shortcut,
         SidebarRow, SidebarStyle, SubmitLabel, SwipeEdge, TabBar, TextCapitalization,
-        TextReplacement, TextRun, TitleDisplayMode,
+        TextReplacement, TextRun, TitleDisplayMode, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -229,7 +229,7 @@ pub use view::{
     Tabs, ToolbarItem, Transition, UiApp, UiEvent, View,
 };
 #[cfg(feature = "extended-ui")]
-pub use view::{BottomToolbar, SidebarStyle, TitleDisplayMode};
+pub use view::{BottomToolbar, SidebarStyle, TitleDisplayMode, WindowSide};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -93,6 +93,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/growing-editor.js',
     'crates/sloy/src/glass.rs',
     'packages/sloy/lib/glass.css',
+    'packages/sloy/lib/sheet-themes.css',
     'packages/sloy/lib/glass.js',
     'packages/sloy/lib/shaders.js',
     'packages/sloy/lib/shader-common.js',

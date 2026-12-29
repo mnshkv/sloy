@@ -59,7 +59,7 @@ export function sheetGesture(el: HTMLDialogElement, mayDismiss: () => boolean, c
     }
     suppressClick = false
     if (
-      !compact.matches ||
+      (!compact.matches && !el.querySelector('.sl-grabber')?.getClientRects().length) ||
       exiting ||
       !e.isPrimary ||
       e.button !== 0 ||
@@ -105,7 +105,7 @@ export function sheetGesture(el: HTMLDialogElement, mayDismiss: () => boolean, c
     if (e.pointerId !== pointer) return
     // Layout can switch before the queued resize event reaches this window.
     // Releasing the old drag on the new presentation must never dismiss it.
-    if (!compact.matches || width !== window.innerWidth) return cancel()
+    if (width !== window.innerWidth) return cancel()
     const limit = Math.max(54, Math.min(128, el.offsetHeight * 0.26))
     const flick = e.timeStamp - at < 98 && speed > 0.55 && distance > 34
     const commit = e.type === 'pointerup' && claimed && (distance > limit || flick)

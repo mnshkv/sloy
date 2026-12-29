@@ -212,6 +212,8 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Action Sheet', 'Alert::actions'],
     ['Figma.Tab Bar - iPhone Duo', 'Tabs::new'],
     ['Figma.Tab Bar - iPad', 'Tabs::top_bar_on_wide'],
+    ['Figma.Sheet - iPad', 'Sheet::presentation_detent'],
+    ['Figma.iPhone Duo/Sheets/Inner - Landscape - Folded', 'Sheet::presentation_side'],
     ['Figma.Toolbar - Bottom - iPhone', 'BottomToolbar::new'],
     ['Figma.Toolbar - Bottom - iPad', 'BottomToolbar::new'],
     ['Toolbar - Top - iPhone Duo', 'ActionItem::toolbar'],

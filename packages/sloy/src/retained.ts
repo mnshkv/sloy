@@ -144,7 +144,14 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
   }
   const outer = frame.kind === 'themed' ? frame.base : frame
   const content = outer.kind === 'alert' ? outer.base : outer
-  if (content.kind === 'presented') page(content.sheet)
+  if (content.kind === 'presented') {
+    let sheet = content.sheet
+    page(sheet)
+    while (sheet.sheet) {
+      sheet = sheet.sheet
+      page(sheet)
+    }
+  }
   const base = content.kind === 'presented' ? content.base : content
   const scene = base.kind === 'tabs' ? base.content : base
   if (scene.kind === 'page') page(scene)

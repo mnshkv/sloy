@@ -237,11 +237,14 @@
   display: none;
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  @media not (prefers-reduced-transparency: reduce) {
-    .sl-tabs[data-sl-custom-tabs][data-dock='bottom'] > .sl-tab-bar[data-blur] {
-      background: color-mix(in srgb, var(--sl-tab-background) 82%, transparent);
-      -webkit-backdrop-filter: blur(20px);
-      backdrop-filter: blur(20px);
+  .sl-tabs[data-sl-custom-tabs][data-dock='bottom'] > .sl-tab-bar[data-blur] {
+    background: color-mix(in srgb, var(--sl-tab-background) 82%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      background: var(--sl-tab-background);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
 }
