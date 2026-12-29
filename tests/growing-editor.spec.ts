@@ -323,6 +323,69 @@ test('selection replacement, file batches and software Return are independent in
   expect(result.events.slice(4)).toEqual([{ action: 'send' }, { action: 'send' }])
 })
 
+test('IME confirmation and missing keyup never swallow a later software Return', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, e => events.push(e))
+    host.update({ kind: 'growingEditor', label: 'Message', value: '', on: 'value', submit: 'send' })
+    const input = root.querySelector('textarea')!
+    input.focus()
+    const enter = (options: KeyboardEventInit = {}) =>
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }),
+      )
+    const software = (inputType = 'insertLineBreak') =>
+      input.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType }))
+    const confirm = () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.setRangeText('漢', input.selectionStart, input.selectionEnd, 'end')
+      input.dispatchEvent(
+        new InputEvent('input', { bubbles: true, isComposing: true, inputType: 'insertCompositionText' }),
+      )
+      enter({ isComposing: true })
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '漢' }))
+    }
+    return { host, events, enter, software, confirm }
+  }, './index.js')
+  try {
+    await model.evaluate(m => m.confirm())
+    await page.keyboard.insertText(' ещё')
+    const returns = await model.evaluate(m => [m.software(), m.software('insertParagraph'), m.events])
+    expect(returns).toEqual([
+      false,
+      false,
+      [{ input: ['value', '漢'] }, { input: ['value', '漢 ещё'] }, { action: 'send' }, { action: 'send' }],
+    ])
+    const pairing = await model.evaluate(async m => {
+      m.events.length = 0
+      m.confirm()
+      const confirming = m.software('insertParagraph')
+      await Promise.resolve()
+      const ime = m.software()
+      const send = [m.enter(), m.software()]
+      const newline = [m.enter({ shiftKey: true }), m.software()]
+      // Some keyboards only report keydown. A later software press has no
+      // matching keyboard event and must work even without intervening text.
+      await new Promise(resolve => setTimeout(resolve, 0))
+      const next = m.software()
+      return { confirming, ime, send, newline, next, events: m.events }
+    })
+    expect(pairing).toEqual({
+      confirming: false,
+      ime: false,
+      send: [false, false],
+      newline: [true, true],
+      next: false,
+      events: [{ input: ['value', '漢 ещё漢'] }, { action: 'send' }, { action: 'send' }],
+    })
+  } finally {
+    await model.evaluate(m => m.host.dispose())
+    await model.dispose()
+  }
+})
+
 test('the bottom panel consumes a safe inset once and clears the last row with a vertical toolbar', async ({
   page,
 }) => {

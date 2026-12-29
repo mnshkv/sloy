@@ -40,6 +40,18 @@ export function bindGrowingEditor<M>(
   let confirming = false
   let caretFrame = 0
   let enter: 'send' | 'newline' | 'ime' | undefined
+  let enterTimer: number | undefined
+  // A keyboard Enter and its beforeinput are one edit. Soft keyboards can
+  // omit keyup, so never carry the decision into the next input task.
+  const pairEnter = (kind?: typeof enter) => {
+    window.clearTimeout(enterTimer)
+    enter = kind
+    if (kind && !composing)
+      enterTimer = window.setTimeout(() => {
+        enter = undefined
+        enterTimer = undefined
+      }, 0)
+  }
   let selected: { start: number; end: number; value: string } | undefined
   let files: PastedFile[] = []
   let lifetime: MutationObserver | undefined
@@ -95,11 +107,12 @@ export function bindGrowingEditor<M>(
   input.addEventListener('compositionstart', () => {
     capture()
     composing = true
-    enter = undefined
+    pairEnter()
   })
   input.addEventListener('compositionend', () => {
     composing = false
     confirming = true
+    if (enter === 'ime') pairEnter('ime')
     // Some keyboards send their only input before compositionend. A final
     // input after compositionend acknowledges the same value just once.
     queueMicrotask(() => {
@@ -109,38 +122,41 @@ export function bindGrowingEditor<M>(
   })
   input.addEventListener('input', event => {
     if (composing || (event as InputEvent).isComposing) syncSize()
-    else commit()
+    else {
+      if (enter && !confirming && input.value !== accepted) pairEnter()
+      commit()
+    }
   })
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || blocked() || event.defaultPrevented || view.submit == null) return
     if (composing || confirming || event.isComposing || event.keyCode === 229) {
-      enter = 'ime'
+      pairEnter('ime')
       return
     }
     if (event.shiftKey) {
-      enter = 'newline'
+      pairEnter('newline')
       return
     }
     event.preventDefault()
-    enter = 'send'
+    pairEnter('send')
     if (!event.repeat) sink({ action: view.submit })
   })
   input.addEventListener('keyup', event => {
-    if (event.key === 'Enter') enter = undefined
+    if (event.key === 'Enter') pairEnter()
   })
   input.addEventListener('blur', () => {
-    enter = undefined
+    pairEnter()
   })
   input.addEventListener('beforeinput', event => {
-    if (blocked() || event.defaultPrevented || event.isComposing || composing || confirming) return
+    if (blocked() || event.defaultPrevented || event.isComposing || composing) return
     const newline = event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph'
     if (newline && view.submit != null && enter !== 'newline' && event.cancelable) {
       // A software keyboard can send beforeinput without a physical key.
       event.preventDefault()
-      if (!enter) sink({ action: view.submit })
+      if (!enter && !confirming) sink({ action: view.submit })
       return
     }
-    capture()
+    if (!confirming) capture()
   })
   function release() {
     lifetime?.disconnect()
