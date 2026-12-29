@@ -760,6 +760,21 @@
 
 /* Keep implicit label text in the accessibility tree. Descendant overrides
    define a new boundary, even in a retained or virtualized subtree. */
+@scope ([data-sl-value-label-hidden='true']) to ([data-sl-value-label-hidden]) {
+  :scope,
+  :scope * {
+    &.sl-stepper > output,
+    &.sl-slider > span:nth-child(2),
+    &.sl-progress > .sl-labeled > span:last-child {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+  }
+}
 @scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
   :scope,
   :scope * {

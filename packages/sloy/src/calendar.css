@@ -197,6 +197,24 @@
 .sl-calendar-jump input {
   width: 6em;
 }
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-calendar-panel {
+    border-radius: 13px;
+  }
+  :where(:scope, :scope *):is(.sl-form-body, .sl-form-list):has(
+      > .sl-calendar[data-calendar='inline']:only-child
+    ) {
+    padding-inline: 0;
+    & > .sl-calendar {
+      padding-block: 0;
+      border-radius: inherit;
+      & > .sl-calendar-panel {
+        background: transparent;
+        border-radius: inherit;
+      }
+    }
+  }
+}
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
   .sl-calendar-panel {
     --sl-calendar-choice: var(--sl-accent);

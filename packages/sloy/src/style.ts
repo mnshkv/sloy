@@ -52,6 +52,7 @@ export type ViewStyle = {
   controlSize?: ControlSize
   emptyStateStyle?: EmptyStateStyle
   labelsHidden?: boolean
+  valueLabelHidden?: boolean
   listStyle?: ListStyle
   theme?: Theme
   layout?: Layout
@@ -60,6 +61,7 @@ export type ViewStyle = {
 
 const dimensions = [
   ['radius', '--sl-radius', 0, 48],
+  ['radius', '--sl-group-radius', 0, 48],
   ['spacing', '--sl-spacing', 0, 64],
   ['controlHeight', '--sl-control-height', 44, 88],
 ] as const
@@ -147,6 +149,7 @@ export type StyleState = {
   controlSize?: ControlSize
   emptyStateStyle?: EmptyStateStyle
   labelsHidden?: string
+  valueLabelHidden?: string
   listStyle?: ListStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
@@ -203,6 +206,12 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
     'data-sl-labels-hidden',
     state.labelsHidden,
     style?.labelsHidden == null ? undefined : String(style.labelsHidden),
+  )
+  state.valueLabelHidden = modifier(
+    el,
+    'data-sl-value-label-hidden',
+    state.valueLabelHidden,
+    style?.valueLabelHidden == null ? undefined : String(style.valueLabelHidden),
   )
   if (style?.theme) (state.scope ??= createThemeScope(el)).update(style.theme)
   else if (state.scope) {

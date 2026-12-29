@@ -910,6 +910,11 @@ const entries = {
     'buttonRole|ButtonRole|роль кнопки|деструктивное действие',
     'Action',
   ],
+  value_label_hidden: [
+    'View::stepper("Гостей 2", 2, 1..=8, "guests".into()).value_label_hidden(true)',
+    'valueLabelHidden|скрыть значение|счётчик без числа',
+    'Stepper',
+  ],
   labels_hidden: [
     'View::switch("Уведомления", true, "notify".into()).labels_hidden(true)',
     'labelsHidden|showLabel|скрыть подписи|без подписи',
@@ -991,6 +996,7 @@ const interactions = {
   search_field: 'app.fill("Фильтр", "Чай")?;',
   'Search::accessory': 'app.tap("Фильтры")?;',
   'RowLabel::accessory': 'app.tap("Альбом")?;',
+  value_label_hidden: 'app.increment("Гостей 2")?;',
   labels_hidden: 'app.set_checked("Уведомления", false)?;',
   button_role: 'app.tap("Удалить")?;',
   slider_ticks: 'app.set_slider("Уровень", 75)?;',

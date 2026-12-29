@@ -188,6 +188,8 @@ pub struct ViewStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels_hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_label_hidden: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub list_style: Option<ListStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
@@ -317,6 +319,13 @@ impl<M> View<M> {
         self.styled(|style| style.labels_hidden = Some(hidden))
     }
 
+    /// Hide only the displayed number on steppers, sliders and progress views.
+    /// Use when the label or another view already describes the current value.
+    /// The control still exposes its value to assistive technology.
+    pub fn value_label_hidden(self, hidden: bool) -> Self {
+        self.styled(|style| style.value_label_hidden = Some(hidden))
+    }
+
     /// Plain lists let rows draw their own surfaces, separators and insets.
     /// Grouped restores the active theme's normal list appearance.
     pub fn list_style(self, value: ListStyle) -> Self {
@@ -352,6 +361,20 @@ mod tests {
     #[cfg(feature = "extended-ui")]
     use crate::{Page, Sheet};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn hiding_the_value_keeps_the_control_name_and_event() {
+        let wire = to_value(
+            View::stepper("2 guests", 2, 1..=8, 1)
+                .value_label_hidden(true)
+                .map(|n| n + 1),
+        )
+        .unwrap();
+        assert_eq!(wire["style"], json!({"valueLabelHidden":true}));
+        assert_eq!(wire["body"]["label"], "2 guests");
+        assert_eq!(wire["body"]["value"], 2);
+        assert_eq!(wire["body"]["on"], 2);
+    }
 
     #[test]
     fn compact_controls_keep_their_labels_and_reachable_values() {

@@ -160,6 +160,17 @@
     :scope * {
       &.sl-form-field:is(.sl-form-list > *, .sl-form-body > *) {
         padding-block: 0;
+        /* A separator belongs inside the row. The native field already
+           occupies its full minimum height. */
+        &:not(:first-child) {
+          border-top: none;
+        }
+        &:not(:first-child):not(
+            .sl-form-list[data-sl-list-style='plain'] > *,
+            .sl-form-section[data-sl-list-style='plain'] > .sl-form-body > *
+          ) {
+          box-shadow: inset 0 1px var(--sl-line);
+        }
         & > .sl-field {
           padding-inline-start: 0;
           border: none;
@@ -350,7 +361,7 @@
           padding-box;
     }
     :where(:scope, :scope *).sl-color-picker[data-sl-control-size='small'] input[type='color'],
-    :where(:scope, :scope *).sl-color-well[data-sl-control-size='small'] {
+    input:where(:scope, :scope *).sl-color-well[data-sl-control-size='small'] {
       border-width: 8px;
     }
     :where(:scope, :scope *):is(.sl-color-picker input, input.sl-color-well)::-webkit-color-swatch {

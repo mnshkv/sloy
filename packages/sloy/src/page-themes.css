@@ -45,6 +45,7 @@
   --sl-critical: color-mix(in srgb, var(--sl-danger) 68%, var(--sl-text));
   --sl-on-secondary: var(--sl-action);
   --sl-radius: 16px;
+  --sl-group-radius: 26px;
   --sl-card-radius: var(--sl-radius);
   --sl-card-shadow: none;
   --sl-spacing: 16px;
@@ -119,6 +120,7 @@
   --sl-action: var(--sl-accent);
   --sl-critical: var(--sl-danger);
   --sl-radius: 24px;
+  --sl-group-radius: var(--sl-radius);
   --sl-card-radius: min(12px, var(--sl-radius));
   --sl-card-shadow: inset 0 0 0 1px var(--sl-line);
   --sl-spacing: 20px;
@@ -312,10 +314,6 @@
         min-height: max(52px, var(--sl-control-height));
         padding-block: 0;
       }
-      &.sl-stepper:is(.sl-form-list > *, .sl-form-body > *) {
-        padding-block: 0;
-        min-height: max(52px, var(--sl-control-height));
-      }
       /* Popup Button. The full 44px face remains the native select. */
       @media (forced-colors: none) {
         &.sl-picker {
@@ -369,6 +367,28 @@
     :where(:scope, :scope *).sl-switch input:checked {
       background: var(--sl-accent);
     }
+  }
+  /* Reserve the same space as Toolbar - Top / Default and its content
+     inset also when the title has no commands on either side. */
+  :where(:scope, :scope *).sl-page[data-bar='horizontal']:not([data-sl-sidebar]) {
+    & > .sl-inline-title[data-sl-title='inline'] {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    &
+      > .sl-page-scroll
+      > .sl-page-body:has(
+        > :is(.sl-form-section, .sl-form-list, .sl-calendar),
+        > .sl-column > :is(.sl-form-section, .sl-form-list, .sl-calendar)
+      ) {
+      padding-inline: 4px;
+      max-width: 656px;
+    }
+  }
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(.sl-window)
+    > :is(.sl-stepper, .sl-date-picker, .sl-calendar[data-calendar='compact']) {
+    min-height: max(52px, var(--sl-control-height));
+    padding-block: 0;
   }
   /* Large Title, Section Title, Text Field and Sidebar Search Field.
      Text scales with the root size. Only the minimum tap boxes are fixed. */
