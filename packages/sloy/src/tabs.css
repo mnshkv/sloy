@@ -18,6 +18,27 @@
   height: auto;
   width: auto;
 }
+/* The tabs host already tracks the visible viewport, including the keyboard.
+   Leave the actual bar clear when it moves, scales or becomes a side rail. */
+.sl-tabs > .sl-toast {
+  position: absolute;
+  inset: auto 0 max(calc(24px + var(--sl-bottom)), calc(12px + var(--sl-tab-inset, 0px)));
+  transform: none;
+  margin-inline: auto;
+  max-width: calc(100% - 24px - var(--sl-toast-rail, 0px));
+}
+.sl-tabs[data-dock='leading'] > .sl-toast {
+  --sl-toast-rail: calc(var(--sl-tab-width) + var(--sl-nav-safe, env(safe-area-inset-left, 0px)));
+  inset-inline-start: var(--sl-toast-rail);
+}
+.sl-tabs[data-dock='side'] > .sl-toast {
+  --sl-toast-rail: var(--sl-rail-width);
+  right: var(--sl-toast-rail);
+}
+:root[data-sl-window-side='left'] .sl-tabs[data-dock='side'] > .sl-toast {
+  right: 0;
+  left: var(--sl-toast-rail);
+}
 .sl-tab-bar {
   position: absolute;
   display: flex;

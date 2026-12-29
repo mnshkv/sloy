@@ -562,6 +562,17 @@ export function menu(
 }
 
 let clearToast: undefined | (() => void)
+function toastHost() {
+  const dialog = document.querySelector('dialog[open]:last-of-type')
+  if (dialog) return dialog
+  // Inherit the live dock inset from the mounted scene. When multiple
+  // independent apps share a document, only the focused tabs own the toast.
+  const tabs = '.sl-tabs[data-dock]:not([hidden], [inert], [hidden] *, [inert] *)'
+  const focused = document.activeElement?.closest(tabs)
+  if (focused) return focused
+  const roots = document.querySelectorAll(tabs)
+  return roots.length === 1 ? roots[0] : document.body
+}
 export function toast(
   message: string,
   action?: { label: string; run: () => unknown },
@@ -588,5 +599,5 @@ export function toast(
   const timer = setTimeout(clear, ms)
   clearToast = clear
   signal?.addEventListener('abort', clear, { once: true })
-  ;(document.querySelector('dialog[open]:last-of-type') || document.body).append(el)
+  toastHost().append(el)
 }

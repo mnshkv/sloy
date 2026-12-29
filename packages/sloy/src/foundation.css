@@ -197,8 +197,9 @@ svg {
 .sl-toast {
   pointer-events: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 6px 22px;
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -209,17 +210,24 @@ svg {
   box-shadow: 0 4px 16px #0002;
   border-radius: 22px;
   padding: 12px 19px;
-  font-size: 14px;
+  font-size: 0.875rem;
   width: max-content;
   max-width: calc(100vw - 24px);
   animation: sl-in 0.2s;
   overflow-wrap: anywhere;
 }
+.sl-toast > span {
+  min-width: 0;
+  max-width: 100%;
+}
 .sl-toast button {
   pointer-events: auto;
   min-height: 44px;
   min-width: 44px;
+  max-width: 100%;
+  margin-inline-start: auto;
   margin-block: -4px;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--sl-toast-action, #ffda55);
 }

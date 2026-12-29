@@ -555,3 +555,59 @@ test('refresh reconciles a surrounding theme without replaying the tab content',
     ).toEqual([true, 1, 4])
   }
 })
+
+async function statusOverTabs(page: Page) {
+  const model = await adaptive(page)
+  await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    document.documentElement.style.fontSize = '32px'
+    ui.toast('Выступление добавлено в план', { label: 'Отменить', run: () => {} }, 30000)
+  }, './index.js')
+  return model
+}
+
+async function clearOfTabs(page: Page) {
+  return page.getByRole('status').evaluate(status => {
+    const tabs = document.querySelector('[role=tablist]')!.getBoundingClientRect()
+    const r = status.getBoundingClientRect()
+    return {
+      clear: r.bottom <= tabs.top || r.right <= tabs.left || r.left >= tabs.right || r.top >= tabs.bottom,
+      visible: r.x >= -0.5 && r.right <= innerWidth + 0.5 && r.y >= 0 && r.bottom <= innerHeight,
+      fits: status.scrollWidth <= status.clientWidth + 1,
+    }
+  })
+}
+
+test('a toast stays clear of bottom tabs across text scaling, theme and dock changes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 })
+  const host = await statusOverTabs(page)
+  for (const options of [{}, { material: true }, { custom: true }]) {
+    await host.evaluate((m, o) => m.draw({ count: 3, ...o }), options)
+    await expect.poll(() => clearOfTabs(page)).toEqual({ clear: true, visible: true, fits: true })
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = '16px'))
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await host.evaluate(m => m.draw({ material: true, rtl: true }))
+  await expect(page.locator('main')).toHaveAttribute('data-dock', 'leading')
+  await expect.poll(() => clearOfTabs(page)).toEqual({ clear: true, visible: true, fits: true })
+  await page.getByRole('button', { name: 'Отменить' }).click()
+  await expect(page.getByRole('status')).toHaveCount(0)
+})
+
+test.describe('Toast on Duo', () => {
+  test.use({ viewport: { width: 469, height: 669 }, screen: { width: 951, height: 669 } })
+  test('a toast clears either outer rail even with a long action', async ({ page }) => {
+    await page.evaluate(() => Object.defineProperty(window, 'screenX', { value: 0, configurable: true }))
+    const host = await statusOverTabs(page)
+    await expect(page.locator('main')).toHaveAttribute('data-dock', 'side')
+    for (const left of [true, false]) {
+      await expect
+        .poll(() => page.getByRole('tablist').evaluate(el => el.getBoundingClientRect().left < 100))
+        .toBe(left)
+      await expect.poll(() => clearOfTabs(page)).toEqual({ clear: true, visible: true, fits: true })
+      if (left) await host.evaluate(m => m.swap())
+    }
+    await page.getByRole('button', { name: 'Отменить' }).tap()
+    await expect(page.getByRole('status')).toHaveCount(0)
+  })
+})
