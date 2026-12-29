@@ -593,7 +593,7 @@
 /* A detached preview shares one modal, one scrollport and one dismissal
    policy with the menu. Its logical side mirrors with the writing direction. */
 .sl-anchored-menu:has(> .sl-menu-stack > [data-alignment]) {
-  width: min(351px, var(--sl-popup-span, calc(100vw - 20px)));
+  width: min(var(--sl-preview-width, 351px), var(--sl-popup-span, calc(100vw - 20px)));
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -618,6 +618,10 @@
       background: var(--sl-panel);
       & > .sl-menu-preview {
         padding: 0;
+        & > * {
+          max-width: 100%;
+          margin-inline: auto;
+        }
         max-height: min(35dvh, calc(var(--sl-popup-room, 100vh) * 0.35));
         &:has(+ [hidden]) {
           border: none;
@@ -634,7 +638,7 @@
     }
   }
   &[data-sl-wide-menu]:has(.sl-menu:not([hidden])) {
-    width: min(617px, var(--sl-popup-span, calc(100vw - 20px)));
+    width: min(calc(var(--sl-preview-width, 351px) + 266px), var(--sl-popup-span, calc(100vw - 20px)));
     & > .sl-menu-stack {
       flex-direction: row;
       align-items: flex-start;

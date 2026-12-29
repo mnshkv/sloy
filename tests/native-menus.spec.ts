@@ -20,6 +20,7 @@ async function mount(page: Page) {
       rtl?: boolean
       parent?: string
       panel?: 'leading' | 'trailing'
+      previewWidth?: number
       material?: boolean
       disabled?: boolean
       expanded?: boolean
@@ -29,6 +30,7 @@ async function mount(page: Page) {
       rtl = false,
       parent = 'Sort',
       panel,
+      previewWidth,
       material,
       disabled,
       expanded,
@@ -86,7 +88,7 @@ async function mount(page: Page) {
               alignment: panel,
               preview: {
                 kind: 'styled',
-                style: { layout: { height: 161 } },
+                style: { layout: { height: 161, width: previewWidth } },
                 body: { kind: 'button', text: 'Preview', on: 'bad' },
               },
             },
@@ -334,5 +336,30 @@ test('the iPad flyout stays inside a short viewport, follows scrolling and falls
   await expect(child).not.toHaveAttribute('popover')
   await child.getByRole('menuitemcheckbox', { name: 'Oldest' }).tap()
   expect(await host.evaluate(h => h.events)).toEqual(['new-1', 'old-1'])
+  await host.evaluate(h => h.dispose())
+})
+
+test('a detached preview honors explicit frame widths without overflowing the current window', async ({
+  page,
+}) => {
+  const host = await mount(page)
+  await host.evaluate(h => h.draw({ panel: 'leading', previewWidth: 370 }))
+  await action(page, 'Options').tap()
+  const preview = page.locator('.sl-menu-preview')
+  const dialog = page.locator('dialog')
+  await expect(preview).toHaveCSS('width', '370px')
+  await page.setViewportSize({ width: 320, height: 660 })
+  await expect(preview).toHaveCSS('width', '300px')
+  await expect(preview.locator(':scope > *')).toHaveCSS('width', '300px')
+  await page.setViewportSize({ width: 834, height: 834 })
+  await expect(dialog).toHaveCSS('width', '636px')
+  await host.evaluate(h => h.draw({ panel: 'leading', previewWidth: 600 }))
+  await expect(dialog).toHaveCSS('width', '600px')
+  await expect(preview).toHaveCSS('width', '600px')
+  await expect(page.getByRole('menu', { name: 'Options' })).toHaveCSS('width', '250px')
+  await host.evaluate(h => h.draw({ panel: 'leading' }))
+  await expect(dialog).toHaveCSS('width', '617px')
+  await expect(preview).toHaveCSS('width', '351px')
+  await page.keyboard.press('Escape')
   await host.evaluate(h => h.dispose())
 })

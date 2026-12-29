@@ -101,6 +101,14 @@ export function mountMenuPanel<M>(
       before?.dispose()
       before = undefined
     }
+    // Respect the root's existing width/frame modifier, without measuring
+    // unconstrained content in the modal or copying a fixed screen width.
+    const width = alignment && (preview.firstElementChild as HTMLElement | null)?.style.width
+    const fixed = width?.endsWith('px') ? width : undefined
+    if (el.dataset.previewWidth !== fixed) {
+      if (fixed) el.dataset.previewWidth = fixed
+      else delete el.dataset.previewWidth
+    }
     accessory.hidden = !panel.accessory
     if (panel.accessory) (strip ??= mount(accessory, invoke)).update(panel.accessory)
     else {

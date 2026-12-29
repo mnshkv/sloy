@@ -360,7 +360,7 @@ export function controlPopup(
       onClose()
     },
     surface,
-    false,
+    undefined,
     true,
   )
   if (frame.el.open) {
@@ -383,7 +383,7 @@ function openPopup(
   cls: string,
   onClose: (() => void) | undefined,
   open: (title: string, cls: string, onClose: () => void) => Dialog,
-  anchored = false,
+  anchored?: HTMLElement,
   control = false,
   placeMenu?: ReturnType<typeof menuContent>['place'],
 ) {
@@ -433,11 +433,13 @@ function openPopup(
     const left = Math.max(start, origin)
     const right = Math.min(limit - end, origin + (vv && vv.width > 0 ? vv.width : innerWidth))
     if (anchored) {
+      const preview = Math.max(250, parseFloat(anchored.dataset.previewWidth ?? '') || 351)
+      frame.el.style.setProperty('--sl-preview-width', preview + 'px')
       frame.el.style.setProperty('--sl-popup-room', Math.max(0, vh - 20) + 'px')
       frame.el.style.setProperty('--sl-popup-span', Math.max(0, right - left - 20) + 'px')
       // A detached iPad preview, a 16pt gap and the action list must fit
       // inside the active window, including the margin for the Duo rail.
-      frame.el.toggleAttribute('data-sl-wide-menu', right - left >= 696)
+      frame.el.toggleAttribute('data-sl-wide-menu', right - left >= Math.max(696, preview + 266 + 20))
     }
     const { offsetWidth: w, offsetHeight: d } = frame.el
     const rail = anchor instanceof HTMLElement && anchor.closest('.sl-toolbar[aria-orientation=vertical]')
@@ -476,6 +478,7 @@ function openPopup(
   })
   const { signal } = controller
   if (placeMenu) frame.el.addEventListener('scroll', () => placeMenu(), { signal, passive: true })
+  if (anchored) changes?.observe(anchored, { attributes: true, attributeFilter: ['data-preview-width'] })
   if (changes && anchor instanceof HTMLElement) {
     observer.observe(anchor)
     changes.observe(
@@ -521,7 +524,7 @@ export function menu(
         mayDismiss: reason => (reason === 'escape' && content.back() ? 'pending' : true),
         dispose: () => {},
       })),
-    !!panel,
+    panel,
     false,
     panel ? undefined : content.place,
   )
