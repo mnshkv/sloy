@@ -569,10 +569,14 @@ type WebKitSample = [
   scrollY: number,
   visualHeight: number,
   offsetTop: number,
+  elapsed?: number,
 ]
 async function editThroughFold(page: Page, samples: WebKitSample[]) {
   const model = await duoViewport(page)
   const frames = await model.evaluate(async (m, samples) => {
+    let timestamp = 0
+    const frame = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = callback => frame(() => callback(timestamp))
     m.input.focus()
     const trace = []
     const html = document.documentElement
@@ -584,7 +588,8 @@ async function editThroughFold(page: Page, samples: WebKitSample[]) {
       Object.defineProperty(target, name, { value, configurable: true })
     // Each row is one WebKit sample, including the orientationchange where
     // the visual viewport still belongs to the previous panel.
-    for (const [w, h, cssW, cssH, y, visible, top] of samples) {
+    for (const [w, h, cssW, cssH, y, visible, top, elapsed = 16] of samples) {
+      timestamp += elapsed
       metric(window, 'innerWidth', w)
       metric(window, 'innerHeight', h)
       metric(window, 'scrollY', y)
@@ -694,6 +699,54 @@ test('@webkit-gtk a panned editor follows the live page offset while visual heig
     [true, '224px', '68px'],
     [false, '587px', '0px'],
   ])
+})
+
+test('@webkit-gtk the keyboard can report a taller frame just before orientationchange', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 232, 466, 596, 364, 224, 364],
+    [466, 439, 466, 596, 157, 439, 157],
+    [466, 439, 951, 587, 148, 439, 157],
+    [951, 587, 951, 587, 9, -82, 9],
+    [951, 439, 951, 587, 148, -82, 148],
+    [951, 519, 951, 587, 68, 519, 68],
+    [951, 431, 951, 587, 156, 255, 156],
+  ])
+  // A resize is legitimate on its own. Only the fold invalidates the jump.
+  expect(trace[1]).toEqual([true, '439px', '157px'])
+  expect(trace[2]).toEqual([true, '224px', '148px'])
+  expect(trace[4]).toEqual([true, '224px', '148px'])
+  expect(trace[5]).toEqual([true, '224px', '68px'])
+  expect(trace[6]).toEqual([true, '255px', '156px'])
+})
+
+test('@webkit-gtk collapsing and reopening a focused search never adopts a spurious sliver', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [951, 587, 951, 587, 0, 292, 0],
+    [951, 587, 951, 587, 0, 437, 0],
+    [951, 587, 466, 596, 0, 437, 0, 129],
+    [466, 596, 466, 596, 0, 62, 0],
+    [466, 596, 466, 596, 0, 62, 0, 10000],
+    [951, 537, 951, 587, 50, -82, 50],
+    [951, 587, 951, 587, 0, 587, 0],
+  ])
+  expect(trace.slice(2, 5)).toEqual(Array(3).fill([true, '292px', '0px']))
+  expect(trace[5]).toEqual([true, '292px', '50px'])
+  expect(trace[6]).toEqual([false, '587px', '0px'])
+})
+
+test('@webkit-gtk a settled keyboard resize becomes the baseline for a later fold', async ({ page }) => {
+  const trace = await editThroughFold(page, [
+    [466, 596, 466, 596, 0, 224, 0],
+    [466, 596, 466, 596, 0, 360, 0],
+    [951, 587, 951, 587, 0, -82, 0, 2000],
+    [951, 587, 951, 587, 0, 587, 0],
+  ])
+  expect(trace[2]).toEqual([true, '360px', '0px'])
+  expect(trace[3]).toEqual([false, '587px', '0px'])
 })
 
 test('@webkit-gtk ordinary page scrolling is not added to the keyboard pan', async ({ page }) => {

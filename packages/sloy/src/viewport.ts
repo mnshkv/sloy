@@ -118,6 +118,123 @@ function axisFor(g: SceneGeometry, side: WindowSide, landscape: boolean): BarAxi
   return wideTouch || shortTouch ? 'vertical' : 'horizontal'
 }
 
+function editable(el: EventTarget | null) {
+  return el instanceof Element && el.matches('input,textarea,[contenteditable=true]')
+}
+
+// Keep keyboard samples local to one observer. The layout baseline drives
+// navigation. The visible rectangle drives the editor and its overlays.
+function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewport | null) {
+  const html = document.documentElement
+  const keyboardThreshold = 96
+  let editor: Element | null = null
+  let beforeJump: { height: number; until: number } | undefined
+  let layoutWidth = 0,
+    baseline = 0,
+    editingHeight = 0,
+    folding = false
+  return (now: number, touch: boolean) => {
+    // WebKit can resize a fixed layer before it extends hit testing to the
+    // same edge. Constrain both the scene and its overlays to the intersection.
+    const cssWidth = html.clientWidth || innerWidth
+    const w = Math.min(probe.offsetWidth || innerWidth, cssWidth)
+    // Safari may shrink the layout and visual viewports together a frame
+    // before the fixed layer. Browser bars aren't a software keyboard.
+    const fixedHeight = probe.offsetHeight || html.clientHeight || innerHeight
+    const h = Math.min(fixedHeight, html.clientHeight || fixedHeight)
+    if (!w || !h) return
+    const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
+    if (zoom && layoutWidth === w) return
+    const active = document.activeElement
+    const field = editable(active) ? active : null
+    const focused = field !== null
+    if (editor !== field) {
+      editor = field
+      editingHeight = 0
+      folding = false
+      beforeJump = undefined
+    }
+    // During a fold, WebKit may report the new layout width together with
+    // the old panel's window and visual viewport. Its positive height is
+    // just as unreliable as the negative heights in the following frames.
+    const editing = !!vv && !zoom && focused && editingHeight > 0
+    const mixed = editing && Math.abs(vv.width - cssWidth) > 3 && Math.abs(innerWidth - cssWidth) > 3
+    // Folding changes the touch window's width without swapping dimensions
+    // like a rotation. A transient height jump can precede orientationchange.
+    // Accept it normally, but keep the preceding sample for this transition.
+    if (beforeJump && now > beforeJump.until) beforeJump = undefined
+    if (
+      editing &&
+      touch &&
+      Math.abs(h - baseline) < keyboardThreshold &&
+      Math.max(cssWidth, layoutWidth) > Math.min(cssWidth, layoutWidth) * 1.5
+    ) {
+      folding = true
+      if (beforeJump) {
+        editingHeight = beforeJump.height
+        beforeJump = undefined
+      }
+    }
+    // Until a coherent sample arrives, the reported height can cover part
+    // of the keyboard, or only a thin strip on the smaller panel.
+    const inconsistent =
+      folding &&
+      editing &&
+      (vv.height < keyboardThreshold ||
+        (vv.height > editingHeight + keyboardThreshold &&
+          vv.height < h - 1 &&
+          (h - vv.height > keyboardThreshold || window.scrollY > 0) &&
+          Math.abs(innerHeight + window.scrollY - h) < 3))
+    const measured = vv && !zoom && !mixed && !inconsistent && vv.height > 0
+    let keepKeyboard = editing && !measured
+    // A zero height with a stale pan can remain after keyboard dismissal.
+    // A negative height with a live keyboard can instead last until Return.
+    // Never reset that pan or discard the last usable editor height.
+    if (
+      vv &&
+      !zoom &&
+      !mixed &&
+      (!keepKeyboard || vv.height === 0) &&
+      (!measured || vv.height >= h) &&
+      window.scrollY > 0 &&
+      html.scrollHeight <= h + 1 &&
+      getComputedStyle(root).position === 'fixed'
+    ) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      keepKeyboard = false
+      baseline = h
+    }
+    const visible = Math.min(h, keepKeyboard ? editingHeight : measured ? vv.height : h)
+    // Safari can pan the document again without fixing visualViewport.
+    // Follow only the displacement beyond the document's own scroll range.
+    const pan = keepKeyboard
+      ? window.scrollY - Math.max(0, html.scrollHeight - h)
+      : measured
+        ? vv.offsetTop
+        : 0
+    const top = Math.max(0, Math.min(pan, h - visible))
+    if (!focused || layoutWidth !== w || !baseline) baseline = h
+    else baseline = Math.max(baseline, h)
+    layoutWidth = w
+    const keyboard = keepKeyboard || baseline - visible > keyboardThreshold
+    if (!keepKeyboard) {
+      if (
+        !focused ||
+        !keyboard ||
+        folding ||
+        (beforeJump && visible <= beforeJump.height + keyboardThreshold)
+      ) {
+        beforeJump = undefined
+      } else if (editing && touch && visible > editingHeight + keyboardThreshold) {
+        beforeJump ??= { height: editingHeight, until: now + 500 }
+      }
+      folding = false
+      editingHeight = focused && keyboard && measured ? visible : 0
+    }
+    return { w, baseline, visible, top, keyboard, fixedHeight }
+  }
+}
+
 /** Observe both viewports. Safari can report scale != 1 while unfolding even if
  * the CSS and visual viewport widths agree. Don't mistake that for pinch zoom. */
 export function observeViewport(
@@ -165,87 +282,18 @@ export function observeViewport(
       }, 400)
     }
   }
-  const keyboardThreshold = 96
-  let layoutWidth = 0,
-    baseline = 0,
-    editingHeight = 0,
-    unfolding = false,
-    pending = 0,
+  const readViewport = viewportReader(root, probe, vv)
+  let pending = 0,
     hasSideDisplay = false
   const set = (name: string, value: string) => {
     if (html.style.getPropertyValue(name) !== value) html.style.setProperty(name, value)
   }
-  const editable = (el: EventTarget | null) =>
-    el instanceof Element && el.matches('input,textarea,[contenteditable=true]')
-  const measure = () => {
+  const measure = (now = 0) => {
     pending = 0
-    // WebKit can resize a fixed layer before it extends hit testing to the
-    // same edge. Constrain both the scene and its overlays to the intersection.
-    const cssWidth = html.clientWidth || innerWidth
-    const w = Math.min(probe.offsetWidth || innerWidth, cssWidth)
-    // Safari may shrink the layout and visual viewports together a frame
-    // before the fixed layer. Browser bars aren't a software keyboard.
-    const fixedHeight = probe.offsetHeight || html.clientHeight || innerHeight
-    const h = Math.min(fixedHeight, html.clientHeight || fixedHeight)
-    if (!w || !h) return
-    const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
-    if (zoom && previous && layoutWidth === w) return
-    const focused = editable(document.activeElement)
     const touch = media.matches || navigator.maxTouchPoints > 0
-    // During a fold, WebKit may report the new layout width together with
-    // the old panel's window and visual viewport. Its positive height is
-    // just as unreliable as the negative heights in the following frames.
-    const editing = !!vv && !zoom && focused && editingHeight > 0
-    const mixed = editing && Math.abs(vv.width - cssWidth) > 3 && Math.abs(innerWidth - cssWidth) > 3
-    // Unfolding widens a touch window without swapping its dimensions as
-    // rotation does. Until the first coherent sample, WebKit can report a
-    // much taller visual viewport while the keyboard still pans the page.
-    if (editing && touch && w > layoutWidth * 1.5 && Math.abs(h - baseline) < keyboardThreshold) {
-      unfolding = true
-    }
-    const inflated =
-      unfolding &&
-      editing &&
-      vv.height > editingHeight + keyboardThreshold &&
-      vv.height < h - 1 &&
-      window.scrollY > 0 &&
-      Math.abs(innerHeight + window.scrollY - h) < 3
-    const measured = vv && !zoom && !mixed && !inflated && vv.height > 0
-    let keepKeyboard = editing && !measured
-    // A zero height with a stale pan can remain after keyboard dismissal.
-    // A negative height with a live keyboard can instead last until Return.
-    // Never reset that pan or discard the last usable editor height.
-    if (
-      vv &&
-      !zoom &&
-      !mixed &&
-      (!keepKeyboard || vv.height === 0) &&
-      (!measured || vv.height >= h) &&
-      window.scrollY > 0 &&
-      html.scrollHeight <= h + 1 &&
-      getComputedStyle(root).position === 'fixed'
-    ) {
-      window.scrollTo({ top: 0, behavior: 'instant' })
-      keepKeyboard = false
-      baseline = h
-    }
-    const visible = Math.min(h, keepKeyboard ? editingHeight : measured ? vv.height : h)
-    // Safari can pan the document again without fixing visualViewport.
-    // Follow only the displacement beyond the document's own scroll range.
-    const pan = keepKeyboard
-      ? window.scrollY - Math.max(0, html.scrollHeight - h)
-      : measured
-        ? vv.offsetTop
-        : 0
-    const top = Math.max(0, Math.min(pan, h - visible))
-    if (!focused || layoutWidth !== w || !baseline) baseline = h
-    else baseline = Math.max(baseline, h)
-    layoutWidth = w
-    const keyboard = keepKeyboard || baseline - visible > keyboardThreshold
-    if (!keepKeyboard) {
-      unfolding = false
-      editingHeight = focused && keyboard && measured ? visible : 0
-    }
+    const size = readViewport(now, touch)
+    if (!size) return
+    const { w, baseline, visible, top, keyboard, fixedHeight } = size
     const css = getComputedStyle(probe)
     const layout =
       w < (options.splitAt ?? 640) ? 'stack' : w < (options.columnsAt ?? 1041) ? 'split' : 'columns'
