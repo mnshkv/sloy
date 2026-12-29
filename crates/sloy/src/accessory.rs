@@ -37,6 +37,8 @@ pub(crate) enum AccessoryLayout<M> {
         status: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         options: Option<(String, Vec<ActionItem<M>>)>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        replacement: Option<Box<(Search<M>, ActionItem<M>)>>,
     },
     Form {
         title: String,
@@ -93,6 +95,7 @@ impl<M> AccessoryBar<M> {
                 search,
                 status: status.into(),
                 options: None,
+                replacement: None,
             },
             items: vec![previous, next, done],
         }
@@ -107,6 +110,17 @@ impl<M> AccessoryBar<M> {
     ) -> Self {
         if let AccessoryLayout::Find { options, .. } = &mut self.layout {
             *options = Some((label.into(), choices.into_iter().collect()));
+        }
+        self
+    }
+
+    /// Add a separate replacement binding and command to a Find bar.
+    /// The application edits the document. An empty replacement can delete
+    /// the match. Return follows the command's enabled state unless the
+    /// binding supplies an explicit submit action.
+    pub fn replacement(mut self, field: Search<M>, replace: ActionItem<M>) -> Self {
+        if let AccessoryLayout::Find { replacement, .. } = &mut self.layout {
+            *replacement = Some(Box::new((field, replace)));
         }
         self
     }
@@ -154,7 +168,11 @@ mod tests {
             ActionItem::new("next", "Next", 5),
             ActionItem::new("done", "Done", 6),
         )
-        .find_options("Scope", [ActionItem::new("word", "Word", 7).selected(true)]);
+        .find_options("Scope", [ActionItem::new("word", "Word", 7).selected(true)])
+        .replacement(
+            Search::new("Replacement", "", 9).submit(10),
+            ActionItem::new("replace", "Replace", 11),
+        );
         let page = Page::new("Draft", View::field("Text", "", 0))
             .bottom_bar(bar)
             .keyboard_bar(AccessoryBar::toolbar(
@@ -169,6 +187,9 @@ mod tests {
         assert_eq!(find["search"]["on"], 101);
         assert_eq!(find["search"]["submit"], 102);
         assert_eq!(find["search"]["accessory"][2], 103);
+        assert_eq!(find["replacement"][0]["on"], 109);
+        assert_eq!(find["replacement"][0]["submit"], 110);
+        assert_eq!(find["replacement"][1]["on"], 111);
         assert_eq!(find["items"][0]["disabled"], true);
         assert_eq!(find["items"][1]["on"], 105);
         assert_eq!(find["items"][2]["id"], "done");
@@ -197,6 +218,7 @@ mod tests {
         #[derive(Default)]
         struct Document {
             query: String,
+            replacement: String,
             events: Vec<String>,
         }
         impl Application for Document {
@@ -217,7 +239,12 @@ mod tests {
                                 .disabled(self.query.is_empty()),
                             ActionItem::new("end", "Done", "end"),
                         )
-                        .find_options("Scope", [ActionItem::new("words", "Words", "words")]),
+                        .find_options("Scope", [ActionItem::new("words", "Words", "words")])
+                        .replacement(
+                            Search::new("With", self.replacement.clone(), "replacement"),
+                            ActionItem::new("replace", "Replace", "replace")
+                                .disabled(self.query.is_empty()),
+                        ),
                     )
                     .keyboard_bar(AccessoryBar::toolbar(
                         "Insert",
@@ -228,6 +255,7 @@ mod tests {
             }
             fn update(&mut self, event: UiEvent<String>, _: &mut Context<Self>) -> AppResult {
                 match event {
+                    UiEvent::Input(on, value) if on == "replacement" => self.replacement = value,
                     UiEvent::Input(_, query) => self.query = query,
                     UiEvent::Action(action) => self.events.push(action),
                     _ => unreachable!(),
@@ -237,8 +265,16 @@ mod tests {
         }
         let mut app = TestApp::<Document>::start()?;
         assert!(app.submit("Find").is_err());
+        assert!(app.submit("With").is_err());
+        assert!(app.tap("Replace").is_err());
+        app.fill("With", "word")?;
+        assert_eq!(app.model().replacement, "word");
         app.fill("Find", "term")?;
         app.submit("Find")?;
+        app.submit("With")?;
+        app.fill("With", "")?;
+        app.tap(Target::action("replace"))?;
+        assert_eq!(app.model().query, "term");
         app.tap(Target::action("words"))?;
         app.tap(Target::action("link"))?;
         app.fill("Find", "custom")?;
@@ -246,7 +282,9 @@ mod tests {
         app.tap("Done")?;
         assert_eq!(
             app.model().events,
-            ["forward", "words", "insert", "specific", "end"]
+            [
+                "forward", "replace", "replace", "words", "insert", "specific", "end"
+            ]
         );
         Ok(())
     }

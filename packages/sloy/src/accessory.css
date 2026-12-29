@@ -69,6 +69,9 @@
   min-height: var(--sl-accessory-size);
   padding-inline: 10px;
   white-space: nowrap;
+  & > span:first-child:empty {
+    display: none;
+  }
   &:is([data-destructive]) {
     color: var(--sl-critical, var(--sl-danger));
   }
@@ -251,12 +254,116 @@
     flex: 1 1 100px;
   }
 }
+/* Both fields share the same columns and one backing in Find and Replace.
+   The controls keep their vertical hit area outside the 36 pt wells. */
+.sl-accessory-bar[data-accessory='find'][data-replace] {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(62px, auto) minmax(0, 1fr) minmax(43px, auto);
+  grid-template-rows: repeat(2, minmax(36px, auto));
+  align-content: center;
+  padding: 10px 24px 9px;
+  gap: 10px 8px;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  letter-spacing: -0.43px;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 12px;
+    z-index: -1;
+    border-radius: 28px;
+    background: var(--sl-accessory-surface);
+    box-shadow: var(--sl-accessory-shadow);
+    -webkit-backdrop-filter: var(--sl-accessory-filter);
+    backdrop-filter: var(--sl-accessory-filter);
+  }
+  & .sl-accessory-controls,
+  & > .sl-accessory-action,
+  & .sl-search-field {
+    box-shadow: none;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    --sl-accessory-size: 36px;
+  }
+  & .sl-accessory-controls {
+    width: 88px;
+    margin-inline: -13px;
+    justify-self: center;
+  }
+  & > .sl-accessory-action {
+    min-width: 0;
+    max-width: 6em;
+    margin-inline: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 0;
+    color: var(--sl-action, var(--sl-accent));
+    font: inherit;
+    font-weight: 590;
+    letter-spacing: inherit;
+    &:disabled {
+      color: var(--sl-muted);
+    }
+    & span:last-child {
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  & .sl-replace-command {
+    font-weight: 400;
+  }
+  & .sl-accessory-action {
+    min-height: max(44px, 1.375rem + 16px);
+    margin-block: -4px;
+  }
+  & .sl-search-field {
+    background: var(--sl-accessory-well, var(--sl-soft));
+    & input,
+    & button {
+      height: max(44px, 1.375rem + 16px);
+      margin-block: -4px;
+      font-size: inherit;
+    }
+    & .sl-replace-icon .sl-icon {
+      width: 18px;
+      height: 18px;
+      margin-inline: 4px;
+      color: var(--sl-muted);
+    }
+  }
+  @container sl-accessory (max-width: 274px) {
+    & .sl-accessory-controls {
+      grid-area: 1 / 1 / 2 / 3;
+      justify-self: start;
+    }
+    & .sl-inline-search {
+      grid-area: 2 / 1 / 3 / -1;
+      order: initial;
+    }
+    & .sl-replace-field {
+      grid-area: 3 / 1 / 4 / -1;
+    }
+    & > .sl-accessory-action {
+      grid-area: 1 / 3;
+    }
+    & .sl-replace-command {
+      grid-area: 4 / 1 / 5 / -1;
+      justify-self: center;
+    }
+  }
+}
 @scope ([data-sl-theme=hig]) to ([data-sl-theme]) {
   .sl-page:not([data-bar='vertical']) :is(.sl-keyboard-panel, .sl-page-bottom):has(> .sl-accessory-bar) {
     margin-inline: -12px;
   }
   :where(:scope, :scope *).sl-accessory-bar {
     --sl-accessory-surface: var(--sl-glass-small-fill);
+    --sl-accessory-well: light-dark(#ededed, #121212);
     --sl-accessory-shadow: var(--sl-glass-small-shadow);
     --sl-accessory-filter: blur(var(--sl-glass-small-blur));
     color: var(--sl-vibrant);

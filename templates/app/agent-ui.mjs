@@ -202,6 +202,12 @@ const entries = {
     'Input,Action',
   ],
   'AccessoryBar::find': [findBar + '.into()', 'find navigator|поиск в тексте|совпадения', 'Input,Action'],
+  'AccessoryBar::replacement': [
+    findBar +
+      '.replacement(Search::new("Чем заменить", "", "with".into()), ActionItem::new("replace", "Заменить", "replace".into())).into()',
+    'find and replace|поиск и замена|заменить совпадение',
+    'Input,Action',
+  ],
   'AccessoryBar::url': [
     'AccessoryBar::url(Search::new("Ссылка", "", "url".into()).submit("apply".into()), ActionItem::new("close", "Закрыть", "close".into())).into()',
     'address bar|ввод ссылки',
@@ -899,6 +905,7 @@ const interactions = {
   'AccessoryBar::search': 'app.fill("Поиск", "дом")?;',
   'AccessoryBar::url': 'app.submit("Ссылка")?;',
   'AccessoryBar::find': 'app.submit("Найти")?;',
+  'AccessoryBar::replacement': 'app.submit("Чем заменить")?;',
   'AccessoryBar::find_options': 'app.tap("Целые слова")?;',
   'BottomToolbar::leading': 'app.tap("Назад")?;',
   'BottomToolbar::center': 'app.fill("Поиск", "текст")?;',
@@ -1104,6 +1111,7 @@ const apple = {
   'AccessoryBar::search': [null, 'Accessory Bar - iPhone/Search'],
   'AccessoryBar::url': [null, 'Accessory Bar - iPhone/URL'],
   'AccessoryBar::find': ['UIFindInteraction', 'Accessory Bar - iPhone/Find'],
+  'AccessoryBar::replacement': [null, 'Accessory Bar - iPhone/Find and Replace'],
   'AccessoryBar::form': [null, 'Accessory Bar - iPhone/Web Form'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
   'Tabs::top_bar_on_wide': [null, 'Tab Bar - iPad'],

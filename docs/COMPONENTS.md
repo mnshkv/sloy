@@ -784,7 +784,7 @@ pub fn address(name: &str, city: &str) -> Page<String> {
     ))
 }
 
-pub fn reader(text: &str, query: &str, position: &str, has_matches: bool) -> Page<String> {
+pub fn reader(text: &str, query: &str, replacement: &str, position: &str, has_matches: bool) -> Page<String> {
     Page::new("Статья", View::text(text)).bottom_bar(
         AccessoryBar::find(
             Search::new("Найти", query, "query".into()), position,
@@ -793,10 +793,19 @@ pub fn reader(text: &str, query: &str, position: &str, has_matches: bool) -> Pag
             ActionItem::new("close", "Готово", "close".into()),
         ).find_options("Параметры", [
             ActionItem::new("words", "Целые слова", "words".into()).selected(false),
-        ])
+        ]).replacement(
+            Search::new("Чем заменить", replacement, "replacement".into()),
+            ActionItem::new("replace", "Заменить", "replace".into()).disabled(!has_matches),
+        )
     )
 }
 ```
+
+Метод `replacement` добавляет отдельное поле и команду замены. Обрабатывайте
+`Input("query", …)` и `Input("replacement", …)` раздельно. При нажатии Enter
+во втором поле срабатывает доступная команда замены. Для отдельного действия
+используйте `Search::submit`. Текст меняет сама модель. Пустая строка замены
+позволяет удалить совпадение. Для поиска без замены опустите `replacement`.
 
 Поле поиска само начинает сеанс ввода. Помещайте `AccessoryBar::search`
 и `AccessoryBar::find` в `bottom_bar` или в содержимое экрана. Для ввода ссылки

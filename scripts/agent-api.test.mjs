@@ -226,6 +226,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Toolbar - Bottom - iPad', 'BottomToolbar::new'],
     ['Figma.Accessory Bar - iPhone/Toolbar', 'AccessoryBar::toolbar'],
     ['Figma.Accessory Bar - iPhone/Find', 'AccessoryBar::find'],
+    ['Figma.Accessory Bar - iPhone/Find and Replace', 'AccessoryBar::replacement'],
     ['Figma.Accessory Bar - iPhone/Web Form', 'AccessoryBar::form'],
     ['Figma.Accessory Bar - iPhone/Search', 'AccessoryBar::search'],
     ['Figma.Accessory Bar - iPhone/URL', 'AccessoryBar::url'],

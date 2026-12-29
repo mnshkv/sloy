@@ -724,15 +724,22 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             AccessoryBar(bar) => {
                 use crate::accessory::AccessoryLayout;
                 let mut options = None;
+                let mut replace = None;
                 let valid_labels = match &bar.layout {
                     AccessoryLayout::Toolbar { label } => !label.trim().is_empty(),
                     AccessoryLayout::Search { search } | AccessoryLayout::Url { search } => {
                         !search.label.trim().is_empty()
                     }
                     AccessoryLayout::Find {
-                        search, options, ..
+                        search,
+                        options,
+                        replacement,
+                        ..
                     } => {
                         !search.label.trim().is_empty()
+                            && replacement
+                                .as_deref()
+                                .is_none_or(|(field, _)| !field.label.trim().is_empty())
                             && options
                                 .as_ref()
                                 .is_none_or(|(label, _)| !label.trim().is_empty())
@@ -752,17 +759,30 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                     AccessoryLayout::Find {
                         search,
                         options: choices,
+                        replacement,
                         ..
                     } => {
                         options = choices.as_ref().map(|(_, items)| items);
                         let next = bar.items.get(1).filter(|item| !item.disabled);
                         self.search_with_submit(search, next.map(|item| &item.on));
+                        if let Some((field, command)) = replacement.as_deref() {
+                            self.search_with_submit(
+                                field,
+                                (!command.disabled).then_some(&command.on),
+                            );
+                            replace = Some(command);
+                        }
                     }
                     _ => {}
                 }
                 let outer = self.test_id.take();
                 let mut ids = HashSet::new();
-                for item in bar.items.iter().chain(options.into_iter().flatten()) {
+                for item in bar
+                    .items
+                    .iter()
+                    .chain(options.into_iter().flatten())
+                    .chain(replace)
+                {
                     self.action(
                         Some(&mut ids),
                         &item.label,

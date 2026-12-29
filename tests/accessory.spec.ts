@@ -369,3 +369,110 @@ test('two live columns never share an accessory or a form cycle', async ({ page 
   await expect(page.getByRole('textbox', { name: 'City' })).toBeFocused()
   expect(await h.evaluate(h => h.events)).toEqual([])
 })
+
+test('Find and Replace retains separate inputs, respects the live command, IME and keyboard focus', async ({
+  page,
+}) => {
+  const config = (enabled: boolean, override?: string): AccessoryBar<string> => ({
+    ...find,
+    replacement: [
+      { label: 'Replace with', value: '', on: enabled ? 'with' : 'draft', submit: override },
+      { ...cmd('Replace'), disabled: !enabled },
+    ],
+  })
+  const h = await start(page, base(bar(find)))
+  const query = page.getByRole('searchbox', { name: 'Find' })
+  await query.focus()
+  const old = await query.elementHandle()
+  await h.evaluate((h, s) => h.render(s), base(bar(config(false))))
+  await expect(query).toBeFocused()
+  const field = page.getByRole('textbox', { name: 'Replace with' })
+  const dock = page.getByRole('toolbar', { name: 'Find' })
+  await expect(dock).toHaveCSS('height', '101px')
+  const rects = await dock.evaluate(el => {
+    const b = el.getBoundingClientRect()
+    return [...el.querySelectorAll('.sl-search-field')].map(node => {
+      const r = node.getBoundingClientRect()
+      return [r.x - b.x, r.y - b.y, r.width, r.height]
+    })
+  })
+  expect(rects).toEqual([
+    [94, 10, 233, 36],
+    [94, 56, 233, 36],
+  ])
+  await field.press('Enter')
+  await expect(action(page, 'Replace')).toBeDisabled()
+  await field.evaluate(el => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    ;(el as HTMLInputElement).value = '春'
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
+  })
+  await h.evaluate((h, s) => h.render(s), base(bar(config(true))))
+  expect(await h.evaluate(h => h.events)).toEqual([])
+  await expect(field).toHaveValue('春')
+  await expect(field).toBeFocused()
+  await field.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })))
+  await field.press('Enter')
+  await expect(query).toHaveValue('hello')
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  await field.press('Enter')
+  await h.evaluate((h, s) => h.render(s), base(bar(config(true, 'other'))))
+  await field.press('Enter')
+  await expect(field).toBeFocused()
+  const previous = await field.elementHandle()
+  await h.evaluate((h, s) => h.render(s), base(bar(find)))
+  await expect(query).toBeFocused()
+  expect(await old!.evaluate(el => el === document.activeElement)).toBe(true)
+  await previous!.evaluate(el => {
+    ;(el as HTMLInputElement).value = 'stale'
+    el.dispatchEvent(new InputEvent('input'))
+  })
+  expect(await h.evaluate(h => h.events)).toEqual([
+    { input: ['with', '春'] },
+    { action: 'Replace' },
+    { input: ['with', ''] },
+    { action: 'Replace' },
+    { action: 'other' },
+  ])
+  await h.evaluate(h => h.host.dispose())
+})
+
+test('replacement commands validate IDs and stay reachable in narrow sheets and RTL', async ({ page }) => {
+  const replacement: AccessoryBar<string> = {
+    ...find,
+    replacement: [{ label: 'Чем заменить', value: '', on: 'with' }, cmd('Заменить')],
+  }
+  const h = await start(page, base(bar(replacement)))
+  const field = page.getByRole('textbox', { name: 'Чем заменить' })
+  for (const width of [402, 324, 253, 225]) {
+    await page.setViewportSize({ width, height: 655 })
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+    const bounds = await page.getByRole('toolbar', { name: 'Find' }).evaluate(el => {
+      const bar = el.getBoundingClientRect()
+      return [...el.querySelectorAll('input,button')]
+        .filter(b => b.getClientRects().length)
+        .map(b => {
+          const r = b.getBoundingClientRect()
+          return [Math.round(r.x - bar.x), Math.round(bar.right - r.right), Math.round(r.width)]
+        })
+    })
+    expect(
+      bounds.every(([l, r, w]) => l >= 0 && r >= 0 && w > 0),
+      JSON.stringify(bounds),
+    ).toBe(true)
+    await expect(field).toBeVisible()
+    await action(page, 'Заменить').tap()
+  }
+  expect(await h.evaluate(h => h.events)).toHaveLength(4)
+  const duplicate: AccessoryBar<string> = {
+    ...find,
+    replacement: [replacement.replacement![0], cmd('Next')],
+  }
+  await expect(h.evaluate((h, s) => h.render(s), base(bar(duplicate)))).rejects.toThrow(
+    /Duplicate action ID/,
+  )
+  await h.evaluate(h => h.host.dispose())
+})

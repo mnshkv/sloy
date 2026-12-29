@@ -16,6 +16,7 @@ export type AccessoryBar<M> =
       search: Search<M>
       status: string
       options?: readonly [label: string, choices: readonly ActionItem<M>[]]
+      replacement?: readonly [field: Search<M>, replace: ActionItem<M>]
       items: readonly [ActionItem<M>, ActionItem<M>, ActionItem<M>]
     }
   | { style: 'form'; title: string; previous: string; next: string; items: readonly [ActionItem<M>] }
@@ -48,6 +49,8 @@ export function bindAccessoryBar<M>(
   const status = h('span', { class: 'sl-find-status', role: 'status', 'aria-atomic': 'true' })
   const title = h('span', 'sl-accessory-title')
   let search: ReturnType<typeof pageSearch<M>> | undefined
+  let replacement:
+    { field: ReturnType<typeof pageSearch<M>>; command: ReturnType<typeof command> } | undefined
   let menu: { button: HTMLButtonElement; binding: ReturnType<typeof menuButton<M>> } | undefined
   let model: AccessoryBar<M>
   let disabled = false
@@ -97,7 +100,11 @@ export function bindAccessoryBar<M>(
       throw new TypeError('Unexpected accessory command count')
     const ids = new Set<string>()
     const options = view.style === 'find' ? view.options : undefined
-    for (const item of options ? [...view.items, ...options[1]] : view.items) {
+    const replace = view.style === 'find' ? view.replacement : undefined
+    if (replace && !replace[0].label.trim())
+      throw new TypeError('A replacement requires an accessible name')
+    const commands = options ? [...view.items, ...options[1]] : view.items
+    for (const item of replace ? [...commands, replace[1]] : commands) {
       const id = checkAction(item)
       if (ids.has(id)) throw new TypeError('Duplicate action ID: ' + id)
       ids.add(id)
@@ -105,6 +112,17 @@ export function bindAccessoryBar<M>(
     const changed = !model || model.style !== style
     disabled = blocked
     model = view
+    if (replacement && !replace) {
+      const restore =
+        replacement.field.el.contains(document.activeElement) ||
+        replacement.command.button === document.activeElement
+      replacement.field.dispose()
+      replacement.command.button.remove()
+      replacement = undefined
+      el.removeAttribute('data-replace')
+      if (restore && style === 'find' && !blocked)
+        search!.el.querySelector('input')!.focus({ preventScroll: true })
+    }
     if (menu && !options) {
       menu.binding.update('', [], true)
       menu.button.remove()
@@ -161,7 +179,8 @@ export function bindAccessoryBar<M>(
     items = view.items.map((item, index) => {
       const entry = keyed.get(item.id) ?? command()
       fresh.set(item.id, entry)
-      const symbol: SymbolContent | undefined = item.symbol ?? fallback[style][index]
+      const symbol: SymbolContent | undefined =
+        item.symbol ?? (replace && index === 2 ? undefined : fallback[style][index])
       const b = entry.button
       entry.update(item.symbol === symbol ? item : { ...item, symbol }, disabled)
       name(b, item.label)
@@ -196,7 +215,50 @@ export function bindAccessoryBar<M>(
           if (status.textContent !== view.status) status.textContent = view.status
           status.hidden = !view.status
           reconcileChildren(controls, items.slice(0, 2))
-          reconcileChildren(el, [controls, search!.el, items[2]])
+          if (replace) {
+            if (!replacement) {
+              const field = pageSearch<M>(
+                event => {
+                  if (activeScope(el)) sink(event)
+                },
+                clear,
+                'inline',
+                icons,
+                {
+                  dismiss: () => action(-1),
+                  navigate: () => {
+                    if (disabled || !activeScope(el) || model.style !== 'find' || !model.replacement) return
+                    const submit = model.replacement[0].submit
+                    if (submit != null) sink({ action: submit })
+                    else replacement?.command.button.click()
+                  },
+                },
+              )
+              const input = field.el.querySelector('input')!
+              input.type = 'text'
+              input.enterKeyHint = 'go'
+              input.setAttribute('autocapitalize', 'none')
+              field.el.setAttribute('role', 'group')
+              field.el.classList.add('sl-replace-field')
+              const marker = field.el.querySelector('.sl-search-icon')!
+              marker.className = 'sl-replace-icon'
+              setSymbol(marker, { icon: 'compose' })
+              replacement = { field, command: command() }
+              replacement.command.button.classList.add('sl-replace-command')
+              el.setAttribute('data-replace', '')
+            }
+            replacement.field.update(replace[0], disabled)
+            replacement.command.update(replace[1], disabled)
+            name(replacement.command.button, replace[1].label)
+            replacement.command.button.toggleAttribute('data-symbol', !!replace[1].symbol)
+            reconcileChildren(el, [
+              controls,
+              search!.el,
+              items[2],
+              replacement.command.button,
+              replacement.field.el,
+            ])
+          } else reconcileChildren(el, [controls, search!.el, items[2]])
         } else reconcileChildren(el, [search!.el, items[0]])
         break
     }

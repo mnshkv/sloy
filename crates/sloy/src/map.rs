@@ -124,9 +124,14 @@ impl<M> View<M> {
                             search,
                             status,
                             options,
+                            replacement,
                         } => Find {
                             search: search.map_with(f),
                             status,
+                            replacement: replacement.map(|pair| {
+                                let (field, action) = *pair;
+                                Box::new((field.map_with(f), action.map(&mut *f)))
+                            }),
                             options: options.map(|(label, choices)| {
                                 (
                                     label,
