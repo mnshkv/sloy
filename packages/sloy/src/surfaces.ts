@@ -326,6 +326,7 @@ function openPopup(
   cls: string,
   onClose: (() => void) | undefined,
   open: (title: string, cls: string, onClose: () => void) => Dialog,
+  anchored = false,
 ) {
   const rect = () =>
     anchor instanceof HTMLElement
@@ -337,9 +338,20 @@ function openPopup(
   const controller = new AbortController()
   const observer = new ResizeObserver(() => place())
   const edges = new MutationObserver(() => place())
+  let request = 0
+  const moved = () => {
+    if (!request)
+      request = requestAnimationFrame(() => {
+        request = 0
+        place()
+      })
+  }
+  const changes = anchored ? new MutationObserver(moved) : undefined
   const frame = open(title, 'sl-popup ' + cls, () => {
     observer.disconnect()
     edges.disconnect()
+    changes?.disconnect()
+    cancelAnimationFrame(request)
     controller.abort()
     onClose?.()
   })
@@ -348,7 +360,6 @@ function openPopup(
     if (!frame.el.open) return
     const pos =
       anchor instanceof HTMLElement && (!anchor.isConnected || !anchor.offsetWidth) ? initial : rect()
-    const { offsetWidth: w, offsetHeight: d } = frame.el
     const vv = window.visualViewport
     const vh = vv && vv.height > 0 ? vv.height : innerHeight
     const top = vv && vv.height > 0 ? Math.max(0, vv.offsetTop) : 0
@@ -362,6 +373,11 @@ function openPopup(
     const origin = vv && vv.width > 0 ? Math.max(0, vv.offsetLeft) : 0
     const left = Math.max(start, origin)
     const right = Math.min(limit - end, origin + (vv && vv.width > 0 ? vv.width : innerWidth))
+    if (anchored) {
+      frame.el.style.setProperty('--sl-popup-room', Math.max(0, vh - 20) + 'px')
+      frame.el.style.setProperty('--sl-popup-span', Math.max(0, right - left - 20) + 'px')
+    }
+    const { offsetWidth: w, offsetHeight: d } = frame.el
     const rail = anchor instanceof HTMLElement && anchor.closest('.sl-toolbar[aria-orientation=vertical]')
     const roomLeft = rail && pos.left - w - 12 > left
     const roomRight = rail && pos.right + w + 12 < right
@@ -372,12 +388,14 @@ function openPopup(
         : pos.left + w > right - 10
           ? pos.right - w
           : pos.left
+    const below = top + vh - pos.bottom - 18
+    const above = pos.top - top - 16
+    const flip = anchored
+      ? d > below && above > below
+      : pos.bottom + 8 + d > top + vh - 12 && pos.top > d + top + 12
+    if (anchored) frame.el.dataset.placement = flip ? 'above' : 'below'
     const y =
-      roomLeft || roomRight
-        ? (pos.top + pos.bottom - d) / 2
-        : pos.bottom + 8 + d > top + vh - 12 && pos.top > d + top + 12
-          ? pos.top - d - 8
-          : pos.bottom + 8
+      roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - 8 : pos.bottom + 8
     frame.el.style.left = Math.max(left + 10, Math.min(x, right - w - 10)) - start + 'px'
     frame.el.style.top = Math.max(top + 8, Math.min(y, top + vh - d - 10)) + 'px'
   }
@@ -390,6 +408,19 @@ function openPopup(
     attributeFilter: ['data-sl-window-side', 'data-sl-side-bar'],
   })
   const { signal } = controller
+  if (changes && anchor instanceof HTMLElement) {
+    observer.observe(anchor)
+    changes.observe(
+      anchor.closest('.sl-page-scroll, .sl-page-body, .sl-sheet-body') ?? anchor.parentElement ?? anchor,
+      {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['style', 'hidden', 'aria-posinset'],
+      },
+    )
+    document.addEventListener('scroll', moved, { signal, capture: true, passive: true })
+  }
   window.addEventListener('resize', place, { signal })
   window.visualViewport?.addEventListener('resize', place, { signal })
   window.visualViewport?.addEventListener('scroll', place, { signal })
@@ -401,6 +432,7 @@ export function menu(
   items: (MenuItem | false | null | undefined | 'line')[],
   title = 'Действия',
   onClose?: () => void,
+  panel?: HTMLElement,
 ) {
   const body = h('div', { class: 'sl-menu', role: 'menu', 'aria-label': title })
   const choices: HTMLButtonElement[] = []
@@ -437,8 +469,18 @@ export function menu(
     if (item.shortcut) shortcuts.push({ shortcut: item.shortcut, disabled: item.disabled, entry })
     body.append(entry)
   }
-  const frame = openPopup(anchor, body, title, '', onClose, dialog)
+  if (panel && !body.childElementCount) body.hidden = true
+  const frame = openPopup(
+    anchor,
+    panel ? h('div', 'sl-menu-stack', panel, body) : body,
+    title,
+    panel ? 'sl-anchored-menu' : '',
+    onClose,
+    dialog,
+    !!panel,
+  )
   frame.el.onkeydown = e => {
+    if (e.defaultPrevented || (panel && e.target instanceof Element && panel.contains(e.target))) return
     if (shortcuts.length) runShortcut(e, shortcuts, command => command.entry.click())
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()

@@ -535,7 +535,12 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 self.test_id = outer;
             }
             #[cfg(feature = "extended-ui")]
-            Actions { label, body, items } => {
+            Actions {
+                label,
+                body,
+                items,
+                panel,
+            } => {
                 if label.trim().is_empty() {
                     self.error
                         .get_or_insert_with(|| "An action group requires a label".into());
@@ -546,6 +551,12 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 let outer = self.test_id.take();
                 let blocked =
                     matches!(body.as_ref(), Styled { style, .. } if style.disabled == Some(true));
+                if let Some(accessory) = panel.as_ref().and_then(|panel| panel.accessory.as_ref()) {
+                    let inherited = self.disabled;
+                    self.disabled |= blocked;
+                    self.child(accessory);
+                    self.disabled = inherited;
+                }
                 let mut ids = HashSet::new();
                 for item in items {
                     self.action(

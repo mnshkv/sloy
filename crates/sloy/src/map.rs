@@ -419,9 +419,20 @@ impl<M> View<M> {
                 body: Box::new(body.map_with(f)),
             },
             #[cfg(feature = "extended-ui")]
-            Actions { label, items, body } => Actions {
+            Actions {
+                label,
+                items,
+                panel,
+                body,
+            } => Actions {
                 label,
                 items: items.into_iter().map(|item| item.map(&mut *f)).collect(),
+                panel: panel.map(|slots| {
+                    Box::new(crate::MenuPanel {
+                        preview: slots.preview.map(|view| view.map_with(f)),
+                        accessory: slots.accessory.map(|view| view.map_with(f)),
+                    })
+                }),
                 body: Box::new(body.map_with(f)),
             },
             Labeled { label, value } => Labeled { label, value },

@@ -326,3 +326,37 @@
     border-bottom: 3px solid Highlight;
   }
 }
+
+/* The menu and its auxiliary controls share a modal and one scrollport.
+   The passive preview cannot cover the first command on short displays. */
+.sl-actions[data-menu-open] > .sl-action-front {
+  border-radius: var(--sl-control-radius, 12px);
+  background: var(--sl-hover);
+}
+.sl-popup.sl-anchored-menu {
+  width: min(320px, var(--sl-popup-span, calc(100vw - 20px)));
+  max-height: min(var(--sl-popup-room, 100vh), calc(var(--sl-height, 100vh) - var(--sl-safe, 0px) - 20px));
+}
+.sl-menu-stack > .sl-menu {
+  width: 100%;
+  max-width: 100%;
+}
+.sl-menu-panel > :is(.sl-menu-preview, .sl-menu-accessory) {
+  border-bottom: 1px solid var(--sl-line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-menu-preview {
+  padding: 14px;
+  max-height: min(12rem, 32vh, calc(var(--sl-popup-room, 100vh) * 0.35));
+  overflow: clip;
+}
+.sl-menu-accessory {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 6px;
+}
+.sl-menu-accessory button {
+  min-width: 44px;
+  min-height: 44px;
+}

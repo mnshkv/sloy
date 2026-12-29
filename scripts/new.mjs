@@ -46,6 +46,8 @@ export const uiFiles = [
   'actions.css',
   'action-menu.js',
   'action-menu.d.ts',
+  'menu-panel.js',
+  'menu-panel.d.ts',
   'action-swipe.js',
   'action-swipe.d.ts',
   'refreshable.js',

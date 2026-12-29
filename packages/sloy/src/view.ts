@@ -949,7 +949,23 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
       break
     }
     case 'actions': {
-      const group = (node.actions ??= bindActions<M>(el, action => sink({ action }), host.options?.icons))
+      const group = (node.actions ??= bindActions<M>(
+        el,
+        sink,
+        (target, send) =>
+          createViewHost(
+            target,
+            send,
+            {
+              images: host.images,
+              icons: host.options?.icons,
+              editor: host.options?.editor,
+              scrollRoot: target,
+            },
+            host.extensions,
+          ),
+        host.options?.icons,
+      ))
       patchChildren(group.content, node, [view.body], sink, host)
       group.update(view, !!node.children![0].disabled)
       break

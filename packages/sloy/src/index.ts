@@ -10,6 +10,7 @@ export {
   contextActions,
 } from './gestures.js'
 export type { ActionItem, SwipeEdge } from './actions.js'
+export type { MenuPanel } from './menu-panel.js'
 export type { ListAnchor } from './reading.js'
 export type { GrowingEditor, PastedFile, TextReplacement } from './growing-editor.js'
 export type { TextRun, RichText } from './rich-text.js'

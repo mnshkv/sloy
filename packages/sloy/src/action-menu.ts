@@ -16,6 +16,10 @@ export type MenuAction<M> = {
   destructive?: boolean
 }
 export type MenuView<M> = { kind: 'menu'; label: string; items: readonly MenuAction<M>[] }
+type Panel = {
+  interactive: boolean
+  mount(dismiss: () => void): { el: HTMLElement; dispose(): void }
+}
 
 export function checkAction(item: MenuAction<unknown>) {
   if (!item.id?.trim() || !item.label.trim()) throw new TypeError('An action requires an ID and a label')
@@ -65,6 +69,7 @@ export function menuButton<M>(
   let label: string | undefined
   let items: readonly MenuAction<M>[] = []
   let open: Surface | undefined
+  let panel: Panel | undefined
   const invoke = (item: MenuAction<M>) => {
     if (item.disabled || el.disabled || !activeScope(el)) return
     closeSwipe()
@@ -101,11 +106,19 @@ export function menuButton<M>(
         },
       }
     })
-    open = menu(anchor, choices, label, () => {
-      owner.disconnect()
-      el.setAttribute('aria-expanded', 'false')
-      open = undefined
-    })
+    const extra = panel?.mount(() => open?.close())
+    open = menu(
+      extra ? scope : anchor,
+      choices,
+      label,
+      () => {
+        owner.disconnect()
+        extra?.dispose()
+        el.setAttribute('aria-expanded', 'false')
+        open = undefined
+      },
+      extra?.el,
+    )
     el.setAttribute('aria-expanded', 'true')
     owner.observe(document.body, {
       subtree: true,
@@ -119,7 +132,7 @@ export function menuButton<M>(
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     show()
-    const choices = open?.el.querySelectorAll<HTMLButtonElement>('button:enabled')
+    const choices = open?.el.querySelectorAll<HTMLButtonElement>('.sl-menu > button:enabled')
     if (choices?.length) choices[event.key === 'ArrowUp' ? choices.length - 1 : 0].focus()
   }
   return {
@@ -128,16 +141,18 @@ export function menuButton<M>(
       const item = items.find(item => item.id === id)
       if (item) invoke(item)
     },
-    update(title: string, next: readonly MenuAction<M>[], blocked: boolean) {
+    update(title: string, next: readonly MenuAction<M>[], blocked: boolean, extra?: Panel) {
       const changed =
         label !== title ||
+        panel?.interactive !== extra?.interactive ||
         items.length !== next.length ||
         items.some((old, i) => presentationChanged(old, next[i]))
       if (changed) validate(title, next, scope !== el)
       if (open && (changed || blocked)) open.close()
       items = next
       label = title
-      const disabled = blocked || !next.some(item => !item.disabled)
+      panel = extra
+      const disabled = blocked || (!panel?.interactive && !next.some(item => !item.disabled))
       if (!changed && el.disabled === disabled) return false
       if (el.disabled !== disabled) el.disabled = disabled
       const keys = items.flatMap(item =>

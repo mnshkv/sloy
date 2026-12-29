@@ -327,10 +327,19 @@ export function contextActions(
   const consumeRelease = (event: TouchEvent) => {
     if (event.cancelable && event.touches.length === 0) event.preventDefault()
   }
+  const selecting = () => {
+    const selection = document.getSelection()
+    return (
+      selection &&
+      !selection.isCollapsed &&
+      selection.rangeCount > 0 &&
+      selection.getRangeAt(0).intersectsNode(node)
+    )
+  }
   const show = (anchor: Anchor) => {
     const held = !!hold
     clear()
-    if (!node.isConnected || node.closest('[inert]') || document.hidden) return
+    if (!node.isConnected || node.closest('[inert]') || document.hidden || (held && selecting())) return
     if (held) node.addEventListener('touchend', consumeRelease, { passive: false, once: true, signal })
     suppressUntil = performance.now() + 850
     closeSwipe()
@@ -357,6 +366,7 @@ export function contextActions(
         y = event.clientY
       if (
         x < edge ||
+        selecting() ||
         (event.target instanceof Element && event.target.closest('input,textarea,video,audio'))
       )
         return
@@ -366,6 +376,13 @@ export function contextActions(
       const pending = { signal: listeners.signal, capture: true, passive: true }
       hold = { x, y, id: event.pointerId, listeners }
       document.addEventListener('pointerdown', clear, pending)
+      document.addEventListener(
+        'selectionchange',
+        () => {
+          if (selecting()) clear()
+        },
+        pending,
+      )
       document.addEventListener('scroll', clear, pending)
       window.addEventListener('pagehide', clear, pending)
       window.addEventListener('blur', clear, { signal: listeners.signal })
@@ -392,7 +409,7 @@ export function contextActions(
   node.addEventListener(
     'contextmenu',
     event => {
-      if (event.defaultPrevented || (accepts && !accepts(event.target))) return
+      if (event.defaultPrevented || selecting() || (accepts && !accepts(event.target))) return
       event.preventDefault()
       if (performance.now() < suppressUntil) return
       show(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : node)

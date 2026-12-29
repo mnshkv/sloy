@@ -422,6 +422,8 @@ pub enum View<M> {
     Actions {
         label: String,
         items: Vec<crate::ActionItem<M>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        panel: Option<Box<crate::MenuPanel<M>>>,
         body: Box<Self>,
     },
     Labeled {

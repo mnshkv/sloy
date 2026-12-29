@@ -4,13 +4,15 @@ import { bindActionSwipe } from './action-swipe.js'
 import { closeSwipe, contextActions } from './gestures.js'
 import { activeScope, editingTarget, runShortcut, shortcutText } from './shortcuts.js'
 import { setSymbol, type IconAssets } from './symbol.js'
+import { mountMenuPanel, type MenuPanel, type PanelMount } from './menu-panel.js'
+import type { UiEvent } from './view.js'
 
 export type SwipeEdge = 'leading' | 'trailing'
 export type ActionItem<M> = MenuAction<M> & {
   id: string
   swipe?: SwipeEdge
 }
-export type ActionGroup<M> = { label: string; items: readonly ActionItem<M>[] }
+export type ActionGroup<M> = { label: string; items: readonly ActionItem<M>[]; panel?: MenuPanel<M> }
 
 /** Standalone actions and snackbar actions share one native button. Update the
  * event even if only the Rust payload changed, without moving focus or
@@ -53,7 +55,12 @@ export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void, 
 
 /** The content and More button are siblings. Never put action buttons
  * inside a native button, label or editable element. */
-export function bindActions<M>(row: HTMLElement, send: (action: M) => void, icons?: IconAssets) {
+export function bindActions<M>(
+  row: HTMLElement,
+  send: (event: UiEvent<M>) => void,
+  mount: PanelMount<M>,
+  icons?: IconAssets,
+) {
   const content = h('div', 'sl-action-content')
   const more = h(
     'button',
@@ -67,7 +74,8 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void, icon
   )
   const front = h('div', 'sl-action-front', content, more)
   row.append(front)
-  const menu = menuButton(more, send, row, icons)
+  const menu = menuButton<M>(more, action => send({ action }), row, icons)
+  let active: ReturnType<typeof mountMenuPanel<M>> | undefined
   let items: readonly ActionItem<M>[] = []
   let stopContext: (() => void) | undefined
   let stopSwipe: (() => void) | undefined
@@ -75,15 +83,30 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void, icon
     !more.disabled &&
     target instanceof Element &&
     target.closest('.sl-actions') === row &&
-    !target.closest('.sl-rich-run[role]') &&
+    !target.closest('.sl-rich-run[role],a[href]') &&
     !editingTarget(target) &&
     !target.closest('.sl-action-tray')
   return {
     content,
     update(group: ActionGroup<M>, disabled: boolean) {
+      const panel = group.panel
+      const extra = panel && {
+        interactive: !!panel.accessory,
+        mount(dismiss: () => void) {
+          const current = (active = mountMenuPanel(row, more, panel, mount, send, dismiss))
+          return {
+            el: current.el,
+            dispose() {
+              current.dispose()
+              active = undefined
+            },
+          }
+        },
+      }
       const changed =
-        menu.update(group.label, group.items, disabled) ||
+        menu.update(group.label, group.items, disabled, extra) ||
         items.some((old, i) => old.swipe !== group.items[i].swipe)
+      if (panel) active?.update(panel)
       items = group.items
       if (!changed) return
       stopSwipe?.()
@@ -92,7 +115,7 @@ export function bindActions<M>(row: HTMLElement, send: (action: M) => void, icon
       row.setAttribute('aria-label', group.label)
       more.setAttribute('aria-label', group.label)
       more.title = group.label
-      more.hidden = !items.length
+      more.hidden = !items.length && !extra?.interactive
       if (more.disabled) return
       stopContext = contextActions(front, menu.show, undefined, accepts)
       if (items.some(item => item.swipe && !item.disabled)) {

@@ -177,6 +177,41 @@ impl<M> ActionItem<M> {
     }
 }
 
+/// Optional slots in a menu anchored to a stable row. The preview is
+/// presentation only. Controls inside the accessory use normal UI events.
+#[derive(Debug, Serialize)]
+pub struct MenuPanel<M> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<View<M>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<View<M>>,
+}
+
+impl<M> Default for MenuPanel<M> {
+    fn default() -> Self {
+        Self {
+            preview: None,
+            accessory: None,
+        }
+    }
+}
+
+impl<M> MenuPanel<M> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn preview(mut self, content: View<M>) -> Self {
+        self.preview = Some(content);
+        self
+    }
+
+    pub fn accessory(mut self, content: View<M>) -> Self {
+        self.accessory = Some(content);
+        self
+    }
+}
+
 impl<M> View<M> {
     /// Pull down at the top of the content, or activate the accessible refresh
     /// button. Set refreshing while work is in flight to block duplicate requests.
@@ -206,9 +241,33 @@ impl<M> View<M> {
         label: impl Into<String>,
         items: impl IntoIterator<Item = ActionItem<M>>,
     ) -> Self {
+        self.attach_menu(label, items, None)
+    }
+
+    /// Set the sibling key and keep the menu attached to this record across
+    /// reordering. The SDK mounts the optional panel only while the menu is
+    /// open and dismisses it when the corresponding row leaves the tree.
+    pub fn anchored_menu(
+        self,
+        key: impl ToString,
+        label: impl Into<String>,
+        items: impl IntoIterator<Item = ActionItem<M>>,
+        panel: MenuPanel<M>,
+    ) -> Self {
+        self.attach_menu(label, items, Some(Box::new(panel)))
+            .key(key)
+    }
+
+    fn attach_menu(
+        self,
+        label: impl Into<String>,
+        items: impl IntoIterator<Item = ActionItem<M>>,
+        panel: Option<Box<MenuPanel<M>>>,
+    ) -> Self {
         self.wrap_layout(|view| match view {
             Self::Actions {
                 items: mut previous,
+                panel: current,
                 body,
                 ..
             } => {
@@ -216,12 +275,14 @@ impl<M> View<M> {
                 Self::Actions {
                     label: label.into(),
                     items: previous,
+                    panel: panel.or(current),
                     body,
                 }
             }
             body => Self::Actions {
                 label: label.into(),
                 items: items.into_iter().collect(),
+                panel,
                 body: Box::new(body),
             },
         })
@@ -244,6 +305,32 @@ mod tests {
     use crate::prelude::*;
     use crate::testing::{Target, TestApp};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn anchored_preview_and_accessory_follow_the_row_and_map_once() {
+        let row = View::button("Read", 1)
+            .anchored_menu(
+                "post-8",
+                "Post",
+                [ActionItem::new("pin", "Pin", 2)],
+                MenuPanel::new()
+                    .preview(View::text("Excerpt"))
+                    .accessory(View::button("Like", 3)),
+            )
+            .swipe_actions(
+                "Post",
+                SwipeEdge::Trailing,
+                [ActionItem::new("archive", "Archive", 4)],
+            )
+            .map(|value| value * 10);
+        let wire = to_value(row).unwrap();
+        assert_eq!(wire["key"], "post-8");
+        assert_eq!(wire["body"]["body"]["on"], 10);
+        assert_eq!(wire["body"]["panel"]["preview"]["text"], "Excerpt");
+        assert_eq!(wire["body"]["panel"]["accessory"]["on"], 30);
+        assert_eq!(wire["body"]["items"][0]["on"], 20);
+        assert_eq!(wire["body"]["items"][1]["on"], 40);
+    }
 
     #[test]
     fn refresh_is_one_action_and_busy_content_remains_interactive() -> AppResult {
