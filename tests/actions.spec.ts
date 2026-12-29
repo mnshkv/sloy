@@ -1006,3 +1006,67 @@ for (const theme of ['hig', 'material3'] as const) {
     },
   )
 }
+
+test('HIG uses the three swipe variants and folds excess commands into the two-sided menu', async ({
+  page,
+}) => {
+  const model = await inbox(page)
+  const row = group(page)
+  const sizes = () =>
+    tray(row)
+      .getByRole('button')
+      .evaluateAll(ns => ns.map(n => [n.clientWidth, n.clientHeight]))
+  await model.evaluate(m => m.render({ appearance: 'hig' }))
+  await pan(row, -280)
+  await expect(tray(row)).toHaveAttribute('data-layout', 'tall')
+  expect(await sizes()).toEqual([
+    [60, 68],
+    [60, 68],
+  ])
+  await expect(action(tray(row), 'Delete')).toHaveText('Delete')
+  await expect(action(tray(row), 'Delete')).toHaveCSS('background-color', 'rgb(255, 56, 60)')
+  await page.keyboard.press('Escape')
+  await model.evaluate(m => m.render({ appearance: 'hig', compactRow: true }))
+  await pan(row, 150)
+  await expect(tray(row)).toHaveAttribute('data-layout', 'label')
+  expect(await sizes()).toEqual([[84, 44]])
+  const pin = action(tray(row), 'Pin')
+  await expect(pin).toHaveText('Pin')
+  await expect(pin).toHaveCSS('background-color', 'rgb(255, 141, 40)')
+  await expect(pin).toHaveCSS('border-radius', '100px')
+  await page.keyboard.press('Escape')
+  await pan(row, -280)
+  await expect(tray(row)).toHaveCSS('gap', '10px')
+  expect(await sizes()).toEqual([
+    [84, 44],
+    [84, 44],
+  ])
+  await row.evaluate(el => ((el as HTMLElement).style.width = '186px'))
+  await expect(tray(row)).toHaveCount(0)
+  await pan(row, -260)
+  await expect(tray(row)).toHaveAttribute('data-layout', 'symbol')
+  expect(await sizes()).toEqual([
+    [60, 44],
+    [60, 44],
+  ])
+  const remove = action(tray(row), 'Delete')
+  await expect(remove).toHaveText('')
+  await expect(remove.locator('svg')).toHaveCount(1)
+  await expect(action(tray(row), 'Move')).toHaveText('Move')
+  await remove.tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['delete.a.1'])
+  await model.evaluate(m => m.render({ appearance: 'hig', many: true, compactRow: true }))
+  await row.evaluate(el => {
+    ;(el as HTMLElement).style.width = '206px'
+    el.setAttribute('dir', 'rtl')
+  })
+  await pan(row, 250)
+  expect(await sizes()).toEqual([
+    [44, 44],
+    [44, 44],
+    [44, 44],
+  ])
+  await action(tray(row), 'Actions a').tap()
+  await page.getByRole('menuitem', { name: 'Extra 4' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual(['delete.a.1', 'extra4'])
+})

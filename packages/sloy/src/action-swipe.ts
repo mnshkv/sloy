@@ -38,16 +38,23 @@ function watchReveal(row: HTMLElement, close: () => void) {
   window.addEventListener('blur', close, { signal: listeners.signal })
   window.addEventListener('resize', close, capture)
   const initial = row.clientWidth
+  const initialHeight = row.clientHeight
+  const theme = row.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme
   const size = new ResizeObserver(() => {
-    if (row.clientWidth !== initial) close()
+    if (row.clientWidth !== initial || row.clientHeight !== initialHeight) close()
   })
   size.observe(row)
   const rtl = row.matches(':dir(rtl)')
   const watch = new MutationObserver(() => {
-    if (!activeScope(row) || row.matches(':dir(rtl)') !== rtl) close()
+    if (
+      !activeScope(row) ||
+      row.matches(':dir(rtl)') !== rtl ||
+      row.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme !== theme
+    )
+      close()
   })
   for (let el: HTMLElement | null = row; el; el = el.parentElement)
-    watch.observe(el, { childList: true, attributeFilter: ['hidden', 'inert', 'dir'] })
+    watch.observe(el, { childList: true, attributeFilter: ['hidden', 'inert', 'dir', 'data-sl-theme'] })
   const release = claimSwipe(close)
   const dismiss = backOwner(row)?.reveal(row, close)
   return () => {
@@ -123,16 +130,28 @@ export function bindActionSwipe<M>(
     // Always leave part of the front visible for a tap to close. Overflow
     // opens the same menu as the stationary button on the front.
     const room = row.clientWidth - 44
-    const slots = Math.min(3, Math.floor(room / 52), commands.length)
+    const hig = row.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+    const gap = hig ? Math.min(10, room - 44) : 8
+    const slots = Math.min(3, Math.floor(room / (44 + gap)), commands.length)
     if (slots < 1) return
     // With just one slot and several commands, offer More instead of
     // stranding the user with the first (possibly disabled) action.
     const overflow = commands.length > slots
-    const gap = 8
-    size = Math.min(room, slots * 76 + gap)
+    // Row with Swipe Actions has three variants. Prefer the text label
+    // when it fits, stack it in tall rows and collapse to the symbol on
+    // narrow trays. A command without a symbol always keeps its label.
+    const layout = !hig
+      ? undefined
+      : row.clientHeight >= 68
+        ? 'tall'
+        : room >= slots * (84 + gap)
+          ? 'label'
+          : 'symbol'
+    size = Math.min(room, hig ? slots * ((layout === 'label' ? 84 : 60) + gap) : slots * 76 + gap)
     const panel = (tray = h('div', {
       class: 'sl-action-tray',
       'data-edge': edge,
+      'data-layout': layout,
       role: 'group',
       'aria-label': more.title,
     }))
@@ -154,6 +173,10 @@ export function bindActionSwipe<M>(
         'sl-swipe-button',
       )
       entry.dataset.slAction = id
+      if (layout && item.symbol && layout !== 'symbol') {
+        icon.className = 'sl-swipe-symbol'
+        entry.append(h('span', { class: 'sl-swipe-label', 'aria-hidden': 'true' }, item.label))
+      }
       entry.disabled = !!item.disabled
       entry.toggleAttribute('data-destructive', !!item.destructive)
       if (item.selected !== undefined) entry.setAttribute('aria-pressed', String(item.selected))
