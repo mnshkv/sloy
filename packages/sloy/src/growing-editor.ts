@@ -56,6 +56,51 @@ export function bindGrowingEditor<M>(
   let files: PastedFile[] = []
   let lifetime: MutationObserver | undefined
   const blocked = () => input.disabled || input.readOnly || !el.isConnected || !!el.closest('[inert]')
+  // Track the previous visible end while focused. By the time a resize
+  // observer runs, scrollHeight already describes the rewrapped draft.
+  let sizing: ResizeObserver | undefined
+  let width = 0
+  let height = 0
+  let atEnd = false
+  const sameBox = () => width === input.clientWidth && height === input.clientHeight
+  const measureEnd = () => {
+    width = input.clientWidth
+    height = input.clientHeight
+    atEnd = input.scrollHeight - height - input.scrollTop <= 2
+  }
+  const revealEnd = () => {
+    if (
+      !composing &&
+      !confirming &&
+      !blocked() &&
+      input.matches(':focus') &&
+      input.selectionStart === input.value.length
+    )
+      input.scrollTop = input.scrollHeight
+    measureEnd()
+  }
+  const stopSizing = () => {
+    sizing?.disconnect()
+    sizing = undefined
+    cancelAnimationFrame(caretFrame)
+    caretFrame = 0
+  }
+  input.addEventListener('focus', () => {
+    measureEnd()
+    sizing ??= new ResizeObserver(() => {
+      if (!input.isConnected || !input.matches(':focus')) return stopSizing()
+      if (!input.clientWidth || !input.clientHeight) return
+      if (sameBox()) return
+      if (atEnd) revealEnd()
+      else measureEnd()
+    })
+    sizing.observe(input)
+  })
+  input.addEventListener('scroll', () => {
+    // WebKit can scroll the old line into view before reporting its new
+    // dimensions. Only a scroll in the known box changes the user's intent.
+    if (sizing && sameBox()) measureEnd()
+  })
   const syncSize = () => {
     const value = input.value
     if (mirror.textContent !== value) mirror.textContent = value
@@ -73,14 +118,11 @@ export function bindGrowingEditor<M>(
     const value = input.value
     if (value === accepted) return
     accepted = value
-    // WebKit may finish revealing the caret using the previous height. Only
-    // correct a trailing caret after an edit. Never pan the page or move a
-    // selection, and leave manual scrolling of a tall draft alone.
+    // WebKit may finish revealing the caret using the previous height.
     if (input.selectionStart === value.length && !caretFrame) {
       caretFrame = requestAnimationFrame(() => {
         caretFrame = 0
-        if (!composing && input.matches(':focus') && input.selectionStart === input.value.length)
-          input.scrollTop = input.scrollHeight
+        revealEnd()
       })
     }
     const { on, onReplace } = view
@@ -145,6 +187,7 @@ export function bindGrowingEditor<M>(
     if (event.key === 'Enter') pairEnter()
   })
   input.addEventListener('blur', () => {
+    stopSizing()
     pairEnter()
   })
   input.addEventListener('beforeinput', event => {

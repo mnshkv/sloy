@@ -428,3 +428,109 @@ test('the bottom panel consumes a safe inset once and clears the last row with a
   expect(geometry.distance).toBeCloseTo(6, 0)
   expect(geometry.sameWidth).toBeLessThan(1)
 })
+
+test('a visible trailing caret follows a shorter editor and rewrapping without stealing a manual scroll', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 951, height: 587 })
+  const editor = await page.evaluateHandle(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    root.style.width = '620px'
+    const events: UiEvent<string>[] = []
+    const host = createView<string>(root, event => events.push(event))
+    const draw = (value: string, maxHeight: number) =>
+      host.update({ kind: 'growingEditor', label: 'Draft', on: 'edit', minHeight: 36, maxHeight, value })
+    draw('', 168)
+    const input = root.querySelector('textarea')!
+    const settled = async () => {
+      for (let i = 0; i < 3; ++i) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      return {
+        caret: [input.selectionStart, input.selectionEnd],
+        value: input.value,
+        focused: document.activeElement === input,
+        events: events.length,
+        height: input.clientHeight,
+        top: input.scrollTop,
+        gap: input.scrollHeight - input.clientHeight - input.scrollTop,
+      }
+    }
+    return {
+      input,
+      settled,
+      resize: (width: number, maxHeight: number) => {
+        root.style.width = width + 'px'
+        draw(input.value, maxHeight)
+        return settled()
+      },
+    }
+  }, './index.js')
+  const text = ('Сделай мне короткий обзор про яблоки и груши '.repeat(2) + '\n').repeat(6) + 'Конец.'
+  await page.getByRole('textbox').tap()
+  await page.keyboard.insertText(text)
+  const end = { caret: [text.length, text.length], value: text, focused: true, events: 1 }
+  const initial = await editor.evaluate(m => m.settled())
+  expect(initial).toMatchObject(end)
+  expect(initial.top).toBeGreaterThan(0)
+  expect(Math.abs(initial.gap)).toBeLessThanOrEqual(2)
+  const shorter = await editor.evaluate(m => m.resize(620, 58))
+  expect(shorter).toMatchObject(end)
+  expect(shorter.height).toBeLessThan(initial.height)
+  expect(Math.abs(shorter.gap)).toBeLessThanOrEqual(2)
+  const folded = await editor.evaluate(m => m.resize(320, 58))
+  expect(folded).toMatchObject(end)
+  expect(folded.top).toBeGreaterThan(shorter.top)
+  expect(Math.abs(folded.gap)).toBeLessThanOrEqual(2)
+
+  await editor.evaluate(m => {
+    m.input.scrollTop = 22
+    return m.settled()
+  })
+  const manual = await editor.evaluate(m => m.resize(460, 110))
+  expect(manual).toMatchObject(end)
+  expect(manual.gap).toBeGreaterThan(80)
+  await editor.evaluate(m => {
+    m.input.setSelectionRange(2, 11)
+    m.input.scrollTop = 0
+    return m.settled()
+  })
+  const selection = await editor.evaluate(m => m.resize(320, 58))
+  expect(selection).toMatchObject({ ...end, caret: [2, 11] })
+  expect(selection.top).toBeLessThanOrEqual(2)
+
+  await editor.evaluate(m => {
+    m.input.setSelectionRange(m.input.value.length, m.input.value.length)
+    m.input.scrollTop = m.input.scrollHeight
+    return m.settled()
+  })
+  const resumed = await editor.evaluate(m => m.resize(280, 44))
+  expect(resumed).toMatchObject(end)
+  expect(Math.abs(resumed.gap)).toBeLessThanOrEqual(2)
+
+  // A composition owns its caret. Engines differ in the automatic scroll
+  // they apply here, but the host must not force a scroll on top of it.
+  const composing = await editor.evaluate(async m => {
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    let writes = 0
+    Object.defineProperty(m.input, 'scrollTop', {
+      configurable: true,
+      get: () => descriptor.get!.call(m.input),
+      set: value => {
+        writes++
+        descriptor.set!.call(m.input, value)
+      },
+    })
+    m.input.dispatchEvent(new CompositionEvent('compositionstart'))
+    const state = await m.resize(340, 60)
+    m.input.dispatchEvent(new CompositionEvent('compositionend'))
+    Reflect.deleteProperty(m.input, 'scrollTop')
+    return { writes, state }
+  })
+  expect(composing).toMatchObject({ writes: 0, state: end })
+  const blurred = await editor.evaluate(async m => {
+    m.input.blur()
+    m.input.scrollTop = 0
+    return m.resize(310, 56)
+  })
+  expect(blurred).toMatchObject({ focused: false, events: 1, top: 0 })
+})
