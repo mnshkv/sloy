@@ -12,6 +12,7 @@ import { bindRichText, richElement, type RichText } from './rich-text.js'
 import { clearOnEscape, formFieldElement, patchFormField, syncClear, type FormField } from './form-field.js'
 import {
   bindSection,
+  type SectionHeaderStyle,
   listRowElement,
   patchListRow,
   type ListRow,
@@ -88,6 +89,9 @@ type Primitive<M, P extends Profile = 'full'> =
       kind: 'section'
       title: string
       headerAction?: P extends 'full' ? readonly [string, M] : never
+      headerStyle?: P extends 'full' ? SectionHeaderStyle : never
+      supertitle?: P extends 'full' ? string : never
+      subtitle?: P extends 'full' ? string : never
       footer?: P extends 'full' ? string : never
       rowHeight?: number
       measureRows?: boolean
@@ -812,7 +816,10 @@ function patch<M>(
       const section = view.kind === 'section'
       let parent = el
       if (section) {
-        if ((view.headerAction || view.footer) && !node.section)
+        if (
+          (view.headerAction || view.headerStyle || view.supertitle || view.subtitle || view.footer) &&
+          !node.section
+        )
           node.section = host.extensions?.bindSection?.(el, sink)
         if (node.section) parent = node.section(view, disabled)
         else {

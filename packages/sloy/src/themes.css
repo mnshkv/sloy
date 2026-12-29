@@ -111,8 +111,20 @@
     font-size: 1.25rem;
     font-weight: 590;
     line-height: 1.5625rem;
-    letter-spacing: -0.45px;
+    letter-spacing: normal;
     padding-block: 10px;
+  }
+  .sl-section-supertitle {
+    padding-top: 10px;
+  }
+  .sl-section-supertitle:not([hidden]) + h2 {
+    padding-top: 0;
+  }
+  .sl-section-titles h2:has(+ .sl-section-subtitle:not([hidden])) {
+    padding-bottom: 2px;
+  }
+  .sl-section-subtitle {
+    padding-bottom: 10px;
   }
   .sl-section-header button {
     font-size: 0.9375rem;

@@ -1055,3 +1055,73 @@ test('a control can itself be the theme root and switch presets without losing e
   }
   await expect(page.locator('main [data-sl-theme]')).toHaveCount(0)
 })
+
+test('HIG section styles keep one heading and keep grouped destructive actions on the row background', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.cssText = 'padding:0;width:300px'
+    const theme = ui.createThemeScope(document.documentElement)
+    theme.update({ name: 'hig', kitColors: true })
+    const view = ui.createView<string>(main, () => {})
+    const draw = (headerStyle?: import('@sloy/ui').SectionHeaderStyle, extra = false) =>
+      view.update({
+        kind: 'section',
+        title: 'Header',
+        headerStyle,
+        footer: 'Footer text',
+        supertitle: extra ? 'Photos' : undefined,
+        subtitle: extra ? 'Albums' : undefined,
+        children: [
+          { kind: 'button', text: 'Action', on: 'open' },
+          {
+            kind: 'styled',
+            style: { buttonRole: 'destructive' },
+            body: { kind: 'button', text: 'Remove', on: 'delete' },
+          },
+          {
+            kind: 'styled',
+            style: { buttonRole: 'destructive', disabled: true },
+            body: { kind: 'button', text: 'Disabled', on: 'none' },
+          },
+        ],
+      })
+    draw()
+    return { draw }
+  }, './index.js')
+  const h = page.getByRole('heading', { name: 'Header', exact: true })
+  const original = await h.elementHandle()
+  const action = page.getByRole('button', { name: 'Action' })
+  await expect(h).toHaveCSS('height', '39px')
+  await action.focus()
+  for (const [style, height] of [
+    ['nested', 42],
+    ['prominent', 45],
+    ['extraProminent', 48],
+  ] as const) {
+    await model.evaluate((s, v) => s.draw(v), style)
+    await expect(h).toHaveCSS('height', String(height) + 'px')
+    await expect(action).toBeFocused()
+  }
+  await model.evaluate(s => s.draw('extraProminent', true))
+  await expect(h).toHaveAccessibleName('Header')
+  await expect(page.locator('.sl-section-header')).toHaveCSS('height', '90px')
+  await expect(page.locator('.sl-section-footer')).toHaveCSS('height', '32px')
+  await expect(page.getByRole('button')).toHaveCount(3)
+  for (const [label, color] of [
+    ['Action', 'rgb(0, 136, 255)'],
+    ['Remove', 'rgb(255, 56, 60)'],
+    ['Disabled', 'rgb(174, 174, 178)'],
+  ]) {
+    const button = page.getByRole('button', { name: label })
+    await expect(button).toHaveCSS('color', color)
+    await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(button).toHaveCSS('height', '52px')
+  }
+  await model.evaluate(s => s.draw())
+  await expect(page.locator('.sl-section-header')).toHaveCount(0)
+  expect(await original!.evaluate(n => n.isConnected)).toBe(true)
+  await expect(action).toBeFocused()
+})

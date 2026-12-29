@@ -18,7 +18,14 @@ export type { TextRun, RichText } from './rich-text.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'
 export type { FieldPurpose, FormField, SubmitLabel, TextCapitalization } from './form-field.js'
-export type { CheckState, ContentButton, ControlLabel, ListRow, RowLabel } from './list-row.js'
+export type {
+  CheckState,
+  ContentButton,
+  ControlLabel,
+  ListRow,
+  RowLabel,
+  SectionHeaderStyle,
+} from './list-row.js'
 export {
   createView,
   render,

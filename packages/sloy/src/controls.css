@@ -835,6 +835,26 @@ input.sl-color-well {
   font-weight: 550;
   margin: 0;
 }
+.sl-section-titles {
+  flex: 1 1 min(10rem, 100%);
+  min-width: 0;
+}
+.sl-section-titles p {
+  margin: 0;
+  color: var(--sl-muted);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.sl-section-header[data-header-style='nested'] h2 {
+  font-size: var(--sl-body-size, 1rem);
+  line-height: 1.375rem;
+  color: var(--sl-muted);
+}
+.sl-section-header[data-header-style='extraProminent'] h2 {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+}
 .sl-section-header button {
   min-height: max(44px, var(--sl-control-height, 44px));
   min-width: min(44px, 100%);

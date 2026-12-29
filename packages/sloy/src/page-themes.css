@@ -399,6 +399,14 @@
     color: light-dark(#aeaeb2, #636366);
     opacity: 1;
   }
+  :where(:scope, :scope *).sl-button[data-sl-button-role='destructive']:not([data-sl-button-style]):is(
+      .sl-form-list > *,
+      .sl-form-body > *,
+      .sl-window-row > *
+    ) {
+    --sl-button-fill: transparent;
+    --sl-button-ink: var(--sl-critical);
+  }
   .sl-search-field {
     border-radius: 99px;
     padding-inline-start: 11px;

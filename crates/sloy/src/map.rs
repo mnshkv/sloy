@@ -146,6 +146,9 @@ impl<M> View<M> {
             #[cfg(feature = "extended-ui")]
             FormSection(group) => FormSection(Box::new(crate::FormSection {
                 title: group.title,
+                header_style: group.header_style,
+                supertitle: group.supertitle,
+                subtitle: group.subtitle,
                 header_action: group.header_action.map(|(label, on)| (label, f(on))),
                 footer: group.footer,
                 row_height: group.row_height,

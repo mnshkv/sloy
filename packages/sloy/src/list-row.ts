@@ -2,6 +2,8 @@ import { h, keyId } from './dom.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { UiEvent, View } from './view.js'
 
+export type SectionHeaderStyle = 'nested' | 'prominent' | 'extraProminent'
+
 /** Only extended groups need this binding. The body is never reparented:
  * its virtual window, input selection and native scroll owner must survive. */
 export function bindSection<M>(el: HTMLElement, sink: (event: UiEvent<M>) => void) {
@@ -14,10 +16,20 @@ export function bindSection<M>(el: HTMLElement, sink: (event: UiEvent<M>) => voi
       if (action && !button.disabled && button.isConnected) sink({ action: action[1] })
     },
   })
-  const header = h('header', 'sl-section-header', button)
+  const supertitle = h('p', 'sl-section-supertitle')
+  const subtitle = h('p', 'sl-section-subtitle')
+  const titles = h('div', 'sl-section-titles', supertitle, subtitle)
+  const header = h('header', 'sl-section-header', titles)
   const footer = h('p', 'sl-section-footer')
   return (
-    view: { title: string; headerAction?: readonly [string, M]; footer?: string },
+    view: {
+      title: string
+      supertitle?: string
+      subtitle?: string
+      headerStyle?: SectionHeaderStyle
+      headerAction?: readonly [string, M]
+      footer?: string
+    },
     disabled: boolean,
   ) => {
     if (heading.textContent !== view.title) heading.textContent = view.title
@@ -25,8 +37,15 @@ export function bindSection<M>(el: HTMLElement, sink: (event: UiEvent<M>) => voi
     if (action) {
       if (button.textContent !== action[0]) button.textContent = action[0]
       if (button.disabled !== disabled) button.disabled = disabled
+      if (!button.parentNode) header.append(button)
+    } else if (button.parentNode) button.remove()
+    if (action || view.headerStyle || view.supertitle || view.subtitle) {
+      const style = view.headerStyle ?? 'prominent'
+      if (header.dataset.headerStyle !== style) header.dataset.headerStyle = style
+      optional(supertitle, view.supertitle)
+      optional(subtitle, view.subtitle)
       if (!header.parentNode) {
-        header.prepend(heading)
+        titles.insertBefore(heading, subtitle)
         el.prepend(header)
       }
     } else if (header.parentNode) {

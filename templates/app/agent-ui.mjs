@@ -94,6 +94,12 @@ const entries = {
   windowed_list: ['View::windowed_list("Строки", 52, [View::text("Первая").key(1)])', 'виртуальный список'],
   section: ['View::section("Раздел", [View::text("Описание")])', 'секция|раздел|Form'],
   'FormSection::new': group('', 'FormSection|группа строк'),
+  'FormSection::header_style': group(
+    '.header_style(SectionHeaderStyle::ExtraProminent)',
+    'headerProminence|стиль заголовка раздела',
+  ),
+  'FormSection::supertitle': group('.supertitle("Фото")', 'надзаголовок раздела'),
+  'FormSection::subtitle': group('.subtitle("Недавно обновлены")', 'подзаголовок раздела'),
   'FormSection::header_action': group('.header_action("Изменить", "edit".into())', 'кнопка заголовка'),
   'FormSection::footer': group('.footer("На этом устройстве")', 'подпись группы|пояснение раздела'),
   'FormSection::row_height': group('.row_height(RowHeight::estimated(52))', 'высота строк группы'),
@@ -581,10 +587,7 @@ const entries = {
   when_some: [title + '.when_some(Some(2), View::line_limit)', 'ifLet|условие'],
   style: [title + '.style("subtitle")', 'css|стиль'],
   theme: [box + '.theme(Theme::material3())', 'тема'],
-  'Theme::kit_colors': [
-    box + '.theme(Theme::hig().kit_colors())',
-    'kitColors|iOS Kit colors|цвета макета',
-  ],
+  'Theme::kit_colors': [box + '.theme(Theme::hig().kit_colors())', 'kitColors|iOS Kit colors|цвета макета'],
   button_style: [button + '.button_style(ButtonStyle::Tinted)', 'стиль кнопки'],
   button_role: [
     'View::button("Удалить", "delete".into()).button_role(ButtonRole::Destructive).button_style(ButtonStyle::Bordered)',
@@ -625,6 +628,9 @@ const entries = {
 const interactions = {
   'Glass::prominent': 'app.tap("Готово")?;',
   'FormSection::new': 'app.tap("Избранное")?;',
+  'FormSection::header_style': 'app.tap("Избранное")?;',
+  'FormSection::supertitle': 'app.tap("Избранное")?;',
+  'FormSection::subtitle': 'app.tap("Избранное")?;',
   'FormSection::header_action': 'app.tap("Изменить")?;',
   'FormSection::footer': 'app.tap("Избранное")?;',
   'Alert::new': 'app.tap("OK")?;',

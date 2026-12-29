@@ -3,6 +3,16 @@
 use crate::{Symbol, View};
 use serde::Serialize;
 
+wire_enum! {
+    /// Hierarchy of a form section heading, independent of the body rows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SectionHeaderStyle {
+        Nested,
+        Prominent,
+        ExtraProminent,
+    }
+}
+
 /// A group of rows with a separate header action and supporting text.
 /// Neither the header nor the footer becomes a row in the scrolling window.
 /// For a title alone use `View::section`.
@@ -18,6 +28,12 @@ use serde::Serialize;
 pub struct FormSection<M> {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_style: Option<SectionHeaderStyle>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub supertitle: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subtitle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub header_action: Option<(String, M)>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub footer: String,
@@ -30,11 +46,28 @@ impl<M> FormSection<M> {
     pub fn new(title: impl Into<String>, rows: impl IntoIterator<Item = View<M>>) -> Self {
         Self {
             title: title.into(),
+            header_style: None,
+            supertitle: String::new(),
+            subtitle: String::new(),
             header_action: None,
             footer: String::new(),
             row_height: None,
             children: rows.into_iter().collect(),
         }
+    }
+    pub fn header_style(mut self, style: SectionHeaderStyle) -> Self {
+        self.header_style = Some(style);
+        self
+    }
+    /// Supporting text above the heading, outside its accessible name.
+    pub fn supertitle(mut self, text: impl Into<String>) -> Self {
+        self.supertitle = text.into();
+        self
+    }
+    /// Supporting text below the heading, before the first row.
+    pub fn subtitle(mut self, text: impl Into<String>) -> Self {
+        self.subtitle = text.into();
+        self
     }
     /// Place a distinct button beside the heading, outside its accessible name.
     pub fn header_action(mut self, label: impl Into<String>, on: M) -> Self {
@@ -234,12 +267,18 @@ mod tests {
             to_value(View::<()>::section("A", [])).unwrap()
         );
         let group: View<i32> = FormSection::new("Albums", [View::button("Open", 2).key("id")])
+            .header_style(SectionHeaderStyle::ExtraProminent)
+            .supertitle("Photos")
+            .subtitle("Recently updated")
             .header_action("Edit", 1)
             .footer("On this device")
             .row_height(crate::RowHeight::estimated(52))
             .into();
         let wire = to_value(group.map(|id| id + 10)).unwrap();
         assert_eq!(wire["kind"], "section");
+        assert_eq!(wire["headerStyle"], "extraProminent");
+        assert_eq!(wire["supertitle"], "Photos");
+        assert_eq!(wire["subtitle"], "Recently updated");
         assert_eq!(wire["headerAction"], json!(["Edit", 11]));
         assert_eq!(wire["footer"], "On this device");
         assert_eq!(wire["rowHeight"], 52);
