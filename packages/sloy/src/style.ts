@@ -48,6 +48,7 @@ export type ViewStyle = {
   buttonStyle?: ButtonStyle
   buttonRole?: ButtonRole
   controlSize?: ControlSize
+  labelsHidden?: boolean
   listStyle?: ListStyle
   theme?: Theme
   layout?: Layout
@@ -140,6 +141,7 @@ export type StyleState = {
   buttonStyle?: ButtonStyle
   buttonRole?: ButtonRole
   controlSize?: ControlSize
+  labelsHidden?: string
   listStyle?: ListStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
@@ -188,6 +190,12 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
   state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
   state.buttonRole = modifier(el, 'data-sl-button-role', state.buttonRole, style?.buttonRole)
   state.controlSize = modifier(el, 'data-sl-control-size', state.controlSize, style?.controlSize)
+  state.labelsHidden = modifier(
+    el,
+    'data-sl-labels-hidden',
+    state.labelsHidden,
+    style?.labelsHidden == null ? undefined : String(style.labelsHidden),
+  )
   if (style?.theme) (state.scope ??= createThemeScope(el)).update(style.theme)
   else if (state.scope) {
     state.scope.dispose()

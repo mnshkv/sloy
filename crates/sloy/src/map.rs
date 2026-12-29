@@ -517,6 +517,8 @@ impl<M> View<M> {
                 min,
                 max,
                 step,
+                symbols,
+                ticks,
                 on,
             } => Slider {
                 label,
@@ -524,6 +526,8 @@ impl<M> View<M> {
                 min,
                 max,
                 step,
+                symbols,
+                ticks,
                 on: f(on),
             },
             #[cfg(feature = "extended-ui")]

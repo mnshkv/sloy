@@ -9,15 +9,17 @@ type StatusAction<M> = readonly [label: string, on: M]
 export type ValueControl<M> =
   | { kind: 'labeled'; label: string; value: string }
   | { kind: 'progress'; label: string; value: number; total: number }
-  | {
-      kind: 'stepper' | 'slider'
+  | ({
       label: string
       value: number
       min: number
       max: number
       step?: number
       on: M
-    }
+    } & (
+      | { kind: 'stepper' }
+      | { kind: 'slider'; symbols?: readonly [SymbolContent, SymbolContent]; ticks?: boolean }
+    ))
 export type Control<M> =
   | { kind: 'icon'; symbol: SymbolContent }
   | { kind: 'iconButton'; label: string; symbol: SymbolContent; pressed?: boolean; on: M }
@@ -64,7 +66,45 @@ export function syncSlider(input: HTMLInputElement) {
   const min = Number(input.min),
     span = Number(input.max) - min
   variable(input, '--sl-slider-value', String(span > 0 ? (input.valueAsNumber - min) / span : 0))
-  text(input.previousElementSibling!, input.value)
+  text(input.parentElement!.children[1], input.value)
+}
+
+function sliderDecoration(
+  input: HTMLInputElement,
+  steps: number,
+  symbols?: readonly [SymbolContent, SymbolContent],
+  icons?: IconAssets,
+) {
+  // Keep the input in place during a drag. The two optional endpoints
+  // come before it in the DOM and the logical max follows it on screen.
+  const parts = input.parentElement!.children
+  if (symbols) {
+    if (parts.length === 3)
+      for (let i = 0; i < 2; i++)
+        input.before(h('span', { class: 'sl-slider-symbol', 'aria-hidden': true }))
+    setSymbol(parts[2], symbols[0], icons)
+    setSymbol(parts[3], symbols[1], icons)
+  } else if (parts.length > 3) {
+    parts[3].remove()
+    parts[2].remove()
+  }
+  // The five-stop kit track insets the 4px dots by 16px. Distribute
+  // their centres over the reachable range, without a node per stop.
+  if (steps > 0 && steps <= 20 && Number.isInteger(steps)) {
+    if (input.dataset.slSteps === String(steps)) return
+    input.dataset.slSteps = String(steps)
+    input.style.setProperty(
+      '--sl-slider-ticks',
+      Array.from(
+        { length: steps + 1 },
+        (_, i) =>
+          `radial-gradient(circle at calc(18px + (100% - 36px) * ${i / steps}) calc(50% + 9px), var(--sl-tick-ink) 1.5px, transparent 2.25px)`,
+      ).join(','),
+    )
+  } else if (input.hasAttribute('data-sl-steps')) {
+    delete input.dataset.slSteps
+    input.style.removeProperty('--sl-slider-ticks')
+  }
 }
 
 export function valueElement(kind: ValueControl<never>['kind']): HTMLElement {
@@ -102,7 +142,12 @@ export function valueElement(kind: ValueControl<never>['kind']): HTMLElement {
   }
 }
 
-export function patchValue<M>(el: HTMLElement, view: ValueControl<M>, disabled = false) {
+export function patchValue<M>(
+  el: HTMLElement,
+  view: ValueControl<M>,
+  disabled = false,
+  icons?: IconAssets,
+) {
   const first = el.firstElementChild!,
     last = el.lastElementChild!
   switch (view.kind) {
@@ -145,6 +190,7 @@ export function patchValue<M>(el: HTMLElement, view: ValueControl<M>, disabled =
         attr(input, 'step', String(step))
         if (input.disabled !== (disabled || min === max)) input.disabled = disabled || min === max
         if (input.value !== String(n)) input.value = String(n)
+        sliderDecoration(input, view.ticks ? (max - min) / step : 0, view.symbols, icons)
         syncSlider(input)
       } else {
         attr(el, 'aria-label', view.label)

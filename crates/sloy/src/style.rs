@@ -171,6 +171,8 @@ pub struct ViewStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_size: Option<ControlSize>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels_hidden: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub list_style: Option<ListStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
@@ -286,6 +288,13 @@ impl<M> View<M> {
         self.styled(|style| style.control_size = Some(size))
     }
 
+    /// Show controls without captions, retaining their accessible names.
+    /// Applies to a control or a group. A child can restore its label with
+    /// `labels_hidden(false)`. Error messages and hints stay visible.
+    pub fn labels_hidden(self, hidden: bool) -> Self {
+        self.styled(|style| style.labels_hidden = Some(hidden))
+    }
+
     /// Plain lists let rows draw their own surfaces, separators and insets.
     /// Grouped restores the active theme's normal list appearance.
     pub fn list_style(self, value: ListStyle) -> Self {
@@ -321,6 +330,32 @@ mod tests {
     #[cfg(feature = "extended-ui")]
     use crate::{Page, Sheet};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn compact_controls_keep_their_labels_and_reachable_values() {
+        let control = View::slider("Level", 25, 0..=100, 1)
+            .labels_hidden(true)
+            .step(25)
+            .slider_symbols("−", crate::Icon::Plus)
+            .slider_ticks(true)
+            .map(|n| n + 2);
+        let wire = to_value(control).unwrap();
+        assert_eq!(wire["style"], json!({"labelsHidden":true}));
+        assert_eq!(
+            wire["body"],
+            json!({
+                "kind":"slider", "label":"Level", "min":0, "max":100, "step":25, "value":25,
+                "symbols":["−", {"icon":"plus"}], "ticks":true, "on":3
+            })
+        );
+        let plain = View::slider("Zoom", 1, 0..=2, 1).slider_ticks(false);
+        assert_eq!(
+            to_value(plain).unwrap(),
+            json!({
+                "kind":"slider", "label":"Zoom", "min":0, "max":2, "value":1, "on":1
+            })
+        );
+    }
 
     #[test]
     fn button_intent_and_kit_palette_are_independent_of_presentation() {

@@ -647,3 +647,154 @@ test('a trailing row accessory stays between the detail and the disclosure in ei
   await control.press('Space')
   expect(await model.evaluate(s => s.events())).toEqual([{ action: 'open' }, { toggle: ['alert', true] }])
 })
+
+test('slider endpoints, stops and values use the same native range across RTL, steps and symbol changes', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.cssText = 'width:400px;padding:0'
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(main, e => events.push(e))
+    const draw = (step = 25, rtl = false, symbols = true, disabled = false) => {
+      main.dir = rtl ? 'rtl' : 'ltr'
+      view.update({
+        kind: 'section',
+        title: '',
+        children: [
+          {
+            kind: 'styled',
+            style: { labelsHidden: true, disabled },
+            body: {
+              kind: 'slider',
+              label: 'Volume',
+              min: 0,
+              max: 100,
+              value: 50,
+              step,
+              on: 'volume',
+              symbols: symbols ? ['−', { icon: 'plus' }] : undefined,
+              ticks: true,
+            },
+          },
+        ],
+      })
+    }
+    draw()
+    return { draw, events: () => events }
+  }, './index.js')
+  const range = page.getByRole('slider', { name: 'Volume' })
+  const row = page.locator('.sl-slider')
+  const shape = () =>
+    row.evaluate(el => {
+      const { left, height, width } = el.getBoundingClientRect()
+      return [
+        left,
+        width,
+        height,
+        ...Array.from(el.querySelectorAll('.sl-slider-symbol,input'), n => {
+          const b = n.getBoundingClientRect()
+          return [b.left - left, b.width]
+        }),
+      ]
+    })
+  expect(await shape()).toEqual([16, 368, 52, [0, 32], [336, 32], [44, 280]])
+  const ticks = () =>
+    range.evaluate(el => getComputedStyle(el).backgroundImage.match(/radial-gradient/g)?.length ?? 0)
+  expect(await ticks()).toBe(5)
+  await range.press('ArrowRight')
+  await expect(range).toHaveValue('75')
+  await expect(row.locator(':scope > span').nth(1)).toHaveText('75')
+  expect(await state.evaluate(s => s.events())).toEqual([{ input: ['volume', '75'] }])
+  const handle = await range.elementHandle()
+  await state.evaluate(s => s.draw(30, true))
+  await expect(range).toHaveAttribute('max', '90')
+  await expect(range).toHaveValue('60')
+  expect(await ticks()).toBe(4)
+  expect(await shape()).toEqual([16, 368, 52, [336, 32], [0, 32], [44, 280]])
+  await state.evaluate(s => s.draw(1, false, false))
+  expect(await ticks()).toBe(0)
+  expect(await shape()).toEqual([16, 368, 52, [0, 368]])
+  expect(await handle!.evaluate(el => document.activeElement === el)).toBe(true)
+  await state.evaluate(s => s.draw(25, false, true, true))
+  await expect(range).toBeDisabled()
+  await expect(range).toHaveCSS('opacity', '0.5')
+  await expect(row.locator('.sl-slider-symbol').first()).toHaveCSS('opacity', '0.5')
+  await page.evaluate(() => (document.documentElement.dataset.slTheme = 'material3'))
+  expect(await ticks()).toBe(0)
+  await expect(range).toHaveAttribute('aria-label', 'Volume')
+})
+
+test('compact control groups preserve names, nested label preferences, hints and editable field focus', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.padding = '0'
+    const view = ui.createView<string>(main, () => {})
+    const draw = (hidden?: boolean) =>
+      view.update({
+        kind: 'styled',
+        style: { labelsHidden: hidden },
+        body: {
+          kind: 'section',
+          title: '',
+          children: [
+            { kind: 'switch', label: 'Wi-Fi', checked: true, on: 'wifi' },
+            {
+              kind: 'styled',
+              style: { labelsHidden: false },
+              body: { kind: 'switch', label: 'Cellular', checked: false, on: 'data' },
+            },
+            { kind: 'toggle', label: 'Check', checked: false, on: 'check' },
+            { kind: 'stepper', label: 'Quantity', value: 3, min: 1, max: 4, on: 'step' },
+            { kind: 'progress', label: 'Sync', value: 6, total: 10 },
+            { kind: 'activityIndicator', label: 'Loading' },
+            { kind: 'datePicker', label: 'Day', mode: 'date', value: '2026-04-01', on: 'day' },
+            {
+              kind: 'formField',
+              label: 'Name',
+              value: 'Anna',
+              hint: 'Public name',
+              on: 'name',
+              clearButton: 'Clear',
+            },
+            { kind: 'picker', label: 'Mode', value: 'auto', options: [['auto', 'Automatic']], on: 'mode' },
+            { kind: 'colorPicker', label: 'Tint', value: 0x0088ff, on: 'tint' },
+          ],
+        },
+      })
+    draw(true)
+    return { draw }
+  }, './index.js')
+  await expect(page.getByRole('switch', { name: 'Wi-Fi' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Check' })).toBeEnabled()
+  await expect(page.getByRole('combobox', { name: 'Mode' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Quantity' })).toHaveCSS('width', '92px')
+  await expect(page.getByRole('progressbar', { name: 'Loading' })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: 'Sync' })).toHaveCSS('height', '44px')
+  await expect(page.getByLabel('Day')).toHaveValue('2026-04-01')
+  await expect(page.locator('input[type=color]')).toHaveAccessibleName('Tint')
+  const label = page.getByText('Wi-Fi', { exact: true })
+  await expect(label).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(page.getByText('Cellular', { exact: true })).toHaveCSS('clip-path', 'none')
+  const field = page.getByRole('textbox', { name: 'Name', exact: true })
+  await field.focus()
+  await expect(field).toHaveAccessibleDescription('Public name')
+  await expect(page.getByText('Public name')).toBeVisible()
+  await expect(field).toHaveCSS('height', '52px')
+  const clear = page.getByRole('button', { name: 'Clear' })
+  const center = async () =>
+    [await field.boundingBox(), await clear.boundingBox()].map(box => box!.y + box!.height / 2)
+  const a = await center()
+  expect(a[0]).toBe(a[1])
+  await state.evaluate(s => s.draw())
+  await expect(label).toHaveCSS('clip-path', 'none')
+  await expect(field).toBeFocused()
+  await state.evaluate(s => s.draw(true))
+  await clear.tap()
+  await expect(field).toHaveValue('')
+  await expect(field).toBeFocused()
+})

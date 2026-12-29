@@ -286,6 +286,19 @@
     height: 4px;
     background: var(--sl-fill-primary);
   }
+  @scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+    :scope,
+    :scope * {
+      &.sl-slider {
+        min-height: max(52px, var(--sl-control-height));
+        padding-block: 0;
+      }
+      &.sl-stepper:is(.sl-form-list > *, .sl-form-body > *) {
+        padding-block: 0;
+        min-height: max(52px, var(--sl-control-height));
+      }
+    }
+  }
   /* Keep the larger label hit area even when using the Mac control size. */
   @media (pointer: fine) and (hover: hover) and (min-width: 760px) {
     .sl-switch input {
@@ -503,6 +516,13 @@
       --sl-thumb-shadow: 0 6px 13px #0000001f, 0 0.5px 4px #0000001f;
       --sl-track-height: 6px;
       --sl-track-rest: var(--sl-fill-primary);
+      --sl-tick-ink: light-dark(rgb(60 60 67 / 18%), rgb(235 235 245 / 18%));
+      &[data-sl-steps] {
+        background-image: var(--sl-slider-ticks);
+      }
+    }
+    .sl-slider:has(> input:disabled) > :is(.sl-slider-symbol, input) {
+      opacity: 0.5;
     }
     .sl-slider input:active:enabled {
       --sl-thumb-scale: 1.5 calc(38 / 24);

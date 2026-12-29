@@ -742,6 +742,7 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 min,
                 max,
                 step,
+                ..
             }
             | Stepper {
                 label,

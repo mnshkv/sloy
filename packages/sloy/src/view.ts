@@ -729,7 +729,7 @@ function patch<M>(
     case 'progress':
     case 'stepper':
     case 'slider':
-      patchValue(el, view, disabled)
+      patchValue(el, view, disabled, host.options?.icons)
       break
     case 'spacer':
       break

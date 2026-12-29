@@ -1074,3 +1074,34 @@
     outline-offset: -2px;
   }
 }
+
+@scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+  :scope,
+  :scope * {
+    &.sl-form-field > label,
+    &:is(.sl-color-picker, .sl-date-picker) > span:first-child,
+    &.sl-activity > span:last-child {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      white-space: nowrap;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    &.sl-form-field:has(> .sl-field-clear) > input,
+    &.sl-form-field > .sl-field-clear {
+      grid-row: 1;
+    }
+    &.sl-color-picker {
+      grid-template-columns: 44px minmax(0, 6.6rem);
+    }
+    &.sl-date-picker {
+      width: fit-content;
+      max-width: 100%;
+    }
+    &.sl-date-picker input {
+      margin-inline-start: 0;
+    }
+  }
+}

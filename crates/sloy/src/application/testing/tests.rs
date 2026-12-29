@@ -100,6 +100,9 @@ impl Application for Demo {
                 View::column([
                     View::slider("Volume", n, -5..=10, "volume".into())
                         .step(6)
+                        .slider_ticks(true)
+                        .slider_symbols("−", "+")
+                        .labels_hidden(true)
                         .test_id("level"),
                     View::stepper("Quantity", n, -5..=10, "quantity".into())
                         .key("count")

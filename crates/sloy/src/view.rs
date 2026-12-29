@@ -488,6 +488,10 @@ pub enum View<M> {
         max: i32,
         #[serde(skip_serializing_if = "unit_step")]
         step: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        symbols: Option<Box<[crate::Symbol; 2]>>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        ticks: bool,
         on: M,
     },
     #[cfg(feature = "extended-ui")]
@@ -1011,8 +1015,30 @@ impl<M> View<M> {
             min,
             max,
             step: 1,
+            symbols: None,
+            ticks: false,
             on,
         }
+    }
+    /// Show decorative symbols next to the logical minimum and maximum.
+    /// The native range remains the only focusable element.
+    pub fn slider_symbols(
+        mut self,
+        minimum: impl Into<crate::Symbol>,
+        maximum: impl Into<crate::Symbol>,
+    ) -> Self {
+        if let Some(Self::Slider { symbols, .. }) = self.control_mut() {
+            *symbols = Some(Box::new([minimum.into(), maximum.into()]));
+        }
+        self
+    }
+    /// Show stops for the values reachable by `step`. HIG draws them for
+    /// 2 to 21 positions. Dense ranges keep continuous tracks.
+    pub fn slider_ticks(mut self, show: bool) -> Self {
+        if let Some(Self::Slider { ticks, .. }) = self.control_mut() {
+            *ticks = show;
+        }
+        self
     }
     /// Use integer increments from the lower bound of a slider or stepper.
     /// Zero restores unit steps. Display the closest reachable value, rounding

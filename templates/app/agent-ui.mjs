@@ -469,6 +469,16 @@ const entries = {
     'Input',
   ],
   slider: ['View::slider("Громкость", 5, 0..=10, "volume".into())', 'ползунок', 'Input'],
+  slider_ticks: [
+    'View::slider("Уровень", 50, 0..=100, "level".into()).step(25).slider_ticks(true)',
+    'tickMarks|steps|деления ползунка',
+    'Input',
+  ],
+  slider_symbols: [
+    'View::slider("Масштаб", 2, 0..=4, "zoom".into()).slider_symbols("−", Icon::Plus)',
+    'minimumValueImage|maximumValueImage|значки ползунка',
+    'Input',
+  ],
   copyable_text: ['View::copyable_text("Текст", ' + copy + ')', 'копировать текст'],
   code: ['View::code("let x = 1;")', 'код'],
   copyable_code: ['View::copyable_code("let x = 1;", ' + copy + ')', 'копировать код'],
@@ -569,6 +579,11 @@ const entries = {
   button_role: [
     'View::button("Удалить", "delete".into()).button_role(ButtonRole::Destructive).button_style(ButtonStyle::Bordered)',
     'buttonRole|ButtonRole|роль кнопки|деструктивное действие',
+  ],
+  labels_hidden: [
+    'View::switch("Уведомления", true, "notify".into()).labels_hidden(true)',
+    'labelsHidden|showLabel|скрыть подписи|без подписи',
+    'Toggle',
   ],
   control_size: [
     button + '.control_size(ControlSize::Small)',

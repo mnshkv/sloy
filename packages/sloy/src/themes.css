@@ -132,6 +132,20 @@
     height: 22px;
     font-size: 1.0625rem;
   }
+  @scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+    :scope,
+    :scope * {
+      &.sl-form-field:is(.sl-form-list > *, .sl-form-body > *) {
+        padding-block: 0;
+        & > .sl-field {
+          padding-inline-start: 0;
+          border: none;
+          border-radius: 0;
+          background: transparent;
+        }
+      }
+    }
+  }
   .sl-list-row[data-sl-navigation]::after {
     margin-inline-end: 0;
   }
