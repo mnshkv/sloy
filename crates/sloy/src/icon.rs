@@ -43,6 +43,8 @@ wire_enum! {
         Restore,
         Move,
         List,
+        Send,
+        Close,
     }
 }
 

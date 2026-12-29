@@ -79,7 +79,7 @@
       inset: 0;
       contain: size layout;
       display: grid;
-      grid-template: 'body' minmax(0, 1fr) 'bottom' auto / minmax(0, 1fr);
+      grid-template: 'heading' auto 'body' minmax(0, 1fr) 'bottom' auto / minmax(0, 1fr);
     }
     &[inert] > .sl-toolbar {
       visibility: hidden;

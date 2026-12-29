@@ -56,6 +56,7 @@ export {
   type Appearance,
   type Theme,
   type ViewStyle,
+  type ListStyle,
   type ButtonStyle,
 } from './style.js'
 export { bindSearch, type Search } from './search.js'

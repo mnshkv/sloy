@@ -1255,6 +1255,9 @@ impl<M> Search<M> {
 #[derive(Debug, Serialize)]
 pub struct Page<M> {
     pub title: String,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "inlineTitle", skip_serializing_if = "std::ops::Not::not")]
+    pub inline_title: bool,
     pub body: View<M>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlay: Option<Box<View<M>>>,
@@ -1272,6 +1275,8 @@ impl<M> Page<M> {
     pub fn new(title: impl Into<String>, body: View<M>) -> Self {
         Self {
             title: title.into(),
+            #[cfg(feature = "extended-ui")]
+            inline_title: false,
             body,
             overlay: None,
             #[cfg(feature = "extended-ui")]
@@ -1286,6 +1291,13 @@ impl<M> Page<M> {
     /// and receives input outside the overlay. Omit it to dismiss the view.
     pub fn overlay(mut self, view: View<M>) -> Self {
         self.overlay = Some(Box::new(view));
+        self
+    }
+    /// Keep a compact heading visible. Share horizontal navigation space or
+    /// reserve a line above this column when its controls occupy a side rail.
+    #[cfg(feature = "extended-ui")]
+    pub fn inline_title(mut self) -> Self {
+        self.inline_title = true;
         self
     }
     /// Reserve space for a view below this page's scrollport, within its

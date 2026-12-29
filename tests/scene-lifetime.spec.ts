@@ -3,6 +3,84 @@ import { action, duo, expect, openRuntime, phone, test } from './ui-fixtures'
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
 
+test('a single pinned title survives toolbar creation, compression, an axis change and removal', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const model = await page.evaluateHandle(async () => {
+    const entry = './index.js'
+    const { createScene }: typeof import('@sloy/ui') = await import(entry)
+    let vertical = false
+    const host = createScene<string>(document.querySelector('main')!, () => {}, {
+      axis: () => (vertical ? 'vertical' : 'horizontal'),
+    })
+    function draw(title: string, commands: number, inlineTitle: boolean) {
+      host.update({
+        kind: 'page',
+        title,
+        inlineTitle,
+        toolbar: Array.from({ length: commands }, (_, i) => ({
+          label: i ? 'Действие ' + i : 'Назад',
+          symbol: String(i),
+          on: String(i),
+          placement: i ? ('primary' as const) : ('navigation' as const),
+        })),
+        body: {
+          kind: 'column',
+          children: Array.from({ length: 60 }, (_, i) => ({ kind: 'text', text: String(i) })),
+        },
+        bottomBar: { kind: 'button', text: 'Ответить', on: 'reply' },
+      })
+    }
+    draw('Разговор', 0, true)
+    const title = document.querySelector('h1')
+    return {
+      draw,
+      dispose: host.dispose,
+      same: () => title === document.querySelector('h1'),
+      toggle: () => {
+        vertical = !vertical
+        window.dispatchEvent(new Event('resize'))
+      },
+    }
+  })
+  const heading = page.getByRole('heading', { level: 1 })
+  const bar = page.getByRole('toolbar')
+  const body = page.locator('.sl-page-scroll')
+  await expect(heading).toHaveText('Разговор')
+  await body.evaluate(el => (el.scrollTop = 240))
+  await model.evaluate(m => m.draw('Название длиннее свободного места в панели', 6, true))
+  await expect(bar.getByRole('heading')).toHaveCount(1)
+  await expect(action(page, 'Назад')).toBeInViewport({ ratio: 1 })
+  await expect(bar.locator('.sl-more')).toBeInViewport({ ratio: 1 })
+  const title = (await heading.boundingBox())!
+  expect(title.width).toBeGreaterThanOrEqual(100)
+  for (const button of await bar.locator('button:visible').all()) {
+    const box = (await button.boundingBox())!
+    expect(box.x + box.width <= title.x || box.x >= title.x + title.width).toBe(true)
+  }
+  await model.evaluate(m => m.toggle())
+  await expect(bar).toHaveAttribute('aria-orientation', 'vertical')
+  await expect(bar.getByRole('heading')).toHaveCount(0)
+  await expect(heading).toHaveCount(1)
+  await expect(heading).toBeInViewport({ ratio: 1 })
+  const pinned = (await heading.boundingBox())!
+  expect(pinned.y + pinned.height).toBeLessThanOrEqual((await body.boundingBox())!.y)
+  await expect(action(page, 'Ответить')).toBeInViewport({ ratio: 1 })
+  await model.evaluate(m => m.toggle())
+  await expect(bar.getByRole('heading')).toHaveCount(1)
+  expect(await body.evaluate(el => el.scrollTop)).toBe(240)
+  await model.evaluate(m => m.draw('Ещё', 0, false))
+  await expect(bar).toHaveCount(0)
+  await expect(body.getByRole('heading')).toHaveText('Ещё')
+  // Unpinning puts the heading back in the scrollport. The browser can
+  // increase scrollTop by its height while keeping the same lines visible.
+  const content = await body.locator('.sl-page-body').boundingBox()
+  expect(Math.abs((await body.boundingBox())!.y - content!.y - 240)).toBeLessThanOrEqual(1)
+  expect(await model.evaluate(m => m.same())).toBe(true)
+  await model.evaluate(m => m.dispose())
+})
+
 test('custom navigation content keeps its header and footer outside the flexible scrollport', async ({
   page,
 }) => {

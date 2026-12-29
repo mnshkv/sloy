@@ -20,6 +20,8 @@ impl<M> Page<M> {
     pub fn map<N>(self, mut f: impl FnMut(M) -> N) -> Page<N> {
         Page {
             title: self.title,
+            #[cfg(feature = "extended-ui")]
+            inline_title: self.inline_title,
             body: self.body.map_with(&mut f),
             overlay: self.overlay.map(|view| Box::new(view.map_with(&mut f))),
             #[cfg(feature = "extended-ui")]

@@ -47,6 +47,7 @@ export interface Tool<M> {
 }
 export interface Page<M> {
   title: string
+  inlineTitle?: boolean
   body: View<M>
   /** Nonmodal sibling of the scrolling body. Omit to dismiss. */
   overlay?: View<M>
@@ -187,6 +188,7 @@ function pageTools<M>(
     editorCommand?: EditorCommand
   }
   let controls: Control[] = []
+  let hasTitle = false
   let collapsed = true
   let editing = false
   let overlayEditor = false
@@ -301,7 +303,7 @@ function pageTools<M>(
       if (control.button.disabled !== !!tool.disabled) control.button.disabled = !!tool.disabled
     }
     if (rebuild) {
-      if (bar.el.hidden !== !tools.length) bar.el.hidden = !tools.length
+      bar.el.hidden = !tools.length && !hasTitle
       bar.set(controls)
     }
     if (controls.some(tool => tool.shortcut)) stopShortcuts ??= pageShortcuts(el, shortcut)
@@ -347,6 +349,11 @@ function pageTools<M>(
   if (el.isConnected) updateEditing()
   return {
     el: bar.el,
+    heading(value?: HTMLElement) {
+      hasTitle = !!value
+      bar.el.hidden = !hasTitle && !controls.length
+      bar.setHeading(value)
+    },
     axis(axis: BarAxis, stacked: boolean) {
       bar.setAxis(axis)
       if (collapsed !== stacked) {
@@ -400,6 +407,14 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   if (bar) el.append(bar.el, navigationContent(scroll))
   else el.append(scroll)
   let title: string | undefined
+  let inline = false
+  const placeHeading = () => {
+    const inBar = inline && bar && el.dataset.bar !== 'vertical'
+    bar?.heading(inBar ? heading : undefined)
+    heading.className = inline ? 'sl-inline-title' : 'sl-page-title'
+    if (!inline) scroll.prepend(heading)
+    else if (!inBar) scroll.before(heading)
+  }
   let bodyKey: string | undefined
   let appear: M | undefined
   let showing = false
@@ -416,8 +431,10 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   return {
     el,
     axis(axis: BarAxis, stacked = true) {
-      if (el.dataset.bar !== axis) el.dataset.bar = axis
+      const changed = el.dataset.bar !== axis
+      if (changed) el.dataset.bar = axis
       bar?.axis(axis, stacked)
+      if (inline && changed) placeHeading()
     },
     update(page: Page<M>) {
       if (title !== page.title) {
@@ -425,11 +442,17 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         el.setAttribute('aria-label', title)
         bar?.el.setAttribute('aria-label', title)
       }
-      if (!bar && features && page.toolbar?.length) {
+      const createBar = !bar && features && !!page.toolbar?.length
+      if (createBar) {
         bar = features.pageTools(el, tree, sink, options, floating)
         bar.el.setAttribute('aria-label', title)
         el.prepend(bar.el)
         bar.axis(el.dataset.bar === 'vertical' ? 'vertical' : 'horizontal', true)
+      }
+      const nextInline = !!page.inlineTitle && !!title
+      if (inline !== nextInline || (inline && createBar)) {
+        inline = nextInline
+        placeHeading()
       }
       bar?.update(page.toolbar ?? [])
       if (page.search && !search) {

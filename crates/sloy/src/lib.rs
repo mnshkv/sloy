@@ -86,7 +86,7 @@ pub mod prelude {
     pub use crate::{
         Alert, Align, Anchor, AppResult, Application, Axis, Border, ButtonStyle, ColorRole, Column,
         Context, DateMode, DisplaySettings, Environment, FilterChip, FontWeight, HttpError, Icon,
-        ImageFit, Insets, Justify, Layout, Length, ListRange, LiteralFilter, MenuAction,
+        ImageFit, Insets, Justify, Layout, Length, ListRange, ListStyle, LiteralFilter, MenuAction,
         Navigation, Opacity, Page, PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError,
         PlatformRequest, PlatformResult, Records, Request, Retained, RowHeight, Scene, Search,
         Shadow, ShareContent, Sheet, Split, Stack, State, Surface, Symbol, Tab, Tabs, TextAlign,
@@ -210,7 +210,7 @@ pub use retained::Retained;
 pub use row::{ControlLabel, RowLabel};
 pub use state::{Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
-pub use style::{ButtonStyle, ColorRole, Theme, ViewModifier, ViewStyle};
+pub use style::{ButtonStyle, ColorRole, ListStyle, Theme, ViewModifier, ViewStyle};
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,
     Search, Sheet, Split, Stack, Tab, TabContent, Tabs, ToolbarItem, Transition, UiApp, UiEvent,

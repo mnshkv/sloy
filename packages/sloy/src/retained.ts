@@ -125,6 +125,10 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>) {
       view.kind === 'refreshable'
     ) {
       view.body = expand(view.body)
+      if (view.kind === 'actions' && view.panel) {
+        if (view.panel.preview) view.panel.preview = expand(view.panel.preview)
+        if (view.panel.accessory) view.panel.accessory = expand(view.panel.accessory)
+      }
     } else if ('children' in view) {
       if (view.kind === 'lazyList' || (view.kind === 'section' && view.rowHeight !== undefined))
         wireRows.add(view.children)

@@ -58,6 +58,7 @@ export class Toolbar {
   private config: Config
   private observer: ResizeObserver
   private items: ToolbarItem[] = []
+  private heading?: HTMLElement
   private overflow: ToolbarItem[] = []
   private groups = new Map<string, HTMLElement>()
   private compressedFocus?: HTMLButtonElement
@@ -97,6 +98,12 @@ export class Toolbar {
     this.items = items.filter((item): item is ToolbarItem => !!item)
     this.render()
   }
+  /** Share the available width between navigation and trailing commands. */
+  setHeading(heading?: HTMLElement) {
+    if (this.heading === heading) return
+    this.heading = heading
+    this.render()
+  }
   setAxis(axis: 'horizontal' | 'vertical') {
     if (this.el.getAttribute('aria-orientation') === axis) return
     this.el.setAttribute('aria-orientation', axis)
@@ -113,12 +120,16 @@ export class Toolbar {
     const children = new Map<HTMLElement, HTMLButtonElement[]>()
     let bottom = false
     const nodes: HTMLElement[] = []
+    const heading = horizontal ? this.heading : undefined
     for (const item of items) {
       const atEnd =
         item.placement === 'bottom' ||
         item.placement === 'compose' ||
         (horizontal && item.placement === 'confirmation')
-      if (!bottom && atEnd) {
+      if (heading && !bottom && item.placement !== 'navigation') {
+        nodes.push(heading)
+        bottom = true
+      } else if (!bottom && atEnd) {
         nodes.push(this.el.querySelector<HTMLElement>('.sl-bar-space') ?? h('span', 'sl-bar-space'))
         bottom = true
       }
@@ -197,6 +208,7 @@ export class Toolbar {
     const size = parseFloat(style.getPropertyValue('--sl-button-size')) || 44
     const between = parseFloat(style.gap) || 0
     const within = parseFloat(style.getPropertyValue('--sl-button-gap')) || 0
+    const reserve = !vertical && this.heading ? Math.min(120, Math.max(0, length - 2 * size - between)) : 0
     const sorted = this.items
       .filter(item => !item.menuOnly)
       .sort((a, b) => (a.priority ?? defaults[a.placement]) - (b.priority ?? defaults[b.placement]))
@@ -215,7 +227,7 @@ export class Toolbar {
     for (const { button } of sorted) {
       const n = visible.size,
         groups = counts.size
-      if (size * n + (groups - 1) * between + (n - groups) * within <= length) break
+      if (size * n + (groups - 1) * between + (n - groups) * within + reserve <= length) break
       if (visible.delete(button)) adjust(button, -1)
       if (!visible.has(this.more)) {
         visible.add(this.more)

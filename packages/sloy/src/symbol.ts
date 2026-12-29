@@ -49,6 +49,8 @@ const paths = {
   restore: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2',
   move: 'M13 20H4q-2 0-2-2V6q0-2 2-2h5l2 2h9q2 0 2 2v4M2 9h20M12 16h10m-4-4 4 4-4 4',
   list: 'M3 5h1M3 12h1M3 19h1M8 5h13M8 12h13M8 19h13',
+  send: 'M21 3 3 10.5l7.5 3L13.5 21 21 3ZM10.5 13.5 21 3',
+  close: 'M5 5l14 14M5 19 19 5',
 }
 export type Icon = keyof typeof paths
 export type IconAssets = Readonly<Record<string, string>>

@@ -107,6 +107,14 @@ impl From<String> for Theme {
 
 wire_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ListStyle {
+        Grouped,
+        Plain,
+    }
+}
+
+wire_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ButtonStyle {
         Prominent,
         Tinted,
@@ -129,6 +137,8 @@ pub struct ViewStyle {
     pub theme: Option<Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<ButtonStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_style: Option<ListStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -229,6 +239,11 @@ impl<M> View<M> {
     /// Change a button's presentation without changing its action or key.
     pub fn button_style(self, value: ButtonStyle) -> Self {
         self.styled(|style| style.button_style = Some(value))
+    }
+    /// Plain lists let rows draw their own surfaces, separators and insets.
+    /// Grouped restores the active theme's normal list appearance.
+    pub fn list_style(self, value: ListStyle) -> Self {
+        self.styled(|style| style.list_style = Some(value))
     }
 
     /// Disable controls in this view and its descendants without hiding them.

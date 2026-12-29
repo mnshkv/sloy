@@ -334,6 +334,8 @@
   background: var(--sl-hover);
 }
 .sl-popup.sl-anchored-menu {
+  /* Backdrop filtering can be unavailable across the native top layer. */
+  background: var(--sl-panel);
   width: min(320px, var(--sl-popup-span, calc(100vw - 20px)));
   max-height: min(var(--sl-popup-room, 100vh), calc(var(--sl-height, 100vh) - var(--sl-safe, 0px) - 20px));
 }
