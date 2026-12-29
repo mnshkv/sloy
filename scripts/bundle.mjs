@@ -366,6 +366,7 @@ try {
     'crates/sloy/src/multi_selection.rs',
     'crates/sloy/src/actions.rs',
     'crates/sloy/src/accessory.rs',
+    'crates/sloy/src/popover.rs',
     'crates/sloy/src/calendar.rs',
     'crates/sloy/src/color_panel.rs',
     'crates/sloy/src/sidebar_split.rs',

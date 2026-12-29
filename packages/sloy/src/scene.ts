@@ -1157,7 +1157,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
         let form = forms[depth]
         if (form) form.update(layer)
         else {
-          form = sheetHost(layer, sink, options, root)
+          form = sheetHost(layer, sink, options, root, depth ? forms[depth - 1].el : root)
           forms.push(form)
         }
         form.el.toggleAttribute('data-stacked', depth > 0)

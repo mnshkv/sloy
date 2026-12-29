@@ -1,5 +1,6 @@
 import { button, h } from './dom.js'
 import { keyboardBar } from './keyboard-bar.js'
+import { bindPopover, type Popover } from './popover.js'
 import { setSymbol, type SymbolContent } from './symbol.js'
 import { confirmDiscard, sheetForm } from './surfaces.js'
 import { createView, type UiEvent, type View } from './view.js'
@@ -13,6 +14,7 @@ export interface Sheet<M> {
   subtitle?: string
   titleDisplayMode?: TitleDisplayMode
   presentationSide?: WindowSide
+  popover?: Popover
   symbols?: readonly [cancel: SymbolContent, confirm: SymbolContent]
   /** Optional commands outside the cancel and submit paths. */
   navigation?: readonly [label: string, symbol: SymbolContent, on: M]
@@ -40,10 +42,12 @@ export function sheetHost<M>(
   sink: (event: UiEvent<M>) => void,
   options: SceneOptions,
   root: HTMLElement,
+  parent: HTMLElement,
 ) {
   const content = h('div', 'sl-sheet-content')
   const tree = createView(content, sink, options)
   let keyboard: ReturnType<typeof keyboardBar<M>> | undefined
+  let popover: ReturnType<typeof bindPopover> | undefined
   let model = initial,
     disposing = true
   let toggle: HTMLButtonElement | undefined
@@ -66,6 +70,8 @@ export function sheetHost<M>(
       return model.discardMessage ? confirmDiscard(model.discardMessage, signal) : true
     },
     onClose: () => {
+      popover?.dispose()
+      popover = undefined
       if (!disposing && !options.signal?.aborted) sink({ action: model.cancel })
     },
   })
@@ -136,7 +142,10 @@ export function sheetHost<M>(
     // Destructive commands always keep their visible, localized labels.
     const icons =
       !next.destructive &&
-      !!(next.symbols || (next.detent && document.documentElement.dataset.slTheme === 'hig'))
+      !!(
+        next.symbols ||
+        ((next.detent || next.popover) && document.documentElement.dataset.slTheme === 'hig')
+      )
     dialog.el.classList.toggle('sl-sheet-icons', icons)
     for (const [b, label, symbol] of [
       [dialog.cancel, next.cancelLabel || 'Отмена', next.symbols?.[0] ?? { icon: 'close' }],
@@ -152,30 +161,14 @@ export function sheetHost<M>(
     navigation()
     dialog.ok.toggleAttribute('data-neutral', next.confirmationProminent === false)
     dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
-    if (next.detent === 'small') {
-      if (!toggle) {
-        toggle = h('button', { class: 'sl-sheet-toggle', type: 'button' })
-        toggle.onclick = () => resizeSheet(toggle?.getAttribute('aria-expanded') !== 'true')
-        toggle.append(...dialog.heading.childNodes)
-        dialog.heading.append(toggle)
-        dialog.el.setAttribute('data-collapsible', '')
-        resizeSheet(!!next.autofocus)
-      }
-    } else {
-      if (toggle) {
-        body.hidden = false
-        if (document.activeElement === toggle) dialog.el.focus({ preventScroll: true })
-        toggle.onclick = null
-        toggle.replaceWith(...toggle.childNodes)
-        toggle = undefined
-        dialog.el.removeAttribute('data-collapsible')
-      }
-      if (next.detent !== dialog.el.dataset.detent) {
-        if (next.detent === 'medium' || next.detent === 'large' || next.detent === 'fullScreen')
-          dialog.el.dataset.detent = next.detent
-        else delete dialog.el.dataset.detent
-      }
+    if (next.popover) {
+      popover ??= bindPopover(dialog.el, parent, present)
+      popover.update(next.popover)
+    } else if (popover) {
+      popover.dispose()
+      popover = undefined
     }
+    present(!!dialog.el.dataset.slPopover)
     if (dialog.ok.disabled !== !!next.disabled) dialog.ok.disabled = !!next.disabled
     dialog.ok.classList.toggle('sl-danger', !!next.destructive)
     dialog.el.classList.toggle(
@@ -194,8 +187,37 @@ export function sheetHost<M>(
       keyboard = undefined
     }
   }
+  function present(attached: boolean) {
+    const detent = attached ? 'popover' : model.detent
+    if (detent === 'small') {
+      if (!toggle) {
+        toggle = h('button', { class: 'sl-sheet-toggle', type: 'button' })
+        toggle.onclick = () => resizeSheet(toggle?.getAttribute('aria-expanded') !== 'true')
+        toggle.append(...dialog.heading.childNodes)
+        dialog.heading.append(toggle)
+        dialog.el.setAttribute('data-collapsible', '')
+        resizeSheet(!!model.autofocus || content.contains(document.activeElement))
+      }
+    } else {
+      if (toggle) {
+        body.hidden = false
+        if (document.activeElement === toggle) dialog.el.focus({ preventScroll: true })
+        toggle.onclick = null
+        toggle.replaceWith(...toggle.childNodes)
+        toggle = undefined
+        dialog.el.removeAttribute('data-collapsible')
+      }
+      if (detent !== dialog.el.dataset.detent) {
+        if (detent === 'medium' || detent === 'large' || detent === 'fullScreen' || detent === 'popover')
+          dialog.el.dataset.detent = detent
+        else delete dialog.el.dataset.detent
+      }
+    }
+  }
   const dispose = () => {
     disposing = true
+    popover?.dispose()
+    popover = undefined
     keyboard?.dispose()
     dialog.close()
     tree.dispose()
@@ -205,6 +227,7 @@ export function sheetHost<M>(
     if (initial.autofocus)
       content.querySelector<HTMLElement>('input[type=text],textarea')?.setAttribute('autofocus', '')
     dialog.show(root)
+    popover?.place()
     disposing = false
   } catch (error) {
     dispose()

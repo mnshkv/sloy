@@ -45,6 +45,7 @@ export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destr
 export type ViewStyle = {
   name?: string
   testId?: string
+  popoverAnchor?: string
   requestFocus?: string
   buttonStyle?: ButtonStyle
   buttonRole?: ButtonRole
@@ -138,6 +139,7 @@ export function createThemeScope(el: HTMLElement) {
 export type StyleState = {
   name?: string
   testId?: string
+  popoverAnchor?: string
   requestFocus?: string
   focusPending?: boolean
   buttonStyle?: ButtonStyle
@@ -176,6 +178,8 @@ function patchFocus(el: HTMLElement, state: StyleState, token?: string) {
 export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewStyle) {
   const state = previous ?? {}
   state.name = modifier(el, 'data-sl-style', state.name, style?.name)
+  if (style?.popoverAnchor != null || state.popoverAnchor != null)
+    state.popoverAnchor = modifier(el, 'data-sl-popover-anchor', state.popoverAnchor, style?.popoverAnchor)
   const id = style?.testId
   state.testId = modifier(
     el,

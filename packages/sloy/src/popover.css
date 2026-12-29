@@ -1,0 +1,100 @@
+/* Popovers (iPad Only). The box excludes the 13 pt point. Clipping
+   belongs to the form so the arrow and shadow remain outside. */
+.sl-surface.sl-sheet[data-sl-popover][data-detent] {
+  position: fixed;
+  inset: var(--sl-popover-y, 0px) auto auto var(--sl-popover-x, 0px);
+  margin: 0;
+  width: var(--sl-popover-width, 320px);
+  max-width: none;
+  height: var(--sl-popover-height, auto);
+  max-height: var(--sl-popover-room, calc(var(--sl-height) - 20px));
+  padding: 0;
+  overflow: visible;
+  background: var(--sl-panel);
+  border-radius: var(--sl-radius, 24px);
+  &::backdrop {
+    background: transparent;
+  }
+  & > form {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    container-type: normal;
+    height: var(--sl-popover-height, auto);
+    max-height: inherit;
+    border-radius: inherit;
+    overflow: hidden;
+  }
+  & .sl-sheet-head,
+  & .sl-sheet-head h2 {
+    touch-action: auto;
+    cursor: auto;
+    background: transparent;
+  }
+  & .sl-sheet-head {
+    flex: none;
+  }
+  & .sl-sheet-body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  & .sl-grabber {
+    display: none;
+  }
+}
+
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-sheet.sl-surface[data-sl-popover][data-detent] {
+    border-radius: 38px;
+    box-shadow: 0 10px 100px rgb(0 0 0 / 30%);
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: light-dark(rgb(255 255 255 / 89.44%), rgb(30 30 30 / 89.44%));
+      -webkit-backdrop-filter: blur(130px);
+      backdrop-filter: blur(130px);
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      background: var(--sl-panel);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  @media (min-width: 681px) {
+    .sl-color-popup {
+      --sl-popup-gap: 13px;
+    }
+    /* Reference 56 × 13 curve. Anchor the center of its baseline,
+       then rotate the same silhouette for each physical edge. */
+    :is(.sl-sheet[data-sl-popover], .sl-color-popup)::after {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      width: 56px;
+      height: 13px;
+      background: inherit;
+      -webkit-backdrop-filter: inherit;
+      backdrop-filter: inherit;
+      clip-path: path(
+        'M 0 0 C 2.04 0 4.08 -0.01 6.12 0.01 C 8.07 0.03 10.26 0.06 12.16 0.66 C 14.21 1.31 15.57 2.44 16.94 3.78 C 17.92 4.74 19.86 6.8 20.8 7.79 C 21.57 8.6 23.08 10.21 23.9 10.98 C 24.94 11.96 26.22 13 28 13 C 29.78 13 31.06 11.96 32.1 10.98 C 32.92 10.21 34.43 8.6 35.2 7.79 C 36.14 6.8 38.08 4.74 39.06 3.78 C 40.43 2.44 41.79 1.31 43.84 0.66 C 45.74 0.06 47.93 0.03 49.88 0.01 C 51.92 -0.01 53.96 0 56 0 Z'
+      );
+      transform-origin: 50% 0;
+      left: calc(var(--sl-popover-arrow, clamp(72px, var(--sl-anchor-x, 50%), 100% - 72px)) - 28px);
+      top: 0;
+      transform: scaleY(-1);
+    }
+    .sl-sheet[data-sl-popover='bottom']::after,
+    .sl-color-popup[data-placement='above']::after {
+      top: 100%;
+      transform: none;
+    }
+    .sl-sheet:is([data-sl-popover='left'], [data-sl-popover='right'])::after {
+      top: var(--sl-popover-arrow);
+      left: -28px;
+      transform: rotate(90deg);
+    }
+    .sl-sheet[data-sl-popover='right']::after {
+      left: calc(100% - 28px);
+      transform: rotate(-90deg);
+    }
+  }
+}

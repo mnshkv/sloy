@@ -81,10 +81,10 @@ pub mod prelude {
     pub use crate::{
         AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ColorPanel,
         ControlLabel, EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor,
-        ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile,
-        RadioOption, RowLabel, SectionHeaderStyle, Shortcut, SidebarRow, SidebarSplit,
-        SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint, TabBar, TextCapitalization,
-        TextReplacement, TextRun, TitleDisplayMode, Weekday, WindowSide,
+        ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, Popover,
+        PopoverAlignment, PopoverEdge, RadioOption, RowLabel, SectionHeaderStyle, Shortcut,
+        SidebarRow, SidebarSplit, SidebarStyle, SubmitLabel, SwipeEdge, SwipeTint, TabBar,
+        TextCapitalization, TextReplacement, TextRun, TitleDisplayMode, Weekday, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
@@ -155,6 +155,8 @@ mod layout;
 mod lazy;
 #[cfg(feature = "extended-ui")]
 mod multi_selection;
+#[cfg(feature = "extended-ui")]
+mod popover;
 #[cfg(feature = "extended-ui")]
 mod rich_text;
 #[cfg(feature = "extended-ui")]
@@ -230,6 +232,8 @@ pub use layout::{
 pub use local::{Local, LocalFrame, LocalMessage, LocalState};
 #[cfg(feature = "extended-ui")]
 pub use multi_selection::{CheckState, MultiSelection};
+#[cfg(feature = "extended-ui")]
+pub use popover::{Popover, PopoverAlignment, PopoverEdge};
 pub use retained::Retained;
 #[cfg(feature = "extended-ui")]
 pub use row::{ControlLabel, FormSection, RowLabel, SectionHeaderStyle, SidebarRow};

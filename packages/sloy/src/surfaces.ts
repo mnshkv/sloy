@@ -449,12 +449,13 @@ function openPopup(
         : pos.left + w > right - 10
           ? pos.right - w
           : pos.left
-    const below = top + vh - pos.bottom - 18
-    const above = pos.top - top - 16
+    const gap = parseFloat(css.getPropertyValue('--sl-popup-gap')) || 8
+    const below = top + vh - pos.bottom - 10 - gap
+    const above = pos.top - top - 8 - gap
     const flip = d > below && above > below
     if (anchored || control) frame.el.dataset.placement = flip ? 'above' : 'below'
     const y =
-      roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - 8 : pos.bottom + 8
+      roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - gap : pos.bottom + gap
     const frameLeft = Math.max(left + 10, Math.min(x, right - w - 10))
     if (control) {
       frame.el.style.setProperty('--sl-anchor-x', (pos.left + pos.right) / 2 - frameLeft + 'px')

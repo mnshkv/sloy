@@ -357,6 +357,34 @@ const entries = {
     '',
     'SheetDetent|presentationDetents|fullScreenCover|UISheetPresentationController|Sheet - iPhone|Small Detent|Full Screen|высота шторки',
   ),
+  popover_anchor: [
+    'View::button("Правка", "open".into()).popover_anchor("editor")',
+    'sourceView|источник всплывающей панели',
+    'Action',
+  ],
+  'Sheet::popover': sheet(
+    '.popover(Popover::new("editor").arrow(PopoverEdge::Top, PopoverAlignment::Center))',
+    'popover|всплывающая панель|привязка к кнопке',
+  ),
+  'Popover::new': ['Popover::new("editor")', 'точка привязки панели', undefined, 'Popover'],
+  'Popover::arrow': [
+    'Popover::new("editor").arrow(PopoverEdge::Leading, PopoverAlignment::Start)',
+    'arrowEdge|сторона указателя',
+    undefined,
+    'Popover',
+  ],
+  'Popover::width': [
+    'Popover::new("editor").width(320)',
+    'ширина всплывающей панели',
+    undefined,
+    'Popover',
+  ],
+  'Popover::height': [
+    'Popover::new("editor").height(220)',
+    'высота всплывающей панели',
+    undefined,
+    'Popover',
+  ],
   'Sheet::sheet': sheet(
     '.sheet(Sheet::new("city", "Город", View::text("Выбор города"), "return".into(), "apply".into()).presentation_detent(SheetDetent::Large))',
     'nested sheet|stacked sheets|вложенная шторка',
@@ -960,6 +988,7 @@ const interactions = {
   'ActionItem::toolbar': 'app.tap(sloy::testing::Target::toolbar_action("pin"))?;',
   'ActionItem::shortcut': tapPin,
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
+  popover_anchor: 'app.tap("Правка")?;',
   button: 'app.tap("Готово")?;',
   glass_effect: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
@@ -1090,6 +1119,7 @@ const apple = {
   context_menu: ['UIContextMenuInteraction', 'Context Menu'],
   'Alert::new': ['UIAlertController', 'Alert'],
   'Alert::actions': ['UIAlertController.Style.actionSheet', 'Action Sheet'],
+  'Sheet::popover': ['UIPopoverPresentationController', 'Popovers (iPad Only)'],
   'Sheet::presentation_detent': [
     'UISheetPresentationController',
     'Sheet - iPhone',

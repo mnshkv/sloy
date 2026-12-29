@@ -71,6 +71,7 @@ export function sheetGesture(
         !el.hasAttribute('data-collapsible') &&
         !el.querySelector('.sl-grabber')?.getClientRects().length) ||
       el.dataset.detent === 'fullScreen' ||
+      el.dataset.slPopover ||
       exiting ||
       !e.isPrimary ||
       e.button !== 0 ||

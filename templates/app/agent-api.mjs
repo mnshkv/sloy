@@ -96,6 +96,7 @@ export function scan(root, profile) {
       'row',
       'actions',
       'accessory',
+      'popover',
       'calendar',
       'color_panel',
       'sidebar_split',

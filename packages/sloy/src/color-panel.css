@@ -37,24 +37,6 @@
   --sl-saved-gutter: 22px;
   --sl-ink-check: repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0/22.6667px 22.6667px;
 }
-@media (min-width: 681px) {
-  .sl-color-popup::after {
-    content: '';
-    width: 26px;
-    height: 14px;
-    position: absolute;
-    left: clamp(28px, calc(var(--sl-anchor-x, 50%) - 13px), 100% - 54px);
-    bottom: calc(100% - 1px);
-    background: inherit;
-    clip-path: polygon(0 100%, 50% 0, 100% 100%);
-    pointer-events: none;
-  }
-  .sl-color-popup[data-placement='above']::after {
-    top: calc(100% - 1px);
-    bottom: auto;
-    transform: scaleY(-1);
-  }
-}
 @media (max-width: 680px) {
   .sl-popup.sl-color-popup {
     --sl-color-width: calc(var(--sl-width, 100vw) - 16px);

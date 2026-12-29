@@ -1960,6 +1960,9 @@ pub struct Sheet<M> {
     pub presentation_side: Option<crate::WindowSide>,
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub popover: Option<crate::Popover>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub keyboard_bar: Option<Box<View<M>>>,
     pub body: View<M>,
     pub cancel: M,
@@ -2007,6 +2010,8 @@ impl<M> Sheet<M> {
             accessory: None,
             #[cfg(feature = "extended-ui")]
             presentation_side: None,
+            #[cfg(feature = "extended-ui")]
+            popover: None,
             #[cfg(feature = "extended-ui")]
             keyboard_bar: None,
             confirm,
