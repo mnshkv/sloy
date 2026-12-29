@@ -71,6 +71,9 @@ test('April uses the measured inline and compact layouts and an independent time
   await expect(panel).toHaveCSS('height', '377px')
   await expect(grid).toHaveCSS('height', '285px')
   await expect(page.locator('.sl-calendar-clock')).toHaveCSS('height', '52px')
+  const preview = page.locator('.sl-calendar-clock sloy-date-field > span')
+  await expect(preview).toHaveText('9:41 AM')
+  await expect(preview).toHaveCSS('height', '34px')
   await h.evaluate((h, v) => h.render({ ...v, style: 'compact' }), view)
   const trigger = page.getByRole('button', { name: 'Departure, Apr 20, 2026' })
   await expect(panel).toHaveCount(0)
@@ -80,7 +83,12 @@ test('April uses the measured inline and compact layouts and an independent time
   await day(page, '2026-04-09').tap()
   const time = page.getByLabel('Time', { exact: true })
   await expect(time).toHaveValue('09:41')
+  await expect(time).toHaveAccessibleName('Time')
+  await expect(time).toHaveCSS('height', '44px')
+  await expect(preview).toHaveText('9:41 AM')
+  await expect(preview).toBeVisible()
   await time.fill('19:27')
+  await expect(preview).toHaveText('7:27 PM')
   expect(await h.evaluate(h => h.events)).toEqual([
     { input: ['day', '2026-04-09'] },
     { input: ['time', '19:27'] },
@@ -93,8 +101,88 @@ test('April uses the measured inline and compact layouts and an independent time
   await expect(day(page, '2026-04-09')).toHaveAttribute('aria-selected', 'true')
   await time.fill('20:01')
   expect(await h.evaluate(h => h.events.at(-1))).toEqual({ input: ['new-time', '20:01'] })
+  await expect(preview).toHaveText('8:01 PM')
   expect(await h.evaluate(h => h.host.handleBack())).toBe('handled')
   await expect(panel).toHaveCount(0)
+})
+
+test('the clock follows the calendar locale without changing the native time, focus or availability', async ({
+  page,
+}) => {
+  const view: Calendar<string> = { ...april, time: ['Time', '19:41', 'clock'] }
+  const h = await start(page, view)
+  const time = page.getByLabel('Time', { exact: true })
+  const preview = page.locator('.sl-calendar-clock sloy-date-field > span')
+  const input = (await time.elementHandle())!
+  await expect(preview).toHaveText('7:41 PM')
+  await time.focus()
+  await expect(preview).toBeHidden()
+  await h.evaluate((h, v) => {
+    document.documentElement.lang = 'en-GB'
+    h.render(v)
+  }, view)
+  expect(await input.evaluate(n => document.activeElement === n)).toBe(true)
+  await expect(time).toHaveValue('19:41')
+  await h.evaluate((h, v) => h.render(v, { material: true }), view)
+  expect(await input.evaluate(n => document.activeElement === n)).toBe(true)
+  await expect(time).toHaveCSS('height', '48px')
+  await h.evaluate((h, v) => h.render(v), view)
+  expect(await input.evaluate(n => document.activeElement === n)).toBe(true)
+  await day(page, april.value).focus()
+  await expect(preview).toHaveText('19:41')
+  await expect(preview).toBeVisible()
+  await h.evaluate((h, v) => h.render(v, { disabled: true }), view)
+  await expect(time).toBeDisabled()
+  await h.evaluate((h, v) => h.render(v, { material: true }), view)
+  await expect(time).toBeEnabled()
+  await expect(time).toHaveCSS('opacity', '1')
+  await expect(preview).toBeHidden()
+  expect(await h.evaluate(h => h.events)).toEqual([])
+})
+
+test('a calendar inherits its container language on mount and keeps the live RTL popup in sync', async ({
+  page,
+}) => {
+  const main = page.locator('main')
+  await main.evaluate(el => {
+    el.setAttribute('lang', 'en-US')
+    el.setAttribute('dir', 'rtl')
+  })
+  const view: Calendar<string> = { ...april, firstWeekday: undefined, time: ['Time', '09:41', 'time'] }
+  const h = await start(page, view, 'ru-RU')
+  await expect(page.getByRole('grid', { name: 'Departure, April 2026' })).toBeVisible()
+  const preview = page.locator('.sl-calendar-clock sloy-date-field > span')
+  await expect(preview).toHaveText('9:41 AM')
+  await h.evaluate((h, v) => h.render({ ...v, style: 'compact' }), view)
+  const trigger = page.locator('.sl-calendar-trigger')
+  await expect(trigger).toHaveAccessibleName('Departure, Apr 20, 2026')
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Departure' })
+  await expect(dialog).toHaveAttribute('lang', 'en-US')
+  await expect(dialog).toHaveCSS('direction', 'rtl')
+  await expect(day(page, april.value)).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(day(page, '2026-04-21')).toBeFocused()
+  await main.evaluate(el => el.setAttribute('lang', 'en-GB'))
+  await expect(dialog).toHaveAttribute('lang', 'en-GB')
+  await expect(dialog.getByRole('columnheader').first()).toHaveText('MON')
+  await expect(trigger).toHaveAttribute('aria-label', 'Departure, 20 Apr 2026')
+  await expect(day(page, april.value)).toHaveAttribute('aria-selected', 'true')
+  await expect(day(page, '2026-04-21')).toBeFocused()
+  await expect(preview).toHaveText('09:41')
+  const time = dialog.getByLabel('Time', { exact: true })
+  await time.fill('22:13')
+  await main.evaluate(el => {
+    el.setAttribute('lang', 'en-US')
+    el.setAttribute('dir', 'ltr')
+  })
+  await expect(dialog).toHaveCSS('direction', 'ltr')
+  await expect(time).toHaveValue('22:13')
+  await expect(preview).toHaveText('10:13 PM')
+  await expect(day(page, april.value)).toHaveAttribute('aria-selected', 'true')
+  expect(await h.evaluate(h => h.events)).toEqual([{ input: ['time', '22:13'] }])
+  expect(await h.evaluate(h => h.host.handleBack())).toBe('handled')
+  await expect(trigger).toBeFocused()
 })
 
 test('keyboard browsing preserves leap days, range edges and the latest on binding', async ({ page }) => {

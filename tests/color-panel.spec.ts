@@ -17,9 +17,13 @@ const colors: ColorPanel<string> = {
 }
 const trigger = (page: Page) => page.locator('.sl-color-trigger')
 const cell = (page: Page, name: string) => page.getByRole('gridcell', { name, exact: true })
-async function mount(page: Page, initial: ColorPanel<string> = colors, sheet = false) {
+async function mount(
+  page: Page,
+  initial: ColorPanel<string> = colors,
+  placement: 'body' | 'sheet' | 'bottom' = 'body',
+) {
   return page.evaluateHandle(
-    async ({ entry, initial, sheet }) => {
+    async ({ entry, initial, placement }) => {
       const { createScene }: typeof import('@sloy/ui') = await import(entry)
       document.documentElement.lang = 'en-US'
       const events: UiEvent<string>[] = []
@@ -32,24 +36,37 @@ async function mount(page: Page, initial: ColorPanel<string> = colors, sheet = f
         const base: Scene<string> = {
           kind: 'page',
           title: 'Drawing',
-          body: sheet ? { kind: 'text', text: 'Root' } : body,
+          body: placement === 'body' ? body : { kind: 'text', text: 'Root' },
+          bottomBar:
+            placement === 'bottom'
+              ? {
+                  kind: 'padding',
+                  insets: [0, 0, 41, 0],
+                  body: {
+                    kind: 'styled',
+                    style: { layout: { justify: 'center' } },
+                    body: { kind: 'row', children: [body] },
+                  },
+                }
+              : undefined,
         }
         host.update({
           kind: 'themed',
           theme: material ? { name: 'material3' } : { name: 'hig', kitColors: true },
-          base: sheet
-            ? {
-                kind: 'presented',
-                base,
-                sheet: { id: 'paint', title: 'Paint', cancel: 'dismiss', confirm: 'accept', body },
-              }
-            : base,
+          base:
+            placement === 'sheet'
+              ? {
+                  kind: 'presented',
+                  base,
+                  sheet: { id: 'paint', title: 'Paint', cancel: 'dismiss', confirm: 'accept', body },
+                }
+              : base,
         })
       }
       render(initial)
       return { host, render, events }
     },
-    { entry: './index.js', initial, sheet },
+    { entry: './index.js', initial, placement },
   )
 }
 for (const width of [402, 1210]) {
@@ -103,6 +120,96 @@ for (const width of [402, 1210]) {
     expect(await h.evaluate(h => h.events)).toEqual([{ input: ['rgb', '#be38f3'] }])
   })
 }
+test('the tablet color popover centers above the bottom well and reflows into the phone panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await mount(page, colors, 'bottom')
+  const well = trigger(page)
+  const popup = page.getByRole('dialog', { name: 'Colors' })
+  await well.tap()
+  await expect(popup).toHaveAttribute('data-placement', 'above')
+  await expect(popup).toHaveCSS('border-radius', '38px')
+  expect(await well.boundingBox()).toEqual({ x: 583, y: 743, width: 44, height: 44 })
+  expect(await popup.boundingBox()).toEqual({ x: 404, y: 59, width: 402, height: 618 })
+  await expect(popup.locator('.sl-color-alpha input[type=range]')).toHaveCSS(
+    'background-image',
+    /12%.*87\.98\d*%/,
+  )
+  await cell(page, '#be38f3').tap()
+  await page.setViewportSize({ width: 790, height: 740 })
+  await expect.poll(() => popup.boundingBox()).toEqual({ x: 194, y: 8, width: 402, height: 618 })
+  expect((await well.boundingBox())!.y).toBeGreaterThanOrEqual(8 + 618 + 13)
+  await page.evaluate(() => document.documentElement.style.setProperty('--sl-safe', '32px'))
+  await page.setViewportSize({ width: 760, height: 715 })
+  await expect.poll(() => popup.boundingBox()).toEqual({ x: 179, y: 32, width: 402, height: 579 })
+  expect(await popup.locator('.sl-color-panel').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  )
+  await page.setViewportSize(phoneSize)
+  await expect(popup).toHaveCSS('border-radius', '34px')
+  await expect.poll(() => popup.boundingBox()).toEqual({ x: 8, y: 267, width: 386, height: 599 })
+  await expect(cell(page, '#be38f3')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a wide picker honors contrast and leaves Material controls aligned to their leading edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  const scene = await mount(page, colors, 'bottom')
+  const popup = page.getByRole('dialog', { name: 'Colors' })
+  await page.emulateMedia({ contrast: 'more' })
+  await trigger(page).tap()
+  await expect(popup).toHaveCSS('backdrop-filter', 'none')
+  await expect(popup).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByRole('button', { name: 'Close' }).tap()
+  await page.emulateMedia({ contrast: 'no-preference' })
+  await scene.evaluate((h, v) => h.render(v, false, true), colors)
+  await trigger(page).tap()
+  await expect(popup).toBeVisible()
+  expect((await popup.boundingBox())!.x).toBe((await trigger(page).boundingBox())!.x)
+  expect(await popup.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none')
+})
+
+test('the color arrow follows the scrolled well, staying inside rounded corners at either edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await mount(page)
+  const well = trigger(page)
+  await well.evaluate(e => {
+    const body = e.closest<HTMLElement>('.sl-page-body')!
+    body.style.maxWidth = 'none'
+    body.style.paddingBlock = '660px 800px'
+    e.style.marginInline = 'auto'
+  })
+  await well.tap()
+  const popup = page.getByRole('dialog', { name: 'Colors' })
+  await expect(popup).toHaveAttribute('data-placement', 'above')
+  const arrow = () =>
+    popup.evaluate(el => {
+      const s = getComputedStyle(el, '::after')
+      return [el.getBoundingClientRect().left, parseFloat(s.left) + parseFloat(s.width) / 2]
+    })
+  await expect.poll(arrow).toEqual([404, 201])
+  await well.evaluate(e => {
+    const scroller = e.closest<HTMLElement>('.sl-page-scroll')!
+    scroller.scrollTop = e.getBoundingClientRect().y - 100
+  })
+  await expect(popup).toHaveAttribute('data-placement', 'below')
+  await expect.poll(async () => (await popup.boundingBox())!.y).toBe(157)
+  await well.evaluate(e => {
+    e.style.marginInline = '0 auto'
+  })
+  await expect.poll(arrow).toEqual([10, 72])
+  await well.evaluate(e => {
+    e.style.marginInline = 'auto 0'
+  })
+  await expect.poll(arrow).toEqual([798, 330])
+  await page.getByRole('button', { name: 'Close' }).tap()
+  await expect(popup).toHaveCount(0)
+})
+
 test('a drag, a subsequent arrow key and the opacity controls report only actual changes', async ({
   page,
 }) => {
@@ -191,7 +298,7 @@ test('local swatches survive closing and externally stored swatches report the c
   expect(await h.evaluate(h => h.events)).toEqual([{ input: ['pick', '#0088ff'] }, { action: 'new' }])
 })
 test('Back retires only the top picker inside a sheet and ignores detached controls', async ({ page }) => {
-  const h = await mount(page, colors, true)
+  const h = await mount(page, colors, 'sheet')
   const panel = page.locator('.sl-color-popup')
   await trigger(page).tap()
   const gridCell = await cell(page, '#be38f3').elementHandle()

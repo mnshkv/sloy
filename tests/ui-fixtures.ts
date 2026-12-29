@@ -27,6 +27,24 @@ export const duo = {
 }
 export const action = (where: Page | Locator, name: string) =>
   where.getByRole('button', { name, exact: true })
+
+export async function samplePixels(item: Locator, ...points: [number, number][]) {
+  const frame = await item.screenshot({ scale: 'css' })
+  return item.evaluate(
+    async (_, { data, points }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.canvas.width = image.width
+      ctx.canvas.height = image.height
+      ctx.drawImage(image, 0, 0)
+      return points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3))
+    },
+    { data: frame.toString('base64'), points },
+  )
+}
+
 export async function gesture(
   where: Locator,
   dx: number,

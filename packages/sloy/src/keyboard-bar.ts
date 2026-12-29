@@ -89,6 +89,9 @@ export function keyboardBar<M>(root: HTMLElement, mount: (panel: HTMLElement) =>
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (!field.isConnected || editors.get(panel) !== field) return
+        // The wide toolbar keeps its search in the same DOM node above the scrollport.
+        const search = field.closest('.sl-search[data-sl-toolbar-search]')
+        if (search && getComputedStyle(search).position === 'absolute') return
         const scroll = field.closest<HTMLElement>('.sl-page-scroll,.sl-sheet-body')
         if (!scroll || scroll.scrollHeight <= scroll.clientHeight) return
         const rect = field.getBoundingClientRect()

@@ -20,6 +20,7 @@ type Options = {
   duplicate?: boolean
   windowed?: boolean
   compactRow?: boolean
+  fullWidth?: boolean
   localized?: boolean
   appearance?: 'hig' | 'material3'
 }
@@ -95,7 +96,7 @@ async function inbox(page: Page) {
       }
       const body: View<string> = {
         kind: 'styled',
-        style: { disabled: !!options.disabled },
+        style: { disabled: !!options.disabled, listStyle: options.fullWidth ? 'fullWidth' : undefined },
         body: options.windowed
           ? {
               kind: 'section',
@@ -1083,6 +1084,82 @@ test('HIG uses the three swipe variants and folds excess commands into the two-s
   await action(tray(row), 'Actions a').tap()
   await page.getByRole('menuitem', { name: 'Extra 4' }).tap()
   expect(await model.evaluate(m => m.events)).toEqual(['delete.a.1', 'extra4'])
+})
+
+test.describe('HIG full-width swipe actions', () => {
+  const screen = { width: 402, height: 874 }
+  test.use({ screen, viewport: screen })
+
+  test('the tray keeps the list margin on either edge and mirrors in RTL', async ({ page }) => {
+    const model = await inbox(page)
+    await model.evaluate(m => m.render({ fullWidth: true, many: true }))
+    const row = group(page, 'b')
+    const front = row.locator('.sl-action-front')
+    const original = await row.boundingBox()
+    expect(original).toMatchObject({ x: 0, width: 402, height: 68 })
+    for (const direction of ['ltr', 'rtl']) {
+      await page.locator('main').evaluate((el, dir) => el.setAttribute('dir', dir), direction)
+      const sign = direction === 'ltr' ? 1 : -1
+      await pan(row, -sign * 300)
+      await expect(row).toHaveAttribute('data-revealed', 'trailing')
+      expect(await tray(row).boundingBox()).toMatchObject({
+        x: sign > 0 ? 186 : 16,
+        width: 200,
+        height: 68,
+      })
+      expect((await front.boundingBox())!.x).toBe(-sign * 226)
+      await expect(row).toHaveCSS('box-shadow', 'none')
+      await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(front).toHaveCSS('background-color', 'rgb(229, 229, 234)')
+      await page.keyboard.press('Escape')
+      expect(await row.boundingBox()).toEqual(original)
+      await pan(row, sign * 120)
+      await expect(row).toHaveAttribute('data-revealed', 'leading')
+      expect(await tray(row).boundingBox()).toMatchObject({ x: sign > 0 ? 16 : 326, width: 60 })
+      expect((await front.boundingBox())!.x).toBe(sign * 86)
+      await action(tray(row), 'Pin').tap()
+    }
+    expect(await model.evaluate(m => m.events)).toEqual(['pin.b.1', 'pin.b.1'])
+    await model.evaluate(m => m.scene.dispose())
+  })
+
+  test('narrow rows yield the gutter before losing touch targets or the More menu', async ({ page }) => {
+    const model = await inbox(page)
+    await model.evaluate(m => m.render({ fullWidth: true, many: true }))
+    const row = group(page)
+    for (const width of [206, 96]) {
+      await row.evaluate((el, width) => ((el as HTMLElement).style.width = width + 'px'), width)
+      await pan(row, -300)
+      const targets = tray(row).getByRole('button')
+      await expect(targets).toHaveCount(width === 206 ? 3 : 1)
+      expect(
+        await targets.evaluateAll(ns => ns.every(n => n.clientWidth >= 44 && n.clientHeight >= 44)),
+      ).toBe(true)
+      const face = (await row.locator('.sl-action-front').boundingBox())!
+      expect(face.x + face.width).toBe(44)
+      await action(tray(row), 'Actions a').tap()
+      await page.getByRole('menuitem', { name: 'Extra 4' }).tap()
+    }
+    expect(await model.evaluate(m => m.events)).toEqual(['extra4', 'extra4'])
+    await model.evaluate(m => m.scene.dispose())
+  })
+
+  test('the tray uses the actual inset and closes when the list style changes', async ({ page }) => {
+    const model = await inbox(page)
+    await model.evaluate(m => m.render({ fullWidth: true, many: true }))
+    const row = group(page)
+    await page
+      .locator('.sl-form-list')
+      .evaluate(el => (el as HTMLElement).style.setProperty('--sl-group-inset', '12px'))
+    await pan(row, -300)
+    expect(await tray(row).boundingBox()).toMatchObject({ x: 190, width: 200 })
+    await model.evaluate(m => m.render({ many: true }))
+    await expect(tray(row)).toHaveCount(0)
+    await pan(row, -300)
+    const b = (await row.boundingBox())!
+    expect(await tray(row).boundingBox()).toMatchObject({ x: b.x + b.width - 200, width: 200 })
+    await model.evaluate(m => m.scene.dispose())
+  })
 })
 
 test('HIG swipe tints are independent of selection and retain their commands in symbol-only rows', async ({

@@ -204,6 +204,21 @@
 .sl-color-alpha input[type='range'] {
   --sl-thumb: color-mix(in srgb, var(--sl-rgb) calc(var(--sl-alpha) * 100%), transparent);
 }
+@scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  .sl-color-toolbar {
+    color: var(--sl-vibrant);
+    & button,
+    & .sl-color-system {
+      color: var(--sl-vibrant-secondary);
+    }
+  }
+  .sl-color-alpha input[type='range'] {
+    --sl-channel-from: transparent 12%;
+    --sl-channel-to: var(--sl-rgb) 87.98%;
+    --sl-ink-check: transparent;
+    --sl-knob-shadow: 0 0 3px rgb(0 0 0 / 10%);
+  }
+}
 .sl-color-panel input[type='range'] {
   appearance: none;
   width: 100%;
@@ -215,15 +230,17 @@
   border-block: 5px solid transparent;
   border-radius: 100px;
   background:
-    linear-gradient(to right, var(--sl-channel-from, transparent), var(--sl-channel-to, var(--sl-rgb))),
+    linear-gradient(
+      var(--sl-track-direction, to right),
+      var(--sl-channel-from, transparent),
+      var(--sl-channel-to, var(--sl-rgb))
+    ),
     var(--sl-ink-check);
   background-clip: padding-box;
   cursor: pointer;
 }
 .sl-color-panel input[type='range']:dir(rtl) {
-  background-image:
-    linear-gradient(to left, var(--sl-channel-from, transparent), var(--sl-channel-to, var(--sl-rgb))),
-    repeating-conic-gradient(#000 0 25%, #fff 0 50%);
+  --sl-track-direction: to left;
 }
 .sl-color-panel input[type='range']::-webkit-slider-thumb {
   appearance: none;
@@ -232,7 +249,7 @@
   box-sizing: border-box;
   border-radius: 50%;
   border: 3px solid #fff;
-  box-shadow: 0 1px 5px #0003;
+  box-shadow: var(--sl-knob-shadow, 0 1px 5px #0003);
   background: var(--sl-thumb, transparent);
 }
 .sl-color-panel input[type='range']::-moz-range-thumb {
@@ -240,7 +257,7 @@
   height: 28px;
   border-radius: 50%;
   border: 3px solid #fff;
-  box-shadow: 0 1px 5px #0003;
+  box-shadow: var(--sl-knob-shadow, 0 1px 5px #0003);
   background: var(--sl-thumb, transparent);
 }
 .sl-color-panel input[type='text'],

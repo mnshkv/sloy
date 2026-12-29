@@ -398,13 +398,16 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             &search.on,
             search.submit.as_ref().or(fallback),
         );
+        let outer = self.test_id.take();
+        if let Some((label, _, on)) = &search.leading_action {
+            self.tap(label, on);
+        }
         if search.value.is_empty()
             && let Some((label, _, on)) = &search.accessory
         {
-            let outer = self.test_id.take();
             self.tap(label, on);
-            self.test_id = outer;
         }
+        self.test_id = outer;
     }
     fn field(&mut self, label: &'a str, on: &'a M, submit: Option<&'a M>) {
         self.candidate(

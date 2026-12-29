@@ -258,6 +258,35 @@ async function anchoredPrompt(page: Page) {
   }, './index.js')
 }
 
+test.describe('iPad prompts', () => {
+  const tablet = { width: 1210, height: 834 }
+  test.use({ viewport: tablet, screen: tablet })
+  test('keyboard changes keep the dialog aligned and preserve the selected text', async ({ page }) => {
+    await page.evaluate(() => document.documentElement.style.setProperty('--sl-safe', '32px'))
+    const api = await anchoredPrompt(page)
+    await api.evaluate(h => h.render({ edit: true }))
+    const dialog = page.getByRole('alertdialog')
+    const input = dialog.locator('input').first()
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 4))
+    for (const [height, y] of [
+      [834, 264],
+      [406, 88],
+      [834, 264],
+    ]) {
+      await page.evaluate(height => {
+        Object.defineProperty(visualViewport, 'height', { configurable: true, value: height })
+        visualViewport!.dispatchEvent(new Event('resize'))
+      }, height)
+      await expect.poll(() => dialog.boundingBox()).toEqual({ x: 455, y, width: 300, height: 307 })
+      await expect(input).toBeFocused()
+      expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+        1, 4,
+      ])
+    }
+    await api.evaluate(h => h.dispose())
+  })
+})
+
 test.describe('folded inner display', () => {
   const inner = { width: 951, height: 669 }
   test.use({ viewport: inner, screen: inner })
@@ -269,19 +298,19 @@ test.describe('folded inner display', () => {
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toHaveCSS('width', '320px')
     await expect(dialog).toHaveCSS('height', '307px')
-    expect((await dialog.boundingBox())!.x).toBeCloseTo(77.75, 0)
+    expect(await dialog.boundingBox()).toMatchObject({ x: 77, y: 181 })
     expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe(
       'rgba(41, 41, 58, 0.23)',
     )
     const input = dialog.locator('input').first()
     await input.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 3))
     for (const [side, x] of [
-      ['right', 553.25],
-      ['full', 315.5],
-      ['left', 77.75],
+      ['right', 554],
+      ['full', 316],
+      ['left', 77],
     ] as const) {
       await api.evaluate((h, side) => h.render({ parent: 'left', side, edit: true, rtl: true }), side)
-      expect((await dialog.boundingBox())!.x).toBeCloseTo(x, 0)
+      expect(await dialog.boundingBox()).toMatchObject({ x, y: 181 })
       await expect(input).toBeFocused()
       expect(
         await input.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd, e.value]),
@@ -302,7 +331,7 @@ for (const width of [466, 382])
       await api.evaluate(h => h.render({ edit: true }))
       const dialog = page.getByRole('alertdialog')
       await expect(dialog).toHaveCSS('width', '320px')
-      expect((await dialog.boundingBox())!.x).toBe(31)
+      expect(await dialog.boundingBox()).toMatchObject({ x: 31, y: 186 })
       await expect(dialog).not.toHaveAttribute('data-sl-popover')
       await api.evaluate(h => h.dispose())
     })

@@ -213,6 +213,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Separator', 'MenuStyle::separator'],
     ['Figma.Section Title', 'MenuStyle::section'],
     ['Figma.Section Title · List', 'View::section'],
+    ['Figma.Text Field · List', 'FormField::new'],
     ['Figma.Row', 'View::info_row'],
     ['Figma.Header', 'FormSection::header_action'],
     ['Grouped Table Footer', 'FormSection::footer'],
@@ -238,6 +239,7 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
     ['Figma.Accessory Bar - iPhone/Search', 'AccessoryBar::search'],
     ['Figma.Accessory Bar - iPhone/URL', 'AccessoryBar::url'],
     ['Toolbar - Top - iPhone Duo', 'ActionItem::toolbar'],
+    ['iOS and iPadOS 27/Toolbar - Top - iPad', 'Page::toolbar'],
     ['Figma.Liquid Glass - Regular - Medium', 'Glass::regular'],
   ]) {
     const item = lookupUi({ root, query }).items[0]
@@ -250,6 +252,29 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
   assert.equal(lookupUi({ root, query: 'Row' }).items[0].symbol, 'View::row')
   assert.equal(lookupUi({ root, query: 'Figma.Row' }).items[0].design.uikit, 'UITableViewCell')
   assert.equal(lookupUi({ root, query: 'Figma.UIButton' }).total, 0)
+  for (const asset of ['Context Menu - Dimming Overlay', 'Text Selection', 'Overlay', 'Overlay - Alerts'])
+    assert.equal(lookupUi({ root, query: 'Figma.' + asset }).total, 0, asset)
+  assert.equal(lookupUi({ root, query: 'overlay' }).items[0].symbol, 'View::overlay')
+  for (const profile of ['full', 'stack', 'stack-images']) {
+    const [bar] = lookupUi({ root, profile, query: 'Figma.Toolbar - Top - iPad' }).items
+    assert.equal(bar.exampleType, 'Page<String>')
+    assert.match(
+      bar.example,
+      /\.toolbar\(\[ToolbarItem::new\(.*\.searchable\(Search::new\(.*\.toolbar_on_wide\(true\)/,
+    )
+    assert.deepEqual(bar.events, ['Action', 'Input'])
+    const [search] = lookupUi({ root, profile, query: 'Search::toolbar_on_wide' }).items
+    assert.equal(search.example, bar.example)
+    assert.match(search.test.example, /app.fill\("Поиск"/)
+  }
+  const [compactSearch] = lookupUi({ root, profile: 'page', query: 'Search::toolbar_on_wide' }).items
+  assert.match(compactSearch.example, /\.toolbar_on_wide\(true\).*нет панели команд/)
+  assert(!compactSearch.example.includes('.toolbar('))
+  assert.deepEqual(compactSearch.events, ['Input'])
+  assert.deepEqual(lookupUi({ root, profile: 'page', query: 'Figma.Toolbar - Top - iPad' }).unavailable, {
+    symbol: 'Page::toolbar',
+    profiles: ['full', 'stack', 'stack-images'],
+  })
   const compact = lookupUi({ root, query: 'UIKit.UITextField', profile: 'page' })
   assert.equal(compact.unavailable.symbol, 'FormField::new')
   assert.equal(compact.alternative.symbol, 'View::field')
@@ -259,12 +284,323 @@ test('UIKit and Apple Assets resolve to the actual profile and preserve Sloy lay
   )
 })
 
+const materialExamples = [
+  ['Button', 'View::button'],
+  ['Button - outline', 'View::button_style', 'ButtonStyle::Bordered'],
+  ['Button - elevated', 'View::button_style', 'ButtonStyle::Elevated'],
+  ['Button - text', 'View::button_style', 'ButtonStyle::Plain'],
+  ['Button - tonal', 'View::button_style', 'ButtonStyle::Tinted'],
+  ['Toggle button', 'View::toggle_button'],
+  ['Toggle button - outline', 'View::toggle_button', 'ButtonStyle::Bordered'],
+  ['Toggle button - elevated', 'View::toggle_button', 'ButtonStyle::Elevated'],
+  ['Icon button - standard', 'View::icon_button'],
+  ['Icon button - outline', 'View::icon_button', 'ButtonStyle::Bordered'],
+  ['Icon button togglable - outline', 'View::toggle_icon_button', 'ButtonStyle::Bordered'],
+  ['Text field', 'FormField::new'],
+  ['Search bar', 'View::search_field'],
+  ['Switch', 'View::switch'],
+  ['Checkboxes', 'View::toggle'],
+  ['Segmented button', 'View::segmented'],
+  ['Standard slider', 'View::slider'],
+  ['Linear-determinate progress indicator', 'View::progress'],
+  ['List', 'View::list'],
+  ['List item', 'View::info_row'],
+  ['Building Blocks / Section header', 'View::section'],
+  ['Building blocks/Leading element', 'ControlLabel::leading'],
+  ['Building blocks/Trailing element', 'ControlLabel::trailing'],
+  ['Horizontal/Full-width', 'View::divider'],
+  ['Stacked card', 'View::card'],
+  ['Horizontal card', 'View::card'],
+  ['Chip groups', 'View::filter_chips'],
+  ['Filter chip', 'View::filter_chips'],
+  ['Badges', 'View::badge'],
+  ['Menu', 'View::menu'],
+  ['Menu item', 'ActionItem::menu_item'],
+  ['Basic dialog', 'Alert::new'],
+  ['Bottom sheet', 'Sheet::presentation_detent'],
+  ['Snackbar', 'View::snackbar'],
+  ['Toolbar', 'BottomToolbar::new'],
+  ['App bar', 'Page::toolbar'],
+  ['Bottom app bar', 'BottomToolbar::new'],
+  ['Tabs', 'Tabs::new'],
+  ['Navigation Bar: Vertical items', 'Tabs::new'],
+  ['Navigation Bar: Horizontal items', 'Tabs::new'],
+  ['Navigation Rail', 'Tabs::new'],
+  ['Navigation Drawer', 'SidebarSplit::new'],
+  ['Building Blocks/Navigation bars/Vertical nav item', 'Tab::new'],
+  ['Building Blocks/Navigation bars/Horizontal nav item', 'Tab::new'],
+]
+
+test('Material 3 Assets resolve exact published names, owners and button variants', () => {
+  for (const [asset, symbol, style] of materialExamples) {
+    const query = 'Material 3 Design Kit/' + asset
+    const { total, items } = lookupUi({ root, query })
+    assert.equal(total, 1, query)
+    const [item] = items
+    assert.equal(item.symbol, symbol, query)
+    assert.deepEqual(item.design, { library: 'Material 3 Design Kit', components: [asset] })
+    assert.equal(item.signature, find(symbol).items[0].signature)
+    assert(item.example, query)
+    if (style) assert(item.example.endsWith('.button_style(' + style + ')'), item.example)
+    if (asset === 'Horizontal card') {
+      assert.match(item.example, /^View::card\(\[View::row\(\[View::column\(\[View::heading\(/)
+      assert.match(item.example, /View::text\("В пути"\)\]\), View::button\("Открыть"/)
+      assert.match(item.example, /\.card_style\(CardStyle::Elevated\)$/)
+      assert.deepEqual(item.events, ['Action'])
+      assert.match(item.test.example, /app.tap\("Открыть"\)/)
+    }
+    if (asset === 'Navigation Drawer') {
+      assert.equal(item.exampleType, 'SidebarSplit<String>')
+      assert.match(item.example, /SidebarRow::new\(.*\.selected\(true\)/)
+      assert.match(item.example, /\.sidebar_style\(SidebarStyle::Standard\)/)
+      assert.deepEqual(item.events, ['Action'])
+    }
+    if (asset === 'App bar') assert(!item.example.includes('toolbar_on_wide'))
+    if (asset === 'Bottom app bar') {
+      assert.equal(item.exampleType, 'Page<String>')
+      assert.match(item.example, /\.bottom_bar\(BottomToolbar::new\(/)
+    }
+    if (asset === 'Toolbar') assert.match(item.example, /^BottomToolbar::new\(/)
+  }
+  for (const [query, symbol] of [
+    ['Standard slider', 'View::slider'],
+    ['Figma.Filter chip', 'View::filter_chips'],
+    ['Figma.Menu item', 'ActionItem::menu_item'],
+    ['Figma/Button - tonal', 'View::button_style'],
+    ['Figma.Material 3 Design Kit/Text field', 'FormField::new'],
+    ['Figma: Material 3 Design Kit: Menu', 'View::menu'],
+    ['M3.Navigation Bar: Horizontal items', 'Tabs::new'],
+    ['material3/Search bar', 'View::search_field'],
+  ]) {
+    const [item] = lookupUi({ root, query }).items
+    assert.equal(item?.symbol, symbol, query)
+    assert.equal(item.design.library, 'Material 3 Design Kit')
+  }
+})
+
+test('Material lookup keeps native names and Apple collisions separate from unsupported assets', () => {
+  for (const [query, symbol] of [
+    ['Figma.Text Field', 'FormField::new'],
+    ['Figma.Menu', 'View::menu'],
+    ['Figma.Menu Items', 'ActionItem::menu_item'],
+    ['Figma.Row', 'View::info_row'],
+    ['Figma.Section Header', 'View::sidebar_section'],
+    ['Figma.iOS and iPadOS 27/Button - Content Area', 'View::button'],
+    ['UIKit.UISwitch', 'View::switch'],
+    ['View::button', 'View::button'],
+    ['ActionItem::toolbar', 'ActionItem::toolbar'],
+  ]) {
+    const [item] = lookupUi({ root, query }).items
+    assert.equal(item?.symbol, symbol, query)
+    assert.equal(item.design.library, 'iOS and iPadOS 27')
+  }
+  for (const query of [
+    'Figma.Range slider',
+    'Figma.Input chip',
+    'Figma.Button - outlined',
+    'Material 3 Design Kit/Centered slider',
+    'Material 3 Design Kit/Navigation Rail: Expanded',
+    'Material 3 Design Kit/Modal navigation drawer',
+    'Material 3 Design Kit/Expanded navigation rail',
+    'Material 3 Design Kit/Split button',
+    'Material 3 Design Kit/Row',
+    'Material 3 Design Kit/UISwitch',
+    'Material 3 Design Kit/Button - Content Area',
+    'Material 3 Design Kit/Search',
+    'iOS and iPadOS 27/Standard slider',
+  ]) {
+    assert.deepEqual(lookupUi({ root, query }), { total: 0, items: [] }, query)
+  }
+  assert.equal(lookupUi({ root, query: 'Figma.Button - text', kind: 'view' }).total, 0)
+  assert.equal(lookupUi({ root, query: 'M3.List item', kind: 'modifier' }).total, 0)
+  const diagnostic = {
+    tool: 'cargo',
+    code: 'E0599',
+    message: 'no variant or associated item named `StandardSlider` found for enum `View<M>`',
+  }
+  suggestUi(root, 'full', [diagnostic])
+  assert(!diagnostic.ui)
+})
+
+test('Material Assets respect compact hosts and vendored methods and enum variants', t => {
+  for (const profile of ['page', 'stack', 'stack-images']) {
+    for (const [asset, symbol, alternative] of [
+      ['Text field', 'FormField::new', 'View::field'],
+      ['List item', 'View::info_row', 'View::labeled'],
+      ['Segmented button', 'View::segmented', 'View::picker'],
+      ['Filter chip', 'View::filter_chips'],
+      ['Menu', 'View::menu'],
+      ['Menu item', 'ActionItem::menu_item'],
+      ['Basic dialog', 'Alert::new'],
+      ['Bottom sheet', 'Sheet::presentation_detent'],
+      ['Navigation Rail', 'Tabs::new'],
+      ['Navigation Drawer', 'SidebarSplit::new'],
+    ]) {
+      const result = lookupUi({ root, query: 'Material 3 Design Kit/' + asset, profile })
+      assert.deepEqual(result.items, [], profile + ' ' + asset)
+      assert.deepEqual(result.unavailable, { symbol, profiles: ['full'] })
+      assert.equal(result.alternative?.symbol, alternative, asset)
+      assert(!result.alternative?.design)
+    }
+    const appBar = lookupUi({ root, query: 'Figma.App bar', profile })
+    if (profile === 'page') assert.deepEqual(appBar.unavailable.profiles, ['full', 'stack', 'stack-images'])
+    else assert.equal(appBar.items[0].symbol, 'Page::toolbar')
+    assert(!lookupUi({ root, query: 'Figma.Standard slider', profile, application: false }).items[0].test)
+  }
+  const vendor = mkdtempSync(join(tmpdir(), 'sloy-material-'))
+  t.after(() => rmSync(vendor, { recursive: true, force: true }))
+  cpSync(root, vendor, { recursive: true })
+  const style = join(vendor, 'style.rs')
+  const lines = readFileSync(style, 'utf8').split('\n')
+  for (const symbol of ['ButtonStyle::Elevated', 'ListStyle::FullWidth']) {
+    const { line } = find(symbol).items[0]
+    lines[line - 1] = ''
+  }
+  writeFileSync(style, lines.join('\n'))
+  for (const query of [
+    'Figma.Button - elevated',
+    'M3.Toggle button - elevated',
+    'ElevatedButton',
+    'ListStyle::FullWidth',
+  ])
+    assert.deepEqual(lookupUi({ root: vendor, query }), { total: 0, items: [] }, query)
+  assert.equal(lookupUi({ root: vendor, query: 'CardStyle::Elevated' }).items[0].symbol, 'View::card_style')
+  writeFileSync(style, readFileSync(style, 'utf8').replace('pub fn button_style(', 'pub fn previous('))
+  for (const query of ['Figma.Button - text', 'Figma.Icon button - outline', 'TextButton'])
+    assert.deepEqual(lookupUi({ root: vendor, query }), { total: 0, items: [] }, query)
+  const view = join(vendor, 'view.rs')
+  writeFileSync(
+    view,
+    readFileSync(view, 'utf8')
+      .replace('pub fn row(', 'pub fn previous_row(')
+      .replace('pub fn toolbar_on_wide(', 'pub fn previous_wide(')
+      .replace('pub fn sidebar_style(', 'pub fn previous_sidebar(')
+      .replace('pub fn bottom_bar(', 'pub fn previous_bar('),
+  )
+  for (const query of ['Figma.Horizontal card', 'Figma.Bottom app bar', 'Figma.Navigation Drawer'])
+    assert.deepEqual(lookupUi({ root: vendor, query }), { total: 0, items: [] }, query)
+  const [bar] = lookupUi({ root: vendor, query: 'Figma.Toolbar - Top - iPad' }).items
+  assert.equal(bar.symbol, 'Page::toolbar')
+  assert(!bar.example.includes('toolbar_on_wide'))
+  assert.deepEqual(bar.events, ['Action'])
+  assert.equal(lookupUi({ root: vendor, query: 'Figma.Stacked card' }).items[0].symbol, 'View::card')
+  assert.equal(lookupUi({ root: vendor, query: 'Figma.Toolbar' }).items[0].symbol, 'BottomToolbar::new')
+})
+
+const styleExamples = [
+  ['ListStyle::InsetGrouped', 'View::list_style'],
+  ['ListStyle::FullWidth', 'View::list_style'],
+  ['ButtonStyle::Elevated', 'View::button_style'],
+  ['ButtonStyle::Bordered', 'View::button_style'],
+  ['ButtonStyle::Plain', 'View::button_style'],
+  ['ButtonStyle::Prominent', 'View::button_style'],
+  ['CardStyle::Outlined', 'View::card_style'],
+  ['CardStyle::Filled', 'View::card_style'],
+  ['CardStyle::Elevated', 'View::card_style'],
+  ['ControlSize::ExtraSmall', 'View::control_size'],
+  ['ControlSize::ExtraLarge', 'View::control_size'],
+  ['FieldStyle::Filled', 'FormField::field_style'],
+  ['FieldStyle::Outlined', 'FormField::field_style'],
+]
+
+test('framework style aliases resolve once and preserve receiver, variant and profile', () => {
+  for (const [alias, variant] of [
+    ['ElevatedButton', 'ButtonStyle::Elevated'],
+    ['OutlinedButton', 'ButtonStyle::Bordered'],
+    ['TextButton', 'ButtonStyle::Plain'],
+    ['FilledButton', 'ButtonStyle::Prominent'],
+    ['FilledTextField', 'FieldStyle::Filled'],
+    ['OutlinedTextField', 'FieldStyle::Outlined'],
+  ]) {
+    const field = variant.startsWith('FieldStyle::')
+    for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+      const result = lookupUi({ root, profile, query: alias })
+      if (field && profile !== 'full') {
+        assert.equal(result.total, 0)
+        assert.deepEqual(result.unavailable, { symbol: 'FormField::field_style', profiles: ['full'] })
+        assert.equal(result.alternative.symbol, 'View::field')
+        assert(!result.alternative.example.includes('FieldStyle'))
+      } else {
+        assert.equal(result.total, 1, alias)
+        const [item] = result.items
+        assert.equal(item.symbol, field ? 'FormField::field_style' : 'View::button_style')
+        assert(item.example.includes(variant))
+        assert(!item.design)
+        assert.equal(!!item.test, profile !== 'page')
+        assert.deepEqual(item.events, [field ? 'Input' : 'Action'])
+      }
+    }
+    for (const prefix of ['Flutter.', 'Compose.', 'Jetpack Compose '])
+      assert.deepEqual(lookupUi({ root, query: prefix + alias }), lookupUi({ root, query: variant }))
+    assert.equal(lookupUi({ root, query: 'Figma.' + alias }).total, 0)
+    const owner = field ? 'FormField' : 'View'
+    const issues = [
+      'no method named `' + alias + '` found for struct `' + owner + '<M>`',
+      'no function or associated item named `' + alias + '` found for struct `' + owner + '<M>`',
+      'no method named `' + alias + '` found for struct `Other`',
+    ].map(message => ({ tool: 'cargo', code: 'E0599', message }))
+    suggestUi(root, 'full', issues)
+    assert.equal(issues[0].ui.symbol, field ? 'FormField::field_style' : 'View::button_style')
+    assert.equal(issues[1].ui.symbol, field ? 'FormField::new' : 'View::button')
+    assert(issues[0].ui.example.includes(variant) && issues[1].ui.example.includes(variant))
+    assert(!issues[2].ui)
+  }
+})
+
+test('UI and API agree on style variants, row insets, numeric value labels and search actions', () => {
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    for (const query of ['list_row_insets', 'value_label_hidden']) {
+      const [item] = lookupUi({ root, profile, query }).items
+      assert.equal(item.symbol, 'View::' + query)
+      assert.equal(item.kind, 'modifier')
+      assert.equal(item.signature, find(query, { profile }).items[0].signature)
+      if (query === 'value_label_hidden') assert.deepEqual(item.events, ['Input'])
+    }
+    for (const [query, symbol] of styleExamples) {
+      const result = lookupUi({ root, profile, query })
+      if (profile !== 'full' && symbol === 'FormField::field_style') {
+        assert.equal(find(query, { profile }).total, 0)
+        assert.equal(result.total, 0)
+        assert.deepEqual(result.unavailable, { symbol, profiles: ['full'] })
+      } else {
+        assert.equal(find(query, { profile }).items[0].symbol, query)
+        assert.equal(result.items[0].symbol, symbol)
+        assert(result.items[0].example.includes(query))
+        if (symbol === 'View::control_size' || symbol === 'View::list_style') {
+          const short = query.split('::')[1]
+          assert.equal(lookupUi({ root, profile, query: short }).items[0].example, result.items[0].example)
+        }
+      }
+    }
+    const [search] = lookupUi({ root, profile, query: 'leadingAction' }).items
+    assert.equal(search.symbol, 'Search::leading_action')
+    assert.equal(search.signature, find(search.symbol, { profile }).items[0].signature)
+    assert.deepEqual(search.events, ['Input', 'Action'])
+    assert.equal(!!search.test, profile !== 'page')
+  }
+})
+
 test('actions are full-profile commands with typed receivers and stable TestApp selectors', () => {
   const group = lookupUi({ root, query: 'contextMenu' }).items[0]
   assert.equal(group.kind, 'modifier')
   assert.match(group.test.example, /Target::action_in\("trip", "pin"\)/)
-  assert.equal(lookupUi({ root, query: 'toolbar' }).items[0].exampleType, 'Page<String>')
-  assert.match(lookupUi({ root, query: 'toolbar' }).items[0].test.example, /Target::toolbar_action/)
+  const toolbar = lookupUi({ root, query: 'toolbar' })
+  assert.equal(toolbar.total, 1)
+  assert.equal(toolbar.items[0].exampleType, 'Page<String>')
+  assert.match(toolbar.items[0].test.example, /Target::toolbar_action/)
+  for (const profile of ['stack', 'stack-images']) {
+    const bar = lookupUi({ root, profile, query: 'toolbar' })
+    assert.equal(bar.total, 1)
+    assert.equal(bar.items[0].symbol, 'Page::toolbar')
+    assert.equal(bar.items[0].exampleType, 'Page<String>')
+    assert(!bar.unavailable)
+  }
+  const page = lookupUi({ root, profile: 'page', query: 'toolbar' })
+  assert.equal(page.total, 0)
+  assert.deepEqual(page.unavailable, {
+    symbol: 'Page::toolbar',
+    profiles: ['full', 'stack', 'stack-images'],
+  })
   for (const profile of ['page', 'stack', 'stack-images']) {
     const compact = lookupUi({ root, profile, query: 'swipeActions' })
     assert.deepEqual(compact.unavailable, { symbol: 'View::swipe_actions', profiles: ['full'] })
@@ -384,6 +720,20 @@ test('all agent UI expressions and TestApp examples run with only the selected C
         'let _: ' + (item.exampleType ?? 'View<String>') + ' = ' + item.example + ';',
       )
     }
+    // Asset-specific variants can use a different expression than the
+    // generic symbol, even when both share the same Rust receiver.
+    for (const [asset, symbol] of materialExamples) {
+      if (!(views.includes(symbol) || modifiers.includes(symbol))) continue
+      const [item] = lookupUi({ root, profile, query: 'Material 3 Design Kit/' + asset }).items
+      examples.push('let _: ' + (item.exampleType ?? 'View<String>') + ' = ' + item.example + ';')
+      if (item.test && !cases.some(other => other.example === item.example))
+        cases.push({ ...item, symbol: 'Material_' + asset.replace(/\W+/g, '_') })
+    }
+    for (const [query, symbol] of styleExamples) {
+      if (!modifiers.includes(symbol)) continue
+      const [item] = lookupUi({ root, profile, query }).items
+      examples.push('let _: View<String> = ' + item.example + ';')
+    }
     examples.push('}')
     if (profile === 'page') assert.equal(cases.length, 0)
     else {
@@ -391,11 +741,17 @@ test('all agent UI expressions and TestApp examples run with only the selected C
       examples.push(exercise(cases))
     }
     if (profile === 'full') {
-      const guide = readFileSync(resolve(root, '../../../docs/COMPONENTS.md'), 'utf8')
-      const snippets = [...guide.matchAll(/\x60{3}rust\n(use sloy[^]*?)\n\x60{3}/g)]
-      assert(snippets.length >= 6)
-      for (const [index, snippet] of snippets.entries()) {
-        examples.push('#[allow(dead_code)] mod guide_' + index + ' {', snippet[1], '}')
+      for (const [name, minimum] of [
+        ['COMPONENTS', 6],
+        ['THEMING', 4],
+      ]) {
+        const guide = readFileSync(resolve(root, '../../../docs/' + name + '.md'), 'utf8')
+        const snippets = [...guide.matchAll(/\x60{3}rust\n(use sloy[^]*?)\n\x60{3}/g)]
+        assert(snippets.length >= minimum, name)
+        for (const [index, snippet] of snippets.entries()) {
+          const module = name.toLowerCase() + '_' + index
+          examples.push('#[allow(dead_code)] mod ' + module + ' {', snippet[1], '}')
+        }
       }
     }
     mkdirSync(source, { recursive: true })

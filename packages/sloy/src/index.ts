@@ -23,7 +23,7 @@ export type { GrowingEditor, PastedFile, TextReplacement } from './growing-edito
 export type { TextRun, RichText } from './rich-text.js'
 export type { Shortcut } from './shortcuts.js'
 export * from './dom.js'
-export type { FieldPurpose, FormField, SubmitLabel, TextCapitalization } from './form-field.js'
+export type { FieldPurpose, FieldStyle, FormField, SubmitLabel, TextCapitalization } from './form-field.js'
 export type {
   CheckState,
   ContentButton,
@@ -72,6 +72,7 @@ export {
   type Theme,
   type ViewStyle,
   type ListStyle,
+  type CardStyle,
   type ButtonStyle,
   type ButtonRole,
   type ControlSize,

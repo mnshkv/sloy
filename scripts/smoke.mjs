@@ -1094,15 +1094,19 @@ async function checkDocumentGuide(cwd, local = false) {
 // scoped variables in a production build, including the browser's meta color.
 async function checkThemeGuide(cwd) {
   const guide = readFileSync('docs/THEMING.md', 'utf8')
-  const blocks = language =>
-    guide
+  const block = (language, marker) => {
+    const matches = guide
       .split('```' + language + '\n')
       .slice(1)
       .map(t => t.split('\n```')[0])
-  const [design] = blocks('rust')
-  const [imports] = blocks('ts')
-  const [save, ocean] = blocks('css')
-  assert(design && imports && save && ocean)
+      .filter(code => code.includes(marker))
+    assert.equal(matches.length, 1, `Expected one ${language} example with ${marker} in docs/THEMING.md`)
+    return matches[0]
+  }
+  const design = block('rust', 'pub fn screen<')
+  const imports = block('ts', 'bindAppearance()')
+  const save = block('css', '[data-sl-style="save"]')
+  const ocean = block('css', '[data-sl-theme="ocean"]')
   writeFileSync(join(cwd, 'src/design.rs'), design + '\n')
   const model = join(cwd, 'src/lib.rs')
   const code = readFileSync(model, 'utf8')
@@ -1136,7 +1140,11 @@ async function checkThemeGuide(cwd) {
       assert.equal(await button.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 53, 129)')
       const local = page.locator('.sl-form-list')
       assert.equal(await local.getAttribute('data-sl-theme'), 'hig')
-      assert.equal(await local.evaluate(el => getComputedStyle(el).borderRadius), '16px')
+      assert.equal(
+        await local.evaluate(el => getComputedStyle(el).getPropertyValue('--sl-radius').trim()),
+        '16px',
+      )
+      assert.equal(await local.evaluate(el => getComputedStyle(el).borderRadius), '26px')
       const swatch = page.locator('meta[name=theme-color]')
       assert.equal(await swatch.getAttribute('content'), 'rgb(254, 247, 255)')
       await page.emulateMedia({ colorScheme: 'dark' })

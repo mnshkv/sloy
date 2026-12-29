@@ -68,7 +68,9 @@ function fixture(t) {
 test('only a stock mesh bootstrap gets a glass hint, and it stays app-owned', t => {
   const { file, update, older } = fixture(t)
   const run = older()
-  update('main.ts', text => text.replaceAll('enableShaders', 'enableMeshGradients').replaceAll('\n', '\r\n'))
+  update('main.ts', text =>
+    text.replaceAll('enableShaders', 'enableMeshGradients').replaceAll('\n', '\r\n'),
+  )
   const previous = readFileSync(file('main.ts'))
   const preview = run({ dryRun: true })
   assert(preview.ok)

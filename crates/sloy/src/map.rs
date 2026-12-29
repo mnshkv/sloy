@@ -25,8 +25,12 @@ impl<M> Search<M> {
         Search {
             label: self.label,
             value: self.value,
+            toolbar_on_wide: self.toolbar_on_wide,
             on: f(self.on),
             submit: self.submit.map(&mut *f),
+            leading_action: self
+                .leading_action
+                .map(|(label, symbol, on)| (label, symbol, f(on))),
             accessory: self
                 .accessory
                 .map(|(label, symbol, on)| (label, symbol, f(on))),
@@ -814,7 +818,9 @@ mod tests {
         )
         .searchable(
             Search::new("Find", "word", "query")
+                .toolbar_on_wide(true)
                 .submit("open")
+                .leading_action("Folders", crate::Icon::Sidebar, "folders")
                 .accessory("Filter", crate::Icon::Filter, "filter"),
         )
         .on_appear("show");
@@ -860,7 +866,15 @@ mod tests {
         assert_eq!(screen["overlay"]["on"], json!([42, "undo"]));
         assert_eq!(screen["onAppear"], json!([42, "show"]));
         assert_eq!(screen["search"]["on"], json!([42, "query"]));
+        assert_eq!(screen["search"]["toolbarOnWide"], true);
+        let ordinary = serde_json::to_value(Search::new("Find", "", 0)).unwrap();
+        assert!(ordinary.get("toolbarOnWide").is_none());
+        assert!(ordinary.get("leadingAction").is_none());
         assert_eq!(screen["search"]["submit"], json!([42, "open"]));
+        assert_eq!(
+            screen["search"]["leadingAction"],
+            json!(["Folders", {"icon":"sidebar"}, [42, "folders"]])
+        );
         assert_eq!(
             screen["search"]["accessory"],
             json!(["Filter", {"icon":"filter"}, [42, "filter"]])

@@ -82,8 +82,9 @@ for (const theme of ['hig', 'material3'] as const) {
       await expect(sync).toHaveAccessibleDescription('Только по Wi-Fi')
       await expect(sync).not.toBeChecked()
       await expect(open.locator('svg')).toHaveCount(1)
+      // Material 3 List / Standard, Multi-line=True. Longer labels can still grow.
       expect(await open.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
-        theme === 'material3' ? 72 : 44,
+        theme === 'material3' ? 64 : 44,
       )
       await open.getByText('Авто').click()
       await page.getByText('Только по Wi-Fi').click()

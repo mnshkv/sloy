@@ -133,14 +133,26 @@
   }
 }
 .sl-accessory-bar[data-accessory='find'] {
+  --sl-find-target: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-auto-flow: dense;
   padding-inline: 11px;
+  /* Place both fields together. The commands fill the side columns or a
+     shared row underneath, even when an options menu is added mid-edit. */
+  & > .sl-inline-search {
+    grid-column: 2;
+    order: -1;
+  }
+  &:has(.sl-find-menu ~ .sl-search-leading) {
+    --sl-find-columns: 1 / -1;
+  }
   & .sl-accessory-controls {
-    width: 84px;
+    width: calc(2 * var(--sl-find-target) - 4px);
     justify-content: center;
-    margin-inline-end: 0;
   }
   & .sl-accessory-controls button {
-    min-width: 44px;
+    min-width: var(--sl-find-target);
     padding-inline: 0;
     &:first-child {
       padding-inline-start: 10px;
@@ -160,13 +172,27 @@
   & > .sl-accessory-action {
     margin-inline-start: 2px;
   }
+  & > .sl-accessory-action:not(.sl-replace-command) {
+    grid-column: 3;
+  }
   & .sl-search-field {
     gap: 6px;
+    & input {
+      min-width: var(--sl-find-target);
+    }
+    & input ~ button {
+      margin-inline-start: -6px;
+    }
+    @container sl-accessory (width > 240px) {
+      & .sl-find-status:not([hidden]) ~ button {
+        margin-inline-start: -12px;
+      }
+    }
   }
   & .sl-search-field .sl-find-menu {
     display: flex;
     justify-content: center;
-    margin-inline: -8px -7px;
+    margin-inline: -7px -6px;
     & + .sl-search-icon {
       display: none;
     }
@@ -195,6 +221,7 @@
   }
 }
 .sl-find-status {
+  unicode-bidi: plaintext;
   font-size: 1.0625rem;
   line-height: 1.375rem;
   color: var(--sl-muted);
@@ -202,7 +229,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 42%;
-  &:has(+ button[hidden]) {
+  &:has(+ button[hidden]:last-child) {
     margin-inline-end: 6px;
   }
 }
@@ -231,7 +258,19 @@
   line-height: 1.125rem;
   font-weight: 510;
 }
-@container sl-accessory (max-width: 320px) {
+/* Leave space for Clear even while the query is empty. When both leading
+   commands are present, move the fields above the command row sooner. */
+@container sl-accessory (width < 416px) {
+  .sl-accessory-bar[data-accessory='find'] > .sl-inline-search {
+    grid-column: var(--sl-find-columns, 2);
+  }
+}
+@container sl-accessory (width < 344px) {
+  .sl-accessory-bar[data-accessory='find'] > .sl-inline-search {
+    grid-column: 1 / -1;
+  }
+}
+@container sl-accessory (max-width: 240px) {
   .sl-find-status {
     position: absolute;
     width: 1px;
@@ -239,19 +278,14 @@
     clip-path: inset(50%);
   }
 }
-@container sl-accessory (max-width: 260px) {
-  .sl-accessory-bar[data-accessory='find'] > .sl-inline-search {
-    flex: 0 0 100%;
-    order: -1;
-  }
-  .sl-accessory-bar[data-accessory='find'] > .sl-accessory-controls {
-    margin-inline-end: auto;
-  }
-}
-.sl-accessory-bar[data-accessory='find'] {
-  flex-wrap: wrap;
-  & .sl-inline-search {
-    flex: 1 1 100px;
+@container sl-accessory (width < 216px) {
+  .sl-accessory-bar[data-accessory='find'] .sl-search-field:has(.sl-find-menu ~ .sl-search-leading) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    border-radius: 22px;
+    & input {
+      flex-basis: calc(100% - var(--sl-find-target) - 6px);
+    }
   }
 }
 /* Both fields share the same columns and one backing in Find and Replace.
@@ -259,7 +293,6 @@
 .sl-accessory-bar[data-accessory='find'][data-replace] {
   position: relative;
   isolation: isolate;
-  display: grid;
   grid-template-columns: minmax(62px, auto) minmax(0, 1fr) minmax(43px, auto);
   grid-template-rows: repeat(2, minmax(36px, auto));
   align-content: center;
@@ -289,12 +322,17 @@
     --sl-accessory-size: 36px;
   }
   & .sl-accessory-controls {
-    width: 88px;
+    width: calc(2 * var(--sl-find-target));
     margin-inline: -13px;
     justify-self: center;
+    /* Two 6em labels can fill the row beside the navigation buttons.
+       Keep the last button's hit area within the 8px column gap. */
+    @container sl-accessory (width < calc(12em + 96px)) {
+      margin-inline-end: -8px;
+    }
   }
   & > .sl-accessory-action {
-    min-width: 0;
+    min-width: var(--sl-find-target);
     max-width: 6em;
     margin-inline: 0;
     padding: 0;
@@ -314,18 +352,22 @@
       text-overflow: ellipsis;
     }
   }
+  & > .sl-accessory-action:not(.sl-replace-command) {
+    margin-inline-end: -1px;
+  }
   & .sl-replace-command {
     font-weight: 400;
+    justify-self: center;
   }
   & .sl-accessory-action {
-    min-height: max(44px, 1.375rem + 16px);
+    min-height: max(var(--sl-find-target), 1.375rem + 16px);
     margin-block: -4px;
   }
   & .sl-search-field {
     background: var(--sl-accessory-well, var(--sl-soft));
     & input,
     & button {
-      height: max(44px, 1.375rem + 16px);
+      height: max(var(--sl-find-target), 1.375rem + 16px);
       margin-block: -4px;
       font-size: inherit;
     }
@@ -336,7 +378,7 @@
       color: var(--sl-muted);
     }
   }
-  @container sl-accessory (max-width: 274px) {
+  @container sl-accessory (max-width: 240px) {
     & .sl-accessory-controls {
       grid-area: 1 / 1 / 2 / 3;
       justify-self: start;
@@ -353,7 +395,6 @@
     }
     & .sl-replace-command {
       grid-area: 4 / 1 / 5 / -1;
-      justify-self: center;
     }
   }
 }
@@ -373,6 +414,17 @@
   :where(:scope, :scope *).sl-accessory-bar {
     --sl-accessory-surface: var(--sl-surface-container, var(--sl-soft));
     --sl-accessory-shadow: none;
+  }
+  :where(:scope, :scope *).sl-accessory-bar[data-accessory='find'] {
+    --sl-find-target: 48px;
+    &[data-replace] {
+      padding-inline: 20px;
+    }
+    @container sl-accessory (width < 372px) {
+      &:not([data-replace]) > .sl-inline-search {
+        grid-column: 1 / -1;
+      }
+    }
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {

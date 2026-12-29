@@ -34,6 +34,7 @@ async function mount(page: Page) {
     function draw(
       next: Partial<SidebarSplit<string>> = {},
       container: 'root' | 'tab' | 'drawer' | 'home' = 'root',
+      kitColors = true,
     ) {
       const pair: SidebarSplit<string> = { ...initial, ...next }
       const triple: Split<string> = {
@@ -57,7 +58,7 @@ async function mount(page: Page) {
                 items: [{ label: 'Photos', symbol: { icon: 'star' }, id: 'photos', on: 'tab' }],
                 content: container === 'tab' ? pair : triple,
               }
-      host.update({ kind: 'themed', theme: { name: 'hig', kitColors: true }, base: frame })
+      host.update({ kind: 'themed', theme: { name: 'hig', kitColors }, base: frame })
     }
     draw()
     return { host, draw, events, initial }
@@ -112,7 +113,7 @@ test('the two-column frame retains live input, selection and independent sidebar
   await expect(leading).toHaveCSS('width', '320px')
   await expect(detail).toHaveCSS('width', '400px')
   await expect(root).toHaveCSS('border-radius', '34px')
-  await expect(leading).toHaveCSS('background-color', 'rgb(219, 219, 220)')
+  await expect(leading).toHaveCSS('background-color', 'rgb(220, 218, 219)')
   await expect(action(page, 'All albums')).toHaveCount(0)
   expect(await h.evaluate(s => s.host.handleBack())).toBe('unhandled')
   const list = leading.locator('.sl-page-scroll')
@@ -139,6 +140,12 @@ test('the two-column frame retains live input, selection and independent sidebar
     ]),
   ).toEqual([true, 1, 5])
   expect(await list.evaluate(e => e.scrollTop)).toBe(180)
+  await h.evaluate(s => s.draw({ showDetail: true, windowed: true, active: false }))
+  await expect(leading).toHaveCSS('background-color', 'rgb(238, 238, 239)')
+  await h.evaluate(s => s.draw({ showDetail: true, windowed: true, active: true }, 'root', false))
+  await expect(leading).toHaveCSS('background-color', 'rgb(219, 219, 220)')
+  await h.evaluate(s => s.draw({ showDetail: true, windowed: true, active: false }, 'root', false))
+  await expect(leading).toHaveCSS('background-color', 'rgb(238, 239, 240)')
   await h.evaluate(s => s.draw({ showDetail: true, sidebarWidth: 355, active: false }))
   await expect(leading).toHaveCSS('width', '355px')
   await expect(leading).toHaveCSS('background-color', 'rgb(238, 239, 240)')
@@ -167,6 +174,113 @@ test('a retained tab can change between a paired and three-column split without 
   expect(await h.evaluate(s => s.host.handleBack())).toBe('unhandled')
   expect(await h.evaluate(s => s.events)).toEqual([{ action: 'close' }, { action: 'library' }])
 })
+test('wide tabs follow only the visible sidebar, preserving the search and row insets', async ({
+  page,
+}) => {
+  const size = { width: 1210, height: 834 }
+  await page.setViewportSize(size)
+  const h = await mount(page)
+  const tabs = await h.evaluateHandle(({ host, initial }) => {
+    document.documentElement.style.setProperty('--sl-safe', '32px')
+    function draw({ plain = false, width = 320, rtl = false } = {}) {
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr'
+      const split: SidebarSplit<string> = {
+        ...initial,
+        sidebarWidth: width,
+        active: true,
+        sidebar: {
+          ...initial.sidebar,
+          title: '',
+          search: { label: 'Search', value: '', on: 'search' },
+          toolbar: [{ label: 'Edit', symbol: 'Edit', placement: 'navigation', on: 'edit' }],
+          body: {
+            kind: 'column',
+            children: [
+              { kind: 'sidebarRow', title: 'Trips', on: 'open', selected: true, value: '2' },
+              { kind: 'sidebarRow', title: 'Work', on: 'work' },
+            ],
+          },
+        },
+        detail: {
+          ...initial.detail,
+          toolbar: [{ label: 'Add', symbol: { icon: 'star' }, placement: 'primary', on: 'add' }],
+        },
+      }
+      host.update({
+        kind: 'themed',
+        theme: { name: 'hig', kitColors: true },
+        base: {
+          kind: 'tabs',
+          topBarOnWide: true,
+          sidebarButton: plain ? undefined : ['Sidebar', 'sidebar'],
+          items: Array.from({ length: 6 }, (_, i) => ({
+            id: String(i),
+            on: String(i),
+            label: 'Tab ' + i,
+            symbol: { icon: i === 5 ? 'search' : 'home' },
+            role: i === 5 ? 'search' : undefined,
+          })),
+          selected: plain ? '1' : '0',
+          content: plain ? { kind: 'page', title: 'Plain', body: { kind: 'text', text: 'Plain' } } : split,
+        },
+      })
+    }
+    draw()
+    return { draw }
+  })
+  const strip = page.locator('.sl-top-tabs')
+  const sidebar = page.locator('.sl-tab-panel:not([hidden]) [data-column=content]')
+  const rows = sidebar.locator('.sl-sidebar-row')
+  await expect(sidebar).toHaveCSS('width', '320px')
+  expect(await sidebar.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 834 })
+  await expect(page.locator('[data-column=detail]')).toHaveCSS('border-inline-start-width', '0px')
+  expect(await sidebar.locator('.sl-search-field').boundingBox()).toEqual({
+    x: 10,
+    y: 86,
+    width: 300,
+    height: 44,
+  })
+  expect(await rows.first().boundingBox()).toEqual({ x: 10, y: 150, width: 300, height: 44 })
+  expect((await rows.last().boundingBox())!.y).toBe(194)
+  expect(
+    await sidebar.evaluate(el => {
+      // Engines serialize relative colors differently. Compare the sRGB result.
+      const ink = document.createElement('canvas').getContext('2d')!
+      return ['.sl-sidebar-row', '.sl-search-field', '.sl-row-value'].map((selector, i) => {
+        const style = getComputedStyle(el.querySelector(selector)!)
+        ink.fillStyle = i === 2 ? style.color : style.backgroundColor
+        ink.fillRect(0, 0, 1, 1)
+        return [...ink.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      })
+    }),
+  ).toEqual([
+    [201, 201, 202],
+    [197, 197, 200],
+    [60, 60, 61],
+  ])
+  expect(await strip.boundingBox()).toEqual({ x: 519.5, y: 32, width: 491, height: 44 })
+  const center = () =>
+    strip.evaluate(el => {
+      const { left, width } = el.getBoundingClientRect()
+      return left + width / 2
+    })
+  await tabs.evaluate(s => s.draw({ width: 400 }))
+  await expect.poll(center).toBe(805)
+  await tabs.evaluate(s => s.draw({ plain: true }))
+  await expect.poll(center).toBe(605)
+  await tabs.evaluate(s => s.draw({ width: 400, rtl: true }))
+  await expect.poll(center).toBe(405)
+  await page.setViewportSize({ width: 720, height: 900 })
+  await expect(sidebar).toHaveCSS('width', '360px')
+  await expect.poll(center).toBe(180)
+  const bar = (await strip.boundingBox())!
+  expect((await action(page, 'Add').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+  await page.setViewportSize(phone.viewport)
+  await expect(strip).toHaveCount(0)
+  await page.setViewportSize(size)
+  await expect.poll(center).toBe(405)
+})
+
 test.describe('Duo', () => {
   test.use({ ...duo, viewport: duo.screen })
   test('the paired route owns one navigation command on either physical edge', async ({ page }) => {

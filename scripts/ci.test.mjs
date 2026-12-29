@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import test from 'node:test'
 
 function run(args, env = {}) {
@@ -92,4 +101,60 @@ test('functional mode keeps SDK, web, embedded and browser flows separate from p
   assert(commands.includes('node scripts/check-offline.mjs'))
   assert(commands.includes('node examples/mini-catalog/check.mjs --functional'))
   assert(!commands.some(x => /bench|test:wire|test:mini-catalog|^npm test$/.test(x)))
+})
+
+test('a UI rebuild keeps the last library readable until the new exports are complete', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sloy ui build-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const root = join(dir, 'packages/sloy')
+  const lib = join(root, 'lib')
+  const bin = join(dir, 'node_modules/typescript/bin')
+  for (const path of [lib, join(root, 'src'), bin]) mkdirSync(path, { recursive: true })
+  const manifest = readFileSync('packages/sloy/package.json', 'utf8')
+  const entries = Object.values(JSON.parse(manifest).exports)
+  const modules = entries.filter(f => f.endsWith('.ts')).map(f => basename(f, '.ts'))
+  writeFileSync(join(root, 'package.json'), manifest)
+  writeFileSync(join(dir, 'LICENSE'), 'fixture')
+  for (const file of ['worker.js', 'offline.d.mts', 'README.md', 'src/pwa-retry.js', ...entries])
+    writeFileSync(join(root, file), 'new')
+  for (const file of ['base.css', 'index.js', 'obsolete.js']) writeFileSync(join(lib, file), 'old')
+  symlinkSync(join(dir, 'LICENSE'), join(lib, 'README.md'), 'file')
+  mkdirSync(join(root, '.lib-unrelated'))
+  const before = readdirSync(root).sort()
+  // Observe the live files from inside the compiler, without timers or a watcher.
+  writeFileSync(
+    join(bin, 'tsc'),
+    `
+    const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
+    const { join } = require('node:path')
+    const flag = process.argv.indexOf('--outDir')
+    const out = flag < 0 ? 'packages/sloy/lib' : process.argv[flag + 1]
+    mkdirSync(out, { recursive: true })
+    for (const name of ${JSON.stringify(modules)}) {
+      writeFileSync(join(out, name + '.js'), 'new')
+      if (process.env.UI_FIXTURE !== 'incomplete') writeFileSync(join(out, name + '.d.ts'), 'new')
+    }
+    for (const file of ['base.css', 'index.js'])
+      if (readFileSync(join('packages/sloy/lib', file), 'utf8') !== 'old') throw Error('Live output changed')
+    if (process.env.UI_FIXTURE === 'broken') throw Error('Compilation failed')
+  `,
+  )
+  const build = mode =>
+    spawnSync(process.execPath, [resolve('scripts/library.mjs')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, UI_FIXTURE: mode },
+    })
+  for (const mode of ['broken', 'incomplete', 'ready']) {
+    const result = build(mode)
+    const ready = mode === 'ready'
+    assert.equal(result.status, ready ? 0 : 1, result.stderr)
+    if (!ready) assert.match(result.stderr, mode === 'broken' ? /Compilation failed/ : /index\.d\.ts/)
+    for (const file of ['base.css', 'index.js'])
+      assert.equal(readFileSync(join(lib, file), 'utf8'), ready ? 'new' : 'old')
+    assert.equal(readFileSync(join(dir, 'LICENSE'), 'utf8'), 'fixture')
+    assert.equal(readFileSync(join(lib, 'README.md'), 'utf8'), ready ? 'new' : 'fixture')
+    assert.equal(existsSync(join(lib, 'obsolete.js')), !ready)
+    assert.deepEqual(readdirSync(root).sort(), before)
+  }
 })

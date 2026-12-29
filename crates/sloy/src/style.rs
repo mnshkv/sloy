@@ -127,6 +127,16 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// Material 3 card backgrounds. Other themes keep their native surface.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CardStyle {
+        Outlined,
+        Elevated,
+        Filled,
+    }
+}
+
+wire_enum! {
     /// Visual size of a control within the active theme. A smaller face
     /// keeps the theme's minimum touch target.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +144,10 @@ wire_enum! {
         Small,
         Medium,
         Large,
+        /// Material 3 extra-small button or slider, Small where unsupported.
+        ExtraSmall,
+        /// Material 3 extra-large button or slider, Large where unsupported.
+        ExtraLarge,
     }
 }
 
@@ -163,6 +177,8 @@ wire_enum! {
         Bordered,
         Plain,
         Destructive,
+        /// Raised surface in Material 3. Other themes use their default button.
+        Elevated,
     }
 }
 
@@ -195,6 +211,8 @@ pub struct ViewStyle {
     pub value_label_hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_style: Option<ListStyle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_style: Option<CardStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -336,6 +354,18 @@ impl<M> View<M> {
         self.styled(|style| style.list_style = Some(value))
     }
 
+    /// Choose the background and elevation of a [card](View::card).
+    /// Material 3 defaults to outlined. Explicit surfaces and shadows win.
+    ///
+    /// ```
+    /// use sloy::prelude::*;
+    /// let card = View::card([View::row([View::text("Trip"), View::button("Open", 1)])])
+    ///     .card_style(CardStyle::Elevated);
+    /// ```
+    pub fn card_style(self, value: CardStyle) -> Self {
+        self.styled(|style| style.card_style = Some(value))
+    }
+
     /// Disable controls in this view and its descendants without hiding them.
     /// An enabled child cannot override a disabled ancestor. Local restrictions
     /// such as a disabled option or the limit of a stepper still apply.
@@ -365,6 +395,57 @@ mod tests {
     #[cfg(feature = "extended-ui")]
     use crate::{Page, Sheet};
     use serde_json::{json, to_value};
+
+    #[test]
+    fn card_styles_are_optional_and_keep_the_horizontal_slot_and_actions() {
+        use crate::prelude::{CardStyle, Shadow};
+
+        let card = || View::card([View::row([View::button("Open", 1)])]);
+        assert_eq!(to_value(card()).unwrap()["kind"], "card");
+        assert_eq!(
+            to_value(card().gap(8)).unwrap()["style"],
+            json!({"layout":{"gap":8}})
+        );
+        for (style, name) in [
+            (CardStyle::Outlined, "outlined"),
+            (CardStyle::Elevated, "elevated"),
+            (CardStyle::Filled, "filled"),
+        ] {
+            let wire = to_value(
+                card()
+                    .card_style(CardStyle::Filled)
+                    .shadow(Shadow::None)
+                    .card_style(style)
+                    .map(|n| n + 1),
+            )
+            .unwrap();
+            assert_eq!(
+                wire["style"],
+                json!({"cardStyle":name,"layout":{"shadow":"none"}})
+            );
+            assert_eq!(wire["body"]["kind"], "card");
+            let row = &wire["body"]["children"][0];
+            assert_eq!(row["kind"], "row");
+            assert_eq!(row["children"][0]["on"], 2);
+        }
+    }
+
+    #[test]
+    fn extra_control_sizes_and_elevation_are_stable_in_both_profiles() {
+        for (size, name) in [
+            (ControlSize::ExtraSmall, "extraSmall"),
+            (ControlSize::ExtraLarge, "extraLarge"),
+        ] {
+            let view = View::button("Go", 1)
+                .button_style(ButtonStyle::Elevated)
+                .control_size(size)
+                .map(|action| action + 1);
+            let wire = to_value(view).unwrap();
+            assert_eq!(wire["style"]["controlSize"], name);
+            assert_eq!(wire["style"]["buttonStyle"], "elevated");
+            assert_eq!(wire["body"]["on"], 2);
+        }
+    }
 
     #[test]
     fn hiding_the_value_keeps_the_control_name_and_event() {

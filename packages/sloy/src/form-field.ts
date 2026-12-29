@@ -16,6 +16,7 @@ const purposes = {
   oneTimeCode: ['numeric', 'one-time-code'],
 } as const
 export type FieldPurpose = keyof typeof purposes
+export type FieldStyle = 'outlined' | 'filled'
 export type SubmitLabel = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send'
 export type TextCapitalization = 'none' | 'sentences' | 'words' | 'characters'
 export type FormField<M> = {
@@ -31,6 +32,7 @@ export type FormField<M> = {
   maxLength?: number
   readOnly?: boolean
   purpose?: FieldPurpose
+  fieldStyle?: FieldStyle
   placeholder?: string
   /** Accessible name of the optional clear action shown while editing. */
   clearButton?: string
@@ -81,6 +83,9 @@ function clearAction(input: HTMLInputElement) {
 }
 
 export function syncClear(input: HTMLInputElement) {
+  // The floating label follows live edits, including a value accepted or
+  // rejected by the next model. Do not synthesize a placeholder.
+  input.toggleAttribute('data-sl-has-value', !!input.value)
   const action = clearAction(input)
   if (!action) return
   const hide = !input.value || input.disabled || input.readOnly
@@ -111,6 +116,7 @@ export function patchFormField<M>(
   const type = purpose === 'password' || purpose === 'newPassword' ? 'password' : 'text'
   const natural = purpose === 'name' || purpose === 'text'
   const message = view.error || view.hint || ''
+  attr(input.parentElement!, 'data-sl-field-style', view.fieldStyle ?? null)
   if (text.textContent !== view.label) text.textContent = view.label
   if (star.hidden !== !view.required) star.hidden = !view.required
   const blocked = disabled || !!view.disabled

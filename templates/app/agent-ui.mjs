@@ -6,7 +6,12 @@ import { scan } from './agent-api.mjs'
 
 const title = 'View::text("Заголовок")'
 const row = 'View::row([View::text("A"), View::text("B")])'
+const horizontalCard =
+  'View::card([View::row([View::column([View::heading("Заказ"), View::text("В пути")]), View::button("Открыть", "open".into())])]).card_style(CardStyle::Elevated)'
 const button = 'View::button("Готово", "done".into())'
+const toolbarPage =
+  'Page::new("Документы", View::text("Договоры")).toolbar([ToolbarItem::new(Placement::Primary, "Добавить", Icon::Plus, "add".into())])'
+const wideSearch = '.searchable(Search::new("Поиск", "", "query".into()).toolbar_on_wide(true))'
 const glass = (material, aliases) => [button + '.glass_effect(Glass::' + material + ')', aliases, 'Action']
 const box = 'View::column([View::text("A"), View::text("B")])'
 const colorPanel = (call, aliases, events = 'Input') => [
@@ -106,8 +111,10 @@ const tab = 'Tab::new("inbox", "Входящие", Icon::List, "inbox".into())'
 const tabs =
   'Tabs::new("inbox", [' +
   tab +
-  ', Tab::new("saved", "Избранное", Icon::Bookmark, "saved".into())], Page::new("Входящие", View::text("Писем нет")))'
+  ', Tab::new("saved", "Избранное", Icon::Bookmark, "saved".into()), Tab::new("settings", "Настройки", Icon::Settings, "settings".into())], Page::new("Входящие", View::text("Писем нет")))'
 const tabBar = (call, aliases) => ['TabBar::new().' + call, aliases, undefined, 'TabBar']
+const bottomCommands =
+  'leading(View::icon_button("Папки", Icon::Folder, "folders".into())).center(View::page_control("Страница", 1, 3, "page".into())).trailing(View::icon_button("Добавить", Icon::Plus, "add".into()))'
 const bottomTools = (call, aliases, events = 'Action') => [
   'BottomToolbar::new("Просмотр").' + call + '.into()',
   aliases,
@@ -229,11 +236,7 @@ const entries = {
     'Input,Action',
     'Page<String>',
   ],
-  'BottomToolbar::new': bottomTools(
-    'leading(View::icon_button("Папки", Icon::Folder, "folders".into())).center(View::page_control("Страница", 1, 3, "page".into())).trailing(View::icon_button("Добавить", Icon::Plus, "add".into()))',
-    'BottomAppBar|группы команд внизу',
-    'Action,Input',
-  ),
+  'BottomToolbar::new': bottomTools(bottomCommands, 'BottomAppBar|группы команд внизу', 'Action,Input'),
   'BottomToolbar::leading': bottomTools(
     'leading(View::icon_button("Назад", Icon::Back, "back".into()))',
     'начало нижней панели',
@@ -265,6 +268,7 @@ const entries = {
     'Action',
     'Page<String>',
   ],
+  'Page::toolbar': [toolbarPage, 'панель страницы', 'Action', 'Page<String>'],
   'Page::title_display_mode': [
     'Page::new("Сегодня", View::text("Планы")).title_display_mode(TitleDisplayMode::InlineLarge)',
     'TitleDisplayMode|inlineLarge|большой закреплённый заголовок',
@@ -290,6 +294,7 @@ const entries = {
     'Page<String>',
   ],
   'Tabs::new': [tabs, 'TabView|вкладки', 'Action', 'Tabs<String>'],
+  'Tab::new': [tab, 'пункт панели вкладок', 'Action', 'Tab<String>'],
   'Tab::role': [
     'Tab::new("search", "Поиск", Icon::Search, "search".into()).role(TabRole::Search)',
     'TabRole|Search Role|Prominent Tab|отдельная вкладка поиска',
@@ -421,6 +426,7 @@ const entries = {
     '.labels("Закрыть", "Поделиться").symbols(Icon::Close, Icon::Share).confirmation_prominent(false)',
     'стиль подтверждения',
   ),
+  'Sheet::background_dimmed': sheet('.background_dimmed(false)', 'inspector|шторка без затемнения'),
   'Sheet::navigation': sheet('.navigation("Назад", Icon::Back, "previous".into())', 'навигация шторки'),
   'Sheet::accessory': sheet('.accessory("Справка", Icon::Document, "help".into())', 'команда шторки'),
   'TabBar::selection_glass': tabBar(
@@ -432,14 +438,14 @@ const entries = {
     'цвета вкладок',
   ),
   heading: ['View::heading("Профиль")', 'заголовок|Headline'],
-  button: [button, 'кнопка|FilledButton|ElevatedButton|TextButton', 'Action'],
+  button: [button, 'кнопка', 'Action'],
   toggle_button: ['View::toggle_button("Важное", true, "pin".into())', 'выбор кнопкой', 'Action'],
   navigation_link: [
     'View::navigation_link("Настройки", false, "settings".into())',
     'навигация|ссылка',
     'Action',
   ],
-  field: ['View::field("Имя", "", "name".into())', 'TextField|OutlinedTextField|поле ввода', 'Input'],
+  field: ['View::field("Имя", "", "name".into())', 'TextField|поле ввода', 'Input'],
   submit_field: [
     'View::submit_field("Запрос", "", "edit".into(), "send".into())',
     'ввод с подтверждением|onSubmit',
@@ -467,6 +473,10 @@ const entries = {
   'FormField::autocorrect': form('autocorrect(false)', 'autocorrect|autocorrectionDisabled|автокоррекция'),
   'FormField::max_length': form('max_length(64)', 'maxLength|лимит символов|ограничение длины'),
   'FormField::read_only': form('read_only(true)', 'readOnly|поле только для чтения', ''),
+  'FormField::field_style': form(
+    'field_style(FieldStyle::Filled)',
+    'fieldStyle|FieldStyle|OutlinedTextField|FilledTextField|плавающая подпись|заливка поля',
+  ),
   'FormField::placeholder': form('placeholder("Иван")', 'placeholder|hintText|плейсхолдер'),
   'FormField::clear_button': form(
     'clear_button("Очистить имя")',
@@ -480,6 +490,17 @@ const entries = {
   search_field: [
     'View::search_field("Фильтр", "", "query".into()).on_submit("find".into())',
     'SearchBar|SearchView|SearchField|поисковая строка|поиск внутри экрана',
+    'Input,Action',
+  ],
+  'Search::toolbar_on_wide': [
+    'Page::new("Документы", View::text("Договоры"))' + wideSearch,
+    'searchToolbar|toolbarOnWide|поиск на панели|поиск под вкладками',
+    'Input',
+    'Page<String>',
+  ],
+  'Search::leading_action': [
+    'Search::new("Поиск", "", "query".into()).leading_action("Папки", Icon::Sidebar, "folders".into()).into()',
+    'searchLeadingAction|leadingAction|кнопка перед поиском|открыть папки из поиска',
     'Input,Action',
   ],
   'Search::accessory': [
@@ -844,6 +865,7 @@ const entries = {
     'View::card([View::heading("Профиль"), View::divider(), View::text("Описание")])',
     'GroupBox|карточка',
   ],
+  card_style: [horizontalCard, 'cardStyle|стиль карточки', 'Action'],
   flow: ['View::flow([View::text("Метки"), View::text("Темы")]).gap(8)', 'FlowRow|WrapLayout|перенос'],
   adaptive_stack: [
     'View::adaptive_stack(480, [View::text("Регион"), View::text("Город")]).gap(12)',
@@ -908,7 +930,10 @@ const entries = {
   style: [title + '.style("subtitle")', 'css|стиль'],
   theme: [box + '.theme(Theme::material3())', 'тема'],
   'Theme::kit_colors': [box + '.theme(Theme::hig().kit_colors())', 'kitColors|iOS Kit colors|цвета макета'],
-  button_style: [button + '.button_style(ButtonStyle::Tinted)', 'стиль кнопки'],
+  button_style: [
+    button + '.button_style(ButtonStyle::Tinted)',
+    'стиль кнопки|ElevatedButton|ButtonStyle::Elevated',
+  ],
   button_role: [
     'View::button("Удалить", "delete".into()).button_role(ButtonRole::Destructive).button_style(ButtonStyle::Bordered)',
     'buttonRole|ButtonRole|роль кнопки|деструктивное действие',
@@ -917,7 +942,7 @@ const entries = {
   value_label_hidden: [
     'View::stepper("Гостей 2", 2, 1..=8, "guests".into()).value_label_hidden(true)',
     'valueLabelHidden|скрыть значение|счётчик без числа',
-    'Stepper',
+    'Input',
   ],
   labels_hidden: [
     'View::switch("Уведомления", true, "notify".into()).labels_hidden(true)',
@@ -926,7 +951,7 @@ const entries = {
   ],
   control_size: [
     button + '.control_size(ControlSize::Small)',
-    'controlSize|ControlSize|размер кнопки|размер сегментов|размер индикатора',
+    'controlSize|ControlSize|ExtraSmall|ExtraLarge|размер кнопки|размер сегментов|размер индикатора',
   ],
   disabled: [button + '.disabled(true)', 'блокировка|недоступно|отключить'],
   map: ['View::button("Сохранить", 1).map(|id| id.to_string())', 'события'],
@@ -998,6 +1023,8 @@ const interactions = {
   'MenuStyle::separator': tapPin,
   'MenuPanel::accessory': 'app.tap("Нравится")?;',
   search_field: 'app.fill("Фильтр", "Чай")?;',
+  'Search::toolbar_on_wide': 'app.fill("Поиск", "Договор")?;',
+  'Search::leading_action': 'app.tap("Папки")?;',
   'Search::accessory': 'app.tap("Фильтры")?;',
   'RowLabel::accessory': 'app.tap("Альбом")?;',
   value_label_hidden: 'app.increment("Гостей 2")?;',
@@ -1024,6 +1051,7 @@ const interactions = {
   refreshable: 'app.tap(sloy::testing::Target::action("refresh"))?;',
   'ActionItem::toolbar': 'app.tap(sloy::testing::Target::toolbar_action("pin"))?;',
   'ActionItem::shortcut': tapPin,
+  card_style: 'app.tap("Открыть")?;',
   test_id: 'app.tap(sloy::testing::Target::id("profile.save"))?;',
   popover_anchor: 'app.tap("Правка")?;',
   button: 'app.tap("Готово")?;',
@@ -1034,6 +1062,7 @@ const interactions = {
   submit_field: 'app.submit("Запрос")?;',
   form_field: 'app.fill("Почта", "hello@example.com")?;',
   'FormField::max_length': 'app.fill("Имя", "Анна")?;',
+  'FormField::field_style': 'app.fill("Имя", "Анна")?;',
   'FormField::read_only': 'assert!(app.control("Имя")?.read_only);',
   'FormField::submit_label': 'app.submit("Имя")?;',
   toggle: 'app.set_checked("Выполнено", true)?;',
@@ -1080,6 +1109,7 @@ const interactions = {
   sidebar_section: 'app.set_checked("Медиатека", true)?;',
   'Page::sidebar_style': 'app.tap("Входящие")?;',
   'ToolbarItem::text': 'app.tap("Править")?;',
+  'Page::toolbar': 'app.tap("Добавить")?;',
   disclosure: 'app.set_checked("Подробнее", true)?;',
   disabled: 'assert!(!app.control("Готово")?.enabled);',
 }
@@ -1103,6 +1133,7 @@ const replacements = {
   icon_button: 'button',
   toggle_icon_button: 'toggle_button',
   form_field: 'field',
+  'FormField::field_style': 'field',
   document_editor: 'text_editor',
   destination: 'navigation_link',
   activity_indicator: 'progress',
@@ -1130,7 +1161,7 @@ const apple = {
   color_well: ['UIColorWell', 'Picker Button'],
   'ColorPanel::new': ['UIColorPickerViewController', 'Color Picker - iPhone', 'Color Picker - iPad'],
   picker: [null, 'Popup Button'],
-  form_field: ['UITextField', 'Text Field'],
+  form_field: ['UITextField', 'Text Field', 'Text Field · List'],
   search_field: ['UISearchBar', 'Sidebar Search Field'],
   progress: ['UIProgressView', 'Progress Bar - Determinate Linear'],
   activity_indicator: ['UIActivityIndicatorView', 'Progress Bar - Indeterminate Circular ("Spinner")'],
@@ -1175,6 +1206,7 @@ const apple = {
     'iPhone Duo/Sheets/Inner - Landscape - Folded',
   ],
   'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
+  'Page::toolbar': [null, 'Toolbar - Top - iPad'],
   'BottomToolbar::new': ['UIToolbar', 'Toolbar - Bottom - iPhone', 'Toolbar - Bottom - iPad'],
   'AccessoryBar::toolbar': ['UIResponder.inputAccessoryView', 'Accessory Bar - iPhone/Toolbar'],
   'AccessoryBar::search': [null, 'Accessory Bar - iPhone/Search'],
@@ -1194,6 +1226,132 @@ const apple = {
   'Glass::clear': [null, 'Liquid Glass - Clear'],
   glass_effect: [null, 'Button - Liquid Glass - Text'],
   'Glass::prominent': [null, 'Button - Liquid Glass - Symbol'],
+}
+
+// Published Material component names, not aliases for Rust diagnostics.
+// Keep variants distinct: a range slider and an input chip, for example,
+// cannot be expressed by the single-value slider and filter chips.
+const material = [
+  ['Button', 'button'],
+  ['Button - outline', 'button_style', { variant: 'ButtonStyle::Bordered' }],
+  ['Button - elevated', 'button_style', { variant: 'ButtonStyle::Elevated' }],
+  ['Button - text', 'button_style', { variant: 'ButtonStyle::Plain' }],
+  ['Button - tonal', 'button_style', { variant: 'ButtonStyle::Tinted' }],
+  ['Toggle button', 'toggle_button'],
+  ['Toggle button - outline', 'toggle_button', { variant: 'ButtonStyle::Bordered' }],
+  ['Toggle button - elevated', 'toggle_button', { variant: 'ButtonStyle::Elevated' }],
+  ['Icon button - standard', 'icon_button'],
+  ['Icon button - outline', 'icon_button', { variant: 'ButtonStyle::Bordered' }],
+  ['Icon button togglable - outline', 'toggle_icon_button', { variant: 'ButtonStyle::Bordered' }],
+  ['Switch', 'switch'],
+  ['Checkboxes', 'toggle'],
+  ['Segmented button', 'segmented'],
+  ['Standard slider', 'slider'],
+  ['Text field', 'form_field'],
+  ['Search bar', 'search_field'],
+  ['Linear-determinate progress indicator', 'progress'],
+  ['List', 'list'],
+  ['List item', 'info_row'],
+  ['Building Blocks / Section header', 'section'],
+  ['Building blocks/Leading element', 'ControlLabel::leading'],
+  ['Building blocks/Trailing element', 'ControlLabel::trailing'],
+  ['Horizontal/Full-width', 'divider'],
+  ['Stacked card', 'card'],
+  [
+    'Horizontal card',
+    'card',
+    {
+      recipe: 'card_style',
+      requires: ['View::row', 'View::column', 'View::button', 'View::card_style', 'CardStyle::Elevated'],
+    },
+  ],
+  ['Chip groups', 'filter_chips'],
+  ['Filter chip', 'filter_chips'],
+  ['Badges', 'badge'],
+  ['Menu', 'menu'],
+  ['Menu item', 'ActionItem::menu_item'],
+  ['Basic dialog', 'Alert::new'],
+  ['Bottom sheet', 'Sheet::presentation_detent'],
+  ['Snackbar', 'snackbar'],
+  ['Toolbar', 'BottomToolbar::new'],
+  ['App bar', 'Page::toolbar'],
+  [
+    'Bottom app bar',
+    'BottomToolbar::new',
+    {
+      requires: ['Page::bottom_bar'],
+      example:
+        'Page::new("Документ", View::text("Текст")).bottom_bar(BottomToolbar::new("Просмотр").' +
+        bottomCommands +
+        ')',
+      exampleType: 'Page<String>',
+    },
+  ],
+  ['Tabs', 'Tabs::new'],
+  ['Navigation Bar: Vertical items', 'Tabs::new'],
+  ['Navigation Bar: Horizontal items', 'Tabs::new'],
+  ['Navigation Rail', 'Tabs::new'],
+  [
+    'Navigation Drawer',
+    'SidebarSplit::new',
+    {
+      requires: [
+        'View::column',
+        'Page::sidebar_style',
+        'SidebarStyle::Standard',
+        'SidebarRow::new',
+        'SidebarRow::selected',
+      ],
+      example:
+        'SidebarSplit::new(Page::new("Медиатека", View::column([' +
+        'SidebarRow::new("Фото", "photos".into()).selected(true).into(), ' +
+        'SidebarRow::new("Альбомы", "albums".into()).into()])).sidebar_style(SidebarStyle::Standard), ' +
+        'Page::new("Фото", View::text("Нет снимков")), "back".into())',
+    },
+  ],
+  ['Building Blocks/Navigation bars/Vertical nav item', 'Tab::new'],
+  ['Building Blocks/Navigation bars/Horizontal nav item', 'Tab::new'],
+]
+
+function materialAsset(query) {
+  const raw = query.trim().toLowerCase().replace(/\s+/gu, ' ')
+  const path = raw.replace(/^figma[./: ]+/u, '')
+  const asset = path.replace(/^(?:material ?3(?: design kit)?|m3)[./: ]+/u, '')
+  const match = material.find(([component]) => component.toLowerCase() === asset)
+  if (!match) return
+  const [component, name, options] = match
+  // Keep existing unqualified Apple matches (Text Field and Menu) and
+  // ordinary Sloy method names. A library qualifier always wins.
+  if (asset === path && apple[name]?.slice(1).some(n => n.toLowerCase() === asset)) return
+  if (asset === raw && (name === raw || asset === 'toolbar')) return
+  return { name, ...options, design: { library: 'Material 3 Design Kit', components: [component] } }
+}
+
+const styleOwners = {
+  liststyle: 'list_style',
+  cardstyle: 'card_style',
+  buttonstyle: 'button_style',
+  controlsize: 'control_size',
+  fieldstyle: 'FormField::field_style',
+}
+// Framework aliases describe a particular style, not a Figma component.
+const styleAliases = {
+  elevatedbutton: 'ButtonStyle::Elevated',
+  outlinedbutton: 'ButtonStyle::Bordered',
+  textbutton: 'ButtonStyle::Plain',
+  filledbutton: 'ButtonStyle::Prominent',
+  filledtextfield: 'FieldStyle::Filled',
+  outlinedtextfield: 'FieldStyle::Outlined',
+}
+function styleVariant(query) {
+  let variant = query.trim().replace(/^(?:sloy::)?(?:prelude::)?/i, '')
+  const alias = variant.replace(/^(?:flutter|compose|jetpack compose)(?:[.:]+|\s+)/iu, '').toLowerCase()
+  if (Object.hasOwn(styleAliases, alias)) variant = styleAliases[alias]
+  if (/^(?:InsetGrouped|FullWidth)$/i.test(variant)) variant = 'ListStyle::' + variant
+  if (/^Extra(?:Small|Large)$/i.test(variant)) variant = 'ControlSize::' + variant
+  const match = /^(\w+)::\w+$/.exec(variant)
+  if (!match || !Object.hasOwn(styleOwners, match[1].toLowerCase())) return
+  return { name: styleOwners[match[1].toLowerCase()], variant }
 }
 
 function designFor(name) {
@@ -1222,10 +1380,13 @@ function rank(name, aliases, term) {
   if (id.includes(term) || tags.some(tag => tag.includes(term))) return 4
   return Infinity
 }
-function members(root, profile, kind, application = false) {
+function members(root, profile, kind, application = false, request) {
   const result = new Map()
   const declarations = scan(root, profile)
-  const methods = application && new Set(declarations.map(d => d.symbol))
+  const methods = new Set(declarations.map(d => d.symbol))
+  const hasToolbar = methods.has('Page::toolbar') && methods.has('ToolbarItem::new')
+  const hasWideSearch =
+    methods.has('Page::searchable') && methods.has('Search::new') && methods.has('Search::toolbar_on_wide')
   for (const item of declarations) {
     // Builder methods run before conversion into a View. Keep the owner in
     // the symbol to distinguish e.g. RadioOption::disabled and View::disabled.
@@ -1238,9 +1399,42 @@ function members(root, profile, kind, application = false) {
       : item.symbol === 'FormField::new'
         ? 'form_field'
         : item.symbol.slice('View::'.length)
-    const [example, aliases = '', events, exampleType] = Object.hasOwn(entries, name) ? entries[name] : []
-    const design = designFor(name)
-    const test = methods && Object.hasOwn(interactions, name) && interactions[name]
+    const selected = request?.name === name ? request : undefined
+    if (selected?.requires?.some(symbol => !methods.has(symbol))) continue
+    if (name === 'button_style' && !methods.has('View::button')) continue
+    if (name === 'FormField::field_style' && !methods.has('FormField::new')) continue
+    if (name === 'Page::toolbar' && !hasToolbar) continue
+    if (name === 'Search::toolbar_on_wide' && !hasWideSearch) continue
+    const recipe = selected?.recipe ?? name
+    const [base, aliases = '', baseEvents, baseType] = Object.hasOwn(entries, recipe) ? entries[recipe] : []
+    const exampleType = selected?.exampleType ?? baseType
+    let example = selected?.example ?? base
+    let events = name === 'button_style' ? 'Action' : baseEvents
+    // Moving the search field requires a toolbar with an actual command.
+    const ipadToolbar = name === 'Page::toolbar' && !selected?.design
+    if ((ipadToolbar || name === 'Search::toolbar_on_wide') && hasToolbar && hasWideSearch) {
+      example = toolbarPage + wideSearch
+      events = 'Action,Input'
+    } else if (name === 'Search::toolbar_on_wide') {
+      example += ' /* В этом профиле нет панели команд. Поиск остаётся над содержимым. */'
+    }
+    if (selected?.variant) {
+      const requested = selected.variant.toLowerCase()
+      const variant = declarations.find(d => d.symbol.toLowerCase() === requested)?.symbol
+      if (!variant || !example) continue
+      const owner = variant.split('::')[0]
+      if (styleOwners[owner.toLowerCase()] === name) {
+        example = example.replace(new RegExp(owner + '::\\w+'), variant)
+      } else {
+        if (!methods.has('View::button_style')) continue
+        example += '.button_style(' + variant + ')'
+      }
+    }
+    // An alternative in a compact profile is a different control. It
+    // must not inherit the requested asset or advertise the other kit.
+    const design = request?.design ? selected?.design : designFor(name)
+    const control = recipe === 'button_style' ? 'button' : recipe
+    const test = application && Object.hasOwn(interactions, control) && interactions[control]
     const method = test && 'testing::TestApp::' + /app\.(\w+)\(/.exec(test)[1]
     const target = test && /Target::\w+/.exec(test)?.[0]
     result.set(name, {
@@ -1280,17 +1474,30 @@ export function suggestUi(root, profile, diagnostics) {
     if (!match) continue
     const type = match[1] === 'method' ? 'modifier' : 'view'
     const term = normalize(match[2])
+    const style = styleVariant(match[2])
     available ??= members(root, profile)
     all ??= profile === 'full' ? available : members(root, 'full')
+    // Keep a constructor diagnostic on the original receiver while using
+    // the same styled expression as the corresponding modifier lookup.
+    const member =
+      style && type === 'view'
+        ? { button_style: 'button', 'FormField::field_style': 'form_field' }[style.name]
+        : style?.name
     const hits = [...all].filter(
       ([name, { aliases, item }]) =>
-        item.kind === type && item.symbol.startsWith(match[3] + '::') && rank(name, aliases, term) <= 1,
+        item.kind === type &&
+        item.symbol.startsWith(match[3] + '::') &&
+        (style ? name === member : rank(name, aliases, term) <= 1),
     )
     if (hits.length !== 1) continue
     const [name, { item }] = hits[0]
     const candidate = available.get(name) ?? available.get(replacements[name])
     if (!candidate || !candidate.item.example) continue
-    const { symbol, example, file, line } = candidate.item
+    const { symbol, file, line } = candidate.item
+    const example = style
+      ? members(root, profile, undefined, false, style).get(style.name)?.item.example
+      : candidate.item.example
+    if (!example) continue
     issue.ui = {
       profile,
       symbol,
@@ -1304,7 +1511,9 @@ export function suggestUi(root, profile, diagnostics) {
 }
 
 export function lookupUi({ root, profile = 'full', query = '', kind, limit, application = true }) {
-  const available = members(root, profile, kind, application && !!query)
+  const request = query && (materialAsset(query) ?? styleVariant(query))
+  const index = (profile, tests = false) => members(root, profile, kind, tests, request)
+  const available = index(profile, application && !!query)
   if (!query) {
     const list = type =>
       [...available.values()]
@@ -1317,23 +1526,29 @@ export function lookupUi({ root, profile = 'full', query = '', kind, limit, appl
   const term = normalize(query)
   const result = { total: 0, items: [] }
   if (!term) return result
+  // The native toolbar alias names a page command. Stack can build a
+  // Page toolbar without ActionItem. Neither is a search placement hint.
+  let exact = request?.name
+  if (term === 'toolbar' && kind !== 'view')
+    exact = available.has('ActionItem::toolbar') ? 'ActionItem::toolbar' : 'Page::toolbar'
+  const scoreFor = (name, aliases) => (exact ? (name === exact ? 0 : Infinity) : rank(name, aliases, term))
   const matches = []
   for (const [name, { aliases, item }] of available) {
-    const score = rank(name, aliases, term)
+    const score = scoreFor(name, aliases)
     if (Number.isFinite(score)) matches.push({ score, item })
   }
   matches.sort((a, b) => a.score - b.score || a.item.symbol.localeCompare(b.item.symbol, 'en'))
   result.total = matches.length
   result.items = matches.slice(0, limit ?? 8).map(match => match.item)
   if (profile !== 'full' && (!matches.length || matches[0].score > 1)) {
-    const missing = [...members(root, 'full', kind)].find(
-      ([name, { aliases }]) => !available.has(name) && rank(name, aliases, term) <= 1,
+    const missing = [...index('full')].find(
+      ([name, { aliases }]) => !available.has(name) && scoreFor(name, aliases) <= 1,
     )
     if (missing) {
       const [name, { item }] = missing
       const profiles = ['full']
-      if (profile !== 'stack-images' && members(root, 'stack-images', kind).has(name))
-        profiles.push('stack-images')
+      for (const compact of ['stack', 'stack-images'])
+        if (profile !== compact && index(compact).has(name)) profiles.push(compact)
       result.unavailable = { symbol: item.symbol, profiles }
       const fallback = available.get(replacements[name])
       if (fallback) result.alternative = fallback.item

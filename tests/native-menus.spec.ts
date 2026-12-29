@@ -1,5 +1,5 @@
 import { test, expect, phone, openRuntime, action } from './ui-fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { ActionItem, View } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
 const size = { width: 402, height: 874 }
@@ -22,6 +22,8 @@ async function mount(page: Page) {
       panel?: 'leading' | 'trailing'
       previewWidth?: number
       material?: boolean
+      kitColors?: boolean
+      nestedTitle?: string
       disabled?: boolean
       expanded?: boolean
     }
@@ -32,6 +34,8 @@ async function mount(page: Page) {
       panel,
       previewWidth,
       material,
+      kitColors = true,
+      nestedTitle,
       disabled,
       expanded,
     }: Options = {}) => {
@@ -72,7 +76,7 @@ async function mount(page: Page) {
           on: 'new-' + id,
           disabled,
           selected: false,
-          menuStyle: { path, subtitle: 'Recent first', expanded },
+          menuStyle: { path, subtitle: 'Recent first', expanded, section: nestedTitle },
           shortcut: { key: 'j' },
         },
         { id: 'old', label: 'Oldest', on: 'old-' + id, disabled, selected: true, menuStyle: { path } },
@@ -96,7 +100,7 @@ async function mount(page: Page) {
         : { kind: 'menu', label: 'Options', items }
       host.update({
         kind: 'themed',
-        theme: material ? { name: 'material3' } : { name: 'hig', kitColors: true },
+        theme: material ? { name: 'material3' } : { name: 'hig', kitColors },
         base: {
           kind: 'page',
           title: '',
@@ -108,6 +112,137 @@ async function mount(page: Page) {
     return { draw, events, dispose: host.dispose }
   }, './index.js')
 }
+
+// The dark heading and disabled label use the same source ink. Only the
+// heading adds that ink to the glass, so computed color alone misses a regression.
+async function headingInk(heading: Locator, mode: 'light' | 'dark') {
+  const png = await heading.screenshot({ scale: 'css' })
+  return heading.page().evaluate(
+    async ({ data, mode }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+      const pick = mode === 'dark' ? Math.max : Math.min
+      let ink = pixels[0]
+      for (let i = 4; i < pixels.length; i += 4) ink = pick(ink, pixels[i])
+      return ink
+    },
+    { data: png.toString('base64'), mode },
+  )
+}
+
+test('HIG section titles blend on menu glass and leave disabled rows and contrast modes independent', async ({
+  page,
+  browserName,
+}) => {
+  const host = await mount(page)
+  const trigger = action(page, 'Options')
+  await trigger.press('ArrowDown')
+  const menu = page.getByRole('menu', { name: 'Options' })
+  const title = menu.locator(':scope > .sl-menu-section')
+  const disabled = menu.getByRole('menuitem', { name: 'Disabled Action' })
+  await expect(title).toHaveCSS('color', 'rgb(191, 191, 191)')
+  await expect(disabled).toHaveCSS('color', 'rgb(191, 191, 191)')
+  const burn = await page.evaluate(() => {
+    document.documentElement.style.setProperty('--sl-glass-panel-fill', '#c8c8c8')
+    return CSS.supports('mix-blend-mode', 'plus-darker')
+  })
+  // Linear Burn subtracts 64 from 200. Multiply scales 200 by 191/255.
+  expect(await headingInk(title, 'light')).toBeCloseTo(burn ? 136 : 150, -1)
+  await page.evaluate(() => {
+    const html = document.documentElement
+    html.dataset.theme = 'dark'
+    html.style.setProperty('--sl-glass-panel-fill', '#1a1a1a')
+  })
+  await expect(title).toHaveCSS('mix-blend-mode', 'plus-lighter')
+  await expect(disabled).toHaveCSS('color', 'rgb(64, 64, 64)')
+  await expect(disabled).toHaveCSS('mix-blend-mode', 'normal')
+  // 26 + 64 = 90. Font rasterization may partially cover the brightest pixel.
+  expect(await headingInk(title, 'dark')).toBeCloseTo(90, -1)
+  await page.emulateMedia({ contrast: 'more' })
+  await expect(title).toHaveCSS('mix-blend-mode', 'normal')
+  expect(await headingInk(title, 'dark')).toBeGreaterThan(175)
+  await page.emulateMedia({ contrast: 'no-preference' })
+  if (browserName === 'chromium') {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect(title).toHaveCSS('mix-blend-mode', 'normal')
+    await expect(title).toHaveCSS('forced-color-adjust', 'auto')
+    await page.emulateMedia({ forcedColors: 'none' })
+  }
+  await host.evaluate(h => h.draw({ kitColors: false }))
+  await expect(title).toHaveCSS('mix-blend-mode', 'normal')
+  await expect(title).toHaveCSS('color', 'rgb(138, 138, 138)')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await host.evaluate(h => h.dispose())
+})
+
+test('iPad submenu section titles keep their ink and keyboard focus when the flyout moves inline', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  const host = await mount(page)
+  await host.evaluate(h => h.draw({ nestedTitle: 'Section Title' }))
+  await page.evaluate(() => {
+    const html = document.documentElement
+    html.dataset.theme = 'dark'
+    html.style.setProperty('--sl-glass-panel-fill', '#1a1a1a')
+  })
+  await action(page, 'Options').press('ArrowDown')
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowRight')
+  const child = page.getByRole('menu', { name: 'Sort' })
+  const title = child.getByText('Section Title', { exact: true })
+  const time = child.getByRole('menuitem', { name: 'Time' })
+  await expect(child).toHaveAttribute('popover', 'manual')
+  await expect(time).toBeFocused()
+  await expect(title).toHaveCSS('mix-blend-mode', 'plus-lighter')
+  expect(await headingInk(title, 'dark')).toBeCloseTo(90, -1)
+  await page.setViewportSize(size)
+  await expect(child).not.toHaveAttribute('popover')
+  await expect(time).toBeFocused()
+  await page.evaluate(() => {
+    const html = document.documentElement
+    html.style.removeProperty('--sl-glass-panel-fill')
+    html.dataset.theme = 'light'
+  })
+  await expect(title).toHaveCSS('color', 'rgb(191, 191, 191)')
+  await expect(time).toBeFocused()
+  await host.evaluate(h => h.dispose())
+})
+
+test('phone menu separators keep their light stroke in both appearances and respect forced colors', async ({
+  page,
+  browserName,
+}) => {
+  await mount(page)
+  await action(page, 'Options').tap()
+  const divider = page.getByRole('menu', { name: 'Options' }).locator('hr').first()
+  for (const mode of ['light', 'dark']) {
+    await page.locator('html').evaluate((root, mode) => root.setAttribute('data-theme', mode), mode)
+    await expect(divider).toHaveCSS('height', '1px')
+    await expect(divider).toHaveCSS('margin', '10px 8px')
+    await expect(divider).toHaveCSS('background-color', 'rgb(230, 230, 230)')
+  }
+  if (browserName === 'chromium') {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect(divider).toHaveCSS('forced-color-adjust', 'auto')
+    await expect(divider).toHaveCSS('border-top-width', '1px')
+    await expect(divider).toHaveCSS('height', '1px')
+    expect(
+      await divider.evaluate(el => {
+        const style = getComputedStyle(el)
+        return style.borderTopColor !== style.backgroundColor
+      }),
+    ).toBe(true)
+  }
+})
 
 test('menu groups, native shortcuts and two levels of keyboard navigation use the current action', async ({
   page,

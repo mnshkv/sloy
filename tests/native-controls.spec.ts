@@ -176,13 +176,73 @@ test('toggle and slider faces enlarge under the finger and keep their native inp
   const rect = (await range.boundingBox())!
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
   await page.mouse.down()
-  expect(await range.evaluate(el => getComputedStyle(el).getPropertyValue('--sl-thumb-scale'))).toContain(
-    '1.5',
-  )
+  await expect(range).toHaveAttribute('data-sl-pressed', '')
+  // WebKit doesn't expose computed styles on the internal thumb. Resolve
+  // the very same length/scale expressions on a box outside the range.
+  const lens = await range.evaluate(async el => {
+    await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+    const css = getComputedStyle(el)
+    const box = document.createElement('div')
+    box.style.position = 'fixed'
+    box.style.width = css.getPropertyValue('--sl-thumb-width')
+    box.style.height = css.getPropertyValue('--sl-thumb-height')
+    box.style.scale = css.getPropertyValue('--sl-thumb-scale')
+    document.body.append(box)
+    const bounds = box.getBoundingClientRect()
+    box.remove()
+    return [bounds.width, bounds.height]
+  })
+  expect(lens[0]).toBeCloseTo(58)
+  expect(lens[1]).toBeCloseTo(38)
   await page.mouse.up()
+  await expect(range).not.toHaveAttribute('data-sl-pressed')
   // Horizontal keys in RTL follow each engine's native range conventions.
   await range.press('ArrowUp')
   await expect(range).toHaveValue('51')
+})
+
+test('the glass slider releases on cancellation and cannot carry its press into another theme', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    const scope = ui.createThemeScope(main)
+    const view = ui.createView<string>(main, () => {})
+    const draw = (disabled = false) =>
+      view.update({
+        kind: 'styled',
+        style: { disabled },
+        body: { kind: 'slider', label: 'Volume', min: -10, max: 10, value: -5, step: 1, on: 'volume' },
+      })
+    draw()
+    return { draw, scope, dispose: view.dispose }
+  }, './index.js')
+  const slider = page.getByRole('slider')
+  const input = (await slider.elementHandle())!
+  const press = () =>
+    slider.dispatchEvent('pointerdown', { pointerId: 17, pointerType: 'touch', isPrimary: true, button: 0 })
+  await press()
+  await expect(slider).toHaveAttribute('data-sl-pressed', '')
+  await slider.dispatchEvent('pointercancel', { pointerId: 22 })
+  await expect(slider).toHaveAttribute('data-sl-pressed', '')
+  await slider.dispatchEvent('pointercancel', { pointerId: 17 })
+  await expect(slider).not.toHaveAttribute('data-sl-pressed')
+  await press()
+  await state.evaluate(s => {
+    s.draw(true)
+    s.draw()
+  })
+  await expect(slider).not.toHaveAttribute('data-sl-pressed')
+  await press()
+  await state.evaluate(s => s.scope.update({ name: 'material3' }))
+  await expect(slider).not.toHaveAttribute('data-sl-pressed')
+  await state.evaluate(s => s.scope.update({ name: 'hig' }))
+  await expect(slider).toHaveValue('-5')
+  await press()
+  await expect(slider).toHaveAttribute('data-sl-pressed', '')
+  await state.evaluate(s => s.dispose())
+  expect(await input.evaluate(el => el.hasAttribute('data-sl-pressed'))).toBe(false)
 })
 
 test('segmented control and activity indicator use the selected size in both directions', async ({
@@ -424,6 +484,7 @@ test('page control keeps one range, aligns the visible dots and maps touch, keyb
   expect(await model.evaluate(s => s.events())).toEqual([{ input: ['page-6', '4'] }])
   await range.press('Home')
   await expect(range).toHaveValue('0')
+  await expect(group).toHaveCSS('outline-style', 'solid')
   await range.press('End')
   await expect(range).toHaveValue('5')
   await model.evaluate(s => s.draw(7, 3))
@@ -460,6 +521,89 @@ test('page control keeps one range, aligns the visible dots and maps touch, keyb
   await expect(range).toHaveValue('6')
   expect(await original!.evaluate(el => el === document.querySelector('.sl-page-control input'))).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth)).toBe(true)
+})
+
+test('page control paints Ultrathin only behind the standalone HIG dots', async ({ page, browserName }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    document.documentElement.dataset.theme = 'light'
+    document.documentElement.style.background = '#2864b4'
+    main.style.cssText = 'display:grid; place-items:center; min-height:100dvh; background:#2864b4'
+    const view = ui.createView<string>(main, () => {})
+    const control: View<string> = { kind: 'pageControl', pages: 6, value: 2, label: 'Слайды', on: 'page' }
+    view.update(control)
+    return () =>
+      view.update({ kind: 'bottomToolbar', label: 'Tools', leading: [], center: [control], trailing: [] })
+  }, './index.js')
+  const group = page.locator('.sl-page-control')
+  const strip = group.locator('> span')
+  const glass = await page.evaluate(
+    () =>
+      (CSS.supports('backdrop-filter', 'blur(1px)') ||
+        CSS.supports('-webkit-backdrop-filter', 'blur(1px)')) &&
+      !matchMedia(
+        '(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
+      ).matches,
+  )
+  if (glass) {
+    await expect(strip).toHaveCSS('backdrop-filter', 'blur(100px)')
+    expect(
+      await strip.evaluate(el => {
+        const ink = getComputedStyle(el, '::before')
+        return [ink.backgroundColor, ink.mixBlendMode]
+      }),
+    ).toEqual(['rgba(255, 255, 255, 0.03)', 'color-dodge'])
+    // Composite the two white fills (7% normal, 3% dodge) or 2% black over the same blue.
+    for (const dark of [false, true]) {
+      await page.evaluate(d => (document.documentElement.dataset.theme = d ? 'dark' : 'light'), dark)
+      await expect(strip).toHaveCSS(
+        'background-color',
+        dark ? 'rgba(0, 0, 0, 0.02)' : 'rgba(255, 255, 255, 0.07)',
+      )
+      const frame = await group.screenshot({ scale: 'css' })
+      const [top, band, dot, bottom] = await page.evaluate(async data => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + data
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const rgb = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]
+        return [rgb(56, 4), rgb(56, 14), rgb(48, 22), rgb(56, 39)]
+      }, frame.toString('base64'))
+      expect(top).toEqual([40, 100, 180])
+      expect(bottom).toEqual(top)
+      expect(dot).toEqual(dark ? [255, 255, 255] : [0, 0, 0])
+      const expected = dark ? [39, 98, 176] : [61, 115, 187]
+      band.forEach((channel, i) => expect(Math.abs(channel - expected[i])).toBeLessThanOrEqual(2))
+    }
+  }
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
+  const solid = async () => {
+    await expect(strip).toHaveCSS('backdrop-filter', 'none')
+    await expect(strip).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    expect(await strip.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+  }
+  await page.emulateMedia({ contrast: 'more' })
+  await solid()
+  await page.emulateMedia({ contrast: 'no-preference' })
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+    })
+    await solid()
+    await session.detach()
+  }
+  await page.evaluate(() => (document.documentElement.dataset.slTheme = 'material3'))
+  await expect(strip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(strip).toHaveCSS('backdrop-filter', 'none')
+  await page.evaluate(() => (document.documentElement.dataset.slTheme = 'hig'))
+  await model.evaluate(showToolbar => showToolbar())
+  await expect(group).toHaveCSS('height', '48px')
+  if (glass) await expect(group).not.toHaveCSS('backdrop-filter', 'none')
+  await expect(strip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(strip).toHaveCSS('backdrop-filter', 'none')
 })
 
 test('color picker uses the two asset diameters without changing the native field or its exact value', async ({
@@ -717,6 +861,47 @@ test('slider endpoints, stops and values use the same native range across RTL, s
   expect(await ticks()).toBe(0)
   expect(await shape()).toEqual([16, 368, 52, [0, 368]])
   expect(await handle!.evaluate(el => document.activeElement === el)).toBe(true)
+  // The transparent pressed thumb exposes the track, including the 19px
+  // either side of native travel. Read its centre line in CSS pixels.
+  for (const rtl of [false, true]) {
+    await state.evaluate((s, rtl) => s.draw(25, rtl), rtl)
+    const box = (await range.boundingBox())!
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width / 2, y)
+    await page.mouse.down()
+    for (const kit of [false, true]) {
+      await page.evaluate(kit => document.documentElement.toggleAttribute('data-sl-kit-colors', kit), kit)
+      // The optical lead is visible only through the kit's tinted
+      // lens. The native range always reports the actual stop.
+      const stops = kit ? [0, 74, 142, 211, 280] : [0, 70, 140, 210, 280]
+      for (const [index, width] of stops.entries()) {
+        const value = index * 25
+        await page.mouse.move(box.x + 1 + (box.width - 2) * ((rtl ? 100 - value : value) / 100), y)
+        await expect(range).toHaveValue(String(value))
+        const frame = await page.screenshot({
+          scale: 'css',
+          clip: { x: box.x, y, width: box.width, height: 1 },
+        })
+        const fill = await page.evaluate(async data => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,' + data
+          await image.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = image.width
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(image, 0, 0)
+          const pixels = ctx.getImageData(0, 0, image.width, 1).data
+          return Array.from({ length: image.width }, (_, x) => pixels[x * 4 + 2] - pixels[x * 4] > 80)
+        }, frame.toString('base64'))
+        if (rtl) fill.reverse()
+        expect(fill, JSON.stringify({ rtl, kit, value })).toEqual(
+          Array.from({ length: 280 }, (_, i) => i < width),
+        )
+      }
+    }
+    await page.mouse.up()
+    await page.evaluate(() => document.documentElement.removeAttribute('data-sl-kit-colors'))
+  }
   await state.evaluate(s => s.draw(25, false, true, true))
   await expect(range).toBeDisabled()
   await expect(range).toHaveCSS('opacity', '0.5')
@@ -1034,6 +1219,7 @@ test('a control can itself be the theme root and switch presets without losing e
     return { draw, shapes }
   }, './index.js')
   const field = page.getByRole('textbox', { name: 'Name' }).first()
+  const groupedField = page.getByRole('textbox', { name: 'Name' }).last()
   const original = await field.elementHandle()
   await field.fill('Встреча')
   await field.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 4))
@@ -1041,7 +1227,6 @@ test('a control can itself be the theme root and switch presets without losing e
     await state.evaluate((s, n) => s.draw(n), name)
     const [direct, group] = await state.evaluate(s => s.shapes())
     expect(direct).toHaveLength(6)
-    expect(direct).toEqual(group)
     expect(direct[1][0]).toBe(name === 'material3' ? '32px' : '28px')
     if (name !== 'material3') expect(direct[3][0]).toBe('52px')
     await expect(field).toHaveValue('Встреча')
@@ -1052,6 +1237,18 @@ test('a control can itself be the theme root and switch presets without losing e
         (el as HTMLInputElement).selectionEnd,
       ]),
     ).toEqual([1, 4])
+    // Compare like states. Material thickens the focused stroke inwards,
+    // keeping the outer height and the position of the text unchanged.
+    await groupedField.focus()
+    const [resting, focused] = await state.evaluate(s => s.shapes())
+    expect(direct).toEqual(focused)
+    expect(group).toEqual(resting)
+    expect(direct[2][0]).toEqual(group[2][0])
+    if (name === 'material3') {
+      expect([direct[2][1], group[2][1]]).toEqual(['3px', '1px'])
+      for (const row of [direct[2], group[2]]) expect(parseFloat(row[1]) + parseFloat(row[4])).toBe(16)
+    }
+    await field.focus()
   }
   await expect(page.locator('main [data-sl-theme]')).toHaveCount(0)
 })
@@ -1172,6 +1369,41 @@ test('native date and time keep their local values inside scalable 34px faces', 
         return [height, height - parseFloat(c.borderTopWidth) - parseFloat(c.borderBottomWidth)]
       }),
     )
+  const previews = page.locator('sloy-date-field > span')
+  await expect(previews).toHaveText(['Apr 1, 2026', '9:41 AM', ''])
+  await expect(previews.first()).toHaveAttribute('aria-hidden', 'true')
+  await expect(previews.first()).toHaveCSS('padding', '6px 11px')
+  await expect(previews.first()).toHaveCSS('font-size', '17px')
+  await expect(previews.first()).toHaveCSS('line-height', '22px')
+  await expect(page.getByLabel('Start')).toHaveCSS('opacity', '1')
+  const date = page.getByLabel('Date', { exact: true })
+  const time = page.getByLabel('Time', { exact: true })
+  await expect(date).toHaveAccessibleName('Date')
+  await expect(time).toHaveAccessibleName('Time')
+  for (const field of [date, time]) {
+    expect(
+      await field.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return [2, height / 2, height - 2].every(
+          dy => document.elementFromPoint(x + width / 2, y + dy) === el,
+        )
+      }),
+    ).toBe(true)
+  }
+  const initial = (await date.boundingBox())!
+  await page.touchscreen.tap(initial.x + initial.width / 2, initial.y + 2)
+  await expect(date).toBeFocused()
+  await expect(previews.first()).toBeVisible()
+  expect((await date.boundingBox())!.width).toBe(initial.width)
+  await page.keyboard.press('Escape')
+  await time.focus()
+  await expect(previews.first()).toBeVisible()
+  await expect(previews.nth(1)).toBeHidden()
+  await expect(time).toHaveCSS('opacity', '1')
+  await page.locator('main').evaluate(el => {
+    el.setAttribute('tabindex', '-1')
+    el.focus()
+  })
   for (const locale of ['en-US', 'ru-RU', 'de-DE']) {
     await state.evaluate((s, locale) => s.draw(locale), locale)
     expect(await faces()).toEqual([
@@ -1188,8 +1420,153 @@ test('native date and time keep their local values inside scalable 34px faces', 
     [55, 45],
     [55, 45],
   ])
-  await page.getByLabel('Time').fill('23:49')
+  expect((await date.boundingBox())!.width).toBeGreaterThan(initial.width)
+  await expect(previews.nth(1)).toHaveText('09:41')
+  await time.focus()
+  await expect(previews.nth(1)).toBeHidden()
+  await expect(time).toHaveCSS('opacity', '1')
+  await time.fill('23:49')
+  await date.focus()
+  await expect(previews.nth(1)).toBeVisible()
+  await expect(previews.nth(1)).toHaveText('23:49')
   expect(await state.evaluate(s => s.events())).toEqual([{ input: ['time', '23:49'] }])
+})
+
+test('compact date fields follow their nearest language and preserve the native editor across updates', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    document.documentElement.lang = 'ru-RU'
+    main.lang = 'en-US'
+    main.tabIndex = -1
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(main, event => events.push(event))
+    const draw = (value: string, disabled = false, on = 'day') =>
+      view.update({
+        kind: 'styled',
+        style: { labelsHidden: true, disabled },
+        body: {
+          kind: 'datePicker',
+          label: 'Day',
+          mode: 'date',
+          value,
+          min: '2024-02-29',
+          max: '2026-12-31',
+          on,
+        },
+      })
+    draw('2024-02-29')
+    return { draw, events }
+  }, './index.js')
+  const input = page.getByLabel('Day')
+  const original = (await input.elementHandle())!
+  const preview = page.locator('sloy-date-field > span')
+  await expect(preview).toHaveText('Feb 29, 2024')
+  await page.locator('main').evaluate(n => {
+    n.setAttribute('lang', 'en-GB')
+    n.setAttribute('dir', 'rtl')
+  })
+  await expect(preview).toHaveText('29 Feb 2024')
+  await page.locator('main').evaluate(n => n.removeAttribute('lang'))
+  await expect(preview).toHaveText(/29 февр?\.? 2024/)
+  await page.evaluate(() => (document.documentElement.lang = 'en-US'))
+  await expect(preview).toHaveText('Feb 29, 2024')
+  await input.focus()
+  await state.evaluate(s => s.draw('2024-02-29', false, 'new'))
+  expect(await original.evaluate(n => n === document.activeElement)).toBe(true)
+  await input.fill('2026-12-31')
+  await page.locator('main').focus()
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveText('Dec 31, 2026')
+  expect(await state.evaluate(s => s.events)).toEqual([{ input: ['new', '2026-12-31'] }])
+  await state.evaluate(s => s.draw('2024-02-28'))
+  expect(await input.evaluate((n: HTMLInputElement) => n.validity.rangeUnderflow)).toBe(true)
+  await expect(input).toHaveCSS('opacity', '1')
+  await expect(input).toHaveCSS('outline-style', 'solid')
+  await state.evaluate(s => s.draw(''))
+  await expect(input).toHaveValue('')
+  await expect(preview).toBeHidden()
+  await state.evaluate(s => s.draw('2026-04-01', true))
+  await expect(input).toBeDisabled()
+  await expect(preview).toHaveText('Apr 1, 2026')
+  const disabled = (await input.boundingBox())!
+  await page.touchscreen.tap(disabled.x + disabled.width / 2, disabled.y + disabled.height / 2)
+  await expect(input).not.toBeFocused()
+  await state.evaluate(s => s.draw('2026-04-01'))
+  await input.focus()
+  await expect(input).toHaveCSS('opacity', '1')
+  await expect(preview).toBeHidden()
+  await page.locator('main').focus()
+  await page.evaluate(() => (document.documentElement.dataset.slTheme = 'material3'))
+  await expect(input).toHaveCSS('height', '48px')
+  await expect(input).toHaveCSS('opacity', '1')
+  await expect(preview).toBeHidden()
+  await page.evaluate(() => (document.documentElement.dataset.slTheme = 'hig'))
+  await expect(preview).toBeVisible()
+  expect(await original.evaluate(n => n.isConnected)).toBe(true)
+})
+
+test('compact date fields leave room for keyboard editing and adjacent actions in a narrow row', async ({
+  page,
+}) => {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.cssText = 'width:272px;padding:0'
+    main.lang = 'en-US'
+    main.tabIndex = -1
+    const events: UiEvent<string>[] = []
+    const view = ui.createView<string>(main, event => events.push(event))
+    const draw = (empty = false, wrap?: boolean) =>
+      view.update({
+        kind: 'styled',
+        style: { labelsHidden: true, layout: { gap: 6, wrap } },
+        body: {
+          kind: 'row',
+          children: [
+            {
+              kind: 'datePicker',
+              mode: 'date',
+              label: 'Date',
+              value: empty ? '' : '2026-09-30',
+              on: 'day',
+            },
+            { kind: 'datePicker', mode: 'time', label: 'Time', value: empty ? '' : '23:59', on: 'time' },
+            { kind: 'button', text: 'Next', on: 'next' },
+          ],
+        },
+      })
+    draw()
+    main.focus()
+    return { draw, events }
+  }, './index.js')
+  const row = page.locator('.sl-row')
+  const date = page.getByLabel('Date')
+  const next = page.getByRole('button', { name: 'Next' })
+  await page.keyboard.press('Tab')
+  await expect(date).toBeFocused()
+  await expect(date).toHaveCSS('opacity', '1')
+  await expect(page.locator('sloy-date-field > span').first()).toBeHidden()
+  for (const empty of [false, true]) {
+    if (empty) {
+      await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
+      await state.evaluate(s => s.draw(true))
+    }
+    const bounds = (await row.boundingBox())!
+    for (const item of [date, page.getByLabel('Time'), next]) {
+      const { x, width, height } = (await item.boundingBox())!
+      expect(x).toBeGreaterThanOrEqual(bounds.x)
+      expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width)
+      expect(height).toBeGreaterThanOrEqual(44)
+    }
+    expect((await next.boundingBox())!.y).toBeGreaterThan((await date.boundingBox())!.y)
+  }
+  await next.tap()
+  expect(await state.evaluate(s => s.events)).toEqual([{ action: 'next' }])
+  await state.evaluate(s => s.draw(false, false))
+  await expect(row).toHaveCSS('flex-wrap', 'nowrap')
 })
 
 test('a direct tap in a grouped text field keeps the insertion caret while keyboard focus has a ring', async ({

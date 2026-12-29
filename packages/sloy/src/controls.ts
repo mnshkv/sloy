@@ -61,12 +61,72 @@ function variable(el: HTMLElement, name: string, value: string) {
   if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value)
 }
 
+// WebKit can drop :active on a stationary range before the finger lifts.
+// Track the press only. The native control still owns capture and input.
+function pressSlider(event: PointerEvent) {
+  const input = event.currentTarget as HTMLInputElement
+  const theme = () => input.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme
+  const initial = theme()
+  if (initial !== 'material3' && initial !== 'hig') return
+  const available = () =>
+    input.isConnected &&
+    input.matches(':enabled') &&
+    !input.closest('[hidden], [inert]') &&
+    theme() === initial
+  if (!event.isPrimary || event.button !== 0 || input.hasAttribute('data-sl-pressed') || !available())
+    return
+  input.setAttribute('data-sl-pressed', '')
+  const controller = new AbortController()
+  const { signal } = controller
+  const release = () => {
+    controller.abort()
+    watch.disconnect()
+    input.removeAttribute('data-sl-pressed')
+  }
+  const end = (e: PointerEvent) => {
+    if (e.pointerId === event.pointerId) release()
+  }
+  const watch = new MutationObserver(records => {
+    if (!available() || records.some(r => r.target === input && r.attributeName === 'disabled')) release()
+  })
+  // A virtual row can unmount without a final pointer or focus event.
+  for (let node: Node | null = input; node; node = node instanceof ShadowRoot ? node.host : node.parentNode)
+    watch.observe(node, {
+      childList: true,
+      attributeFilter: ['disabled', 'hidden', 'inert', 'data-sl-theme'],
+    })
+  window.addEventListener('pointerup', end, { capture: true, signal })
+  window.addEventListener('pointercancel', end, { capture: true, signal })
+  input.addEventListener('lostpointercapture', end, { signal })
+  // A mouse press in mobile WebKit blurs an already focused range as
+  // part of activation. A subsequent blur or a focus transfer ends it.
+  let activating = input.matches(':focus') && event.pointerType === 'mouse'
+  if (activating) requestAnimationFrame(() => (activating = false))
+  input.addEventListener(
+    'blur',
+    e => {
+      if (!activating || e.relatedTarget || input.hasPointerCapture(event.pointerId)) release()
+      activating = false
+    },
+    { signal },
+  )
+  window.addEventListener('blur', release, { signal })
+  window.addEventListener('pagehide', release, { signal })
+}
+
 /** Also runs for native edits whose Rust handler can skip the whole frame. */
 export function syncSlider(input: HTMLInputElement) {
   const min = Number(input.min),
     span = Number(input.max) - min
-  variable(input, '--sl-slider-value', String(span > 0 ? (input.valueAsNumber - min) / span : 0))
-  text(input.parentElement!.children[1], input.value)
+  const slider = input.parentElement!
+  const output = slider.children[1]
+  // Share the native position between the track and its optional pressed
+  // label. The original aria-hidden value is still the only text node.
+  variable(slider, '--sl-slider-value', String(span > 0 ? (input.valueAsNumber - min) / span : 0))
+  if (output.textContent !== input.value) {
+    output.textContent = input.value
+    output.setAttribute('data-sl-value', input.value)
+  }
 }
 
 function sliderDecoration(
@@ -137,7 +197,7 @@ export function valueElement(kind: ValueControl<never>['kind']): HTMLElement {
         'sl-slider',
         h('span'),
         h('span', { 'aria-hidden': 'true' }),
-        h('input', { type: 'range' }),
+        h('input', { type: 'range', onpointerdown: pressSlider }),
       )
   }
 }
@@ -211,6 +271,105 @@ export function patchValue<M>(
   }
 }
 
+// A date control can be patched before it joins the document, or moved
+// under a different language without a frame from Rust. Observe its own
+// ancestor chain only while connected, including a containing shadow host.
+export type DateElement = HTMLElement & { syncDate?: () => void }
+function dateParent(el: Element): Element | null {
+  return el.parentNode instanceof ShadowRoot ? el.parentNode.host : el.parentElement
+}
+export function dateLanguage(el: Element) {
+  for (let node: Element | null = el; node; node = dateParent(node)) {
+    const lang = node.getAttribute('lang')
+    if (lang) return lang
+  }
+  return el.ownerDocument.documentElement.lang || navigator.language
+}
+export function dateElement(tag: 'sloy-date-field' | 'sloy-calendar') {
+  if (!customElements.get(tag)) {
+    const attributeFilter = tag === 'sloy-calendar' ? ['lang', 'dir'] : ['lang', 'data-sl-theme']
+    customElements.define(
+      tag,
+      class extends HTMLElement {
+        syncDate?: () => void
+        private changes = new MutationObserver(() => this.syncDate?.())
+        connectedCallback() {
+          const start = this.firstElementChild instanceof HTMLInputElement ? this.firstElementChild : this
+          for (let el: Element | null = start; el; el = dateParent(el))
+            this.changes.observe(el, { attributeFilter })
+          this.syncDate?.()
+        }
+        disconnectedCallback() {
+          this.changes.disconnect()
+        }
+      },
+    )
+  }
+  return document.createElement(tag) as DateElement
+}
+
+function datePickerElement() {
+  const field = dateElement('sloy-date-field')
+  const input = h('input')
+  const preview = h('span', { 'aria-hidden': 'true', dir: 'auto' })
+  let format: Intl.DateTimeFormat | undefined
+  let key = ''
+  field.syncDate = () => {
+    if (!field.isConnected) return
+    const time = input.type === 'time'
+    const value = input.valueAsNumber
+    if (
+      (!time && input.type !== 'date') ||
+      !Number.isFinite(value) ||
+      input.value.includes('.') ||
+      field.closest('[data-sl-theme]')?.getAttribute('data-sl-theme') !== 'hig'
+    )
+      return text(preview, '')
+    const lang = dateLanguage(input)
+    const seconds = time && input.value.length > 5
+    const next = [lang, input.type, seconds].join('/')
+    if (!format || key !== next) {
+      // valueAsNumber is UTC midnight for a date, or milliseconds
+      // since midnight for a time. Do not apply the host's offset.
+      try {
+        format = new Intl.DateTimeFormat(lang, {
+          calendar: 'gregory',
+          timeZone: 'UTC',
+          ...(time ? { timeStyle: seconds ? 'medium' : 'short' } : { dateStyle: 'medium' }),
+        })
+      } catch {
+        // A malformed lang must not take the native editor down.
+        return text(preview, '')
+      }
+      key = next
+    }
+    text(preview, format.format(value))
+  }
+  // Keep a pointer hit on the collapsed face stable through native focus,
+  // picker activation and dismissal. Leave an inline editor alone.
+  const clearPicker = () => input.removeAttribute('data-sl-picker-focus')
+  input.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || input.disabled || !input.validity.valid) return
+    if (preview.textContent && !field.matches(':focus-within'))
+      input.setAttribute('data-sl-picker-focus', '')
+  })
+  input.addEventListener('click', () => {
+    if (!input.hasAttribute('data-sl-picker-focus')) return
+    // Some native time controls edit inline. Check after the browser's
+    // default click action so their selected segment is visible immediately.
+    requestAnimationFrame(() => {
+      if (!input.matches(':is(:open)')) clearPicker()
+    })
+  })
+  input.addEventListener('pointercancel', clearPicker)
+  input.addEventListener('keydown', clearPicker)
+  input.addEventListener('blur', clearPicker)
+  // A native edit may not result in another frame.
+  input.addEventListener('input', field.syncDate)
+  field.append(input, preview)
+  return h('label', 'sl-date-picker', h('span'), field)
+}
+
 export function controlElement(kind: Control<never>['kind']): HTMLElement {
   switch (kind) {
     case 'icon':
@@ -271,7 +430,7 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
         h('span'),
       )
     case 'datePicker':
-      return h('label', 'sl-date-picker', h('span'), h('input'))
+      return datePickerElement()
     case 'copyableText':
       return h('div', 'sl-copyable-text', h('p', { dir: 'auto' }))
     case 'code':
@@ -599,13 +758,15 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = fa
       text(last, view.label)
       break
     case 'datePicker': {
-      const input = last as HTMLInputElement
+      const field = last as DateElement
+      const input = field.firstElementChild as HTMLInputElement
       text(first, view.label)
       attr(input, 'aria-label', view.label)
       if (input.type !== view.mode) input.type = view.mode
       if (input.min !== (view.min ?? '')) input.min = view.min ?? ''
       if (input.max !== (view.max ?? '')) input.max = view.max ?? ''
       if (input.value !== view.value) input.value = view.value
+      field.syncDate?.()
       break
     }
     case 'copyableText':

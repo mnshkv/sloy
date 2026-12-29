@@ -1401,8 +1401,12 @@ pub struct Search<M> {
     pub label: String,
     pub value: String,
     pub on: M,
+    #[serde(rename = "toolbarOnWide", skip_serializing_if = "std::ops::Not::not")]
+    pub toolbar_on_wide: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submit: Option<M>,
+    #[serde(rename = "leadingAction", skip_serializing_if = "Option::is_none")]
+    pub leading_action: Option<(String, crate::Symbol, M)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accessory: Option<(String, crate::Symbol, M)>,
 }
@@ -1413,12 +1417,32 @@ impl<M> Search<M> {
             label: label.into(),
             value: value.into(),
             on,
+            toolbar_on_wide: false,
             submit: None,
+            leading_action: None,
             accessory: None,
         }
     }
     pub fn submit(mut self, action: M) -> Self {
         self.submit = Some(action);
+        self
+    }
+    /// Place this page's search at the trailing edge of a wide HIG
+    /// toolbar, or under top tabs. Compact columns keep the sticky field.
+    /// A change in width preserves the current edit and selection.
+    pub fn toolbar_on_wide(mut self, enabled: bool) -> Self {
+        self.toolbar_on_wide = enabled;
+        self
+    }
+    /// Replace the decorative leading glyph with a named command. It stays
+    /// available while typing, independently of the trailing action and Clear.
+    pub fn leading_action(
+        mut self,
+        label: impl Into<String>,
+        symbol: impl Into<crate::Symbol>,
+        action: M,
+    ) -> Self {
+        self.leading_action = Some((label.into(), symbol.into(), action));
         self
     }
     /// A trailing action for an empty query. Replaced by Clear while typing.
@@ -2017,6 +2041,9 @@ pub struct Sheet<M> {
     pub confirmation_prominent: Option<bool>,
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_dimmed: Option<bool>,
+    #[cfg(feature = "extended-ui")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub accessory: Option<(String, crate::Symbol, M)>,
     #[cfg(feature = "extended-ui")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2069,6 +2096,8 @@ impl<M> Sheet<M> {
             navigation: None,
             #[cfg(feature = "extended-ui")]
             confirmation_prominent: None,
+            #[cfg(feature = "extended-ui")]
+            background_dimmed: None,
             #[cfg(feature = "extended-ui")]
             accessory: None,
             #[cfg(feature = "extended-ui")]
@@ -2133,6 +2162,13 @@ impl<M> Sheet<M> {
     #[cfg(feature = "extended-ui")]
     pub fn confirmation_prominent(mut self, prominent: bool) -> Self {
         self.confirmation_prominent = Some(prominent);
+        self
+    }
+    /// Control the HIG backdrop tint. An undimmed inspector still blocks
+    /// taps and keyboard focus on the page behind it.
+    #[cfg(feature = "extended-ui")]
+    pub fn background_dimmed(mut self, dimmed: bool) -> Self {
+        self.background_dimmed = Some(dimmed);
         self
     }
     /// A command beside the primary action. It never submits the form.
@@ -2299,11 +2335,13 @@ impl<M> Alert<M> {
         self.action = Some(action);
         self
     }
-    pub fn confirm(self, label: impl Into<String>, on: M) -> Self {
-        self.primary(AlertAction::new(label, on))
+    pub fn confirm(mut self, label: impl Into<String>, on: M) -> Self {
+        self.action = Some(AlertAction::new(label, on));
+        self
     }
-    pub fn destructive(self, label: impl Into<String>, on: M) -> Self {
-        self.primary(AlertAction::new(label, on).destructive())
+    pub fn destructive(mut self, label: impl Into<String>, on: M) -> Self {
+        self.action = Some(AlertAction::new(label, on).destructive());
+        self
     }
     /// Display a vertical list in declaration order, with the safe dismissal
     /// at the end. Omit the primary action for an action sheet.
@@ -2635,6 +2673,13 @@ mod tests {
         };
         let page: Scene<_> = Page::new("Список", View::list([])).into();
         assert!(to_value(form()).unwrap().get("detent").is_none());
+        assert!(to_value(form()).unwrap().get("backgroundDimmed").is_none());
+        for dimmed in [false, true] {
+            assert_eq!(
+                to_value(form().background_dimmed(dimmed)).unwrap()["backgroundDimmed"],
+                dimmed
+            );
+        }
         for (height, wire) in [
             (SheetDetent::Small, "small"),
             (SheetDetent::Medium, "medium"),

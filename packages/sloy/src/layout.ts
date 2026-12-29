@@ -98,6 +98,7 @@ function role(el: HTMLElement, attribute: string, value?: string) {
 
 export function layoutBinding(el: HTMLElement) {
   const adaptive = el.classList.contains('sl-adaptive')
+  const card = el.classList.contains('sl-card')
   const gapProperty = adaptive ? '--sl-adaptive-gap' : 'gap'
   // A form control may have user-resized dimensions or app-authored inline
   // styles. Restore only declarations this binding has taken over.
@@ -185,6 +186,12 @@ export function layoutBinding(el: HTMLElement) {
     )
     apply('color', color(layout.foreground))
     apply('background-color', color(layout.background))
+    // Let the card's supporting text inherit an explicit ink and avoid
+    // painting a second outline inside an app-supplied border.
+    if (card) {
+      role(el, 'data-sl-card-foreground', layout.foreground)
+      role(el, 'data-sl-card-border', border ? 'custom' : undefined)
+    }
     apply(
       'opacity',
       opacity != null && Number.isFinite(opacity) ? String(Math.max(0, Math.min(1, opacity))) : undefined,

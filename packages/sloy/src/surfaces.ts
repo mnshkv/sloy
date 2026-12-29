@@ -395,7 +395,6 @@ function openPopup(
   // it. Capture the anchor before changing focus.
   const initial = rect()
   const controller = new AbortController()
-  const observer = new ResizeObserver(() => place())
   const edges = new MutationObserver(() => place())
   let request = 0
   const moved = () => {
@@ -405,7 +404,10 @@ function openPopup(
         place()
       })
   }
-  const changes = anchored ? new MutationObserver(moved) : undefined
+  // Placing a picker can resize the very dialog we're observing. Finish
+  // delivering size changes before writing its new available height.
+  const observer = new ResizeObserver(moved)
+  const changes = anchored || control ? new MutationObserver(moved) : undefined
   const frame = open(title, 'sl-popup ' + cls, () => {
     observer.disconnect()
     edges.disconnect()
@@ -432,6 +434,18 @@ function openPopup(
     const origin = vv && vv.width > 0 ? Math.max(0, vv.offsetLeft) : 0
     const left = Math.max(start, origin)
     const right = Math.min(limit - end, origin + (vv && vv.width > 0 ? vv.width : innerWidth))
+    const center = control && css.getPropertyValue('--sl-popup-align').trim() === 'center'
+    const gap = parseFloat(css.getPropertyValue('--sl-popup-gap')) || 8
+    const minY = top + (center ? Math.max(8, parseFloat(css.getPropertyValue('--sl-safe')) || 0) : 8)
+    const maxY =
+      top + vh - (center ? Math.max(10, parseFloat(css.getPropertyValue('--sl-bottom')) || 0) : 10)
+    const below = maxY - pos.bottom - gap
+    const above = pos.top - minY - gap
+    if (center) {
+      // Leave the well tappable beside a short, scrollable picker.
+      frame.el.style.setProperty('--sl-popup-room', Math.max(0, above, below) + 'px')
+      frame.el.style.setProperty('--sl-popup-span', Math.max(0, right - left - 20) + 'px')
+    }
     if (anchored) {
       const preview = Math.max(250, parseFloat(anchored.dataset.previewWidth ?? '') || 351)
       frame.el.style.setProperty('--sl-preview-width', preview + 'px')
@@ -449,22 +463,31 @@ function openPopup(
       ? pos.left - w - 10
       : roomRight
         ? pos.right + 10
-        : pos.left + w > right - 10
-          ? pos.right - w
-          : pos.left
-    const gap = parseFloat(css.getPropertyValue('--sl-popup-gap')) || 8
-    const below = top + vh - pos.bottom - 10 - gap
-    const above = pos.top - top - 8 - gap
+        : center
+          ? (pos.left + pos.right - w) / 2
+          : pos.left + w > right - 10
+            ? pos.right - w
+            : pos.left
     const flip = d > below && above > below
     if (anchored || control) frame.el.dataset.placement = flip ? 'above' : 'below'
+    // Keep the bottom bar clear where space allows. Drop the extra
+    // clearance before covering the well or flipping the popover.
+    const clearance =
+      center && flip && anchor instanceof HTMLElement && anchor.closest('.sl-page-bottom')
+        ? Math.max(0, Math.min(above - d, parseFloat(css.getPropertyValue('--sl-popup-clearance')) || 0))
+        : 0
     const y =
-      roomLeft || roomRight ? (pos.top + pos.bottom - d) / 2 : flip ? pos.top - d - gap : pos.bottom + gap
+      roomLeft || roomRight
+        ? (pos.top + pos.bottom - d) / 2
+        : flip
+          ? pos.top - d - gap - clearance
+          : pos.bottom + gap
     const frameLeft = Math.max(left + 10, Math.min(x, right - w - 10))
     if (control) {
       frame.el.style.setProperty('--sl-anchor-x', (pos.left + pos.right) / 2 - frameLeft + 'px')
     }
     frame.el.style.left = frameLeft - start + 'px'
-    const frameTop = Math.max(top + 8, Math.min(y, top + vh - d - 10))
+    const frameTop = Math.max(minY, Math.min(y, maxY - d))
     frame.el.style.top = frameTop + 'px'
     placeMenu?.({ x: frameLeft, y: frameTop, left, right, top, bottom: top + vh })
   }
@@ -481,15 +504,18 @@ function openPopup(
   if (anchored) changes?.observe(anchored, { attributes: true, attributeFilter: ['data-preview-width'] })
   if (changes && anchor instanceof HTMLElement) {
     observer.observe(anchor)
-    changes.observe(
-      anchor.closest('.sl-page-scroll, .sl-page-body, .sl-sheet-body') ?? anchor.parentElement ?? anchor,
-      {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['style', 'hidden', 'aria-posinset'],
-      },
-    )
+    // A bottom bar moves when the host commits the new viewport height
+    // on the next frame, even when the control and the dialog stay the same size.
+    const page = control && anchor.closest('.sl-page')
+    if (page) observer.observe(page)
+    const source =
+      anchor.closest('.sl-page-scroll, .sl-page-body, .sl-sheet-body') ?? anchor.parentElement ?? anchor
+    changes.observe(source.contains(frame.el) ? anchor : source, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style', 'hidden', 'aria-posinset'],
+    })
     document.addEventListener('scroll', moved, { signal, capture: true, passive: true })
   }
   window.addEventListener('resize', place, { signal })

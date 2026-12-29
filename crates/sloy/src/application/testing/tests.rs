@@ -250,6 +250,7 @@ impl Application for Demo {
         .searchable(
             Search::new("Query", &self.name, "query".to_owned())
                 .submit("search".to_owned())
+                .leading_action("Folders", Icon::Sidebar, "folders".to_owned())
                 .accessory("Filters", Icon::Filter, "filters".to_owned()),
         )
         .overlay(View::button("Help", "help".to_owned()));
@@ -634,14 +635,19 @@ fn choices_use_bound_keys_and_validate_before_dispatch() -> AppResult {
 }
 
 #[test]
-fn an_empty_query_exposes_one_search_accessory() -> AppResult {
+fn search_leading_action_survives_typing_and_the_empty_query_restores_the_accessory() -> AppResult {
     let mut app = TestApp::<Demo>::start()?;
+    app.tap("Folders")?;
     app.tap("Filters")?;
     app.fill("Query", "apple")?;
     assert!(app.tap("Filters").is_err());
+    app.tap("Folders")?;
     app.fill("Query", "")?;
     app.tap("Filters")?;
-    assert_eq!(app.model().events, ["filters", "query", "query", "filters"]);
+    assert_eq!(
+        app.model().events,
+        ["folders", "filters", "query", "folders", "query", "filters"]
+    );
     Ok(())
 }
 

@@ -1,10 +1,18 @@
 /* Sloy presets implement the public system color roles in sRGB.
    See docs/THEMING.md for palette sources and role mappings. */
+/* Each named theme starts with its own button shapes. Only an explicit
+   Theme.radius overrides them, including a square radius of zero. */
+[data-sl-theme] {
+  --sl-theme-radius: initial;
+  --sl-danger-tint: initial;
+}
 :root[data-sl-theme='hig'],
 [data-sl-theme='hig'] {
-  --sl-accent: light-dark(#0088ff, #0091ff);
+  --sl-hig-accent: light-dark(#0088ff, #0091ff);
+  --sl-accent: var(--sl-hig-accent);
   --sl-on-accent: #000;
-  --sl-text: light-dark(#000, #fff);
+  --sl-hig-text: light-dark(#000, #fff);
+  --sl-text: var(--sl-hig-text);
   --sl-muted: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 70%));
   --sl-tertiary-label: light-dark(rgb(60 60 67 / 30%), rgb(235 235 245 / 30%));
   --sl-pressed-knob:
@@ -45,6 +53,8 @@
   --sl-critical: color-mix(in srgb, var(--sl-danger) 68%, var(--sl-text));
   --sl-on-secondary: var(--sl-action);
   --sl-radius: 16px;
+  /* Preserve the alpha byte of the destructive button fill (#ff383c24). */
+  --sl-danger-tint: calc(100% * 36 / 255);
   --sl-group-radius: 26px;
   --sl-table-line: initial;
   --sl-card-radius: var(--sl-radius);
@@ -52,9 +62,10 @@
   --sl-spacing: 16px;
   --sl-control-height: 44px;
   --sl-control-radius: min(14px, var(--sl-radius));
-  --sl-font: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif;
+  --sl-hig-font: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif;
+  --sl-font: var(--sl-hig-font);
   --sl-heading-font: var(--sl-font);
-  --sl-headline-weight: 620;
+  --sl-headline-weight: 590;
   --sl-headline-size: 1.0625rem;
   --sl-body-size: 1.0625rem;
   --sl-caption-size: 0.8125rem;
@@ -74,7 +85,7 @@
 @media not ((prefers-contrast: more) or (forced-colors: active)) {
   [data-sl-theme='hig'][data-sl-kit-colors] {
     --sl-table-line: light-dark(#e6e6e6, #1a1a1a);
-    --sl-menu-heading: light-dark(#bfbfbf, #404040);
+    --sl-menu-heading: #bfbfbf;
     --sl-menu-disabled: light-dark(#bfbfbf, #404040);
     --sl-menu-disabled-hint: light-dark(#d9d9d9, #262626);
     --sl-menu-disabled-opacity: 1;
@@ -106,13 +117,19 @@
 [data-sl-theme='material3'] {
   --sl-accent: light-dark(#6750a4, #d0bcff);
   --sl-on-accent: light-dark(#ffffff, #381e72);
+  --sl-secondary-ink: light-dark(#625b71, #ccc2dc);
+  --sl-on-secondary-ink: light-dark(#fff, #332d41);
+  --sl-inverse-surface: light-dark(#322f35, #e6e0e9);
+  --sl-inverse-label: light-dark(#f5eff7, #322f35);
   --sl-secondary: light-dark(#e8def8, #4a4458);
   --sl-on-secondary: light-dark(#4a4459, #e8def8);
   --sl-text: light-dark(#1d1b20, #e6e0e9);
   --sl-muted: light-dark(#49454f, #cac4d0);
   --sl-soft: light-dark(#fef7ff, #141218);
+  --sl-surface-low: light-dark(#f7f2fa, #1d1b20);
   --sl-panel: light-dark(#f3edf7, #211f26);
   --sl-raised: light-dark(#ece6f0, #2b2930);
+  --sl-surface-highest: light-dark(#e6e0e9, #36343b);
   --sl-line: light-dark(#cac4d0, #49454f);
   --sl-outline: light-dark(#79747e, #938f99);
   --sl-danger: light-dark(#b3261e, #f2b8b5);
@@ -126,6 +143,7 @@
   --sl-table-line: initial;
   --sl-card-radius: min(12px, var(--sl-radius));
   --sl-card-shadow: inset 0 0 0 1px var(--sl-line);
+  --sl-card-spacing: 16px;
   --sl-spacing: 20px;
   --sl-control-height: 48px;
   --sl-control-radius: min(12px, var(--sl-radius));
@@ -142,13 +160,18 @@
   [data-sl-theme='material3'] {
     --sl-accent: light-dark(#27174e, #fff9ff);
     --sl-on-accent: light-dark(#ffffff, #000000);
+    --sl-secondary-ink: light-dark(#27174e, #fff9ff);
+    --sl-on-secondary-ink: light-dark(#fff, #000);
+    --sl-inverse-label: light-dark(#fff, #000);
     --sl-secondary: light-dark(#493971, #d3c1ff);
     --sl-on-secondary: light-dark(#ffffff, #000000);
     --sl-text: light-dark(#000000, #ffffff);
     --sl-muted: light-dark(#25232b, #fff9ff);
     --sl-soft: light-dark(#fdf7ff, #141218);
+    --sl-surface-low: light-dark(#f8f2fa, #1d1b20);
     --sl-panel: light-dark(#f2ecf4, #211f24);
     --sl-raised: light-dark(#ece6ee, #2b292f);
+    --sl-surface-highest: light-dark(#e6e0e9, #36343a);
     --sl-line: light-dark(#45414a, #cec8d4);
     --sl-outline: light-dark(#45414a, #cec8d4);
     --sl-danger: light-dark(#440f0e, #fff9f9);
@@ -193,14 +216,25 @@
     font-size: 1.0625rem;
     font-weight: var(--sl-button-weight, 400);
     line-height: 1.375rem;
-    /* System fonts already apply tracking at the chosen optical size. */
-    letter-spacing: normal;
     padding: var(--sl-button-padding, var(--sl-face-padding));
-    border-radius: var(--sl-button-radius, var(--sl-face-radius, 1000px));
+    border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-face-radius, 1000px)));
     border-block: var(--sl-face-inset) solid transparent;
     background-clip: padding-box;
+    /* The system font already tracks optical sizes. In the Content Area
+       samples, restoring half the SF Pro tracking offset brings short
+       titles within half a point without fixing their intrinsic widths. */
+    :where(&) {
+      letter-spacing: normal;
+    }
+    @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
+      :where(&:dir(ltr):not(.sl-glass-content > *)) {
+        --sl-title-tracking: calc(0.43em / 17 / 2);
+        letter-spacing: if(style(--sl-font: var(--sl-hig-font)): var(--sl-title-tracking) ; else: normal);
+      }
+    }
   }
   :where(:scope, :scope *).sl-button:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
+    --sl-title-tracking: calc(0.23em / 15 / 2);
     --sl-face-radius: calc(22px - var(--sl-face-inset)) / 22px;
     --sl-face-padding: 7px 14px;
     --sl-face-inset: 5px;
@@ -222,7 +256,10 @@
     box-shadow: none;
   }
   :where(:scope, :scope *).sl-button[data-sl-button-style='destructive'] {
-    background-color: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 14%, transparent));
+    background-color: var(
+      --sl-button-fill,
+      color-mix(in srgb, var(--sl-danger) var(--sl-danger-tint), transparent)
+    );
   }
   :where(:scope, :scope *).sl-button[data-sl-button-style]:disabled {
     color: var(--sl-tertiary-label);
@@ -332,6 +369,12 @@
             font-weight: 590;
             line-height: 1.125rem;
             opacity: 1;
+            /* Popup Button / Label uses zero tracking in SF Pro. */
+            @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
+              :where(&:dir(ltr)) {
+                letter-spacing: if(style(--sl-font: var(--sl-hig-font)): 0.025em; else: normal);
+              }
+            }
           }
           &::before,
           &::after {
@@ -373,21 +416,31 @@
   }
   /* Reserve the same space as Toolbar - Top / Default and its content
      inset also when the title has no commands on either side. */
-  :where(:scope, :scope *).sl-page[data-bar='horizontal']:not([data-sl-sidebar]) {
-    & > .sl-inline-title[data-sl-title='inline'] {
+  :where(:scope, :scope *).sl-page:not(
+      [data-sl-sidebar],
+      [data-column='sidebar'],
+      [data-sl-sidebar-split] > [data-column='content']
+    ) {
+    &[data-bar='horizontal'] > .sl-inline-title[data-sl-title='inline'] {
       text-align: center;
       margin-bottom: 20px;
     }
+    /* A stack puts the inline title in the bar, which already leaves 10px.
+       A folded large title keeps its original space in the scrollport. */
+    &:has(> .sl-toolbar > [data-sl-title='inline']):not(:has(.sl-title-threshold)) {
+      --sl-settings-top: 10px;
+    }
     &
-      > .sl-page-scroll
+      .sl-page-scroll
       > .sl-page-body:has(
         > :is(.sl-form-section, .sl-form-list, .sl-calendar),
         > :where(.sl-column) > :is(.sl-form-section, .sl-form-list, .sl-calendar)
       ) {
       padding-inline: 4px;
+      padding-block-start: var(--sl-settings-top, 0px);
       max-width: 656px;
     }
-    & > .sl-page-scroll > .sl-page-body:has(> [data-sl-list-style='insetGrouped']) {
+    & .sl-page-scroll > .sl-page-body:has(> [data-sl-list-style='insetGrouped']) {
       padding-inline: 8px;
       padding-block-start: 16px;
       max-width: 664px;
@@ -396,12 +449,38 @@
         padding-block-start: 3px;
       }
     }
-    /* Extend the scrolling surface through the page's 12px gutter. A
-       larger physical safe area and the Duo rail remain reserved. */
-    &:has(> .sl-page-scroll > .sl-page-body > [data-sl-list-style='fullWidth']) {
+    /* Extend only through the unused part of each physical page gutter. */
+    &:has(.sl-page-scroll > .sl-page-body > [data-sl-list-style='fullWidth']) {
       --sl-page-fill: var(--sl-panel);
-      & > .sl-page-scroll {
-        margin-inline: -12px;
+      --sl-list-left: max(0px, 12px - env(safe-area-inset-left));
+      --sl-list-right: max(0px, 12px - env(safe-area-inset-right));
+      /* Duo owns a physical edge even in RTL. Other side bars follow text direction. */
+      &[data-bar='vertical']:is(
+          [data-sl-side-bar] *,
+          .sl-tabs[data-dock='side'] *,
+          :has(> .sl-toolbar:not([hidden]))
+        ) {
+        :scope[data-sl-window-side='left'] &,
+        :scope:not([data-sl-side-bar]) &:dir(rtl) {
+          --sl-list-left: 0px;
+        }
+        :scope[data-sl-side-bar]:not([data-sl-window-side='left']) &,
+        :scope:not([data-sl-side-bar]) &:dir(ltr) {
+          --sl-list-right: 0px;
+        }
+      }
+      /* The motion wrappers are display:contents until the side bar stays
+         fixed. Extend the clip too, retaining the other grid cells' insets. */
+      & > .sl-motion-clip,
+      & .sl-page-scroll {
+        margin-left: calc(-1 * var(--sl-list-left));
+        margin-right: calc(-1 * var(--sl-list-right));
+      }
+      & > .sl-motion-clip > .sl-motion-body {
+        padding-left: var(--sl-list-left);
+        padding-right: var(--sl-list-right);
+      }
+      & .sl-page-scroll {
         & > .sl-page-title,
         & > .sl-search {
           padding-inline: 16px;
@@ -416,6 +495,11 @@
         }
       }
     }
+  }
+  /* A rotated disclosure indicator projects 2px beyond its layout box. */
+  :is(.sl-form-list, .sl-form-body, .sl-window-row)
+    > .sl-list-row[data-sl-row-insets][data-sl-navigation]::after {
+    margin-inline-end: max(0px, 2px - var(--sl-list-trailing, 16px));
   }
   :where(:scope, :scope *)[data-sl-list-style='insetGrouped'] {
     &.sl-form-list,
@@ -566,6 +650,122 @@
   }
 }
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  /* Stacked and Horizontal / Slot share the same background. Keep the
+     default outline and size the slot to its content, including large text. */
+  :where(:scope, :scope *).sl-card {
+    padding: var(--sl-card-inset, var(--sl-card-spacing));
+    border-radius: var(--sl-card-radius);
+    &:not([data-sl-surface]) {
+      background-color: var(--sl-soft);
+      &[data-sl-card-style='elevated'] {
+        background-color: var(--sl-surface-low);
+      }
+      &[data-sl-card-style='filled'] {
+        background-color: var(--sl-surface-highest);
+      }
+    }
+    &:not([data-sl-shadow]) {
+      &:is([data-sl-card-border], [data-sl-card-style='filled']) {
+        box-shadow: none;
+      }
+      &[data-sl-card-style='elevated'] {
+        box-shadow:
+          0 1px 3px 1px rgb(0 0 0 / 15%),
+          0 1px 2px rgb(0 0 0 / 30%);
+      }
+    }
+    &:has(> .sl-heading:first-child + .sl-text:last-child) {
+      gap: 0;
+    }
+    & > .sl-text:not([data-sl-text-style], [data-sl-surface]) {
+      color: var(--sl-muted);
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      letter-spacing: 0.25px;
+    }
+    &:is([data-sl-surface], [data-sl-card-foreground]) > .sl-text:not([data-sl-surface]) {
+      color: inherit;
+    }
+    & > .sl-heading:not([data-sl-text-style]) {
+      font-size: 1rem;
+      line-height: 1.5rem;
+      font-weight: 400;
+      letter-spacing: 0.5px;
+    }
+    /* Horizontal card header in an ordinary HStack. Other slot contents
+       retain their own arrangement and app-specified gaps take priority. */
+    & > .sl-row:only-child:has(> .sl-column > .sl-heading:first-child + .sl-text:last-child) {
+      gap: 16px;
+      & > .sl-column:has(> .sl-heading:first-child + .sl-text:last-child) {
+        align-items: stretch;
+        gap: 4px;
+        & > .sl-heading:not([data-sl-text-style]) {
+          font-size: 1rem;
+          line-height: 1.5rem;
+          font-weight: 500;
+          letter-spacing: 0.15px;
+        }
+        & > .sl-text:not([data-sl-text-style], [data-sl-surface]) {
+          color: inherit;
+          font-size: 0.875rem;
+          line-height: 1.25rem;
+          letter-spacing: 0.25px;
+        }
+      }
+    }
+  }
+
+  /* Full-width lists use the page gutter, leaving any larger safe area
+     and a vertical toolbar alone. A retained stack can wrap the scroller. */
+  .sl-page[data-bar='horizontal'] .sl-page-scroll:has(> .sl-page-body > [data-sl-list-style='fullWidth']) {
+    --sl-list-left: max(0px, 12px - env(safe-area-inset-left));
+    --sl-list-right: max(0px, 12px - env(safe-area-inset-right));
+    margin-left: calc(-1 * var(--sl-list-left));
+    margin-right: calc(-1 * var(--sl-list-right));
+    padding-left: var(--sl-list-left);
+    padding-right: var(--sl-list-right);
+    & > .sl-page-body {
+      margin-left: calc(-1 * var(--sl-list-left));
+      margin-right: calc(-1 * var(--sl-list-right));
+      width: calc(100% + var(--sl-list-left) + var(--sl-list-right));
+    }
+  }
+  .sl-page-body:has(> [data-sl-list-style='fullWidth']) {
+    max-width: none;
+    padding-inline: 0;
+  }
+  .sl-page-body:has(> [data-sl-list-style='insetGrouped']) {
+    padding-inline: 4px;
+  }
+  /* A horizontal divider inside a list keeps its one-pixel height. The
+     list supplies the default insets and list_row_insets can replace them. */
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):where(:not(.sl-window)) {
+    & > .sl-divider[aria-orientation='horizontal'] {
+      min-height: 0;
+      padding-block: 0;
+      border-top: 0;
+    }
+    & > :where(.sl-divider[aria-orientation='horizontal']) + * {
+      border-top: 0;
+    }
+    &:is(
+        [data-sl-list-style='fullWidth'],
+        [data-sl-list-style='fullWidth'] > .sl-form-body,
+        [data-sl-list-style='fullWidth'] > .sl-form-section:not([data-sl-list-style]) > .sl-form-body
+      )
+      > .sl-divider[aria-orientation='horizontal']:not([data-sl-row-insets]) {
+      margin-inline: calc(-1 * var(--sl-group-inset, 16px));
+    }
+  }
+  :where(:scope, :scope *).sl-form-section > h2 {
+    margin: 0;
+    padding: 18px 16px;
+    color: var(--sl-muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+  }
   .sl-page-title {
     font-size: clamp(1.5rem, 8.2cqi, 2rem);
     font-weight: 400;
@@ -577,112 +777,421 @@
     font-weight: 500;
     letter-spacing: 0;
   }
-  :where(:scope, :scope *).sl-button {
+  /* Material Button, Round. Extra small and small faces are inset inside
+     48px hit targets. The other three grow naturally with their labels. */
+  :where(:scope, :scope *).sl-button:is(
+      [data-sl-control-size],
+      [data-sl-button-style],
+      :where(
+        :not(
+          .sl-form-list > *,
+          .sl-form-body > *,
+          .sl-window-row > *,
+          .sl-quick-action,
+          .sl-snackbar > *,
+          .sl-menu-trigger
+        )
+      )
+    ) {
+    --sl-face-target: max(48px, var(--sl-control-height));
+    --sl-face-inset: 4px;
+    --sl-face-padding: 10px 16px;
+    --sl-face-radius: calc(24px - var(--sl-face-inset)) / 24px;
+    --sl-press-radius: 8px;
+    --sl-selected-radius: 12px;
+    --sl-button-symbol: 20px;
+    --sl-content-gap: 8px;
+    min-width: min(48px, 100%);
+    min-height: var(--sl-face-target);
+    padding: var(--sl-button-padding, var(--sl-face-padding));
+    border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-face-radius)));
+    border-block: var(--sl-face-inset) solid transparent;
+    background-clip: padding-box;
     font-size: 0.875rem;
     line-height: 1.25rem;
-    letter-spacing: 0.007em;
+    letter-spacing: 0.1px;
     font-weight: var(--sl-button-weight, 500);
+    &[data-sl-control-size='small'][data-sl-extra-size] {
+      --sl-face-inset: 8px;
+      --sl-face-padding: 6px 12px;
+      --sl-content-gap: 4px;
+    }
+    &[data-sl-control-size='medium'] {
+      --sl-face-target: max(56px, var(--sl-control-height));
+      --sl-face-inset: 0px;
+      --sl-face-padding: 16px 24px;
+      --sl-face-radius: 100px;
+      --sl-press-radius: 12px;
+      --sl-selected-radius: 16px;
+      --sl-button-symbol: 24px;
+      font-size: 1rem;
+      line-height: 1.5rem;
+      letter-spacing: 0.15px;
+    }
+    &[data-sl-control-size='large'] {
+      --sl-face-target: max(96px, var(--sl-control-height));
+      --sl-face-inset: 0px;
+      --sl-face-padding: 32px 48px;
+      --sl-face-radius: 100px;
+      --sl-press-radius: 16px;
+      --sl-selected-radius: 28px;
+      --sl-button-symbol: 32px;
+      --sl-content-gap: 12px;
+      font-size: 1.5rem;
+      line-height: 2rem;
+      letter-spacing: 0;
+      font-weight: var(--sl-button-weight, 400);
+      &[data-sl-extra-size] {
+        --sl-face-target: max(136px, var(--sl-control-height));
+        --sl-face-padding: 48px 64px;
+        --sl-button-symbol: 40px;
+        --sl-content-gap: 16px;
+        font-size: 2rem;
+        line-height: 2.5rem;
+      }
+    }
+    &[data-sl-button-style='bordered'] {
+      color: var(--sl-button-ink, var(--sl-muted));
+      box-shadow: inset 0 0 0 1px var(--sl-line);
+    }
+    &[data-sl-button-style='elevated'] {
+      position: relative;
+      background-color: var(--sl-button-fill, var(--sl-surface-low));
+      color: var(--sl-button-ink, var(--sl-accent));
+      /* Cast both elevation layers from the painted face, not its hitbox. */
+      &:enabled::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-shadow-radius, 100px)));
+        box-shadow:
+          0 1px 3px 1px #00000026,
+          0 1px 2px #0000004d;
+        pointer-events: none;
+      }
+      &:active::before {
+        border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-press-radius)));
+      }
+    }
+    @media (forced-colors: none) {
+      /* Toggle button / Round. Selection changes the shape and role
+         pair. Pointer feedback is separate from the model's selection. */
+      &[aria-pressed='false']:enabled:is(
+          [data-sl-button-style='prominent'],
+          :not([data-sl-button-style], .sl-icon-button)
+        ) {
+        background-color: var(--sl-button-fill, var(--sl-panel));
+        color: var(--sl-button-ink, var(--sl-muted));
+      }
+      &[aria-pressed='true']:where(
+          :not([data-sl-button-style='plain'], [data-sl-button-style='destructive']),
+          .sl-icon-button
+        ) {
+        --sl-face-radius: var(--sl-selected-radius) / calc(var(--sl-selected-radius) + var(--sl-face-inset));
+        --sl-icon-radius: calc(var(--sl-selected-radius) + var(--sl-face-inset));
+        --sl-shadow-radius: var(--sl-selected-radius);
+        box-shadow: none;
+        &:enabled[data-sl-button-style='bordered'] {
+          background-color: var(--sl-button-fill, var(--sl-inverse-surface));
+          color: var(--sl-button-ink, var(--sl-inverse-label));
+        }
+        &:enabled[data-sl-button-style='elevated'] {
+          background-color: var(--sl-button-fill, var(--sl-accent));
+          color: var(--sl-button-ink, var(--sl-on-accent));
+        }
+        &:enabled[data-sl-button-style='tinted'] {
+          background-color: var(--sl-button-fill, var(--sl-secondary-ink));
+          color: var(--sl-button-ink, var(--sl-on-secondary-ink));
+        }
+        &.sl-icon-button:enabled:is(:not([data-sl-button-style]), [data-sl-button-style='plain']) {
+          background-color: var(--sl-button-fill, transparent);
+          color: var(--sl-button-ink, var(--sl-accent));
+        }
+      }
+      &:disabled {
+        background-color: color-mix(in srgb, var(--sl-text) 10%, transparent);
+        color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+        opacity: 1;
+        &.sl-icon-button:is(
+            :not([data-sl-button-style]),
+            [data-sl-button-style='plain'],
+            [data-sl-button-style='bordered']:not([aria-pressed='true'])
+          ) {
+          background-color: transparent;
+        }
+      }
+      @media (hover: hover) {
+        &:enabled:hover {
+          background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0);
+        }
+      }
+      &:enabled:focus-visible {
+        background-image: linear-gradient(color-mix(in srgb, currentColor 10%, transparent) 0 0);
+      }
+      &:enabled:active {
+        opacity: 1;
+        --sl-face-radius: var(--sl-press-radius) / calc(var(--sl-press-radius) + var(--sl-face-inset));
+        background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0);
+      }
+    }
+    @media (forced-colors: active) {
+      border: 1px solid ButtonText;
+    }
   }
-  :where(:scope, :scope *).sl-button:is(
-      [data-sl-button-style='prominent'],
-      [data-sl-button-style='tinted']
-    ) {
-    padding: var(--sl-button-padding, 10px 16px);
-    border-block: 4px solid transparent;
-    background-clip: padding-box;
-  }
-  :where(:scope, :scope *).sl-button:not(.sl-icon-button)[data-sl-control-size='medium'] {
-    border-block-width: 0;
-    padding: var(--sl-button-padding, 16px 24px);
-    font-size: 1rem;
-    line-height: 1.5rem;
-    letter-spacing: 0.15px;
-    border-radius: var(--sl-button-radius, 100px);
-  }
-  :where(:scope, :scope *).sl-button:not(.sl-icon-button)[data-sl-control-size='large'] {
-    border-block-width: 0;
-    padding: var(--sl-button-padding, 32px 48px);
-    font-size: 1.5rem;
-    line-height: 2rem;
-    letter-spacing: 0;
-    font-weight: var(--sl-button-weight, 400);
-    border-radius: var(--sl-button-radius, 100px);
-  }
-  :where(:scope, :scope *).sl-button:is(
-      [data-sl-button-style='prominent'],
-      [data-sl-button-style='tinted']
-    ):disabled {
-    background-color: color-mix(in srgb, var(--sl-text) 10%, transparent);
-    color: color-mix(in srgb, var(--sl-text) 38%, transparent);
-    opacity: 1;
+  /* Styled controls in sections also own their transparent tap band.
+     Unstyled buttons remain list actions with the row separator. */
+  @media (forced-colors: none) {
+    :where(:scope, :scope *).sl-button[data-sl-button-style]:is(.sl-form-body > *, .sl-form-list > *) {
+      border-block: var(--sl-face-inset) solid transparent;
+    }
   }
   .sl-search-field {
     min-height: max(56px, var(--sl-control-height));
     border-radius: calc(var(--sl-radius) * 7 / 6);
     background: var(--sl-raised);
-    padding-inline: 18px 8px;
-    gap: 16px;
+    /* Search bar: independent 48px commands, text starts at 56px.
+       Reserve the same leading slot for the default magnifying glass. */
+    padding-inline: 4px;
+    gap: 4px;
+    &:not(:has(> button:not([hidden], .sl-search-leading))) {
+      padding-inline-end: 16px;
+    }
+    & > .sl-search-icon {
+      margin-inline: 15px 19px;
+      &:dir(rtl) {
+        margin-inline: 19px 15px;
+      }
+    }
+    & > input {
+      height: max(48px, 1.5rem);
+      font-size: max(16px, 1rem);
+      line-height: 1.5rem;
+      letter-spacing: 0.5px;
+      font-weight: 400;
+      &::placeholder {
+        color: var(--sl-muted);
+        opacity: 1;
+      }
+    }
+    & > button {
+      width: 48px;
+      height: 48px;
+      & .sl-icon {
+        width: 24px;
+        height: 24px;
+      }
+    }
+    @media (hover: hover) {
+      &:hover:has(> input:enabled) {
+        background: color-mix(in srgb, var(--sl-text) 8%, var(--sl-raised));
+      }
+    }
+    &:active:has(> input:enabled) {
+      background: color-mix(in srgb, var(--sl-text) 8%, var(--sl-raised));
+    }
   }
   :where(:scope, :scope *).sl-field:not(.sl-form-body > *, .sl-form-list > *) {
-    border: 1px solid var(--sl-outline);
+    border: var(--sl-field-stroke, 1px) solid var(--sl-field-line, var(--sl-outline));
     border-radius: min(var(--sl-radius), 4px);
     min-height: max(56px, var(--sl-control-height));
     background: transparent;
+    &:where(input) {
+      color: var(--sl-text);
+      padding: calc(16px - var(--sl-field-stroke, 1px));
+      font-size: max(16px, 1rem);
+      font-weight: 400;
+      line-height: 1.5rem;
+      letter-spacing: 0.5px;
+      &::placeholder {
+        opacity: 1;
+        color: var(--sl-muted);
+      }
+    }
+    @media (hover: hover) {
+      &:where(:enabled):hover {
+        --sl-field-line: var(--sl-text);
+      }
+    }
+    &:focus:where(input),
+    &[aria-invalid='true'] {
+      --sl-field-stroke: 3px;
+      --sl-field-line: var(--sl-accent);
+    }
+    &[aria-invalid='true'] {
+      --sl-field-line: var(--sl-critical);
+      caret-color: var(--sl-critical);
+    }
+    &:focus:where(input) {
+      outline: 2px solid transparent;
+      outline-offset: -2px;
+    }
+    &:focus-visible:where(textarea) {
+      outline: 2px solid var(--sl-accent);
+      outline-offset: -2px;
+    }
+    &:disabled {
+      --sl-field-line: color-mix(in srgb, var(--sl-text) 4%, transparent);
+      color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+      opacity: 1;
+      &::placeholder {
+        color: inherit;
+      }
+    }
   }
-  :where(:scope, :scope *).sl-field:not(.sl-form-body > *, .sl-form-list > *):focus-visible {
-    outline: 2px solid var(--sl-accent);
-    outline-offset: -2px;
+  /* Switch and Checkbox. An interactive state paints a 40px layer
+     without resizing the control or the row that contains it. */
+  :where(:scope, :scope *):is(.sl-switch, .sl-toggle) {
+    min-height: max(48px, var(--sl-control-height));
+    & input {
+      --sl-state-ink: var(--sl-text);
+      &:checked {
+        --sl-state-ink: var(--sl-accent);
+      }
+      &:enabled:focus-visible {
+        --sl-state-opacity: 10%;
+      }
+      &:disabled {
+        cursor: default;
+      }
+    }
+    @media (hover: hover) {
+      &:hover input:enabled:where(:not(:focus-visible)) {
+        --sl-state-opacity: 8%;
+      }
+    }
+    &:active input:enabled {
+      --sl-state-opacity: 10%;
+    }
   }
   :where(:scope, :scope *).sl-switch input {
+    --sl-knob-scale: calc(16 / 24);
     width: 52px;
     height: 32px;
     padding: 2px;
     border: 2px solid var(--sl-outline);
-    background: light-dark(#e6e0e9, #36343b);
+    background: var(--sl-surface-highest);
+    &:checked {
+      --sl-knob-scale: 1;
+      --sl-switch-travel: 20px;
+      background: var(--sl-accent);
+      border-color: transparent;
+    }
+    &:checked:dir(rtl) {
+      --sl-switch-travel: -20px;
+    }
+    &::before,
+    &:checked::before,
+    &:checked:dir(rtl)::before {
+      transform: translateX(var(--sl-switch-travel, 0px)) scale(var(--sl-knob-scale));
+      box-shadow: 0 0 0 calc(20px / var(--sl-knob-scale) - 12px)
+        color-mix(in srgb, var(--sl-state-ink) var(--sl-state-opacity, 0%), transparent);
+    }
+    &::before {
+      background: var(--sl-knob-ink, var(--sl-outline));
+    }
+    &:checked::before {
+      background: var(--sl-knob-selected, var(--sl-on-accent));
+    }
+    &:disabled {
+      border-color: color-mix(in srgb, var(--sl-text) 10%, transparent);
+      background: light-dark(#e7e0ec1a, #49454f1a);
+      --sl-knob-ink: color-mix(in srgb, var(--sl-text) 38%, transparent);
+      &:checked {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--sl-text) 10%, transparent);
+        --sl-knob-selected: var(--sl-soft);
+      }
+    }
   }
-  :where(:scope, :scope *).sl-switch input::before {
-    background: var(--sl-outline);
-    box-shadow: none;
-    transform: scale(0.6667);
-  }
-  :where(:scope, :scope *).sl-switch input:checked {
-    background: var(--sl-accent);
-    border-color: var(--sl-accent);
-  }
-  :where(:scope, :scope *).sl-switch input:checked::before {
-    background: var(--sl-on-accent);
-    transform: translateX(20px);
-  }
-  :where(:scope, :scope *).sl-switch input:dir(rtl):checked::before {
-    transform: translateX(-20px);
-  }
-  :where(:scope, :scope *).sl-switch input:enabled:active::before {
-    transform: translateX(var(--sl-press-shift, 0)) scale(calc(28 / 24));
-  }
-  :where(:scope, :scope *).sl-switch input:enabled:active:checked {
-    --sl-press-shift: 20px;
-  }
-  :where(:scope, :scope *).sl-switch input:enabled:active:dir(rtl):checked {
-    --sl-press-shift: -20px;
-  }
-  :where(:scope, :scope *).sl-toggle input {
-    width: 18px;
-    height: 18px;
-    border-width: 2px;
-    border-radius: 2px;
-  }
-  :where(:scope, :scope *).sl-toggle input:checked::after {
-    width: 6px;
-    height: 11px;
-  }
-  :where(:scope, :scope *).sl-toggle,
   :where(:scope, :scope *).sl-switch {
-    min-height: max(48px, var(--sl-control-height));
+    & input:enabled:focus-visible,
+    &:active input:enabled {
+      --sl-knob-ink: var(--sl-muted);
+      --sl-knob-selected: var(--sl-primary-container);
+    }
+    @media (hover: hover) {
+      &:hover input:enabled {
+        --sl-knob-ink: var(--sl-muted);
+        --sl-knob-selected: var(--sl-primary-container);
+      }
+    }
+    &:active input:enabled {
+      --sl-knob-scale: calc(28 / 24);
+    }
+  }
+  :where(:scope, :scope *).sl-toggle {
+    &:not(.sl-list-row):has(> input[type='checkbox']) {
+      min-width: min(48px, 100%);
+    }
+    & input {
+      position: relative;
+      width: 18px;
+      height: 18px;
+      border-width: 2px;
+      border-radius: 2px;
+      &:checked::after {
+        width: 6px;
+        height: 11px;
+      }
+      @media (forced-colors: none) {
+        &:enabled::before {
+          content: '';
+          position: absolute;
+          inset: -13px;
+          border-radius: 50%;
+          background: color-mix(in srgb, var(--sl-state-ink) var(--sl-state-opacity, 0%), transparent);
+          pointer-events: none;
+        }
+        &:disabled:not(:indeterminate) {
+          opacity: 0.38;
+          border-color: var(--sl-text);
+          &:checked {
+            background: var(--sl-text);
+            color: var(--sl-soft);
+          }
+        }
+      }
+    }
+  }
+  /* A percentage minimum doesn't contribute the 48px hit area when a
+     compact HStack measures its own width. Only shrink if space runs out. */
+  :where(:scope, :scope *).sl-row:has(> .sl-toggle:not(.sl-list-row)) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  @scope (:where(:scope, :scope *)[data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+    :is(:scope, :scope *).sl-toggle:not(.sl-list-row):has(> input[type='checkbox']) {
+      width: 48px;
+      min-width: 18px;
+      flex-shrink: 1;
+    }
   }
   :where(:scope, :scope *).sl-progress .sl-track {
-    background: var(--sl-primary-container);
+    background: var(--sl-secondary);
     height: 4px;
     position: relative;
+  }
+  /* Flat, 4dp. Move the rest of the track with the active segment so
+     the 4px gap stays open at every fraction, without reflow. */
+  :where(:scope, :scope *).sl-progress[aria-valuenow] .sl-track {
+    background: transparent;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--sl-secondary);
+      transform: translateX(
+        calc(var(--sl-progress-dir, 1) * (100% * var(--sl-fraction) + var(--sl-progress-gap, 4px)))
+      );
+      transition: transform 0.28s var(--sl-ease);
+    }
+    &:dir(rtl) {
+      --sl-progress-dir: -1;
+    }
+    &:where(.sl-progress[aria-valuenow='0'] *) {
+      --sl-progress-gap: 0px;
+    }
   }
   :where(:scope, :scope *).sl-progress[aria-valuenow] .sl-track::after {
     content: '';
@@ -715,13 +1224,102 @@
     :where(:scope, :scope *).sl-slider:has(> input:disabled) > :is(.sl-slider-symbol, input) {
       opacity: 0.5;
     }
-    :where(:scope, :scope *).sl-slider input:active:enabled {
-      --sl-thumb-scale: 1.5 calc(38 / 24);
-      --sl-thumb-ink: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
+    /* Sliders / Pressed. The kit's glass tint extends the visible ink
+       by roughly 4, 2 and 1pt at the quarter marks. Only the tint gets
+       this effect. The ordinary HIG fill follows the value exactly. */
+    :scope[data-sl-kit-colors] .sl-slider input:enabled[data-sl-pressed],
+    :scope[data-sl-kit-colors].sl-slider input:enabled[data-sl-pressed] {
+      --sl-lens-lead: min(
+        16px * var(--sl-slider-value),
+        var(--sl-track-height) * (1 - var(--sl-slider-value) / 2) * (1 - var(--sl-slider-value))
+      );
+    }
+    :where(:scope, :scope *).sl-slider input:enabled[data-sl-pressed] {
+      --sl-lens-lead: 0px;
+      --sl-position: calc(100% * var(--sl-slider-value));
+      /* A round cap is visible through the lens. Anchor it to the
+         logical end of the fill, including when it leaves the track. */
+      --sl-a: calc(var(--sl-position) + var(--sl-lens-lead) - var(--sl-track-height) / 2);
+      --sl-b: 0px;
+      --sl-cap: var(--sl-a);
+      &:dir(rtl) {
+        --sl-cap: calc(100% - var(--sl-a));
+      }
+      --sl-stop: radial-gradient(circle at var(--sl-cap) 50%, var(--sl-accent) 2.5px, transparent 3px);
+      --sl-thumb-scale: calc(58 / 38) calc(38 / 24);
+      /* Project the track into the enlarged lens. The native thumb
+         travels over the track width minus its own unscaled width. */
+      --sl-lens-stop: calc(
+        50% + (var(--sl-thumb-width) * (var(--sl-slider-value) - 0.5) + var(--sl-lens-lead)) * 38 / 58
+      );
+      --sl-lens-tint: color-mix(
+        in srgb,
+        var(--sl-accent) min(22%, 100% * var(--sl-slider-value)),
+        transparent
+      );
+      --sl-thumb-ink: var(
+        --sl-pressed-ink,
+        linear-gradient(transparent, #fff6 3%, transparent 16% 86%, #fff5 98%, transparent),
+        linear-gradient(
+            var(--sl-slide-towards, to right),
+            var(--sl-lens-tint) calc(var(--sl-lens-stop) - 2px),
+            transparent calc(var(--sl-lens-stop) + 3px)
+          )
+          center / 100% var(--sl-track-height) no-repeat,
+        linear-gradient(#fff3, rgb(255 255 255 / 9%) 48%, rgb(0 0 0 / 5%))
+      );
       --sl-thumb-shadow: var(--sl-pressed-knob);
     }
   }
   @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+    /* The pressed value is a second rendering of the value slot, so
+       labelsHidden and valueLabelHidden clip both together. Anchor it at
+       the slot's trailing edge and clamp it to the available column. */
+    :where(:scope, :scope *).sl-slider > :where(span[data-sl-value]) {
+      position: relative;
+      margin-inline-start: auto;
+    }
+    :where(:scope, :scope *).sl-slider:has(> input:enabled[data-sl-pressed]) {
+      container-type: inline-size;
+      z-index: 1;
+      &:dir(rtl) {
+        --sl-tip-toward: 1;
+      }
+      &:has(> .sl-slider-symbol) {
+        --sl-tip-end: calc(min(32px, 14cqi) + min(12px, 5cqi));
+      }
+      & > span[aria-hidden][data-sl-value] {
+        align-self: end;
+        &::after {
+          --sl-end: calc(2px + var(--sl-tip-end, 0px));
+          --sl-center: calc(var(--sl-end) + (100cqi - 2 * var(--sl-end)) * (1 - var(--sl-slider-value)));
+          content: attr(data-sl-value);
+          position: absolute;
+          inset-block-end: 4px;
+          inset-inline-end: 0;
+          translate: calc(var(--sl-tip-toward, -1) * clamp(0px, var(--sl-center) - 50%, 100cqi - 100%));
+          z-index: 1;
+          min-width: min(48px, 100cqi);
+          max-width: 100cqi;
+          width: max-content;
+          padding: 12px min(16px, 10cqi);
+          text-align: center;
+          font-size: 0.875rem;
+          line-height: 1.25rem;
+          letter-spacing: 0.1px;
+          font-weight: 500;
+          border-radius: 100px;
+          background: var(--sl-inverse-surface);
+          color: var(--sl-inverse-label);
+          pointer-events: none;
+        }
+      }
+    }
+    :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(.sl-window):has(
+        > .sl-slider > input:enabled[data-sl-pressed]
+      ) {
+      overflow: visible;
+    }
     :where(:scope, :scope *).sl-slider input {
       --sl-thumb-width: 4px;
       --sl-thumb-height: 44px;
@@ -738,11 +1336,11 @@
     :where(:scope, :scope *).sl-slider input:dir(rtl) {
       --sl-stop-x: min(6px, 100% - var(--sl-b) - 2px);
     }
-    :where(:scope, :scope *).sl-slider input:active:enabled {
+    :where(:scope, :scope *).sl-slider input:enabled[data-sl-pressed] {
       --sl-thumb-scale: 0.5 1;
       --sl-thumb-gap: 7px;
     }
-    :where(:scope, :scope *).sl-slider[data-sl-control-size='small'] input {
+    :where(:scope, :scope *).sl-slider[data-sl-control-size='small']:not([data-sl-extra-size]) input {
       --sl-track-height: 24px;
     }
     :where(:scope, :scope *).sl-slider[data-sl-control-size='medium'] input {
@@ -753,7 +1351,11 @@
     :where(:scope, :scope *).sl-slider[data-sl-control-size='large'] input {
       --sl-track-height: 56px;
       --sl-thumb-height: 68px;
-      height: max(68px, var(--sl-control-height));
+      height: max(var(--sl-thumb-height), var(--sl-control-height));
+    }
+    :where(:scope, :scope *).sl-slider[data-sl-control-size='large'][data-sl-extra-size] input {
+      --sl-track-height: 96px;
+      --sl-thumb-height: 108px;
     }
   }
   @scope (:is([data-sl-theme='material3'],[data-sl-theme='hig'])) to ([data-sl-theme]) {

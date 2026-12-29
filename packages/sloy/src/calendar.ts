@@ -1,4 +1,5 @@
 import { h } from './dom.js'
+import { controlElement, dateLanguage, patchControl, type DateElement } from './controls.js'
 import { activeScope } from './shortcuts.js'
 import { controlPopup, type Surface } from './surfaces.js'
 import { setSymbol } from './symbol.js'
@@ -122,8 +123,10 @@ function monthPanel<M>(send: (on: M, value: string) => void, finish: () => void)
   const year = h('input', { type: 'number', inputmode: 'numeric', step: 1 })
   const picker = h('div', 'sl-calendar-jump', months, year)
   picker.hidden = true
-  const time = h('input', { type: 'time' })
-  const clock = h('label', 'sl-date-picker sl-calendar-clock', h('span'), time)
+  const clock = controlElement('datePicker')
+  clock.classList.add('sl-calendar-clock')
+  const time = clock.querySelector('input')!
+  time.type = 'time'
   const el = h('div', 'sl-calendar-panel', head, grid, picker, clock)
   let model: Calendar<M>,
     fmt: ReturnType<typeof calendarLocale>,
@@ -330,7 +333,7 @@ function monthPanel<M>(send: (on: M, value: string) => void, finish: () => void)
   return {
     el,
     focus,
-    update(view: Calendar<M>, disabled: boolean, language: string, formats: typeof fmt) {
+    update(view: Calendar<M>, disabled: boolean, language: string, formats: typeof fmt, localize = false) {
       const next = parse(view.value)
       const reset = !model || model.value !== view.value || model.min !== view.min || model.max !== view.max
       if (!model || model.label !== view.label) painted = ''
@@ -353,11 +356,13 @@ function monthPanel<M>(send: (on: M, value: string) => void, finish: () => void)
       const oldFocus = grid.contains(document.activeElement)
       clock.hidden = !view.time
       if (view.time) {
-        const [caption, value] = view.time
-        if (clock.firstElementChild!.textContent !== caption) clock.firstElementChild!.textContent = caption
-        label(time, caption)
+        const [caption, stored, on] = view.time
+        // A compact panel can live outside the trigger's language scope.
+        if (clock.lang !== fmt.tag) clock.lang = fmt.tag
         time.disabled = disabled
-        if (time.value !== value) time.value = value
+        // A locale notification is not a model commit. Keep a native edit.
+        const value = localize ? time.value : stored
+        patchControl(clock, { kind: 'datePicker', mode: 'time', label: caption, value, on })
       }
       render()
       if (oldFocus && !blocked && cells[cursor - origin] !== document.activeElement) focus()
@@ -367,7 +372,7 @@ function monthPanel<M>(send: (on: M, value: string) => void, finish: () => void)
 
 /** A compact calendar only builds its weeks while the popup is open.
  * The dialog belongs to the same Back stack as its page or sheet. */
-export function bindCalendar<M>(el: HTMLElement, send: (on: M, value: string) => void) {
+export function bindCalendar<M>(el: DateElement, send: (on: M, value: string) => void) {
   let model: Calendar<M>,
     disabled = false,
     lang = '',
@@ -382,6 +387,12 @@ export function bindCalendar<M>(el: HTMLElement, send: (on: M, value: string) =>
     'aria-expanded': 'false',
   })
   const close = () => open?.close()
+  const popupLocale = () => {
+    if (!open) return
+    const dir = el.matches(':dir(rtl)') ? 'rtl' : 'ltr'
+    if (open.el.dir !== dir) open.el.dir = dir
+    if (open.el.lang !== fmt.tag) open.el.lang = fmt.tag
+  }
   const build = () => {
     panel = monthPanel(send, close)
     panel.update(model, disabled, lang, fmt)
@@ -402,15 +413,15 @@ export function bindCalendar<M>(el: HTMLElement, send: (on: M, value: string) =>
       },
       content.focus,
     )
+    popupLocale()
   }
-  return (view: Calendar<M>, blocked: boolean) => {
+  const update = (view: Calendar<M>, blocked: boolean, localize = false) => {
     const compact = view.style === 'compact'
     const changed = !model || (model.style === 'compact') !== compact
     if (changed || blocked) close()
     model = view
     disabled = blocked
-    const language =
-      el.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang || navigator.language
+    const language = dateLanguage(el)
     if (!fmt || lang !== language) {
       lang = language
       fmt = calendarLocale(lang)
@@ -431,6 +442,11 @@ export function bindCalendar<M>(el: HTMLElement, send: (on: M, value: string) =>
       trigger.disabled = disabled
       if (open) label(open.el, view.label)
     }
-    if (!changed) panel?.update(view, disabled, lang, fmt)
+    if (!changed) panel?.update(view, disabled, lang, fmt, localize)
   }
+  el.syncDate = () => {
+    if (model && lang !== dateLanguage(el)) update(model, disabled, true)
+    popupLocale()
+  }
+  return update
 }

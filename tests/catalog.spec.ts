@@ -312,7 +312,8 @@ test.describe('appearance editor on a narrow display', () => {
     await action(content, 'Оформление').tap()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('radio', { name: 'Material 3' }).tap()
-    await expect(dialog).toHaveCSS('background-color', 'rgb(20, 18, 24)')
+    // A compact modal sheet uses Surface Container Low in the dark M3 palette.
+    await expect(dialog).toHaveCSS('background-color', 'rgb(29, 27, 32)')
     const sample = dialog.locator('[data-sl-style=sample-button]')
     await expect(sample).toHaveCSS('background-color', 'rgb(208, 188, 255)')
     await dialog.getByRole('slider', { name: 'Высота кнопки' }).press('End')
@@ -750,15 +751,27 @@ for (const theme of ['HIG', 'Material 3'] as const)
           }),
         )
       const before = await positions()
+      // In Material a selected chip adds an 18px check and a 4px gap,
+      // and its leading padding shrinks by 8px. HIG reserves the slot.
+      const check = theme === 'Material 3' ? 14 : 0
+      const expectedPositions = (designSelected: boolean) => {
+        let offset = 0
+        return before.map(([x, y, width, height], index) => {
+          const delta = index === 1 ? check : index === 0 && !designSelected ? -check : 0
+          const next = [x + offset, y, width + delta, height]
+          offset += delta
+          return next
+        })
+      }
       await coding.press('Space')
       await expect(coding).toBeFocused()
       await expect(coding).toHaveAttribute('aria-pressed', 'true')
       await expect(design).toHaveAttribute('aria-pressed', 'true')
       await expect(log).toContainText('Tag(1)')
-      expect(await positions()).toEqual(before)
+      expect(await positions()).toEqual(expectedPositions(true))
       await design.click()
       await expect(design).toHaveAttribute('aria-pressed', 'false')
-      expect(await positions()).toEqual(before)
+      expect(await positions()).toEqual(expectedPositions(false))
       await expect(coding).toHaveAttribute('aria-pressed', 'true')
       await open('Notice')
       await action(detail, 'Повторить').click()

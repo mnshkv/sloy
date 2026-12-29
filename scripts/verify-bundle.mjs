@@ -20,7 +20,7 @@ import { webkit } from '@playwright/test'
 import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
 
-import { frameworkManifest, output as out, references, starters } from './distribution.mjs'
+import { frameworkManifest, output as out, references, sourceTests, starters } from './distribution.mjs'
 const workspace = mkdtempSync(join(tmpdir(), 'sloy-release-'))
 const consumer = join(workspace, 'local CLI')
 const compactRoot = join(consumer, 'compact')
@@ -200,6 +200,10 @@ function initialMemory(file) {
 function checkSource(dir) {
   checkPackage(dir)
   for (const path of [
+    'playwright.config.ts',
+    'scripts/bundle.mjs',
+    'scripts/distribution.mjs',
+    'scripts/verify-bundle.mjs',
     'scripts/miniapp-driver.mjs',
     'examples/mini-catalog/build.mjs',
     'examples/mini-catalog/src/lib.rs',
@@ -209,20 +213,30 @@ function checkSource(dir) {
   ])
     assert(existsSync(join(dir, path)), path)
   assert.match(read(join(dir, 'crates/sloy/Cargo.toml')), /^license-file = "\.\.\/\.\.\/LICENSE"$/m)
-  assert.deepEqual(
-    list(join(dir, 'tests')).filter(file => file.endsWith('.ts')),
-    list('tests').filter(file => file.endsWith('.ts')),
-    'The source archive must contain the complete browser test suite',
-  )
+  assert.deepEqual(list(join(dir, 'tests')), sourceTests, 'Unexpected browser test inventory')
+  // Git only reports omissions for review. It never decides what to ship,
+  // and the unpacked source archive has no repository metadata.
+  if (existsSync('.git')) {
+    const tracked = execFileSync('git', ['ls-files', '-z', '--', '*.spec.ts', 'ui-fixtures.ts'], {
+      cwd: 'tests',
+      encoding: 'utf8',
+    })
+    const missing = tracked.split('\0').filter(file => file && !sourceTests.includes(file))
+    assert.deepEqual(missing, [], 'Review missing browser tests in scripts/distribution.mjs')
+  }
+  const excluded = new Set([
+    'node_modules',
+    'target',
+    '.tools',
+    '.git',
+    'dist',
+    'artifacts',
+    '.env',
+    'test-results',
+    'playwright-report',
+  ])
   for (const file of list(dir)) {
-    assert(
-      !file
-        .split(/[\\/]/)
-        .some(name =>
-          ['node_modules', 'target', '.tools', '.git', 'dist', 'artifacts', '.env'].includes(name),
-        ),
-      file,
-    )
+    assert(!file.split(/[\\/]/).some(name => excluded.has(name)), file)
     if (file === 'package.json')
       assert.deepEqual(
         JSON.parse(read(join(dir, file))),

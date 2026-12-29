@@ -33,7 +33,10 @@ export function scrollEdges(scroll: HTMLElement, content: HTMLElement, heading: 
   const measure = () => {
     if (measuring) cancelAnimationFrame(measuring)
     measuring = 0
-    const sticky = search?.offsetHeight || 0
+    // A wide toolbar can host the same input above the scrolling body.
+    const detached =
+      search?.hasAttribute('data-sl-toolbar-search') && getComputedStyle(search).position === 'absolute'
+    const sticky = detached ? 0 : search?.offsetHeight || 0
     pinnedAt = sticky && heading.parentElement === scroll ? heading.offsetHeight : 0
     const room = scroll.clientHeight
     extent = scroll.scrollHeight - room

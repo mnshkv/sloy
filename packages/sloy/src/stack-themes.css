@@ -1,17 +1,96 @@
 @import './page-themes.css';
 
-/* Overflow menus and full-size dialogs share their surface material. */
+@keyframes sl-m3-app-bar {
+  from {
+    background-color: transparent;
+  }
+  to {
+    background-color: var(--sl-panel);
+  }
+}
+/* Material surfaces shared by the stack and the full host. */
 @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  .sl-bottom-toolbar {
-    background: var(--sl-raised);
-    padding: 8px 16px;
-    border-radius: 24px;
+  :scope {
+    --sl-elevation-3: 0 1px 3px rgb(0 0 0 / 30%), 0 4px 8px 3px rgb(0 0 0 / 15%);
+  }
+  .sl-page[data-bar='horizontal']:has(> .sl-toolbar:not([hidden]), > .sl-inline-title) {
+    padding-block-start: var(--sl-safe);
+    /* The host also exposes these states when motion is reduced or
+       the engine has no scroll-driven animations. */
+    &:has(.sl-title-threshold) > .sl-toolbar:has(> .sl-inline-title),
+    &:has(.sl-scroll-edge[data-edge='top']:not([hidden])) > :is(.sl-toolbar, .sl-inline-title) {
+      background-color: var(--sl-panel);
+    }
+    /* The scrollport is a sibling of the bar, including in retained
+       stacks. Switch elevation at the first pixel without a JS listener. */
+    @supports (timeline-scope: --sl-page-y) and (animation-timeline: --sl-page-y) {
+      timeline-scope: --sl-page-y;
+      & .sl-page-scroll {
+        scroll-timeline-name: --sl-page-y;
+      }
+      & > :is(.sl-toolbar, .sl-inline-title) {
+        animation: sl-m3-app-bar auto steps(1, end) both;
+        animation-timeline: --sl-page-y;
+        animation-range: 0px 1px;
+      }
+    }
   }
   .sl-toolbar {
     --sl-toolbar-fill: var(--sl-panel);
   }
   .sl-toolbar[aria-orientation='horizontal'] {
     --sl-button-size: 48px;
+  }
+  .sl-page > .sl-toolbar[aria-orientation='horizontal'] {
+    --sl-toolbar-fill: transparent;
+    --sl-group-gap: 4px;
+    min-height: 64px;
+    margin: 0 -12px;
+    padding: 8px 4px;
+    &:not(:has(> .sl-inline-title, > .sl-bar-space)) {
+      justify-content: end;
+      & > .sl-bar-group:has([data-placement='navigation']) {
+        margin-inline-end: auto;
+      }
+    }
+    &
+      > .sl-bar-group
+      > button:not(
+        [data-placement='confirmation'],
+        [data-placement='compose'],
+        [data-sl-text-item],
+        [aria-pressed='true'],
+        .sl-danger
+      ) {
+      color: var(--sl-muted);
+      border: 4px solid transparent;
+      background-clip: padding-box;
+      &[data-placement='navigation'] {
+        color: var(--sl-text);
+      }
+      &:disabled {
+        opacity: 0.38;
+        color: var(--sl-text);
+      }
+      @media (hover: hover) {
+        &:enabled:hover {
+          background-color: color-mix(in srgb, currentColor 8%, transparent);
+        }
+      }
+      &:focus-visible {
+        background-color: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      &:enabled:active {
+        border-radius: 12px;
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
+        background-image: radial-gradient(
+          ellipse 19px 14px at 21px 26px,
+          color-mix(in srgb, currentColor 10%, transparent) 99%,
+          transparent
+        );
+        transform: none;
+      }
+    }
   }
   .sl-bar-group {
     box-shadow: none;
@@ -28,26 +107,298 @@
       0 2px 6px #0002,
       0 6px 16px #0001;
   }
+  /* Menu / Standard. The native dialog owns the shadow and the scrollport.
+     A preview has its own bounds, so only size direct menu popups here. */
+  .sl-popup:has(> .sl-menu) {
+    --sl-menu-surface: var(--sl-surface-low);
+    width: 208px;
+    border-radius: var(--sl-surface-radius, min(16px, var(--sl-radius)));
+    background: var(--sl-surface-low);
+    box-shadow: var(--sl-elevation-3);
+    &::backdrop {
+      background: transparent;
+    }
+  }
   .sl-menu {
-    border-radius: min(16px, var(--sl-radius));
-    padding: 4px;
-    width: min(260px, calc(var(--sl-width, 100vw) - 24px));
+    --sl-menu-selected: light-dark(#ffd8e4, #633b48);
+    --sl-menu-selected-ink: light-dark(#633b48, #ffd8e4);
+    width: 100%;
+    padding: 2px 0;
+  }
+  @media (prefers-contrast: more) {
+    .sl-menu {
+      --sl-menu-selected: light-dark(#6b2f45, #ffb7cd);
+      --sl-menu-selected-ink: light-dark(white, black);
+    }
   }
   .sl-menu button {
+    /* Resolve state ink over the actual menu surface before rasterizing.
+       The preview variant can be transparent and keeps its live backdrop. */
+    --sl-menu-base: var(--sl-menu-fill, var(--sl-menu-surface, transparent));
+    --sl-menu-hover: color-mix(in srgb, currentColor 8%, var(--sl-menu-base));
+    position: relative;
+    isolation: isolate;
     min-height: max(48px, var(--sl-control-height));
-    padding: 8px 12px;
+    padding: 14px 16px;
+    gap: 8px;
     font-size: 0.875rem;
-    border-radius: 12px;
+    font-weight: 500;
+    line-height: 1.25rem;
+    letter-spacing: 0.1px;
+    border-radius: 0;
+    outline-offset: -3px;
+    /* Keep the entire row interactive, including the inset around the state layer. */
+    &::before,
+    &::after {
+      position: absolute;
+      z-index: -1;
+      inset: 2px 4px;
+      pointer-events: none;
+      border-radius: min(var(--sl-menu-radius, 4px), var(--sl-radius));
+    }
+    &::before {
+      content: '';
+      background-color: var(--sl-menu-fill, transparent);
+    }
+    &::after {
+      content: var(--sl-menu-layer, none);
+      background-color: var(--sl-menu-hover);
+    }
+    &[aria-checked='true'] {
+      --sl-menu-strong: 8%;
+      --sl-menu-radius: 12px;
+      color: var(--sl-menu-selected-ink);
+      &:enabled {
+        --sl-menu-fill: var(--sl-menu-selected);
+      }
+    }
+    &:disabled {
+      opacity: 0.38;
+    }
+    &:is(:enabled:hover, [aria-expanded='true'], [aria-checked='true']) {
+      background: transparent;
+    }
+    &[aria-expanded='true'] {
+      --sl-menu-layer: '';
+    }
+    @media (hover: hover) {
+      &:enabled:hover {
+        --sl-menu-layer: '';
+      }
+    }
+    &:enabled:focus-visible,
+    &:enabled:active {
+      --sl-menu-layer: '';
+      &::after {
+        background-color: color-mix(in srgb, currentColor var(--sl-menu-strong, 10%), var(--sl-menu-base));
+      }
+    }
+    &:enabled:active {
+      opacity: 1;
+      &::before {
+        background-color: var(--sl-menu-hover);
+      }
+      &::after {
+        clip-path: ellipse(66% 66% at 82% 100%);
+        background-color: color-mix(
+          in srgb,
+          currentColor var(--sl-menu-strong, 10%),
+          var(--sl-menu-press-base, transparent)
+        );
+      }
+      &:is(.sl-popup > .sl-menu *) {
+        --sl-menu-press-base: var(--sl-menu-hover);
+      }
+    }
   }
-  .sl-menu button[aria-checked='true'] {
-    background: var(--sl-secondary);
-    color: var(--sl-on-secondary);
+  .sl-menu :is(.sl-menu-symbol, .sl-icon, .sl-mark, .sl-menu-chevron) {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--sl-muted);
+  }
+  .sl-menu small {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font: inherit;
+  }
+  .sl-menu button:is([aria-checked='true'], .sl-danger) :is(.sl-menu-symbol, .sl-icon, .sl-mark, small) {
+    color: inherit;
+  }
+  .sl-menu .sl-menu-text:not(:has(.sl-menu-subtitle)) {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  /* A section divider separates groups by 2px. Each group retains its
+     own 2px insets and the inner corners of the adjoining groups. */
+  .sl-popup:has(> .sl-menu > hr) {
+    background: transparent;
+    & > .sl-menu {
+      padding: 0;
+      & > hr {
+        height: 2px;
+        margin: 0;
+        background: transparent;
+      }
+      & > :not(hr) {
+        background-color: var(--sl-surface-low);
+        &:is(:first-child, hr + *) {
+          border-top: 2px solid var(--sl-surface-low);
+          border-radius: 8px 8px 0 0;
+        }
+        &:is(:last-child, :has(+ hr, + .sl-submenu[hidden]:last-child, + .sl-submenu[hidden] + hr)) {
+          border-bottom: 2px solid var(--sl-surface-low);
+          border-end-start-radius: 8px;
+          border-end-end-radius: 8px;
+        }
+      }
+    }
+  }
+  .sl-menu .sl-menu-controls > button {
+    padding: 6px 4px;
+    gap: 5px;
   }
 }
 
 /* Floating navigation for the HIG preset. Geometry comes from the host
    (including Duo hit-test bounds). Content surfaces stay opaque. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  :scope {
+    /* Approximate the directional light of Regular Small controls.
+       Keep it separate from the theme fill and live backdrop blur. */
+    --sl-glass-small-light: linear-gradient(
+      light-dark(transparent, rgb(255 255 255 / 40%)),
+      light-dark(rgb(0 0 0 / 5.5%), rgb(255 255 255 / 18%)) 16%,
+      light-dark(rgb(0 0 0 / 2.8%), transparent) 56%,
+      light-dark(rgb(0 0 0 / 2.2%), transparent) 82%,
+      light-dark(transparent, rgb(255 255 255 / 7%))
+    );
+  }
+  /* The physical rail belongs to the stationary page. The opposite
+     gutter moves with its content so an interactive Back can reveal a
+     differently colored page all the way to the edge. */
+  :scope[data-sl-side-bar]
+    :is(.sl-stack, .sl-split[data-layout='stack'])[data-axis='vertical']
+    > .sl-page[data-bar='vertical']:has(> .sl-motion-clip) {
+    --sl-gutter-left: max(12px, env(safe-area-inset-left));
+    --sl-gutter-right: 0px;
+    background: linear-gradient(var(--sl-page-fill, transparent) 0 0) right / var(--sl-rail-width) 100%
+      no-repeat;
+    &:is([data-sl-window-side='left'] *) {
+      --sl-gutter-left: 0px;
+      --sl-gutter-right: max(12px, env(safe-area-inset-right));
+      --sl-gutter-start: 100%;
+      background-position: left;
+    }
+    /* Full-width lists already extend to the edge. Keep other motion
+       bodies and their fixed descendants at the original coordinates. */
+    &:not(:has(.sl-page-body > [data-sl-list-style='fullWidth'])) > .sl-motion-clip {
+      margin-left: calc(-1 * var(--sl-gutter-left));
+      margin-right: calc(-1 * var(--sl-gutter-right));
+      & > .sl-motion-body {
+        left: var(--sl-gutter-left);
+        right: var(--sl-gutter-right);
+        &::before {
+          content: '';
+          position: absolute;
+          inset-block: 0;
+          left: var(--sl-gutter-start, calc(-1 * var(--sl-gutter-left)));
+          width: calc(var(--sl-gutter-left) + var(--sl-gutter-right));
+          background: inherit;
+          pointer-events: none;
+        }
+      }
+    }
+  }
+  /* Full-screen Duo command groups. The paired windows keep their
+     independent status and hinge insets. A short keyboard rail keeps
+     the smaller targets and adaptive spacing from the base toolbar. */
+  :scope[data-sl-side-bar='shared']:not([data-sl-keyboard], [data-sl-outer-landscape]) {
+    &[data-sl-duo='inner'] .sl-page[data-bar='vertical'] {
+      --sl-rail-top: 119px;
+    }
+    &[data-sl-duo='outer'] .sl-page[data-bar='vertical'] {
+      --sl-rail-top: 169px;
+    }
+  }
+  :scope[data-sl-duo]:not([data-sl-keyboard]) .sl-page > .sl-toolbar[aria-orientation='vertical'],
+  :scope[data-sl-duo='inner'][data-sl-axis='horizontal']:not([data-sl-keyboard])
+    .sl-page
+    > .sl-toolbar[aria-orientation='horizontal'] {
+    --sl-cluster-inset: 4px;
+    --sl-cluster-gap: 6px;
+    & > .sl-bar-group:has(> button:nth-child(3 of :not([hidden]))) {
+      gap: var(--sl-cluster-gap);
+      padding-block: var(--sl-cluster-inset);
+    }
+    &[aria-orientation='horizontal'] > .sl-bar-group:has(> button:nth-child(3 of :not([hidden]))) {
+      padding: 0 var(--sl-cluster-inset);
+    }
+  }
+  :scope[data-sl-outer-landscape]:not([data-sl-keyboard]) .sl-toolbar[aria-orientation='vertical'] {
+    --sl-pack-commands: together;
+  }
+  :scope[data-sl-duo='inner'][data-sl-axis='horizontal']:not([data-sl-keyboard]) {
+    & .sl-page > .sl-toolbar[aria-orientation='horizontal'] {
+      --sl-button-size: 48px;
+      --sl-group-gap: 12px;
+      --sl-button-gap: 4px;
+      margin-block: max(0px, 24px - max(12px, var(--sl-safe))) 12px;
+      /* The clock and radio indicators share the physical right side.
+         Command-only rows center in equal gutters. Navigation and title
+         rows also reserve a 44pt camera slot and one 12pt interval. */
+      margin-left: 8px;
+      margin-right: 122px;
+      &:not(:has(.sl-inline-title, .sl-bar-space, [data-placement='navigation'])) {
+        margin-left: 122px;
+        justify-content: center;
+      }
+      &:has(.sl-inline-title, [data-placement='navigation']) {
+        margin-right: calc(122px + 44px + var(--sl-group-gap));
+      }
+      &:has(.sl-page-subtitle) {
+        margin-bottom: 10px;
+      }
+      & > .sl-inline-title[data-sl-title] {
+        padding-inline: 0;
+        text-align: start;
+      }
+      /* Duo / Title 2 Line overlaps the 20pt and 16pt line boxes by
+         two points. Scale that overlap with the text, not the bar. */
+      & > .sl-inline-title[data-sl-title='inlineLeading'] > .sl-page-subtitle {
+        margin-block-start: -0.125rem;
+      }
+    }
+    & .sl-page:has(.sl-page-title[data-sl-title='large']) > .sl-toolbar[aria-orientation='horizontal'] {
+      margin-bottom: 10px;
+    }
+    & .sl-page-title[data-sl-title='large'] {
+      padding-inline: 8px 12px;
+      & > .sl-page-name {
+        display: block;
+      }
+    }
+    & .sl-page-title[data-sl-title='large'],
+    & .sl-inline-title[data-sl-title='inlineLarge'] {
+      font-size: 1.75rem;
+      line-height: 2.125rem;
+      letter-spacing: 0.38px;
+    }
+    &
+      .sl-tabs[data-dock='bottom'][data-tabs='5'][data-sl-compound]:not(
+        [data-sl-custom-tabs],
+        [data-sl-minimized]
+      )
+      > .sl-tab-bar {
+      max-width: 367px;
+      & > .sl-tab-cluster {
+        flex-basis: 297px;
+      }
+    }
+  }
   .sl-toolbar[aria-orientation='horizontal'] {
     --sl-group-gap: 10px;
     margin-inline: 4px;
@@ -101,6 +452,96 @@
       --sl-group-gap: 12px;
       margin-inline: -2px;
     }
+    /* Keep the same search input through a resize, including an active
+       composition. Reserve the slot before fitting the command groups. */
+    .sl-page[data-bar='horizontal']:not([data-sl-sidebar]) {
+      & .sl-page-scroll > .sl-search[data-sl-toolbar-search] {
+        background: transparent;
+        & > .sl-search-field {
+          border-radius: 100px;
+          color: var(--sl-vibrant);
+          gap: 4px;
+          background: var(--sl-chrome-fill);
+          -webkit-backdrop-filter: blur(var(--sl-chrome-blur));
+          backdrop-filter: blur(var(--sl-chrome-blur));
+          &:not(:focus-within) {
+            box-shadow: var(--sl-chrome-shadow);
+          }
+          @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+            background: var(--sl-panel);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+            &:not(:focus-within) {
+              box-shadow: inset 0 0 0 1px var(--sl-line);
+            }
+          }
+          @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            background: var(--sl-panel);
+          }
+          & input {
+            font-weight: 510;
+            letter-spacing: -0.43px;
+          }
+        }
+      }
+    }
+    .sl-page[data-bar='horizontal']:not([data-sl-sidebar], .sl-tabs[data-dock='top'] .sl-page) {
+      &:has(.sl-page-scroll > .sl-search[data-sl-toolbar-search])
+        > .sl-toolbar[aria-orientation='horizontal'] {
+        --sl-bar-search-space: 192px;
+        margin-inline-end: calc(var(--sl-bar-search-space) - 2px);
+        & > .sl-inline-title:is([data-sl-title='inlineLeading'], [data-sl-title='inlineLarge']) {
+          padding-inline-start: 0;
+        }
+        &:not(:has([data-placement='navigation']:not([hidden])))
+          > .sl-inline-title:is([data-sl-title='inlineLeading'], [data-sl-title='inlineLarge']) {
+          padding-inline-start: 12px;
+        }
+      }
+      &:has(> .sl-toolbar:not([hidden])) .sl-page-scroll:has(> .sl-search[data-sl-toolbar-search]) {
+        scroll-padding-top: 24px;
+        & > .sl-search[data-sl-toolbar-search] {
+          position: absolute;
+          top: max(12px, var(--sl-safe));
+          inset-inline-end: max(10px, env(safe-area-inset-right));
+          &:dir(rtl) {
+            inset-inline-end: max(10px, env(safe-area-inset-left));
+          }
+          margin: 0;
+          padding: 0;
+          width: 180px;
+        }
+      }
+    }
+    .sl-tabs[data-dock='top']
+      .sl-page[data-bar='horizontal']:not([data-sl-sidebar])
+      .sl-page-scroll
+      > .sl-search[data-sl-toolbar-search] {
+      max-width: 500px;
+      padding: 20px 0 10px;
+    }
+  }
+  .sl-bottom-toolbar > .sl-row {
+    & > .sl-button:not([data-sl-control-size]) {
+      min-height: var(--sl-bottom-button);
+      border-radius: 100px;
+      padding: 10px 12px;
+      line-height: 1.25rem;
+      font-weight: 510;
+      &:not(.sl-icon-button) {
+        /* Match the untracked 17pt labels with the system text face. */
+        font-size: 1.0625rem;
+        letter-spacing: 0.43px;
+      }
+      &.sl-icon-button {
+        width: var(--sl-bottom-button);
+        height: var(--sl-bottom-button);
+        padding: 0;
+      }
+    }
+    & > .sl-button:not(.sl-icon-button, [data-sl-button-style]) {
+      color: var(--sl-vibrant);
+    }
   }
   :scope[data-sl-side-bar] .sl-page[data-bar='vertical'] {
     & .sl-page-title[data-sl-title='large'],
@@ -115,11 +556,12 @@
     }
   }
   .sl-toolbar,
+  .sl-search[data-sl-toolbar-search],
   .sl-bottom-toolbar,
   .sl-top-tabs,
   .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar {
     color: var(--sl-vibrant);
-    --sl-chrome-fill: var(--sl-glass-small-fill);
+    --sl-chrome-fill: var(--sl-glass-small-light), var(--sl-glass-small-fill);
     --sl-chrome-shadow: var(--sl-glass-small-shadow);
     --sl-chrome-blur: var(--sl-glass-small-blur);
   }
@@ -132,6 +574,7 @@
     border-radius: var(--sl-surface-radius, 34px);
   }
   .sl-bar-group,
+  .sl-bottom-toolbar .sl-button:not(.sl-icon-button, [data-sl-button-style]),
   .sl-bottom-toolbar
     :is(
       .sl-icon-button:not([data-sl-button-style], [aria-pressed='true']),
@@ -183,6 +626,23 @@
     line-height: 0.9375rem;
     letter-spacing: -0.08px;
     color: var(--sl-menu-heading, var(--sl-vibrant-secondary));
+  }
+  /* Section Title uses the light tertiary ink in isolation. On menu
+     glass the kit applies Linear Burn in Light and Linear Dodge in Dark.
+     Multiply preserves the white glass tint where plus-darker is unavailable. */
+  @media not ((prefers-contrast: more) or (forced-colors: active)) {
+    :scope[data-sl-kit-colors] .sl-popup .sl-menu-section {
+      &:not([data-theme='dark'] *) {
+        mix-blend-mode: multiply;
+        mix-blend-mode: plus-darker;
+      }
+      @supports (mix-blend-mode: plus-lighter) {
+        &:is([data-theme='dark'] *) {
+          color: #404040;
+          mix-blend-mode: plus-lighter;
+        }
+      }
+    }
   }
   .sl-menu [data-sl-selection] > button:not([aria-checked='true']),
   .sl-menu[data-sl-selection] > button:not([aria-checked='true']) {
@@ -236,8 +696,11 @@
     text-align: end;
   }
   .sl-menu hr {
-    background: light-dark(#e6e6e6, #1a1a1a);
+    background: #e6e6e6;
     margin: 10px 8px;
+    @media (forced-colors: active) {
+      border-top: 1px solid CanvasText;
+    }
   }
   .sl-scrim {
     background: rgb(0 0 0 / 20%);
@@ -295,7 +758,11 @@
         }
       }
       & hr {
-        background: #e6e6e6;
+        /* Separator - iPad keeps the #e6e6e6 rule in both modes. The
+           light material burns through the neutral 10% scrim. With
+           this light stroke, subtracting its tint is equivalent. */
+        background: linear-gradient(light-dark(#1a1a1a, transparent) 0 0) #e6e6e6;
+        background-blend-mode: difference;
       }
     }
   }
@@ -318,6 +785,7 @@
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     .sl-bar-group,
+    .sl-bottom-toolbar .sl-button:not(.sl-icon-button, [data-sl-button-style]),
     .sl-bottom-toolbar
       :is(
         .sl-icon-button:not([data-sl-button-style], [aria-pressed='true']),
@@ -339,6 +807,7 @@
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .sl-bar-group,
+    .sl-bottom-toolbar .sl-button:not(.sl-icon-button, [data-sl-button-style]),
     .sl-bottom-toolbar
       :is(
         .sl-icon-button:not([data-sl-button-style], [aria-pressed='true']),

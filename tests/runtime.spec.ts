@@ -2613,6 +2613,7 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
       local: field.dataset.slTheme,
       radius: getComputedStyle(field).borderRadius,
       button: getComputedStyle(button).borderRadius,
+      controlHeight: getComputedStyle(button).getPropertyValue('--sl-control-height').trim(),
       height: getComputedStyle(button).minHeight,
       focused: field === document.activeElement,
       range: [field.selectionStart, field.selectionEnd],
@@ -2662,7 +2663,9 @@ test('styling a keyed subtree preserves focus, selection, handlers and preexisti
     local: 'hig',
     radius: '0px',
     button: '22px',
-    height: '44px',
+    // The theme clamps 2px to 44px. Material keeps its larger touch target.
+    controlHeight: '44px',
+    height: '48px',
     focused: true,
     range: [1, 5],
     parent: 'sl-column',

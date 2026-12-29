@@ -1,6 +1,6 @@
 import { test, expect, phone, duo, openRuntime } from './ui-fixtures'
 import type { Page } from '@playwright/test'
-import type { TabRole, TabBarMinimizeBehavior, View, Tabs } from '@sloy/ui'
+import type { TabRole, TabBarMinimizeBehavior, Theme, View, Tabs } from '@sloy/ui'
 
 type UI = typeof import('@sloy/ui')
 type Options = {
@@ -12,6 +12,8 @@ type Options = {
   rtl?: boolean
   material?: boolean
   custom?: boolean
+  colors?: Theme['colors']
+  kitColors?: boolean
 }
 const screen = { width: 402, height: 874 }
 test.use({ ...phone, viewport: screen, screen, reducedMotion: 'reduce' })
@@ -55,7 +57,15 @@ async function adaptive(page: Page) {
         minimizeBehavior: behavior,
         bottomBar: custom ? { labels: true } : undefined,
       }
-      host.update({ kind: 'themed', theme: { name: material ? 'material3' : 'hig' }, base })
+      host.update({
+        kind: 'themed',
+        theme: {
+          name: material ? 'material3' : 'hig',
+          colors: options.colors,
+          kitColors: options.kitColors,
+        },
+        base,
+      })
     }
     draw({})
     return { draw, log, dispose: host.dispose, swap: host.swapSide }
@@ -84,6 +94,8 @@ for (const side of [false, true]) {
               const cluster = el.querySelector('.sl-tab-cluster') ?? el
               const special = el.querySelector('[data-sl-role]')
               return {
+                selectedInk: getComputedStyle(el.querySelector('[aria-selected=true] .sl-tab-symbol')!)
+                  .color,
                 group: size(cluster),
                 special: special && size(special),
                 bar: size(el),
@@ -113,6 +125,7 @@ for (const side of [false, true]) {
                 ? [48, 48]
                 : [role ? [128, 244, 290, 290][count - 2] : [188, 274, 360, 360][count - 2], 62]
             expect(actual, JSON.stringify({ count, role, minimized })).toEqual({
+              selectedInk: side && minimized && !role ? 'rgb(0, 0, 0)' : 'rgb(0, 136, 255)',
               group,
               special: role ? (side || minimized ? [48, 48] : [62, 62]) : null,
               bar: !role ? group : side ? [48, group[1] + 60] : minimized ? [346, 48] : [360, 62],
@@ -207,6 +220,112 @@ test('scroll minimization ignores small movements, restores on reversal, and rel
 
 test.describe('Duo window sides', () => {
   test.use({ viewport: { width: 469, height: 669 }, screen: { width: 951, height: 669 } })
+  test('the highlight follows all three Duo slots and the retained tab after minimization', async ({
+    page,
+  }) => {
+    const model = await adaptive(page)
+    const draw = (options: Options) =>
+      model.evaluate((m, o) => m.draw({ count: 3, kitColors: true, ...o }), options)
+    const selection = () =>
+      page.getByRole('tablist').evaluate(bar => {
+        const group = bar.querySelector('.sl-tab-cluster') ?? bar
+        const css = getComputedStyle(group, '::before')
+        if (css.content === 'none' || css.content === 'normal') return null
+        const matrix = new DOMMatrix(css.transform === 'none' ? undefined : css.transform)
+        return [
+          parseFloat(css.left) + matrix.e,
+          parseFloat(css.top) + matrix.f,
+          parseFloat(css.width),
+          parseFloat(css.height),
+        ]
+      })
+    const paint = () =>
+      page.locator('.sl-tab[aria-selected=true] svg').evaluate(icon => {
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.fillStyle = getComputedStyle(icon).stroke
+        ctx.fillRect(0, 0, 1, 1)
+        return [...ctx.getImageData(0, 0, 1, 1).data]
+      })
+    for (const [selected, y, height] of [
+      [0, 1, 64],
+      [1, 57, 63.5],
+      [2, 112.5, 63.5],
+    ]) {
+      await draw({ selected })
+      expect(await selection()).toEqual([2, y, 44, height])
+    }
+    const compact = { minimized: true, selected: 1, rtl: true, role: 'search' } as const
+    await draw(compact)
+    expect(await selection()).toEqual([2, 2, 44, 44])
+    const burn = await page.evaluate(
+      () =>
+        CSS.supports('color', 'if(style(--sl-accent): rgb(from currentcolor r g b); else: black)') &&
+        !matchMedia('(prefers-reduced-transparency: reduce)').matches,
+    )
+    expect(await paint()).toEqual(burn ? [0, 84, 203, 255] : [0, 136, 255, 255])
+    await model.evaluate(m => m.swap())
+    await draw({ ...compact, role: 'prominent' })
+    expect(await selection()).toEqual([2, 2, 44, 44])
+    expect(await paint()).toEqual(burn ? [0, 87, 206, 255] : [0, 136, 255, 255])
+    await draw({ ...compact, colors: { accent: [0xff2d55, 0xff375f] } })
+    expect(await paint()).toEqual([255, 45, 85, 255])
+    await draw({ ...compact, selected: 2 })
+    expect(await selection()).toBeNull()
+    await draw({ minimized: true })
+    expect(await selection()).toBeNull()
+    expect(await paint()).toEqual(burn ? [0, 0, 0, 255] : [26, 26, 26, 255])
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+    await draw(compact)
+    expect(await paint()).toEqual([0, 145, 255, 255])
+    await model.evaluate(m => m.dispose())
+  })
+  test('the single minimized symbol follows text on both edges and restores tint with a role', async ({
+    page,
+    browserName,
+  }) => {
+    await page.evaluate(() => Object.defineProperty(window, 'screenX', { value: 0, configurable: true }))
+    const model = await adaptive(page)
+    const symbol = page.locator('.sl-tab[aria-selected=true] .sl-tab-symbol')
+    const draw = (role?: TabRole) =>
+      model.evaluate(
+        (m, role) =>
+          m.draw({
+            minimized: true,
+            rtl: true,
+            role,
+            colors: { accent: [0xff2d55, 0xff375f] },
+          }),
+        role,
+      )
+    for (const left of [true, false]) {
+      await draw()
+      await expect.poll(() => symbol.evaluate(el => el.getBoundingClientRect().left < 100)).toBe(left)
+      await expect(symbol).toHaveCSS('color', 'rgb(0, 0, 0)')
+      await draw('prominent')
+      await expect(symbol).toHaveCSS('color', 'rgb(255, 45, 85)')
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = 'dark'
+      })
+      await draw('search')
+      await expect(symbol).toHaveCSS('color', 'rgb(255, 55, 95)')
+      await draw()
+      await expect(symbol).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = 'light'
+      })
+      await model.evaluate(m => m.swap())
+    }
+    await page.setViewportSize(screen)
+    await expect(page.locator('main')).toHaveAttribute('data-dock', 'bottom')
+    await expect(symbol).toHaveCSS('color', 'rgb(255, 45, 85)')
+    await page.setViewportSize({ width: 469, height: 669 })
+    await expect(symbol).toHaveCSS('color', 'rgb(0, 0, 0)')
+    if (browserName === 'chromium') {
+      await page.emulateMedia({ forcedColors: 'active' })
+      await expect(page.getByRole('tab', { selected: true })).toHaveCSS('outline-style', 'solid')
+      await expect(symbol).toHaveCSS('forced-color-adjust', 'auto')
+    }
+  })
   test('the selected stack and search destination follow the outer edge without changing their physical side in RTL', async ({
     page,
   }) => {
@@ -314,6 +433,11 @@ test.describe('iPad top placement', () => {
     await expect(top).toHaveCSS('width', '491px')
     await expect(top).toHaveCSS('height', '44px')
     await expect(toggle).toHaveCSS('width', '54px')
+    await expect(toggle).toHaveCSS('height', '44px')
+    const slot = toggle.locator(':scope > span')
+    await expect(slot).toHaveCSS('width', '54px')
+    await expect(slot).toHaveCSS('height', '36px')
+    expect((await slot.boundingBox())!.y - (await toggle.boundingBox())!.y).toBe(4)
     await expect(bar.getByRole('button')).toHaveCount(0)
     await expect(bar.getByRole('tab')).toHaveCount(6)
     const search = bar.getByRole('tab', { name: 'Search' })
@@ -376,4 +500,57 @@ test.describe('iPad top placement', () => {
     await api.evaluate(m => m.dispose())
     await expect(top).toHaveCount(0)
   })
+})
+
+test('refresh reconciles a surrounding theme without replaying the tab content', async ({ page }) => {
+  const model = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const scope = ui.createThemeScope(document.documentElement)
+    scope.update({ name: 'hig' })
+    const scene = ui.createScene<number>(document.querySelector('main')!, () => {})
+    scene.update({
+      kind: 'tabs',
+      selected: '0',
+      minimized: true,
+      items: [0, 1, 2].map(i => ({
+        id: String(i),
+        label: 'Item ' + i,
+        symbol: { icon: i === 2 ? 'search' : 'home' },
+        role: i === 2 ? 'search' : undefined,
+        on: i,
+      })),
+      content: {
+        kind: 'page',
+        title: 'Edit',
+        body: { kind: 'field', label: 'Draft', value: 'Initial', on: 3 },
+      },
+    })
+    return {
+      refresh(name: Theme['name']) {
+        scope.update({ name })
+        scene.refresh()
+      },
+    }
+  }, './index.js')
+  const tabs = page.getByRole('tab')
+  const input = page.getByRole('textbox', { name: 'Draft' })
+  const original = await input.elementHandle()
+  await input.fill('Unsaved')
+  await input.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 4))
+  await expect(tabs).toHaveCount(2)
+  for (const name of ['material3', 'hig', 'material3'] as const) {
+    await model.evaluate((m, name) => m.refresh(name), name)
+    const compact = name === 'hig'
+    await expect(tabs).toHaveCount(compact ? 2 : 3)
+    await expect(page.locator('.sl-tab-cluster')).toHaveCount(compact ? 1 : 0)
+    await expect(page.getByRole('tab', { selected: true })).toHaveAccessibleName('Item 0')
+    await expect(page.getByRole('tab', { name: 'Item 2' })).toBeVisible()
+    await expect(input).toHaveValue('Unsaved')
+    expect(
+      await original!.evaluate(el => {
+        const field = el as HTMLInputElement
+        return [document.activeElement === field, field.selectionStart, field.selectionEnd]
+      }),
+    ).toEqual([true, 1, 4])
+  }
 })

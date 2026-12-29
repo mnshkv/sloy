@@ -22,6 +22,10 @@
     }
     & > .sl-glyph {
       font-size: inherit;
+      line-height: inherit;
+      letter-spacing: normal;
+      /* Center the full symbol slot, including a fractional text advance. */
+      place-self: stretch;
     }
   }
   :where(:scope, :scope *).sl-button.sl-action-button {
@@ -32,6 +36,11 @@
     }
     &[data-sl-control-size='small'] {
       gap: 3px;
+    }
+    & > [aria-hidden] {
+      min-inline-size: var(--sl-button-symbol-width);
+      /* Title tracking would also widen single-glyph text symbols. */
+      letter-spacing: normal;
     }
     & .sl-icon {
       width: var(--sl-button-symbol-width);
@@ -55,16 +64,20 @@
   :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
     --sl-glass-radius: 1000px;
     --sl-glass-label: 1.0625rem;
+    --sl-glass-tracking: calc(0.43em / 17);
     --sl-glass-padding: 16px 20px;
     color: var(--sl-vibrant);
   }
   :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button:not(.sl-icon-button)) {
+    /* Cap the corners at half the tallest one-line button so they clear wrapped labels. */
+    --sl-glass-radius: max(var(--sl-control-height) / 2, 16px + 0.5625rem);
     &:is(
       [data-sl-control-size='small'],
       :not([data-sl-control-size]):has(> .sl-glass-content > [data-sl-control-size='small'])
     ) {
       --sl-lens-inset: 8px;
       --sl-glass-label: 0.9375rem;
+      --sl-glass-tracking: calc(0.23em / 15);
       --sl-glass-padding: 5px 10px;
     }
     &:is(
@@ -74,17 +87,37 @@
       --sl-lens-inset: 5px;
       --sl-glass-padding: 8px 12px;
     }
+    /* Forced colors would paint the transparent bands. Outline the full target instead. */
+    @media (forced-colors: active) {
+      & > * {
+        --sl-lens-inset: 0px;
+      }
+    }
   }
   :where(:scope, :scope *).sl-glass[data-glass]
     > .sl-glass-content
     > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button) {
     border: none;
+    /* Preserve the visible padding as text scales or wraps. */
+    border-block: var(--sl-lens-inset) solid transparent;
     padding: var(--sl-button-padding, var(--sl-glass-padding));
     min-width: 44px;
     font-size: var(--sl-glass-label);
     line-height: 1.125rem;
     font-weight: var(--sl-button-weight, 510);
-    letter-spacing: normal;
+  }
+  /* Accessory Bar / Web Form also uses a small glass label. */
+  @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
+    :where(
+      :scope .sl-accessory-title:dir(ltr),
+      :is(:scope, :scope *).sl-glass[data-glass]
+        > .sl-glass-content
+        > .sl-button:dir(ltr):not([data-sl-button-style], .sl-icon-button, .sl-content-button)
+    ) {
+      letter-spacing: if(
+        not style(--sl-font: var(--sl-hig-font)): normal; else: var(--sl-glass-tracking, calc(0.23em / 15))
+      );
+    }
   }
   :where(:scope, :scope *).sl-glass[data-glass]
     > .sl-glass-content
@@ -93,6 +126,10 @@
     height: max(50px, var(--sl-control-height));
     font-size: 1.1875rem;
     font-weight: 590;
+    line-height: 1.375rem;
+    & > .sl-glyph:not([data-sl-icon]) {
+      font: inherit;
+    }
   }
   :where(:scope, :scope *).sl-glass[data-glass]
     > .sl-glass-content
@@ -214,17 +251,63 @@
      and use opaque system surfaces for high contrast. */
   .sl-split[data-sl-sidebar-split]:not([data-layout='stack']) {
     & > .sl-pane[data-column='content'] {
-      background: light-dark(#dbdbdc, var(--sl-soft));
+      --sl-sidebar-fill: light-dark(#dbdbdc, var(--sl-soft));
+      background: var(--sl-sidebar-fill);
     }
     &[data-sl-window-inactive] > .sl-pane[data-column='content'] {
-      background: light-dark(#eeeff0, var(--sl-soft));
+      --sl-sidebar-fill: light-dark(#eeeff0, var(--sl-soft));
+    }
+    @media (forced-colors: none) and (prefers-contrast: no-preference) {
+      /* Window / BG, light composite of the kit's Luminosity and
+         Saturation layers. Keep full-screen sidebars independent. */
+      &:is(:scope[data-sl-kit-colors], :scope[data-sl-kit-colors] *)[data-sl-windowed] {
+        & > .sl-pane[data-column='content'] {
+          --sl-sidebar-fill: light-dark(#dcdadb, var(--sl-soft));
+        }
+        &[data-sl-window-inactive] > .sl-pane[data-column='content'] {
+          --sl-sidebar-fill: light-dark(#eeeeef, var(--sl-soft));
+        }
+      }
+      /* Linear burn on the live sidebar fill. Selection uses #ededed,
+         search #787880 at 16%, secondary ink #727272 and headers
+         #3c3c43 at 60%. Each subtracts (255 - channel) * opacity. */
+      & > .sl-pane[data-column='content'] {
+        & .sl-sidebar-row:has(> [aria-current]),
+        & :is(.sl-link, .sl-destination)[aria-current='page'] {
+          --sl-sidebar-layer: rgb(from var(--sl-sidebar-fill) calc(r - 18) calc(g - 18) calc(b - 18));
+          background: light-dark(var(--sl-sidebar-layer), var(--sl-vibrant-fill));
+        }
+        & .sl-search > .sl-search-field {
+          --sl-sidebar-layer: rgb(
+            from var(--sl-sidebar-fill) calc(r - 21.6) calc(g - 21.6) calc(b - 20.32)
+          );
+          background: light-dark(var(--sl-sidebar-layer), var(--sl-fill-secondary));
+        }
+        & .sl-sidebar-row .sl-row-value,
+        & .sl-search > .sl-search-field,
+        & .sl-search-field input::placeholder {
+          color: light-dark(
+            rgb(
+              from var(--sl-sidebar-layer, var(--sl-sidebar-fill)) calc(r - 141) calc(g - 141) calc(b - 141)
+            ),
+            var(--sl-vibrant-secondary)
+          );
+        }
+        & .sl-disclosure[data-sidebar] > button {
+          color: light-dark(
+            rgb(from var(--sl-sidebar-fill) calc(r - 117) calc(g - 117) calc(b - 112.8)),
+            var(--sl-muted)
+          );
+        }
+      }
     }
     & > .sl-pane[data-column='detail'] {
+      border-inline-start: 0;
       background: var(--sl-panel);
     }
     @media (prefers-contrast: more), (forced-colors: active) {
       &[data-sl-sidebar-split] > .sl-pane[data-column='content'] {
-        background: var(--sl-soft);
+        --sl-sidebar-fill: var(--sl-soft);
         border-inline-end: 1px solid var(--sl-line);
       }
     }
@@ -284,10 +367,13 @@
       margin-inline: 0;
       --sl-group-gap: 12px;
     }
-    & > .sl-page-scroll > .sl-search {
+    /* In a retained tab or split, the navigation transition wraps the
+       scroller. Its search and rows use the same insets as a single page. */
+    & .sl-page-scroll > .sl-search {
+      background: var(--sl-sidebar-fill, var(--sl-page-fill, var(--sl-soft)));
       padding: 0 0 20px;
     }
-    & > .sl-page-scroll > .sl-page-body {
+    & .sl-page-scroll > .sl-page-body {
       padding: 0;
       & > .sl-column {
         gap: 0;
@@ -404,25 +490,408 @@
     transform: translateY(-2px) rotate(45deg);
   }
 }
-@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
-  :where(:scope, :scope *).sl-list-row {
-    min-height: max(56px, var(--sl-control-height));
-    gap: 16px;
+/* A label hidden higher in the tree also affects a directly themed field.
+   Only Material text fields consume these variables. */
+@scope ([data-sl-labels-hidden='true']) to ([data-sl-labels-hidden]) {
+  :where(:scope, :scope *).sl-form-field {
+    --sl-floating-label: 0px;
+    --sl-label-inset: 0px;
+    --sl-label-cutout: 0px;
   }
-  :where(:scope, :scope *).sl-list-row:has(.sl-row-detail:not([hidden])) {
-    min-height: max(72px, var(--sl-control-height));
+}
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  /* List / Standard and Segmented (filled). A row's state layer reaches
+     both edges. Custom row insets already place the content and separator. */
+  :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(.sl-window) {
+    &:has(> :is(.sl-list-row, .sl-content-row)):where(
+        :not([data-sl-list-style], [data-sl-list-style] > .sl-form-body)
+      ) {
+      background: transparent;
+      border-radius: 0;
+    }
+    & > :is(.sl-list-row, .sl-content-row) {
+      border-top: 0;
+      &:not([data-sl-row-insets]) {
+        --sl-item-inset: var(--sl-group-inset, 16px);
+        margin-inline: calc(-1 * var(--sl-item-inset));
+        width: calc(100% + 2 * var(--sl-item-inset));
+        max-width: none;
+        padding-inline: var(--sl-item-inset);
+      }
+    }
+  }
+  :where(:scope, :scope *)[data-sl-list-style='insetGrouped'] {
+    &.sl-form-list,
+    &.sl-form-section > .sl-form-body:not(.sl-window),
+    &.sl-column > .sl-form-section:not([data-sl-list-style]) > .sl-form-body:not(.sl-window) {
+      border-radius: min(16px, var(--sl-group-radius));
+      overflow: clip;
+      background: var(--sl-panel);
+      & > :is(.sl-list-row, .sl-content-row) {
+        &:not([aria-current='page']) {
+          --sl-item-fill: var(--sl-soft);
+        }
+        &:not(:first-child) {
+          margin-block-start: 2px;
+        }
+      }
+    }
+  }
+
+  /* The middle-aligned text slot has a 32px minimum. Its 24px title
+     and optional 20px supporting line grow with the user's text size. */
+  :where(:scope, :scope *):is(.sl-list-row, .sl-content-row):not(.sl-window-row > *, .sl-sidebar-row > *) {
+    min-height: max(52px, var(--sl-control-height));
+    padding-block: 10px;
+    &:where(:not([data-sl-row-insets], .sl-action-content > *)) {
+      padding-inline: 16px;
+    }
+    gap: 12px;
+    --sl-content-gap: 12px;
+    border-radius: min(4px, var(--sl-radius));
+    outline-offset: -3px;
+    &:not([data-sl-surface]) {
+      background-color: var(--sl-item-fill, transparent);
+    }
+    &[aria-current='page'] {
+      --sl-item-fill: var(--sl-secondary);
+      --sl-item-ink: var(--sl-on-secondary);
+      border-radius: min(16px, var(--sl-radius));
+    }
+    @media (forced-colors: none) {
+      &:is(:disabled, :has(> input:disabled)) {
+        opacity: 1;
+        & > :not(input),
+        &::after {
+          opacity: 0.38;
+        }
+        & .sl-row-detail {
+          color: var(--sl-text);
+        }
+        &[aria-current='page'] {
+          --sl-item-fill: color-mix(in srgb, var(--sl-text) 10%, transparent);
+          color: var(--sl-text);
+        }
+      }
+      &:is(:enabled, :has(> input:enabled)) {
+        @media (hover: hover) {
+          &:hover {
+            background-color: color-mix(
+              in srgb,
+              var(--sl-item-ink, var(--sl-text)) 8%,
+              var(--sl-item-fill, transparent)
+            );
+          }
+        }
+        &:is(:focus-visible, :active, :has(> input:focus-visible)) {
+          opacity: 1;
+          border-radius: min(16px, var(--sl-radius));
+          background-color: color-mix(
+            in srgb,
+            var(--sl-item-ink, var(--sl-text)) var(--sl-item-layer, 10%),
+            var(--sl-item-fill, transparent)
+          );
+        }
+        &:active {
+          /* The 240×57 ripple stretches from (46, 27) in the 280×80 master. */
+          --sl-item-layer: 8%;
+          background-image: radial-gradient(
+            ellipse 68.52% 100% at var(--sl-ripple-x, 68.52%) 100%,
+            color-mix(in srgb, var(--sl-item-ink, var(--sl-text)) 10%, transparent) 99%,
+            transparent
+          );
+          background-size: calc(100% - 40px) calc(100% - 23px);
+          background-position: left 46px top 27px;
+          background-repeat: no-repeat;
+          &:dir(rtl) {
+            --sl-ripple-x: 31.48%;
+            background-position: right 46px top 27px;
+          }
+        }
+      }
+    }
+  }
+  .sl-row-content {
+    min-height: 32px;
+    row-gap: 0;
+  }
+  .sl-row-title,
+  :where(:scope, :scope *).sl-content-row
+    > .sl-content-label
+    > [data-slot='body']
+    > .sl-text:not([data-sl-text-style]) {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 400;
+    letter-spacing: 0.5px;
   }
   .sl-row-detail,
-  .sl-row-value {
+  .sl-section-titles p,
+  .sl-section-footer {
+    margin-block-start: 0;
     font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    letter-spacing: 0.25px;
   }
-  .sl-row-symbol {
-    width: 24px;
-    font-size: 24px;
+  .sl-row-value,
+  .sl-section-header:not([data-header-style='extraProminent']) h2 {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    letter-spacing: 0.1px;
     color: var(--sl-muted);
   }
-  :where(:scope, :scope *).sl-icon-button {
-    border-radius: 50%;
+  .sl-section-header {
+    min-height: 56px;
+    padding-inline: 16px;
+    column-gap: 10px;
+  }
+  .sl-row-symbol,
+  .sl-row-accessory {
+    width: 20px;
+    min-height: 28px;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--sl-muted);
+  }
+  /* The leading checkbox occupies a 48px slot around its 18px face. */
+  :where(:scope, :scope *).sl-check-row:not(.sl-window-row > *) > input {
+    margin: calc((48px - 18px) / 2);
+  }
+  /* Trailing text shares a slot with the icon or switch at an 8px gap. */
+  .sl-row-content:has(> .sl-row-value:not([hidden])):has(+ .sl-row-accessory, + input[role='switch']),
+  :where(:scope, :scope *).sl-list-row[data-sl-navigation]
+    > .sl-row-content:last-child:has(> .sl-row-value:not([hidden])) {
+    margin-inline-end: -4px;
+  }
+  :where(:scope, :scope *).sl-list-row[data-sl-navigation]::after {
+    /* Keep the mirrored disclosure in the same 20px slot as an accessory. */
+    margin-inline: calc((20px - 9px) / 2);
+    scale: calc(10 / 9 * cos(45deg));
+  }
+  /* Match the outlined label cutout to its nearest Sloy surface. */
+  :where(:scope, :scope *):is(.sl-form-body, .sl-form-list, [data-sl-surface='panel']) {
+    --sl-field-cutout: var(--sl-panel);
+    &:is(
+      [data-sl-list-style='plain'],
+      [data-sl-list-style='fullWidth'],
+      [data-sl-list-style='plain'] > .sl-form-body,
+      [data-sl-list-style='fullWidth'] > .sl-form-body,
+      [data-sl-list-style='fullWidth'] > .sl-form-section:not([data-sl-list-style]) > .sl-form-body
+    ) {
+      --sl-field-cutout: var(--sl-page-fill, var(--sl-soft));
+    }
+  }
+  :where(:scope, :scope *):is(.sl-card:not([data-sl-surface]), [data-sl-surface='soft']) {
+    --sl-field-cutout: var(--sl-soft);
+    &:not([data-sl-surface])[data-sl-card-style='filled'] {
+      --sl-field-cutout: var(--sl-surface-highest);
+    }
+    &:not([data-sl-surface])[data-sl-card-style='elevated'] {
+      --sl-field-cutout: var(--sl-surface-low);
+    }
+  }
+  :where(:scope, :scope *)[data-sl-surface='tint'] {
+    --sl-field-cutout: var(--sl-secondary);
+  }
+  :where(:scope, :scope *)[data-sl-surface='accent'] {
+    --sl-field-cutout: var(--sl-accent);
+  }
+  /* Outlined controls have no fill of their own. Resolve the ink against
+     the accent surface, stopping at a nested card or list with its own fill. */
+  @scope (:where(:scope, :scope *)[data-sl-surface='accent']) to (
+    :is(.sl-card, .sl-form-list, .sl-form-body, [data-sl-surface])
+  ) {
+    .sl-form-field:not([data-sl-field-style='filled']) {
+      --sl-text: var(--sl-on-accent);
+      --sl-muted: var(--sl-on-accent);
+      --sl-outline: var(--sl-on-accent);
+      --sl-accent: var(--sl-on-accent);
+      --sl-critical: var(--sl-on-accent);
+      --sl-panel: var(--sl-field-cutout);
+    }
+  }
+  /* Text Field. The real label stays associated with the native editor in
+     both presentations. All three editing slots share the same grid row. */
+  :where(:scope, :scope *).sl-form-field {
+    gap: 0;
+    /* Reserve half the label line even before it floats. A first field
+       must clear its scrollport without moving the editor on focus. */
+    &:not([data-sl-field-style='filled']):has(> label > :first-child:not(:empty)) {
+      padding-block-start: var(--sl-label-inset, 0.5rem);
+    }
+    & > input.sl-field,
+    & > .sl-field-clear,
+    & > label {
+      grid-area: 1 / 1;
+    }
+    & > .sl-field-clear {
+      width: 48px;
+      height: 48px;
+    }
+    &:focus-within:has(> .sl-field-clear:not([hidden])) > input.sl-field {
+      padding-inline-end: calc(52px - var(--sl-field-stroke, 1px));
+    }
+    & > label,
+    & > .sl-field-detail {
+      font-size: 0.75rem;
+      line-height: 1rem;
+      letter-spacing: 0.4px;
+      font-weight: 400;
+    }
+    & > .sl-field-detail {
+      margin: 4px 16px 0;
+    }
+    & > label {
+      z-index: 1;
+      place-self: start;
+      margin-inline: 12px;
+      padding-inline: var(--sl-label-cutout, 4px);
+      max-width: calc(100% - 24px);
+      color: var(--sl-muted);
+      background-color: var(--sl-field-cutout, var(--sl-page-fill, var(--sl-soft)));
+      transform: translateY(-50%);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      cursor: text;
+    }
+    @media (hover: hover) {
+      &:not([data-sl-field-style='filled']):has(> input:where(:enabled):hover) > label {
+        color: var(--sl-text);
+      }
+    }
+    &:has(> input.sl-field:focus) > label {
+      color: var(--sl-accent);
+    }
+    &:has(> input.sl-field[aria-invalid='true']) > label {
+      color: var(--sl-critical);
+    }
+    &:has(> input.sl-field:disabled) > :is(label, .sl-field-detail) {
+      color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+    }
+    &[data-sl-field-style='filled'] {
+      & > label {
+        background: transparent;
+        place-self: center start;
+        transform: translateY(-0.75rem);
+      }
+      &:focus-within:has(> .sl-field-clear:not([hidden])) > label {
+        max-width: calc(100% - 64px);
+      }
+      & > input.sl-field {
+        --sl-field-offset: calc(var(--sl-floating-label, 1rem) / 2);
+        border: 0;
+        border-radius: min(var(--sl-radius), 4px) min(var(--sl-radius), 4px) 0 0;
+        padding: calc(1rem + var(--sl-field-offset)) 16px calc(1rem - var(--sl-field-offset));
+        background: var(--sl-surface-highest);
+        box-shadow: inset 0 calc(-1 * var(--sl-field-stroke, 1px)) var(--sl-field-line, var(--sl-muted));
+        @media (hover: hover) {
+          &:hover:enabled:not(:focus) {
+            background: color-mix(in srgb, var(--sl-text) 8%, var(--sl-surface-highest));
+          }
+        }
+        &:disabled {
+          background: var(--sl-field-line);
+          box-shadow: inset 0 -1px currentColor;
+        }
+        @media (forced-colors: active) {
+          border-bottom: var(--sl-field-stroke, 1px) solid;
+        }
+      }
+    }
+    &:has(> label > :first-child:empty) {
+      --sl-floating-label: 0px;
+    }
+    &:not(:focus-within):has(> input:not([data-sl-has-value], [placeholder], :autofill)) {
+      --sl-floating-label: 0px;
+      & > label {
+        place-self: center start;
+        transform: none;
+        font-size: max(16px, 1rem);
+        line-height: 1.5rem;
+        letter-spacing: 0.5px;
+        background-color: transparent;
+      }
+    }
+  }
+  :where(:scope, :scope *).sl-button.sl-icon-button {
+    width: var(--sl-face-target);
+    min-width: var(--sl-face-target);
+    padding: 0;
+    border-radius: var(--sl-button-radius, var(--sl-icon-radius, 50%));
+    border-inline: var(--sl-face-inset) solid transparent;
+    & > .sl-glyph {
+      font-size: var(--sl-button-symbol);
+    }
+    &:not([data-sl-control-size]),
+    &[data-sl-control-size='small']:not([data-sl-extra-size]) {
+      --sl-button-symbol: 24px;
+    }
+    &:enabled:is(:not([data-sl-button-style]), [data-sl-button-style='plain']):not([aria-pressed='true']) {
+      color: var(--sl-button-ink, var(--sl-muted));
+    }
+    &:enabled:active {
+      border-radius: var(--sl-button-radius, calc(var(--sl-press-radius) + var(--sl-face-inset)));
+    }
+  }
+  :where(:scope, :scope *).sl-button.sl-action-button:not(.sl-quick-action, .sl-snackbar > *) {
+    gap: var(--sl-content-gap);
+    & .sl-icon {
+      width: var(--sl-button-symbol);
+      height: var(--sl-button-symbol);
+    }
+  }
+  :where(:scope, :scope *).sl-radio-options button {
+    grid-template-columns: 48px minmax(0, 1fr);
+    min-height: max(48px, var(--sl-control-height));
+    padding-block: 4px;
+    &::before {
+      border-color: var(--sl-muted);
+    }
+    &[aria-checked='true']::before {
+      border-color: var(--sl-accent);
+    }
+    @media (forced-colors: none) {
+      &::after {
+        content: '';
+        grid-area: mark;
+        place-self: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        pointer-events: none;
+        background: color-mix(
+          in srgb,
+          var(--sl-state-ink, var(--sl-text)) var(--sl-state-opacity, 0%),
+          transparent
+        );
+      }
+      &[aria-checked='true'] {
+        --sl-state-ink: var(--sl-accent);
+      }
+      @media (hover: hover) {
+        &:enabled:hover {
+          --sl-state-opacity: 8%;
+        }
+      }
+      &:enabled:is(:focus-visible, :active) {
+        --sl-state-opacity: 10%;
+        opacity: 1;
+      }
+      &:enabled:active {
+        --sl-state-ink: var(--sl-accent);
+        &[aria-checked='true'] {
+          --sl-state-ink: var(--sl-text);
+        }
+      }
+      &:disabled {
+        --sl-accent: var(--sl-text);
+        --sl-muted: var(--sl-text);
+        opacity: 0.38;
+      }
+    }
   }
   :where(:scope, :scope *).sl-segmented {
     background: transparent;
@@ -430,6 +899,9 @@
     border-block: 4px solid transparent;
     box-shadow: inset 0 0 0 1px var(--sl-outline);
     border-radius: var(--sl-radius);
+    &:not(:has(button:enabled)) {
+      --sl-outline: color-mix(in srgb, var(--sl-text) 10%, transparent);
+    }
   }
   :where(:scope, :scope *).sl-segmented:not([data-empty])::before {
     inset-block: 1px;
@@ -451,9 +923,35 @@
     position: relative;
     min-height: max(40px, calc(var(--sl-control-height) - 8px));
     border-radius: 0;
+    padding: 10px min(12px, 15%);
     font-weight: 500;
     outline-offset: -3px;
     font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.1px;
+    color: var(--sl-text);
+    &:first-child {
+      border-start-start-radius: var(--sl-radius);
+      border-end-start-radius: var(--sl-radius);
+    }
+    &:last-child {
+      border-start-end-radius: var(--sl-radius);
+      border-end-end-radius: var(--sl-radius);
+    }
+    @media (forced-colors: none) {
+      @media (hover: hover) {
+        &:enabled:hover {
+          background: color-mix(in srgb, currentColor 8%, transparent);
+        }
+      }
+      &:enabled:is(:focus-visible, :active) {
+        opacity: 1;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      &:disabled {
+        opacity: 0.38;
+      }
+    }
   }
   :where(:scope, :scope *).sl-segmented button::after {
     content: '';
@@ -467,29 +965,235 @@
     color: var(--sl-on-secondary);
     font-weight: 500;
   }
-  @container sl-page (min-width: 360px) {
+  :where(:scope, :scope *).sl-segmented button[aria-checked='true']::before {
+    content: '';
+    display: inline-block;
+    margin-inline: 6px 14px;
+    width: 6px;
+    height: 12px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  @container sl-page (width < 310px) {
     :where(:scope, :scope *).sl-segmented button[aria-checked='true']::before {
-      content: '';
-      display: inline-block;
-      margin-inline-end: 8px;
-      width: 6px;
-      height: 12px;
-      border: solid currentColor;
-      border-width: 0 2px 2px 0;
-      transform: translateY(-1px) rotate(45deg);
+      content: none;
+    }
+  }
+  /* Navigation Drawer. Only a page marked as a sidebar opts its own
+     column into this width. An inline sidebarWidth still wins, and the
+     split host continues to cap a two-pane drawer at half the window. */
+  .sl-split[data-sl-sidebar-split]:not([data-layout='stack']):has(
+      > .sl-page[data-column='content'][data-sl-sidebar]
+    ) {
+    --sl-pair-width: 360px;
+  }
+  .sl-split[data-layout='columns']:has(> .sl-page[data-column='sidebar'][data-sl-sidebar]) {
+    --sl-sidebar-size: min(360px, (100% - var(--sl-content-size)) / 2);
+  }
+  .sl-split[data-sl-sidebar-split]:not([data-layout='stack'])
+    > .sl-page[data-column='content'][data-sl-sidebar],
+  .sl-split[data-layout='columns'] > .sl-page[data-column='sidebar'][data-sl-sidebar] {
+    border-radius: 16px;
+  }
+  .sl-page[data-sl-sidebar] {
+    --sl-page-fill: var(--sl-surface-low);
+    --sl-drawer-surface: var(--sl-page-fill);
+    background: var(--sl-page-fill);
+    & .sl-page-body {
+      padding: 0;
+      & > .sl-column {
+        gap: 0;
+        & > .sl-divider[aria-orientation='horizontal'] {
+          margin-inline: 16px;
+        }
+      }
+    }
+    & .sl-page-title:not(:empty, [data-sl-title]),
+    & .sl-page-body > .sl-column > .sl-heading:not([data-sl-text-style]),
+    & .sl-disclosure[data-sidebar] > button {
+      display: flex;
+      align-items: center;
+      min-height: 56px;
+      padding: 18px 16px;
+      color: var(--sl-muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      line-height: 1.25rem;
+    }
+  }
+  /* The destination and its optional disclosure share the active pill
+     but keep independent buttons, focus rings and hit targets. */
+  :where(:scope, :scope *).sl-sidebar-row:where(:not(.sl-split *), .sl-page[data-sl-sidebar] *) {
+    --sl-drawer-ink: var(--sl-text);
+    color: var(--sl-muted);
+    border-radius: 100px;
+    &:has(> [aria-current='page']) {
+      --sl-drawer-ink: var(--sl-on-secondary);
+      --sl-drawer-fill: var(--sl-secondary);
+      color: var(--sl-on-secondary);
+      background: var(--sl-drawer-fill);
+    }
+    @media (forced-colors: none) {
+      @media (hover: hover) {
+        &:has(> button:enabled:hover) {
+          --sl-drawer-opacity: 8%;
+        }
+      }
+      &:has(> button:enabled:is(:focus-visible, :active)) {
+        --sl-drawer-opacity: 10%;
+      }
+      &:has(> button:enabled:is(:hover, :focus-visible, :active)) {
+        background-color: color-mix(
+          in srgb,
+          var(--sl-drawer-ink) var(--sl-drawer-opacity, 0%),
+          var(--sl-drawer-fill, var(--sl-drawer-surface, transparent))
+        );
+      }
+    }
+    & > button {
+      color: inherit;
+      outline-offset: -3px;
+      &:enabled:active {
+        opacity: 1;
+      }
+    }
+    & > .sl-list-row {
+      min-height: max(56px, var(--sl-control-height));
+      gap: 12px;
+      padding-block: 16px;
+      padding-inline: calc(16px + var(--sl-sidebar-indent)) 24px;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      &:has(> .sl-row-symbol[hidden]) {
+        padding-inline-start: calc(24px + var(--sl-sidebar-indent));
+      }
+    }
+    &:has(> .sl-sidebar-toggle:not([hidden])) > .sl-list-row {
+      margin-inline-end: 0;
+    }
+    & .sl-row-symbol,
+    & .sl-row-accessory {
+      width: 24px;
+      min-height: 24px;
+      font-size: 24px;
+      color: inherit;
+    }
+    & .sl-row-content {
+      min-height: 0;
+      margin-inline: 0;
+    }
+    /* The count keeps its natural width. Reserving 8em for a short
+       label would briefly wrap the count and scroll the drawer on fold. */
+    & .sl-row-copy {
+      flex-basis: min-content;
+    }
+    & .sl-row-title,
+    & .sl-row-value {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+    }
+    & .sl-row-detail {
+      color: inherit;
+    }
+  }
+  /* The large heading moves to the small bar as the page scrolls. Its
+     measured height also reserves space for the host's folding marker. */
+  .sl-page[data-bar='horizontal'] .sl-page-title[data-sl-title='large']:not(:empty) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 60px;
+    padding: 0 4px 12px;
+    font-size: 2.25rem;
+    line-height: 2.75rem;
+    & > .sl-page-subtitle {
+      font-size: 1rem;
+      line-height: 1.5rem;
+      letter-spacing: 0.15px;
+    }
+  }
+  .sl-page[data-bar='horizontal'] {
+    & .sl-inline-title[data-sl-title] {
+      min-height: 0;
+      font-size: 1.375rem;
+      line-height: 1.75rem;
+      font-weight: 400;
+      letter-spacing: normal;
+      & > .sl-page-subtitle {
+        letter-spacing: 0.5px;
+      }
+      &[data-sl-title='inlineLarge'] {
+        gap: 4px;
+        font-size: 1.75rem;
+        line-height: 2.25rem;
+        & > .sl-page-subtitle {
+          font-size: 0.875rem;
+          line-height: 1.25rem;
+          letter-spacing: 0.1px;
+        }
+      }
+    }
+    & > .sl-inline-title[data-sl-title] {
+      margin-inline: -12px;
+      min-height: 64px;
+      padding: 8px 16px;
+      &[data-sl-title='inline'] {
+        text-align: center;
+      }
+    }
+  }
+  .sl-page > .sl-toolbar[aria-orientation='horizontal'] {
+    & > .sl-inline-title:is([data-sl-title='inlineLeading'], [data-sl-title='inlineLarge']) {
+      padding-inline: 0;
+      &:not(.sl-bar-group:not([hidden]) ~ *) {
+        padding-inline-start: 12px;
+      }
+      &:not(:has(~ .sl-bar-group:not([hidden]))) {
+        padding-inline-end: 12px;
+      }
+    }
+  }
+  /* Standard toolbar. A page's dock owns the safe-area fill. A toolbar
+     inside the content hugs its actions, including their 48px targets. */
+  .sl-page-bottom:has(> .sl-bottom-toolbar) {
+    padding-block: 0 var(--sl-panel-inset, var(--sl-bottom));
+    background: var(--sl-panel);
+    scrollbar-width: none;
+  }
+  .sl-page[data-bar='horizontal'] .sl-page-bottom:has(> .sl-bottom-toolbar) {
+    margin-inline: -12px;
+  }
+  :where(:scope, :scope *).sl-bottom-toolbar {
+    background: var(--sl-panel);
+    padding: 8px 28px;
+    gap: 8px;
+    min-height: 64px;
+    & > .sl-row {
+      flex-wrap: nowrap;
+      gap: 4px;
+    }
+    & > .sl-row > .sl-icon-button:not([data-sl-control-size]) .sl-icon {
+      width: 24px;
+      height: 24px;
+    }
+    &:not(.sl-page-bottom > *) {
+      display: flex;
+      width: fit-content;
+      max-width: 100%;
+      overflow-x: auto;
+      padding-inline: 8px;
+      gap: 4px;
+      border-radius: 32px;
     }
   }
   .sl-tabs {
     --sl-tab-height: max(64px, 4rem);
     --sl-tab-width: max(96px, 6rem);
-  }
-  .sl-tabs[data-dock='bottom'] > .sl-tab-bar,
-  .sl-tabs[data-dock='leading'] > .sl-tab-bar {
-    border: 0;
-  }
-  .sl-tabs[data-dock='leading'] > .sl-tab-bar {
-    gap: 4px;
-    background: var(--sl-soft);
   }
   .sl-tab {
     gap: 4px;
@@ -503,9 +1207,169 @@
     color: var(--sl-text);
     font-weight: 600;
   }
-  .sl-tabs:not([data-dock='side']) .sl-tab-symbol {
-    min-height: 32px;
-    width: min(100%, 56px);
+  /* Navigation Rail / Middle. Keep the full segment tappable and let
+     short windows scroll from the first destination to the last. */
+  .sl-tabs[data-dock='leading'] {
+    --sl-nav-safe: env(safe-area-inset-left, 0px);
+    &:dir(rtl) {
+      --sl-nav-safe: env(safe-area-inset-right, 0px);
+    }
+    & > .sl-tab-panel {
+      inset-inline-start: calc(var(--sl-tab-width) + var(--sl-nav-safe));
+    }
+    & > .sl-tab-bar {
+      width: calc(var(--sl-tab-width) + var(--sl-nav-safe));
+      --sl-nav-surface: var(--sl-soft);
+      padding-block: var(--sl-safe) var(--sl-bottom);
+      padding-inline: var(--sl-nav-safe) 0;
+      justify-content: safe center;
+      gap: 4px;
+      background: var(--sl-soft);
+    }
+  }
+  /* The physical side strip and app-defined bars own their geometry.
+     Only the indicator takes the navigation item's state layer. */
+  .sl-tabs:is([data-dock='bottom'], [data-dock='leading']):not([data-sl-custom-tabs]) {
+    & > .sl-tab-bar {
+      border: 0;
+    }
+    & .sl-tab {
+      --sl-nav-ink: var(--sl-text);
+      padding-block: 6px;
+      letter-spacing: 0.5px;
+      outline-offset: -3px;
+      &[aria-selected='true'] {
+        --sl-nav-ink: var(--sl-on-secondary);
+        --sl-nav-fill: var(--sl-secondary);
+        color: var(--sl-secondary-ink);
+        font-weight: 500;
+        @media (prefers-contrast: no-preference) {
+          /* The label sits outside the pill. Keep its kit ink even if
+             the app supplies a dark container with white text. */
+          &:has(> .sl-tab-badge:not([hidden], [data-dot])) {
+            color: light-dark(#4a4459, #e8def8);
+          }
+        }
+      }
+      @media (hover: hover) {
+        &:hover {
+          --sl-nav-opacity: 8%;
+        }
+      }
+      &:focus-visible,
+      &:active {
+        --sl-nav-opacity: 10%;
+      }
+      &:is(:hover, :focus-visible, :active) {
+        /* Compose the state with the indicator or the bar in sRGB.
+           An 8-bit alpha layer rounds the intermediate ink a second time. */
+        --sl-nav-layer: inset 0 0 0 32px
+          color-mix(
+            in srgb,
+            var(--sl-nav-ink) var(--sl-nav-opacity, 0%),
+            var(--sl-nav-fill, var(--sl-nav-surface, var(--sl-panel)))
+          );
+      }
+      &:active {
+        background: none;
+        opacity: 1;
+      }
+    }
+    & .sl-tab-symbol {
+      min-height: 32px;
+      width: min(100%, 56px);
+      border-radius: 16px;
+      box-shadow: var(--sl-nav-layer, none);
+    }
+    & .sl-tab-label {
+      width: 100%;
+      text-align: center;
+    }
+    & .sl-tab-badge {
+      left: auto;
+      inset-inline-start: 50%;
+      top: calc(50% - 16px - 0.5rem);
+      max-width: min(2.125rem, 50% - 2px);
+      &[data-dot] {
+        inset-inline-start: calc(50% + 6px);
+        top: calc(50% - 14px - 0.5rem);
+        width: 6px;
+        min-width: 6px;
+        height: 6px;
+        line-height: 0;
+      }
+    }
+  }
+  /* Navigation Bar / Horizontal items. At 741px each additional item
+     reclaims 40px on both sides. In smaller windows, spend the gutters
+     before shrinking below the six-item variant's 110px target. */
+  @media (min-width: 600px) {
+    .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):is(
+        [data-tabs='3'],
+        [data-tabs='4'],
+        [data-tabs='5'],
+        [data-tabs='6']
+      ) {
+      & > .sl-tab-bar {
+        --sl-nav-gutter: clamp(
+          0px,
+          (100% - 110px * var(--sl-tab-count)) / 2,
+          40px * (7 - var(--sl-tab-count))
+        );
+        padding-left: max(env(safe-area-inset-left), var(--sl-nav-gutter));
+        padding-right: max(env(safe-area-inset-right), var(--sl-nav-gutter));
+      }
+      & .sl-tab {
+        @media (prefers-contrast: no-preference) {
+          --sl-nav-ink: var(--sl-on-secondary);
+        }
+        isolation: isolate;
+        display: grid;
+        grid-template: max(40px, 1rem + 16px) / 24px minmax(0, max-content);
+        place-content: center;
+        padding: 0 16px;
+        &[aria-selected='true'] {
+          color: var(--sl-on-secondary);
+        }
+        &::before {
+          content: '';
+          grid-area: 1 / 1 / 2 / 3;
+          align-self: stretch;
+          margin-inline: -16px;
+          z-index: -1;
+          border-radius: 20px;
+          background: var(--sl-nav-fill, transparent);
+          box-shadow: var(--sl-nav-layer, none);
+        }
+        & > .sl-tab-symbol {
+          grid-area: 1 / 1;
+          width: 24px;
+          min-height: 24px;
+          background: none;
+          box-shadow: none;
+        }
+        & > .sl-tab-label {
+          grid-area: 1 / 2;
+          min-width: 0;
+          width: auto;
+        }
+        & > .sl-tab-badge {
+          grid-area: 1 / 1;
+          position: relative;
+          place-self: center end;
+          width: max-content;
+          /* The label starts 44px into the pill. Even at a larger text
+             size the count must stay clear of the adjacent destination. */
+          max-width: min(2.125rem, 44px);
+          inset-inline-start: 4px;
+          top: -6px;
+          &[data-dot] {
+            inset-inline-start: 0;
+            top: -9px;
+          }
+        }
+      }
+    }
   }
   .sl-tab .sl-icon {
     width: 24px;
@@ -513,20 +1377,47 @@
   }
   .sl-tab-badge,
   :where(:scope, :scope *).sl-badge {
-    min-width: 16px;
+    min-width: max(16px, 1rem);
     padding: 0 4px;
+    border-radius: 100px;
     font-size: 0.6875rem;
-    line-height: 16px;
+    line-height: 1rem;
     font-weight: 500;
+    letter-spacing: 0.5px;
     color: var(--sl-on-danger);
     background: var(--sl-danger);
   }
+  :where(:scope, :scope *).sl-badge {
+    max-width: min(100%, 2.125rem);
+    text-align: center;
+    overflow: clip;
+    &:empty {
+      width: 6px;
+      min-width: 6px;
+      height: 6px;
+      padding: 0;
+    }
+  }
   .sl-confirm {
-    width: min(312px, calc(var(--sl-width, 100vw) - 32px));
-    padding: 24px;
+    width: clamp(280px, calc(var(--sl-width, 100vw) - 32px), 312px);
     border-radius: calc(var(--sl-radius) * 7 / 6);
+    box-shadow: none;
     text-align: start;
     overflow: auto;
+  }
+  /* Let a long description scroll between the title and the actions.
+     Extra fields, stacked actions and oversized type can scroll as a unit. */
+  .sl-confirm[open]:not(:has(.sl-alert-fields, [data-stacked])) {
+    display: flex;
+    flex-direction: column;
+    & > p {
+      overflow: auto;
+      min-height: 1.25rem;
+      overscroll-behavior: contain;
+    }
+    & > :is(h2, .sl-confirm-actions) {
+      flex: none;
+    }
   }
   .sl-confirm::backdrop {
     background: rgb(0 0 0 / 0.32);
@@ -535,36 +1426,90 @@
     font-size: 1.5rem;
     font-weight: 400;
     line-height: 2rem;
-    padding: 0;
+    letter-spacing: 0;
+    padding: 24px 24px 0;
   }
   .sl-confirm p {
     color: var(--sl-muted);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    padding: 16px 0 0;
+    letter-spacing: 0.25px;
+    padding: 0;
+    margin: 16px 24px 0;
     overflow-wrap: anywhere;
+    &:empty {
+      display: none;
+    }
   }
   .sl-confirm-actions {
-    padding-top: 16px;
+    padding-block: 20px;
+    padding-inline: 8px 24px;
     gap: 8px;
     flex-wrap: wrap;
     justify-content: flex-end;
     border: 0;
   }
   .sl-alert-fields {
-    padding: 16px 0 0;
+    padding: 16px 24px 0;
+    & .sl-form-field:not([data-sl-field-style='filled']) > label {
+      background-color: var(--sl-raised);
+    }
   }
   .sl-confirm-actions button,
   .sl-confirm-actions button + button {
+    position: relative;
+    isolation: isolate;
     border: 0;
-    border-radius: var(--sl-radius);
+    border-radius: 100px;
     font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.1px;
     font-weight: 500;
     flex: 0 1 auto;
     overflow-wrap: anywhere;
-    padding: 8px 12px;
+    padding: 14px 16px;
     min-height: max(48px, var(--sl-control-height));
     min-width: 48px;
+    max-width: 100%;
+    /* Button - text / Round / Small has a 40px face in a 48px target. */
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 4px 0;
+      border-radius: inherit;
+    }
+    &:hover {
+      background: transparent;
+    }
+    @media (hover: hover) {
+      &:enabled:hover::before {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+    }
+    &:enabled:focus-visible::before {
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    &:enabled:active {
+      opacity: 1;
+      &::before {
+        border-radius: 8px;
+        background:
+          radial-gradient(
+            ellipse 70% 70% at 82% 100%,
+            color-mix(in srgb, currentColor 10%, transparent) 99%,
+            transparent
+          ),
+          color-mix(in srgb, currentColor 8%, transparent);
+      }
+    }
+  }
+  .sl-alert .sl-confirm-actions button:disabled {
+    opacity: 1;
+    color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+    &::before {
+      background: color-mix(in srgb, var(--sl-text) 10%, transparent);
+    }
   }
   :where(:scope, :scope *).sl-date-picker input {
     border: 1px solid var(--sl-outline);
@@ -576,26 +1521,86 @@
     color: var(--sl-accent);
     width: 40px;
     height: 40px;
-    border: 4px solid var(--sl-primary-container);
+    border: 4px solid var(--sl-secondary);
     border-block-start-color: currentColor;
     animation-duration: 1.05s;
   }
   :where(:scope, :scope *).sl-chips button {
+    min-height: max(48px, var(--sl-control-height));
+    min-width: min(48px, 100%);
     font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
-    letter-spacing: 0.006em;
+    letter-spacing: 0.1px;
+    outline-offset: -2px;
   }
   :where(:scope, :scope *).sl-chips button > span {
-    border-radius: 8px;
-    padding-inline: 23px;
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--sl-outline);
+    line-height: inherit;
+    padding: 6px 16px;
+    border-radius: 12px;
+    color: var(--sl-muted);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--sl-line);
   }
   :where(:scope, :scope *).sl-chips button[aria-pressed='true'] > span {
-    padding-inline: 11px 16px;
+    /* The existing check occupies an 18px slot, 4px before the label. */
+    padding-inline: 8px 16px;
+    gap: 4px;
+    border-radius: 48px;
     background: var(--sl-secondary);
     color: var(--sl-on-secondary);
     box-shadow: none;
+    &::before {
+      margin-inline: 3px;
+    }
+  }
+  @media (forced-colors: none) {
+    :where(:scope, :scope *).sl-chips button {
+      &:disabled {
+        opacity: 1;
+        & > span {
+          color: color-mix(in srgb, var(--sl-text) 38%, transparent);
+          box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sl-text) 10%, transparent);
+        }
+        &[aria-pressed='true'] > span {
+          background: color-mix(in srgb, var(--sl-text) 10%, transparent);
+          box-shadow: none;
+        }
+      }
+      &:enabled {
+        @media (hover: hover) {
+          &:hover > span {
+            --sl-chip-layer: 8%;
+          }
+        }
+        &:is(:active, :focus-visible) {
+          opacity: 1;
+          & > span {
+            --sl-chip-layer: 10%;
+            filter: none;
+          }
+        }
+        &:active > span {
+          --sl-chip-layer: 8%;
+          --sl-chip-ripple-x: calc(100% - var(--sl-chip-ripple-end, 13px));
+          background-image: radial-gradient(
+            circle 26px at var(--sl-chip-ripple-x) 75%,
+            color-mix(in srgb, currentColor 10%, transparent) 99%,
+            transparent
+          );
+          &:dir(rtl) {
+            --sl-chip-ripple-x: var(--sl-chip-ripple-end, 13px);
+          }
+        }
+        & > span {
+          background-color: color-mix(in srgb, currentColor var(--sl-chip-layer, 0%), transparent);
+        }
+        &[aria-pressed='true'] > span {
+          --sl-chip-ripple-end: 10px;
+          background-color: color-mix(in srgb, currentColor var(--sl-chip-layer, 0%), var(--sl-secondary));
+        }
+      }
+    }
   }
   :where(:scope, :scope *).sl-empty-state h2 {
     font-weight: 500;
@@ -609,6 +1614,65 @@
     background: var(--sl-secondary);
     color: var(--sl-on-secondary);
     font-size: 2rem;
+  }
+  /* Snackbar. Reserve half the line for the message so longer actions
+     move to the trailing edge of a separate line without measuring text. */
+  :where(:scope, :scope *):is(.sl-snackbar, .sl-toast) {
+    --sl-inverse-primary: light-dark(#d0bcff, #6750a4);
+    background: light-dark(#322f35, #e6e0e9);
+    color: light-dark(#f5eff7, #322f35);
+    box-shadow: var(--sl-elevation-3);
+    border: 0;
+    border-radius: var(--sl-snackbar-radius, 4px);
+    width: 344px;
+    padding: 4px 16px;
+    gap: 4px;
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: 0.25px;
+    &:has(> button) {
+      padding-inline-end: 8px;
+    }
+    & > :is(span, [role='status']) {
+      min-width: 0;
+      max-width: 100%;
+      padding-block: 10px;
+      flex: 1 1 50%;
+    }
+    & > :is(button, .sl-action-button) {
+      position: relative;
+      margin: 0;
+      margin-inline-start: auto;
+      padding: 10px 12px;
+      min-height: 40px;
+      max-width: 100%;
+      border-radius: 100px;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      overflow-wrap: anywhere;
+      &:not([data-destructive]) {
+        color: var(--sl-toast-action, var(--sl-inverse-primary));
+      }
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -4px 0;
+      }
+      @media (hover: hover) {
+        &:enabled:hover {
+          background: color-mix(in srgb, currentColor 8%, transparent);
+        }
+      }
+      &:is(:enabled:active, :focus-visible) {
+        opacity: 1;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+    }
+    @media (prefers-contrast: more) {
+      --sl-inverse-primary: light-dark(#f1e8ff, #2f2056);
+      color: light-dark(white, black);
+    }
   }
   :where(:scope, :scope *).sl-notice {
     background: var(--sl-raised);
@@ -671,6 +1735,7 @@
     opacity: 1;
   }
   .sl-tabs {
+    --sl-tab-idle: initial;
     --sl-tab-height: max(62px, 3.875rem);
     --sl-tab-rest: max(21px, var(--sl-bottom));
     --sl-tab-clearance: calc(var(--sl-tab-height) + var(--sl-tab-rest) + 12px);
@@ -688,6 +1753,15 @@
   }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) .sl-page-bottom {
     --sl-panel-inset: var(--sl-tab-clearance);
+  }
+  @container sl-page (max-width: 695px) {
+    /* Align ordinary content with the leading edge of the large title.
+       Lists with a dedicated inset keep their own width. */
+    :where(.sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]))
+      .sl-page-scroll:has(> .sl-page-title[data-sl-title='large'])
+      > .sl-page-body:where(:not(:has(> [data-sl-list-style]))) {
+      padding-inline: 4px;
+    }
   }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard])
     :is(.sl-page-scroll:not([data-sl-docked]), .sl-page-overlay) {
@@ -717,8 +1791,20 @@
   .sl-tabs[data-dock='side'][data-tabs='1'] > .sl-tab-bar {
     padding-block: 0;
   }
-  .sl-tabs[data-dock='side'][data-tabs='3'] {
-    --sl-tab-stride: calc(var(--sl-rail-button) + 5.666667px);
+  /* Duo's 177pt capsule has a 54pt first slot and two 53.5pt slots.
+     Keep the half point in the first button and in the moving highlight. */
+  .sl-tabs[data-dock='side'][data-tabs='3']:not([data-sl-compound], [data-sl-minimized]) {
+    --sl-tab-stride: calc(var(--sl-rail-button) + 5.5px);
+    --sl-tab-insets: 10.5px;
+    & > .sl-tab-bar > .sl-tab:first-child {
+      flex-basis: calc(var(--sl-tab-stride) + 0.5px);
+    }
+    & > .sl-tab-bar[data-choice='0']::before {
+      height: calc(var(--sl-tab-stride) + 10.5px);
+    }
+    & > .sl-tab-bar:not([data-choice='0'])::before {
+      top: 1.5px;
+    }
   }
   .sl-tabs[data-dock='side'] > .sl-tab-bar {
     padding-block: 6px;
@@ -732,7 +1818,9 @@
     :is(
       .sl-tab-bar:not(:has(.sl-tab-cluster)),
       .sl-tab-cluster:not(:has(+ [aria-selected='true']))
-    )::before {
+    )::before,
+  .sl-tabs[data-dock='side'][data-sl-minimized]
+    .sl-tab-cluster:not(:has(+ [aria-selected='true']))::before {
     content: '';
     position: absolute;
     border-radius: 99px;
@@ -746,7 +1834,17 @@
     inset-inline-start: 4px;
     /* The kit overlaps neighboring symbols. Only the painted selection
        extends past its cell. Touch and keyboard destinations stay disjoint. */
-    width: calc(max(48px, (100% - 20px) / var(--sl-group-count, var(--sl-tab-count))) + 12px);
+    --sl-cell-width: max(48px, (100% - 20px) / var(--sl-group-count, var(--sl-tab-count)));
+    width: calc(var(--sl-cell-width) + 12px);
+    @supports (width: round(nearest, 1px, 1px)) {
+      /* Snap the painted width, without accumulating the rounding
+         error in the stride as the selection travels to the last tab. */
+      --sl-cell-rounded: round(nearest, var(--sl-cell-width), 1px);
+      width: calc(var(--sl-cell-rounded) + 12px);
+      inset-inline-start: calc(
+        4px + (var(--sl-cell-width) - var(--sl-cell-rounded)) * var(--sl-selected-tab)
+      );
+    }
     transform: translateX(calc((100% - 12px) * var(--sl-selected-tab) * var(--sl-tab-direction, 1)));
   }
   .sl-tabs[data-dock='side'] :is(.sl-tab-bar, .sl-tab-cluster)::before {
@@ -773,7 +1871,52 @@
   }
   .sl-tabs:not([data-dock='leading'], [data-dock='top'], [data-sl-custom-tabs])
     .sl-tab[aria-selected='false'] {
-    color: var(--sl-text);
+    color: var(--sl-tab-idle, var(--sl-text));
+  }
+  @media not ((prefers-contrast: more) or (forced-colors: active)) {
+    :is(:scope[data-sl-kit-colors], :scope[data-sl-kit-colors] *).sl-tabs {
+      &[data-dock='side'] {
+        --sl-tab-idle: var(--sl-vibrant);
+        @supports (color: if(style(--sl-text): black; else: white)) {
+          --sl-tab-idle: if(style(--sl-text: var(--sl-hig-text)): var(--sl-vibrant) ; else: var(--sl-text));
+        }
+      }
+      /* Minimized / Light. The neutral glass exports darken the
+         stock symbol by the same amount in each sRGB channel across
+         all tab counts. Keep badges, artwork and app colors intact. */
+      @supports (color: if(style(--sl-accent): rgb(from currentcolor r g b) ; else: black)) {
+        --sl-tab-burn: 41;
+        &[data-dock='side'] {
+          --sl-tab-burn: 49;
+          &:has(> .sl-tab-bar > [data-sl-role='search']) {
+            --sl-tab-burn: 52;
+          }
+        }
+        &[data-sl-minimized]
+          .sl-tab[aria-selected='true']:not([data-sl-role])
+          .sl-tab-symbol:not([data-sl-icon^='asset:']) {
+          --sl-burn: var(--sl-tab-burn);
+          @media (prefers-reduced-transparency: reduce) {
+            --sl-burn: 0;
+          }
+          --sl-compact-ink: if(
+            style(--sl-accent: var(--sl-hig-accent)) and
+              style(--sl-text: var(--sl-hig-text)): light-dark(
+                rgb(
+                  from currentcolor max(0, r - var(--sl-burn)) max(0, g - var(--sl-burn))
+                    max(0, b - var(--sl-burn))
+                ),
+                currentcolor
+              )
+              ; else: currentcolor
+          );
+          -webkit-text-fill-color: var(--sl-compact-ink);
+          & > .sl-icon {
+            stroke: var(--sl-compact-ink);
+          }
+        }
+      }
+    }
   }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab {
     padding-block: 6px 7px;
@@ -903,6 +2046,11 @@
   .sl-tabs[data-sl-minimized][data-dock='side'] {
     --sl-tab-rail: var(--sl-rail-button);
     --sl-tab-stride: var(--sl-rail-button);
+    /* A lone vertical capsule expands the bar. With a separate
+       destination beside it the selected symbol keeps the tint. */
+    &:not([data-sl-compound]) .sl-tab[aria-selected='true'] .sl-tab-symbol {
+      color: var(--sl-tab-idle, var(--sl-text));
+    }
     & > .sl-tab-bar {
       padding: 0;
     }
@@ -911,6 +2059,13 @@
       & > .sl-tab-bar > .sl-tab-cluster {
         padding: 0;
         flex-basis: var(--sl-rail-button);
+        /* The retained tab may be any index. It always occupies the
+           whole compact capsule and has no hidden cells before it. */
+        &::before {
+          top: 2px;
+          height: calc(var(--sl-tab-stride) - 4px);
+          transform: none;
+        }
       }
     }
   }
@@ -920,8 +2075,23 @@
     scrollbar-width: none;
     overscroll-behavior-x: contain;
   }
+  /* A standard tab bar floats over its page. A custom bar already reduces
+     the panel height and keeps the regular margin above it. */
+  .sl-tabs[data-dock='bottom']:not([data-keyboard]) {
+    --sl-empty-end: var(--sl-tab-clearance);
+    &[data-sl-custom-tabs] {
+      --sl-empty-end: calc(var(--sl-tab-inset, 0px) + 36px);
+    }
+  }
   :where(:scope, :scope *).sl-empty-state[data-sl-empty] {
     gap: 0;
+    /* The free space below the message also balances the safe area and
+       heading above the scroll body. Let it shrink first on short pages. */
+    .sl-page-scroll:not([data-sl-docked]) > .sl-page-body > &::after {
+      --sl-empty-top: calc(var(--sl-height) - var(--sl-empty-end, var(--sl-empty-bottom)) - 100%);
+      flex: 1 1 calc(26px + max(0px, var(--sl-empty-top)));
+      min-height: 26px;
+    }
     & > .sl-status-symbol {
       margin-bottom: 16px;
       font-weight: 590;
@@ -930,10 +2100,22 @@
       font-size: 2.5625rem;
       height: 3.0625rem;
     }
+    &[data-sl-empty='largeSymbol'] > [data-sl-icon='star'] .sl-icon {
+      width: 3.0625rem;
+      height: 3.0625rem;
+      stroke-width: 2.25;
+    }
+    &[data-sl-empty='symbolInCircle'] > [data-sl-icon='done'] .sl-icon {
+      width: 1.125em;
+      height: 1.125em;
+      stroke-width: 2.75;
+    }
     & [data-sl-icon='star'] .sl-icon {
       fill: currentColor;
     }
     & > :is(h2, p) {
+      width: 100%;
+      text-wrap: wrap;
       font-size: 1.375rem;
       line-height: 1.625rem;
       letter-spacing: normal;
@@ -951,16 +2133,50 @@
       font-size: 1.0625rem;
       line-height: 1.25rem;
       font-weight: 510;
-      background: var(--sl-accent);
-      color: var(--sl-on-accent);
-      box-shadow:
-        inset 0 1px 1px #fff6,
-        inset 0 -1px 2px #fff4;
+      &:where(:enabled) {
+        background: linear-gradient(transparent, #00000008 9px, transparent 50% 72%, #ffffff0d)
+          var(--sl-accent);
+        color: var(--sl-on-accent);
+        box-shadow:
+          0 0 0 0.5px var(--sl-accent),
+          inset 0 1px 1px #fff4,
+          inset 0 -1px 2px #fff4;
+      }
     }
     @media (forced-colors: active), (prefers-contrast: more) {
       & > .sl-button[data-sl-button-style] {
         box-shadow: none;
+        background-image: none;
         border: 1px solid currentColor;
+      }
+    }
+  }
+  /* Page Control / Ultrathin. Only the 24px dot strip carries the material.
+     A bottom toolbar already paints the entire target with its own glass. */
+  :where(:scope, :scope *).sl-page-control:not(.sl-bottom-toolbar *) > span {
+    background: var(--sl-panel);
+    pointer-events: none;
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      position: relative;
+      background: light-dark(rgb(255 255 255 / 7%), rgb(0 0 0 / 2%));
+      -webkit-backdrop-filter: blur(100px);
+      backdrop-filter: blur(100px);
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: light-dark(rgb(255 255 255 / 3%), transparent);
+        mix-blend-mode: color-dodge;
+      }
+      @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+        background: var(--sl-panel);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        &::before {
+          content: none;
+        }
       }
     }
   }
@@ -1001,6 +2217,13 @@
       max-width: 500px;
       margin-inline: auto;
       padding-inline: 10px;
+      /* Full-width landscape tablet bars put the outer groups at the
+         window edges. Narrower columns keep the centered strip. */
+      @container sl-page (min-width: 1024px) {
+        margin-inline: -12px;
+        max-width: none;
+        width: auto;
+      }
       & > .sl-bottom-toolbar {
         --sl-bottom-button: max(44px, var(--sl-control-height));
       }
@@ -1009,19 +2232,34 @@
   :scope[data-sl-keyboard] .sl-page-bottom:has(> .sl-bottom-toolbar) {
     --sl-tools-bottom: 6px;
   }
-  /* iPad places the label strip between page commands. Wider command
-     groups and split columns get a full row below it. */
+  /* iPad places the label strip between page commands. In a two-column
+     split it belongs to the detail lane. The sidebar keeps its own tools. */
   .sl-tabs[data-dock='top'] {
     --sl-top-tabs-height: max(44px, 1.25rem + 24px);
     --sl-top-tabs-y: max(12px, var(--sl-safe));
     --sl-top-tabs-space: calc(var(--sl-top-tabs-height) + 10px);
+    &:has(> .sl-tab-panel[data-sl-sidebar-split]:not([hidden], [data-layout='stack'], [data-expanded])) {
+      --sl-top-tabs-start: min(var(--sl-tabs-pair-width, 320px), 50%);
+      @media (max-width: 899px) {
+        --sl-top-tabs-reserve: 20px;
+      }
+    }
     & > .sl-top-tabs {
       position: absolute;
       z-index: 3;
       inset: var(--sl-top-tabs-y) 0 auto;
+      inset-inline-start: var(--sl-top-tabs-start, 0px);
+      /* With a sidebar control, the standalone iPad strip has 11pt
+         more space on the leading side. A split centers it in detail. */
+      &:has(> .sl-tab-sidebar) {
+        inset-inline-start: var(--sl-top-tabs-start, 11px);
+      }
       margin-inline: auto;
       width: max-content;
-      max-width: calc(100% - 244px - env(safe-area-inset-left) - env(safe-area-inset-right));
+      max-width: calc(
+        100% - var(--sl-top-tabs-start, 0px) - var(--sl-top-tabs-reserve, 244px) -
+          env(safe-area-inset-left) - env(safe-area-inset-right)
+      );
       height: var(--sl-top-tabs-height);
       display: flex;
       border-radius: 100px;
@@ -1075,6 +2313,16 @@
         right: auto;
       }
     }
+    /* iPad Tab Bar / Sidebar uses the same 4pt vertical inset as
+       the tabs, while the button still fills the whole bar. */
+    & .sl-tab-sidebar > span {
+      width: 100%;
+      height: calc(100% - 8px);
+      padding: 8px 16px;
+      display: grid;
+      place-items: center;
+      border-radius: inherit;
+    }
     & .sl-tab[data-sl-role],
     & .sl-tab-sidebar {
       display: grid;
@@ -1097,7 +2345,10 @@
         display: none;
       }
     }
-    & > .sl-tab-panel.sl-stack > .sl-page:not(:has(> [data-sl-own-row])) {
+    & > .sl-tab-panel.sl-stack > .sl-page:not(:has(> [data-sl-own-row])),
+    &
+      > .sl-tab-panel[data-sl-sidebar-split]:not([data-layout='stack'])
+      > .sl-page[data-column='detail']:not(:has(> [data-sl-own-row])) {
       grid-template-rows: minmax(var(--sl-top-tabs-space), auto) auto minmax(0, 1fr) auto;
       & > .sl-toolbar[aria-orientation='horizontal'] {
         flex-wrap: wrap;
@@ -1133,9 +2384,15 @@
         }
       }
     }
-    & > .sl-tab-panel:not(.sl-stack),
-    & > .sl-tab-panel.sl-stack > .sl-page:has(> [data-sl-own-row]) {
+    & > .sl-tab-panel:not(.sl-stack, [data-sl-sidebar-split]:not([data-layout='stack'])),
+    & > .sl-tab-panel.sl-stack > .sl-page:has(> [data-sl-own-row]),
+    & > .sl-tab-panel[data-sl-sidebar-split] > .sl-page[data-column='detail']:has(> [data-sl-own-row]) {
       padding-top: calc(var(--sl-top-tabs-y) + var(--sl-top-tabs-space));
+    }
+    @media (max-width: 899px) {
+      & > .sl-tab-panel[data-sl-sidebar-split]:not([data-layout='stack']) > .sl-page[data-column='detail'] {
+        padding-top: calc(var(--sl-top-tabs-y) + var(--sl-top-tabs-space));
+      }
     }
   }
   .sl-confirm {
@@ -1284,6 +2541,74 @@
   }
   :where(:scope, :scope *).sl-date-picker input:focus {
     color: var(--sl-action);
+  }
+  /* Outside pages, allow the native editor and adjacent actions to
+     wrap too. A row's explicit wrap preference still takes priority. */
+  :where(:scope, :scope *).sl-row:where(
+      :has(> .sl-date-picker:not([data-sl-theme='material3']) input:is([type='date'], [type='time']))
+    ) {
+    flex-wrap: wrap;
+  }
+  @media (forced-colors: none) {
+    /* Date and time – Collapsed. Let the localized value size the face.
+       Empty, invalid and keyboard-edited fields use the native UI. */
+    sloy-date-field:has(> span:not(:empty)):not(:has(> input:invalid)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 100%;
+      min-width: 44px;
+      & > input {
+        grid-area: 1 / 1;
+        margin-inline: 0;
+      }
+      &:is(:not(:focus-within), :has(> input:is(:open, [data-sl-picker-focus]))) {
+        & > input {
+          width: 0;
+          min-width: 100%;
+          height: 100%;
+          opacity: 0;
+          /* On desktop Chromium the native picker is normally reachable
+             only through the trailing icon. Keep it over the whole face. */
+          @media (pointer: fine) {
+            position: relative;
+            &::-webkit-calendar-picker-indicator {
+              position: absolute;
+              inset: 0;
+              width: 100%;
+              height: 100%;
+              margin: 0;
+              padding: 0;
+              cursor: pointer;
+            }
+          }
+        }
+        & > span {
+          grid-area: 1 / 1;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          align-items: center;
+          pointer-events: none;
+          min-height: max(var(--sl-control-height) - 10px, 1.375rem + 12px);
+          margin-block: 5px;
+          padding: 6px 11px;
+          border-radius: 100px;
+          background: var(--sl-fill-tertiary);
+          font-size: max(16px, 1.0625rem);
+          font-weight: 400;
+          line-height: 1.375rem;
+          letter-spacing: normal;
+          word-spacing: 0.0625rem;
+          color: var(--sl-text);
+          text-align: center;
+        }
+        &:focus-within > span {
+          color: var(--sl-action);
+        }
+        & > input:disabled + span {
+          opacity: 0.5;
+        }
+      }
+    }
   }
   @media (forced-colors: none) and (prefers-contrast: no-preference) {
     :where(:scope, :scope *).sl-form-field

@@ -78,12 +78,16 @@ export function tabHost<M>(
   const bar = h('div', { class: 'sl-tab-bar', role: 'tablist' })
   let cluster: HTMLElement | undefined
   let wide = false
+  let pairWidth = ''
   let header: HTMLElement | undefined
   let sidebar: HTMLButtonElement | undefined
   let toggle: Tabs<M>['sidebarButton']
   let trailing: HTMLButtonElement | undefined
   let previous: HTMLButtonElement | undefined
   let requested = false
+  let frame: Tabs<M> | undefined
+  let adaptive = false
+  const usesHig = () => root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
   let compact = false
   let minimized = false
   let behavior: TabBarMinimizeBehavior = 'never'
@@ -117,7 +121,7 @@ export function tabHost<M>(
       !custom &&
       entries.size > 1 &&
       (root.dataset.dock === 'side' || root.dataset.dock === 'bottom') &&
-      root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+      usesHig()
     root.toggleAttribute('data-sl-compound', compact && !!trailing)
     const small = compact && minimized
     root.toggleAttribute('data-sl-minimized', small)
@@ -170,6 +174,7 @@ export function tabHost<M>(
     }
     return {
       button,
+      el,
       get panel() {
         return panel
       },
@@ -333,20 +338,27 @@ export function tabHost<M>(
       return current?.panel?.handleBack() ?? 'unhandled'
     },
     layout,
-    update({
-      items,
-      content,
-      selected,
-      label,
-      bottomBar,
-      minimized: start = false,
-      minimizeBehavior = 'never',
-      topBarOnWide,
-      sidebarButton,
-    }: Tabs<M>) {
+    refresh() {
+      // A surrounding theme can change without changing the viewport.
+      // Reconcile the tab buttons only, preserving edits in the active panel.
+      if (frame && !frame.bottomBar && adaptive !== usesHig()) this.update(frame, true)
+    },
+    update(next: Tabs<M>, barOnly = false) {
+      let { items } = next
+      const {
+        content,
+        selected,
+        label,
+        bottomBar,
+        minimized: start = false,
+        minimizeBehavior = 'never',
+        topBarOnWide,
+        sidebarButton,
+      } = next
       const ids = new Set(items.map(item => item.id))
       if (ids.size !== items.length || ids.has('') || !ids.has(selected))
         throw new Error('Tabs need unique nonempty IDs and an existing selection')
+      frame = next
       const style = bottomBar && JSON.stringify(bottomBar)
       let geometryChanged = style !== custom
       const hadPresentation = !!trailing || minimized || behavior !== 'never'
@@ -359,7 +371,7 @@ export function tabHost<M>(
           minimized = start
         } else root.addEventListener('scroll', scrolled, { capture: true, passive: true })
       }
-      const adaptive = !bottomBar && root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+      adaptive = !bottomBar && usesHig()
       const nextWide = adaptive && !!topBarOnWide
       const wideChanged = nextWide !== wide
       wide = nextWide
@@ -456,17 +468,28 @@ export function tabHost<M>(
         next.focus({ preventScroll: true })
       }
       if (changed || geometryChanged) target.button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      current.show(traits).update(
-        content.kind !== 'page'
-          ? content
-          : {
-              kind: 'stack',
-              pages: [{ id: selected, page: content }],
-              back: items.find(i => i.id === selected)!.on,
-            },
-      )
+      if (!barOnly)
+        current.show(traits).update(
+          content.kind !== 'page'
+            ? content
+            : {
+                kind: 'stack',
+                pages: [{ id: selected, page: content }],
+                back: items.find(i => i.id === selected)!.on,
+              },
+        )
+      // The floating strip is a sibling of the active panel. Copy only
+      // its declared sidebar width, leaving the CSS grid to clamp it on
+      // resize. A hidden, retained split must not offset another tab.
+      const nextWidth =
+        wide && content.kind === 'sidebarSplit' ? current.el.style.getPropertyValue('--sl-pair-width') : ''
+      if (nextWidth !== pairWidth) {
+        pairWidth = nextWidth
+        root.style.setProperty('--sl-tabs-pair-width', pairWidth)
+      }
     },
     dispose() {
+      frame = undefined
       observer.disconnect()
       root.removeEventListener('scroll', scrolled, true)
       for (const entry of entries.values()) entry.dispose()
@@ -482,6 +505,7 @@ export function tabHost<M>(
       root.removeAttribute('data-sl-minimized')
       root.style.removeProperty('--sl-tab-inset')
       root.style.removeProperty('--sl-tab-count')
+      root.style.removeProperty('--sl-tabs-pair-width')
     },
   }
 }

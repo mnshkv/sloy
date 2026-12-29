@@ -20,7 +20,7 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
     const main = document.querySelector('main')!
     const view = ui.createView<string>(main, () => {})
     type Spec = {
-      size: ControlSize
+      size: Extract<ControlSize, 'small' | 'medium' | 'large'>
       type: 'button' | 'iconButton' | 'actionButton'
       style: Extract<ButtonStyle, 'prominent' | 'bordered' | 'plain'>
       glass: boolean
@@ -77,6 +77,7 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
     }
     const errors: unknown[] = []
     const nodes = Array.from(main.querySelectorAll('button'))
+    const tracks = CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
     for (const dark of [false, true]) {
       appearance.setMode(dark ? 'dark' : 'light')
       nodes.forEach((button, i) => {
@@ -90,9 +91,9 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
         const check = (name: string, actual: number, expected: number, delta = 0) => {
           if (!(Math.abs(actual - expected) <= delta)) errors.push({ dark, spec, name, actual, expected })
         }
-        const ink = (name: string, actual: string, expected: string) => {
+        const ink = (name: string, actual: string, expected: string, tolerance = 1) => {
           const reference = paint(expected)
-          if (paint(actual).some((c, j) => Math.abs(c - reference[j]) > 1))
+          if (paint(actual).some((c, j) => Math.abs(c - reference[j]) > tolerance))
             errors.push({ dark, spec, name, actual, expected })
         }
         const height = { small: 28, medium: 34, large: 50 }[size]
@@ -110,6 +111,13 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
             box.width - parseFloat(f.borderInlineStartWidth) - parseFloat(f.borderInlineEndWidth),
             height,
           )
+          if (!glass) {
+            const glyph = button.querySelector('.sl-glyph')!
+            const slot = glyph.getBoundingClientRect()
+            check('glyph line', parseFloat(getComputedStyle(glyph).lineHeight), size === 'large' ? 22 : 20)
+            check('glyph center X', slot.x + slot.width / 2, target.x + target.width / 2)
+            check('glyph center Y', slot.y + slot.height / 2, target.y + target.height / 2)
+          }
         } else {
           const padding = { small: 10, medium: glass ? 12 : 14, large: 20 }[size]
           check('start', parseFloat(css.paddingInlineStart), padding)
@@ -125,6 +133,13 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
         }
         const title = size === 'large' || (glass && size === 'medium') ? 17 : 15
         check('font', parseFloat(css.fontSize), type === 'iconButton' && glass ? 19 : title)
+        const glassLabel = glass && type === 'button'
+        check('weight', Number(css.fontWeight), glassLabel ? 510 : glass ? 590 : 400)
+        check('line', parseFloat(css.lineHeight), glassLabel ? 18 : size === 'large' ? 22 : 20)
+        if (glassLabel && tracks)
+          check('tracking', parseFloat(css.letterSpacing), title === 17 ? 0.43 : 0.23)
+        if (!glass && type !== 'iconButton' && tracks)
+          check('content tracking', parseFloat(css.letterSpacing), title === 17 ? 0.215 : 0.115)
         const accent = destructive ? (dark ? '#ff4245' : '#ff383c') : dark ? '#0091ff' : '#0088ff'
         const prominent = style === 'prominent'
         const vibrant = dark ? '#f5f5f5' : '#1a1a1a'
@@ -138,17 +153,96 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
           )
         }
         if (prominent && !disabled) ink('prominent', f.backgroundColor, accent)
-        else if (!glass)
-          ink(
-            'fill',
-            f.backgroundColor,
-            style === 'plain' ? 'transparent' : disabled || !destructive ? fill : accent + '24',
-          )
+        else if (!glass && destructive && !disabled && style === 'bordered')
+          ink('destructive fill', f.backgroundColor, accent + '24', 0)
+        else if (!glass) ink('fill', f.backgroundColor, style === 'plain' ? 'transparent' : fill)
       })
     }
     return { count: nodes.length, errors: errors.slice(0, 4) }
   }, './index.js')
   expect(result).toEqual({ count: 140, errors: [] })
+})
+
+test('HIG text symbols keep their slots and glass labels respect direction and app typography', async ({
+  page,
+}) => {
+  const tracks = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    ui.createThemeScope(document.documentElement).update({ name: 'hig' })
+    const glass = (body: View<string>) => ({ kind: 'glass' as const, material: {}, body })
+    ui.createView<string>(document.querySelector('main')!, () => {}).update({
+      kind: 'column',
+      children: [
+        { kind: 'actionButton', item: { id: 'add', on: 'add', label: 'Добавить', symbol: '+' } },
+        {
+          kind: 'styled',
+          style: { controlSize: 'small' },
+          body: { kind: 'iconButton', on: 'play', label: 'Пуск', symbol: '▶︎' },
+        },
+        glass({ kind: 'iconButton', on: 'ok', label: 'Готово', symbol: '✓' }),
+        {
+          kind: 'styled',
+          style: { controlSize: 'medium' },
+          body: glass({ kind: 'button', on: 'next', text: 'Далее' }),
+        },
+        glass({
+          kind: 'styled',
+          style: { controlSize: 'small', layout: { width: 180 } },
+          body: { kind: 'button', on: 'settings', text: 'Перейти к настройкам' },
+        }),
+      ],
+    })
+    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
+  }, './index.js')
+  await expect(page.getByText('+')).toHaveCSS('min-inline-size', '15px')
+  await expect(page.getByText('+')).toHaveCSS('letter-spacing', 'normal')
+  const action = page.getByRole('button', { name: 'Добавить' })
+  const play = page.getByRole('button', { name: 'Пуск' })
+  await expect(play.locator('.sl-glyph')).toHaveCSS('line-height', '20px')
+  await expect(play.locator('.sl-glyph')).toHaveCSS('letter-spacing', 'normal')
+  expect(
+    await play.evaluate(el => {
+      const slot = el.querySelector('.sl-glyph')!.getBoundingClientRect()
+      const hit = el.getBoundingClientRect()
+      return [slot.x - hit.x, slot.y - hit.y, slot.width, slot.height, hit.width, hit.height]
+    }),
+  ).toEqual([8, 8, 28, 28, 44, 44])
+  const glyph = page.getByText('✓')
+  await expect(glyph).toHaveCSS('font-size', '19px')
+  await expect(glyph).toHaveCSS('line-height', '22px')
+  const label = page.getByRole('button', { name: 'Далее' })
+  const root = page.locator('html')
+  await root.evaluate(el => el.style.setProperty('--sl-font-size', '32px'))
+  await expect(label).toHaveCSS('font-size', '34px')
+  await expect(label).toHaveCSS('letter-spacing', tracks ? '0.86px' : 'normal')
+  await expect(action).toHaveCSS('letter-spacing', tracks ? '0.43px' : 'normal')
+  await expect(label).toHaveCSS('height', '62px')
+  const wrapped = page.getByRole('button', { name: 'Перейти к настройкам' })
+  await expect(wrapped).toHaveCSS('width', '180px')
+  const layout = await wrapped.evaluate(button => {
+    const face = button.closest('.sl-glass')!.querySelector('sloy-glass')!
+    const range = document.createRange()
+    range.selectNodeContents(button)
+    const lines = new Set(Array.from(range.getClientRects(), rect => rect.top)).size
+    const height = face.getBoundingClientRect().height
+    return { lines, height, radius: parseFloat(getComputedStyle(face).borderTopLeftRadius) }
+  })
+  expect(layout.lines).toBeGreaterThan(1)
+  expect(layout.height).toBe(36 * layout.lines + 10)
+  expect(layout.radius).toBeLessThanOrEqual(34)
+  await root.evaluate(el => el.setAttribute('dir', 'rtl'))
+  await expect(label).toHaveCSS('letter-spacing', 'normal')
+  await expect(action).toHaveCSS('letter-spacing', 'normal')
+  await root.evaluate(el => {
+    el.setAttribute('dir', 'ltr')
+    el.style.setProperty('--sl-font', 'monospace')
+  })
+  await expect(label).toHaveCSS('letter-spacing', 'normal')
+  await expect(action).toHaveCSS('letter-spacing', 'normal')
+  await root.evaluate(el => el.style.removeProperty('--sl-font'))
+  await page.addStyleTag({ content: 'button { letter-spacing: 2px }' })
+  await expect(label).toHaveCSS('letter-spacing', '2px')
+  await expect(action).toHaveCSS('letter-spacing', '2px')
 })
 
 test('opt-in kit colors restore the host theme and yield to accessible and custom color pairs', async ({

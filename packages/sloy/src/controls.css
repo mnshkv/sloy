@@ -830,6 +830,13 @@ input.sl-color-well {
   flex-wrap: wrap;
   gap: 4px 10px;
 }
+.sl-date-picker sloy-date-field {
+  display: contents;
+  margin-inline-start: auto;
+}
+.sl-date-picker sloy-date-field > span {
+  display: none;
+}
 .sl-date-picker input {
   margin-inline-start: auto;
   max-width: 100%;
@@ -987,7 +994,7 @@ input.sl-color-well {
 }
 /* The compact message remains usable inside a stack. Only a page whose
    entire body is an empty state reserves the unused space for the action. */
-.sl-page:has(> .sl-page-scroll > .sl-page-body > .sl-empty-state[data-sl-empty]):not(
+.sl-page:has(.sl-page-scroll > .sl-page-body > .sl-empty-state[data-sl-empty]):not(
     :has(.sl-toolbar:not([hidden]), .sl-inline-title, .sl-page-title:not(:empty), .sl-search:not([hidden]))
   ) {
   padding-top: var(--sl-safe);
@@ -995,7 +1002,8 @@ input.sl-color-well {
 .sl-page-scroll:has(> .sl-page-body > .sl-empty-state[data-sl-empty]) {
   display: flex;
   flex-direction: column;
-  padding-bottom: max(36px, var(--sl-panel-inset, var(--sl-bottom)));
+  --sl-empty-bottom: max(36px, var(--sl-panel-inset, var(--sl-bottom)));
+  padding-bottom: var(--sl-empty-bottom);
   & > * {
     flex-shrink: 0;
   }
@@ -1418,7 +1426,7 @@ input.sl-color-well {
       width: fit-content;
       max-width: 100%;
     }
-    &.sl-date-picker input {
+    &.sl-date-picker :is(input, sloy-date-field) {
       margin-inline-start: 0;
     }
   }

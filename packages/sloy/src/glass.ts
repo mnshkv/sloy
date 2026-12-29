@@ -1,6 +1,6 @@
 import { h } from './dom.js'
 import { colorVariables, type ColorRole } from './roles.js'
-import type { ControlSize } from './style.js'
+import { baseControlSize, type ControlSize } from './style.js'
 
 /** Optical styling only. The content remains ordinary, accessible HTML. */
 export interface Glass {
@@ -33,7 +33,7 @@ export function patchGlass(el: HTMLElement, material?: Glass) {
     else delete el.dataset.glass
   }
   if (lens.hidden === !!material) lens.hidden = !material
-  const size = material?.size
+  const size = baseControlSize(material?.size)
   if (el.dataset.glassSize !== size) {
     if (size) el.dataset.glassSize = size
     else delete el.dataset.glassSize

@@ -97,6 +97,9 @@ test('stacked sheets keep the parent editor, native focus and actions isolated u
   await expect.poll(() => box(parent)).toEqual([16, 62, 370, 812])
   const top = dialogs.last()
   await expect.poll(() => box(top)).toEqual([0, 72, 402, 802])
+  expect(await parent.evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe(
+    'rgba(0, 0, 0, 0.1)',
+  )
   await expect(parent.locator('.sl-grabber')).toBeHidden()
   await expect(top.locator('.sl-grabber')).toBeVisible()
   await parent.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit())
@@ -134,6 +137,47 @@ test('stacked sheets keep the parent editor, native focus and actions isolated u
   await model.evaluate(m => m.host.dispose())
   await expect(page.locator('dialog')).toHaveCount(0)
   expect(await model.evaluate(m => m.events.length)).toBe(5)
+})
+
+test('a stacked sheet dims the previous panel once and keeps the whole backdrop tappable', async ({
+  page,
+}) => {
+  const model = await present(page)
+  const show = (backgroundDimmed: boolean) =>
+    model.evaluate(
+      (m, dimmed) =>
+        m.draw({ sheet: { ...m.sheet, id: 'child', cancel: 'back', backgroundDimmed: dimmed } }),
+      backgroundDimmed,
+    )
+  const colors = async () => {
+    // The screen above both sheets and the visible strip of the parent
+    // have different overlays. Sample the painted result through both.
+    const png = await page.screenshot({
+      animations: 'disabled',
+      scale: 'css',
+      clip: { x: 201, y: 0, width: 1, height: 72 },
+    })
+    return page.evaluate(async data => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      return [1, 66].map(y => Array.from(ctx.getImageData(0, y, 1, 1).data.slice(0, 3)))
+    }, png.toString('base64'))
+  }
+  await show(false)
+  const [screen, panel] = await colors()
+  await show(true)
+  const [stackedScreen, stackedPanel] = await colors()
+  expect(screen).toEqual([194, 194, 198])
+  expect(stackedScreen).toEqual(screen)
+  for (const [i, channel] of stackedPanel.entries())
+    expect(Math.abs(channel - panel[i] * 0.9)).toBeLessThanOrEqual(1)
+  await page.touchscreen.tap(201, 20)
+  await expect(page.locator('dialog.sl-sheet')).toHaveCount(1)
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'back' }])
+  await model.evaluate(m => m.host.dispose())
 })
 
 test('cyclic JS presentations fail before replacing the active editor', async ({ page }) => {
@@ -211,6 +255,71 @@ for (const [name, w, h, x, y, width, height, left, top, okLeft, okTop] of [
     })
   })
 
+test('an undimmed inspector keeps the same modal, dismiss rules and editor', async ({ page }) => {
+  const model = await present(page, { detent: 'medium', interactiveDismissDisabled: true })
+  const dialog = page.getByRole('dialog')
+  const backdrop = () => dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)
+  expect(await box(dialog)).toEqual([6, 409, 390, 459])
+  expect(await backdrop()).toBe('rgba(0, 0, 0, 0.2)')
+  const field = await dialog.getByRole('textbox').elementHandle()
+  await field!.focus()
+  await model.evaluate(m => m.draw({ backgroundDimmed: false }))
+  expect(await backdrop()).toBe('rgba(0, 0, 0, 0)')
+  expect(await field!.evaluate(el => el === document.activeElement)).toBe(true)
+  expect(await dialog.evaluate(el => el.matches(':modal'))).toBe(true)
+  expect(await box(dialog)).toEqual([6, 409, 390, 459])
+  await page.locator('.sl-page').evaluate(el => {
+    el.addEventListener('click', () => el.setAttribute('data-tapped', ''))
+  })
+  await page.touchscreen.tap(100, 180)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.sl-page')).not.toHaveAttribute('data-tapped', '')
+  await expect(dialog).toBeVisible()
+  expect(await model.evaluate(m => m.events)).toEqual([])
+  await model.evaluate(m => m.draw())
+  expect(await backdrop()).toBe('rgba(0, 0, 0, 0.2)')
+  expect(await field!.evaluate(el => el.isConnected)).toBe(true)
+  await dialog.getByRole('button', { name: 'Cancel' }).tap()
+  expect(await model.evaluate(m => m.events)).toEqual([{ action: 'close' }])
+  await model.evaluate(m => m.host.dispose())
+})
+
+test.describe('iPad with an on-screen keyboard', () => {
+  const viewport = { width: 1210, height: 834 }
+  test.use({ viewport, screen: viewport })
+  test('the sheet clears the status area and keyboard through panning and dismissal', async ({ page }) => {
+    await page.evaluate(() => document.documentElement.style.setProperty('--sl-safe', '32px'))
+    const model = await present(page)
+    const dialog = page.getByRole('dialog')
+    const initial = await box(dialog)
+    const input = dialog.getByRole('textbox')
+    await input.focus()
+    for (const top of [0, 36]) {
+      await page.evaluate(offsetTop => {
+        Object.defineProperty(visualViewport!, 'height', { value: 406, configurable: true })
+        Object.defineProperty(visualViewport!, 'offsetTop', { value: offsetTop, configurable: true })
+        visualViewport!.dispatchEvent(new Event('resize'))
+      }, top)
+      await expect.poll(() => box(dialog)).toEqual([137, top + 32, 936, 355])
+      await expect(dialog).toHaveCSS('border-top-left-radius', '38px')
+      expect(await box(dialog.locator('.sl-sheet-head'), dialog)).toEqual([0, 0, 936, 64])
+      expect(await box(dialog.locator('.sl-accept'), dialog)).toEqual([882, 10, 44, 44])
+      await expect(input).toBeFocused()
+      const field = (await input.boundingBox())!
+      expect(field.y + field.height).toBeLessThanOrEqual(top + 387)
+    }
+    await page.evaluate(() => {
+      Reflect.deleteProperty(visualViewport!, 'height')
+      Reflect.deleteProperty(visualViewport!, 'offsetTop')
+      visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expect.poll(() => box(dialog)).toEqual(initial)
+    await expect(dialog).toHaveCSS('border-top-left-radius', '32px')
+    await expect(input).toBeFocused()
+    await model.evaluate(m => m.host.dispose())
+  })
+})
+
 test('HIG sheet uses a translucent panel on supported engines and a solid panel at higher contrast', async ({
   page,
 }) => {
@@ -239,6 +348,7 @@ test('HIG sheet uses a translucent panel on supported engines and a solid panel 
   if (await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches)) {
     await expect(dialog).toHaveCSS('backdrop-filter', 'none')
     await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(dialog).toHaveCSS('background-image', 'none')
     await expect(dialog.locator('.sl-cancel')).toHaveCSS('backdrop-filter', 'none')
   }
   await model.evaluate(m => m.draw({ detent: 'medium', destructive: true, confirmLabel: 'Erase' }))

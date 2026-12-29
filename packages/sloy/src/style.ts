@@ -38,10 +38,16 @@ export type Theme = {
   colors?: Partial<Record<ColorRole, ColorPair>>
 }
 export type ListStyle = 'plain' | 'grouped' | 'insetGrouped' | 'fullWidth'
-export type ControlSize = 'small' | 'medium' | 'large'
+export type CardStyle = 'outlined' | 'elevated' | 'filled'
+export type ControlSize = 'small' | 'medium' | 'large' | 'extraSmall' | 'extraLarge'
+/** Keep a CSS fallback at both ends of the scale. No theme lookup or
+ * re-render is required when a parent changes its theme. */
+export function baseControlSize(size?: ControlSize) {
+  return size === 'extraSmall' ? 'small' : size === 'extraLarge' ? 'large' : size
+}
 export type EmptyStateStyle = 'largeSymbol' | 'symbolInCircle' | 'titleAndSubtitle'
 export type ButtonRole = 'normal' | 'destructive'
-export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive'
+export type ButtonStyle = 'prominent' | 'tinted' | 'bordered' | 'plain' | 'destructive' | 'elevated'
 export type ViewStyle = {
   name?: string
   testId?: string
@@ -54,6 +60,7 @@ export type ViewStyle = {
   labelsHidden?: boolean
   valueLabelHidden?: boolean
   listStyle?: ListStyle
+  cardStyle?: CardStyle
   theme?: Theme
   layout?: Layout
   disabled?: boolean
@@ -62,7 +69,9 @@ export type ViewStyle = {
 const dimensions = [
   ['radius', '--sl-radius', 0, 48],
   ['radius', '--sl-group-radius', 0, 48],
+  ['radius', '--sl-theme-radius', 0, 48],
   ['spacing', '--sl-spacing', 0, 64],
+  ['spacing', '--sl-card-spacing', 0, 64],
   ['controlHeight', '--sl-control-height', 44, 88],
 ] as const
 
@@ -152,6 +161,7 @@ export type StyleState = {
   labelsHidden?: string
   valueLabelHidden?: string
   listStyle?: ListStyle
+  cardStyle?: CardStyle
   scope?: ReturnType<typeof createThemeScope>
   layout?: ReturnType<typeof layoutBinding>
 }
@@ -167,7 +177,10 @@ function patchFocus(el: HTMLElement, state: StyleState, token?: string) {
   queueMicrotask(() => {
     state.focusPending = false
     if (!state.requestFocus || !el.isConnected) return
-    const selector = 'input:not([type=hidden]),textarea,select,button,[contenteditable=true]'
+    // An optional leading command precedes the editor in keyboard order.
+    // Focus requested on the search control itself still targets the query.
+    const selector =
+      'input:not([type=hidden]),textarea,select,button:not(.sl-search-leading),[contenteditable=true]'
     const target = el.matches(selector) ? el : el.querySelector<HTMLElement>(selector)
     if (
       !target ||
@@ -198,9 +211,16 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
     state.layout = undefined
   }
   state.listStyle = modifier(el, 'data-sl-list-style', state.listStyle, style?.listStyle)
+  state.cardStyle = modifier(el, 'data-sl-card-style', state.cardStyle, style?.cardStyle)
   state.buttonStyle = modifier(el, 'data-sl-button-style', state.buttonStyle, style?.buttonStyle)
   state.buttonRole = modifier(el, 'data-sl-button-role', state.buttonRole, style?.buttonRole)
-  state.controlSize = modifier(el, 'data-sl-control-size', state.controlSize, style?.controlSize)
+  if (state.controlSize !== style?.controlSize) {
+    const size = style?.controlSize
+    const base = baseControlSize(size)
+    modifier(el, 'data-sl-control-size', baseControlSize(state.controlSize), base)
+    el.toggleAttribute('data-sl-extra-size', size !== base)
+    state.controlSize = size
+  }
   state.emptyStateStyle = modifier(el, 'data-sl-empty', state.emptyStateStyle, style?.emptyStateStyle)
   state.labelsHidden = modifier(
     el,

@@ -49,6 +49,8 @@ const defaults: Record<Placement, number> = {
   bottom: 55,
   compose: 75,
 }
+const bundleKey = ({ placement, priority, group }: ToolbarItem) =>
+  placement + ':' + (priority ?? defaults[placement]) + ':' + group
 
 /** A semantic, compressible toolbar. Button nodes and focus survive a resize.
  * Removed actions remain reachable from the ellipsis, including on keyboard resize. */
@@ -208,6 +210,12 @@ export class Toolbar {
     const size = parseFloat(style.getPropertyValue('--sl-button-size')) || 44
     const between = parseFloat(style.gap) || 0
     const within = parseFloat(style.getPropertyValue('--sl-button-gap')) || 0
+    // A Duo capsule with three symbols has 4pt end caps and a wider
+    // stride. Count these before changing visibility, without forcing a
+    // reflow after every candidate is moved to the menu.
+    const caps = parseFloat(style.getPropertyValue('--sl-cluster-inset')) || 0
+    const stride = (caps && parseFloat(style.getPropertyValue('--sl-cluster-gap'))) || within
+    const clusterExtra = (n: number) => (n < 3 ? 0 : 2 * caps + (n - 1) * (stride - within))
     const reserve = !vertical && this.heading ? Math.min(120, Math.max(0, length - 2 * size - between)) : 0
     const sorted = this.items
       .filter(item => !item.menuOnly)
@@ -226,6 +234,20 @@ export class Toolbar {
       ? new Map(labels.map(({ button }) => [button, button.getBoundingClientRect().width - size]))
       : undefined
     let extra = 0
+    // In the short landscape rail an explicitly grouped set of peer
+    // commands moves together. A more important command can still stay
+    // on the bar by using a different priority.
+    let peers: Map<string, HTMLButtonElement[]> | undefined
+    if (vertical && caps && style.getPropertyValue('--sl-pack-commands').trim() === 'together') {
+      peers = new Map()
+      for (const item of sorted) {
+        if (!item.group) continue
+        const key = bundleKey(item)
+        const bundle = peers.get(key) ?? []
+        bundle.push(item.button)
+        peers.set(key, bundle)
+      }
+    }
     // Only the first or last visible button in a group changes its outer gap.
     // More may share a group with the commands it replaces.
     const counts = new Map<HTMLElement, number>()
@@ -233,15 +255,20 @@ export class Toolbar {
       const group = button.parentElement!
       if (widths) extra += delta * (widths.get(button) ?? 0)
       const count = (counts.get(group) ?? 0) + delta
+      if (caps) extra += clusterExtra(count) - clusterExtra(count - delta)
       if (count) counts.set(group, count)
       else counts.delete(group)
     }
     for (const button of visible) adjust(button, 1)
-    for (const { button } of sorted) {
+    for (const item of sorted) {
+      const { button } = item
       const n = visible.size,
         groups = counts.size
       if (size * n + extra + (groups - 1) * between + (n - groups) * within + reserve <= length) break
-      if (visible.delete(button)) adjust(button, -1)
+      if (!visible.delete(button)) continue
+      adjust(button, -1)
+      const bundle = item.group && peers?.get(bundleKey(item))
+      if (bundle) for (const peer of bundle) if (visible.delete(peer)) adjust(peer, -1)
       if (!visible.has(this.more)) {
         visible.add(this.more)
         adjust(this.more, 1)
@@ -257,6 +284,7 @@ export class Toolbar {
     if (this.heading && !vertical) {
       // Center the title in the page even with an unequal number of
       // actions. Leave room for the title when the toolbar is crowded.
+      const searchSpace = parseFloat(style.getPropertyValue('--sl-bar-search-space')) || 0
       let start = 0,
         end = 0,
         leading = true
@@ -264,7 +292,7 @@ export class Toolbar {
         if (child === this.heading) leading = false
         const count = counts.get(child as HTMLElement)
         if (!count) continue
-        let width = count * size + (count - 1) * within + between
+        let width = count * size + (count - 1) * within + between + clusterExtra(count)
         if (widths)
           for (const [button, more] of widths)
             if (button.parentElement === child && visible.has(button)) width += more
@@ -272,7 +300,7 @@ export class Toolbar {
         else end += width
       }
       const room = Math.max(0, length - start - end - size)
-      const correction = Math.max(-room, Math.min(room, end - start)) + 'px'
+      const correction = Math.max(-room, Math.min(room, end + searchSpace - start)) + 'px'
       if (this.el.style.getPropertyValue('--sl-title-balance') !== correction)
         this.el.style.setProperty('--sl-title-balance', correction)
     }

@@ -192,6 +192,27 @@ test.describe('Duo navigation type', () => {
   })
 })
 
+test.describe('Duo inner portrait navigation', () => {
+  const inner = { width: 600, height: 853 }
+  test.use({ ...duo, screen: inner, viewport: inner })
+  test('two-line and large titles align to their line boxes below the status area', async ({ page }) => {
+    const model = await titles(page)
+    const toolbar = page.getByRole('toolbar')
+    await expect(toolbar).toHaveAttribute('aria-orientation', 'horizontal')
+    for (const [mode, x, y, height, body] of [
+      ['inlineLeading', 80, 31, 20, 82],
+      ['large', 20, 82, 34, 146],
+    ] as const) {
+      await model.evaluate((m, value) => m.draw(value, 'Context', 3), mode)
+      await expect(page.locator('.sl-page-name')).toBeVisible()
+      const origin = (await page.locator('.sl-page').boundingBox())!
+      const title = (await page.locator('.sl-page-name').boundingBox())!
+      expect([title.x - origin.x, title.y - origin.y, title.height]).toEqual([x, y, height])
+      expect((await page.locator('.sl-page-body').boundingBox())!.y - origin.y).toBe(body)
+    }
+  })
+})
+
 test.describe('wide column titles', () => {
   const tablet = { width: 820, height: 1180 }
   test.use({ viewport: tablet, screen: tablet })

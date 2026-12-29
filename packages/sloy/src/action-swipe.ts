@@ -5,6 +5,15 @@ import { activeScope, shortcutText } from './shortcuts.js'
 import { setSymbol, type IconAssets } from './symbol.js'
 import type { ActionItem, SwipeEdge } from './actions.js'
 
+function fullWidthRow(row: HTMLElement) {
+  const list = row.parentElement
+  if (list?.classList.contains('sl-form-list')) return list.dataset.slListStyle === 'fullWidth'
+  if (!list?.classList.contains('sl-form-body')) return false
+  // An unstyled section inherits its column's list style.
+  const section = list.parentElement
+  return (section?.dataset.slListStyle ?? section?.parentElement?.dataset.slListStyle) === 'fullWidth'
+}
+
 /** Only the currently revealed row owns document listeners. A windowed
  * list can detach it between any two events, even without a Rust update. */
 function watchReveal(row: HTMLElement, close: () => void) {
@@ -45,16 +54,21 @@ function watchReveal(row: HTMLElement, close: () => void) {
   })
   size.observe(row)
   const rtl = row.matches(':dir(rtl)')
+  const fullWidth = theme === 'hig' && fullWidthRow(row)
   const watch = new MutationObserver(() => {
     if (
       !activeScope(row) ||
       row.matches(':dir(rtl)') !== rtl ||
+      (theme === 'hig' && fullWidthRow(row) !== fullWidth) ||
       row.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme !== theme
     )
       close()
   })
   for (let el: HTMLElement | null = row; el; el = el.parentElement)
-    watch.observe(el, { childList: true, attributeFilter: ['hidden', 'inert', 'dir', 'data-sl-theme'] })
+    watch.observe(el, {
+      childList: true,
+      attributeFilter: ['hidden', 'inert', 'dir', 'data-sl-theme', 'data-sl-list-style'],
+    })
   const release = claimSwipe(close)
   const dismiss = backOwner(row)?.reveal(row, close)
   return () => {
@@ -134,6 +148,18 @@ export function bindActionSwipe<M>(
     const gap = hig ? Math.min(10, room - 44) : 8
     const slots = Math.min(3, Math.floor(room / (44 + gap)), commands.length)
     if (slots < 1) return
+    // Full-width rows extend to the screen edge. Align the tray with the
+    // content but give up the gutter before shrinking any target below 44.
+    const fullWidth = hig && fullWidthRow(row)
+    const inset = fullWidth
+      ? Math.min(
+          room - slots * (44 + gap),
+          parseFloat(
+            getComputedStyle(front)[edge === 'leading' ? 'paddingInlineStart' : 'paddingInlineEnd'],
+          ),
+        )
+      : 0
+    const available = room - inset
     // With just one slot and several commands, offer More instead of
     // stranding the user with the first (possibly disabled) action.
     const overflow = commands.length > slots
@@ -146,19 +172,25 @@ export function bindActionSwipe<M>(
         ? 'symbol'
         : row.clientHeight >= 68
           ? 'tall'
-          : room >= slots * (84 + gap)
+          : available >= slots * (84 + gap)
             ? 'label'
             : 'symbol'
-    size = Math.min(room, hig ? slots * ((layout === 'label' ? 84 : 60) + gap) : slots * 76 + gap)
+    const span = Math.min(
+      available,
+      hig ? slots * ((layout === 'label' ? 84 : 60) + gap) : slots * 76 + gap,
+    )
+    size = span + inset
     const panel = (tray = h('div', {
       class: 'sl-action-tray',
       'data-edge': edge,
       'data-layout': layout,
+      'data-full-width': fullWidth,
       role: 'group',
       'aria-label': more.title,
     }))
     panel.inert = true
-    panel.style.width = size - gap + 'px'
+    panel.style.width = span - gap + 'px'
+    if (inset) panel.style[edge === 'leading' ? 'insetInlineStart' : 'insetInlineEnd'] = inset + 'px'
     for (const item of commands.slice(0, slots - Number(overflow))) {
       const icon = h('span', { 'aria-hidden': 'true' })
       if (item.symbol) setSymbol(icon, item.symbol, icons)

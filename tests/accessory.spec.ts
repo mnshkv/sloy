@@ -99,6 +99,48 @@ test('form navigation skips read-only and disabled fields and keeps the editor i
   await expect(dock).toHaveCount(0)
 })
 
+test('a keyboard bar preserves scroll for a wide toolbar search and reveals the next content field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await start(page, {
+    ...base(undefined, bar(form)),
+    titleDisplayMode: 'inline',
+    toolbar: [{ placement: 'bottom', label: 'Add', symbol: { icon: 'plus' }, on: 'add' }],
+    search: { label: 'Query', value: '', on: 'query', toolbarOnWide: true },
+    body: {
+      kind: 'column',
+      children: [
+        ...Array.from({ length: 55 }, (_, i) => ({ kind: 'text' as const, text: 'Row ' + i })),
+        { kind: 'field', label: 'City', value: '', on: 'city' },
+      ],
+    },
+  })
+  const scroll = page.locator('.sl-page-scroll')
+  const query = page.getByRole('searchbox')
+  const panel = page.locator('.sl-keyboard-panel')
+  await expect(page.locator('.sl-search')).toHaveCSS('position', 'absolute')
+  await scroll.evaluate(el => (el.scrollTop = 420))
+  const focusSearch = async () => {
+    await query.focus()
+    await expect(panel).toBeVisible()
+    // Let the keyboard bar's deferred reveal run before reading the position.
+    const y = await scroll.evaluate(
+      el => new Promise<number>(resolve => requestAnimationFrame(() => resolve(el.scrollTop))),
+    )
+    expect(y).toBe(420)
+  }
+  await focusSearch()
+  await query.blur()
+  await expect(panel).toBeHidden()
+  await focusSearch()
+  const city = page.getByRole('textbox', { name: 'City' })
+  await expect(city).not.toBeInViewport()
+  await action(panel, 'Next').tap()
+  await expect(city).toBeFocused()
+  await expect(city).toBeInViewport({ ratio: 1 })
+})
+
 test('Find keeps focus and the composition across changes. Return, Shift+Return and Escape have distinct effects', async ({
   page,
 }) => {
@@ -183,6 +225,83 @@ test('Find offers a live menu, updates its local bindings and handles a narrow R
   await removed!.evaluate(el => (el as HTMLElement).click())
   expect(await h.evaluate(h => h.events)).toHaveLength(2)
 })
+
+for (const theme of ['material3', 'hig'] as const) {
+  test(`Find keeps room for the caret, status and commands when Clear appears in ${theme}`, async ({
+    page,
+  }) => {
+    const h = await start(page, base())
+    const dock = page.getByRole('toolbar', { name: 'Find' })
+    const query = dock.getByRole('searchbox')
+    const clear = action(dock.getByRole('search'), 'Очистить поиск')
+    const minTarget = theme === 'material3' ? 48 : 44
+    for (const [width, leading] of [
+      [375, true],
+      [375, false],
+      [320, true],
+      [412, true],
+    ] as const) {
+      await page.setViewportSize({ width, height: size.height })
+      const search: AccessoryBar<string> = {
+        ...find,
+        search: {
+          ...find.search,
+          value: '',
+          leadingAction: leading ? ['Filter', { icon: 'filter' }, 'filter'] : undefined,
+        },
+      }
+      const replace: AccessoryBar<string> = {
+        ...search,
+        replacement: [{ label: 'Replace with', value: 'y', on: 'with' }, cmd('Replace')],
+      }
+      for (const dir of ['ltr', 'rtl']) {
+        await page.evaluate(dir => (document.documentElement.dir = dir), dir)
+        for (const config of [search, { ...replace, options: undefined }, replace]) {
+          await h.evaluate((h, p) => h.render(p.scene, p.theme), { scene: base(bar(config)), theme })
+          if (config.replacement) {
+            // A menu added to a live query must reflow both fields together.
+            const [first, second] = await dock
+              .locator('.sl-search-field')
+              .evaluateAll(fields => fields.map(field => field.getBoundingClientRect().width))
+            expect(second).toBe(first)
+          }
+          await expect(clear).toBeHidden()
+          await query.press('x')
+          await expect(query).toBeFocused()
+          await expect(clear).toBeVisible()
+          expect(await query.evaluate((el: HTMLInputElement) => [el.value, el.selectionStart])).toEqual([
+            'x',
+            1,
+          ])
+          const failed = await dock.evaluate((el, min) => {
+            const bar = el.getBoundingClientRect()
+            const controls = [...el.querySelectorAll('input, button:not([hidden])')]
+            const rects = controls.map(c => c.getBoundingClientRect())
+            return controls.flatMap((control, i) => {
+              const r = rects[i]
+              const overlap = rects.some(
+                (b, j) =>
+                  i !== j && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top,
+              )
+              const fits = r.left >= bar.left && r.right <= bar.right && r.width >= min && r.height >= min
+              return fits && !overlap ? [] : [control.getAttribute('aria-label')]
+            })
+          }, minTarget)
+          expect(failed, JSON.stringify({ width, dir, leading, config })).toEqual([])
+          expect(await dock.getByRole('status').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        }
+      }
+    }
+    await action(dock, 'Filter').tap()
+    await clear.tap()
+    await expect(query).toBeFocused()
+    await expect(query).toHaveValue('')
+    expect(await h.evaluate(h => h.events.slice(-2))).toEqual([
+      { action: 'filter' },
+      { input: ['find', ''] },
+    ])
+  })
+}
 
 test('editing commands retain focus, identity and current event across reorder and removal', async ({
   page,

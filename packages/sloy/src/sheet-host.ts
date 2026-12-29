@@ -20,6 +20,8 @@ export interface Sheet<M> {
   navigation?: readonly [label: string, symbol: SymbolContent, on: M]
   accessory?: readonly [label: string, symbol: SymbolContent, on: M]
   confirmationProminent?: boolean
+  /** HIG backdrop tint only. An undimmed sheet still blocks the page below. */
+  backgroundDimmed?: boolean
   body: View<M>
   keyboardBar?: View<M>
   cancel: M
@@ -160,6 +162,7 @@ export function sheetHost<M>(
     accessory()
     navigation()
     dialog.ok.toggleAttribute('data-neutral', next.confirmationProminent === false)
+    dialog.el.toggleAttribute('data-undimmed', next.backgroundDimmed === false)
     dialog.el.toggleAttribute('data-dismiss-disabled', !!next.interactiveDismissDisabled)
     if (next.popover) {
       popover ??= bindPopover(dialog.el, parent, present)

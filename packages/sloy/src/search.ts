@@ -99,7 +99,12 @@ export type Search<M> = {
   label: string
   value: string
   on: M
+  /** Request the compact search slot of a wide HIG page toolbar. */
+  toolbarOnWide?: boolean
   submit?: M | null
+  /** An always available command in place of the leading search glyph. */
+  leadingAction?: readonly [label: string, symbol: SymbolContent, on: M]
+  /** The trailing command yields its space to Clear while the query is nonempty. */
   accessory?: readonly [label: string, symbol: SymbolContent, on: M]
 }
 
@@ -114,6 +119,7 @@ export function pageSearch<M>(
 ) {
   const input = h('input')
   let model: Search<M> | undefined
+  let leading: HTMLButtonElement | undefined
   let accessory: HTMLButtonElement | undefined
   const binding = bindSearch(input, {
     ...commands,
@@ -139,21 +145,49 @@ export function pageSearch<M>(
     'sl-search-clear',
   )
   clear.addEventListener('mousedown', event => event.preventDefault())
+  const glyph = h('span', { class: 'sl-search-icon', 'aria-hidden': 'true' })
   const el = h(
     'div',
     {
       class: placement === 'page' ? 'sl-search' : 'sl-inline-search',
       role: commands?.address ? 'group' : 'search',
     },
-    h(
-      'div',
-      'sl-search-field',
-      h('span', { class: 'sl-search-icon', 'aria-hidden': 'true' }),
-      input,
-      clear,
-    ),
+    h('div', 'sl-search-field', glyph, input, clear),
   )
   el.hidden = true
+  function patchAction(key: 'leadingAction' | 'accessory', current?: HTMLButtonElement) {
+    const item = model?.[key]
+    if (!item) {
+      current?.remove()
+      return
+    }
+    const [label, symbol] = item
+    const first = key === 'leadingAction'
+    if (!label.trim()) throw new TypeError('A search accessory needs an accessible name')
+    if (!current) {
+      current = button(
+        label,
+        h('span', { 'aria-hidden': 'true' }),
+        e => {
+          const action = model?.[key]
+          const live = first ? leading : accessory
+          if (!action || !live?.isConnected || e.currentTarget !== live || input.disabled) return
+          if (first || !input.value) sink({ action: action[2] })
+        },
+        first ? 'sl-search-leading' : 'sl-search-accessory',
+      )
+      current.addEventListener('mousedown', event => event.preventDefault())
+      if (first) input.before(current)
+      else clear.after(current)
+    }
+    if (current.disabled !== input.disabled) current.disabled = input.disabled
+    if (current.title !== label) {
+      current.title = label
+      current.setAttribute('aria-label', label)
+    }
+    setSymbol(current.firstElementChild!, symbol, icons)
+    return current
+  }
   function updateActions() {
     if (clear.hidden !== !input.value) clear.hidden = !input.value
     if (accessory && accessory.hidden !== !!input.value) accessory.hidden = !!input.value
@@ -165,41 +199,13 @@ export function pageSearch<M>(
     update(next?: Search<M>, disabled = false) {
       model = next
       if (el.hidden !== !next) el.hidden = !next
+      if (placement === 'page') el.toggleAttribute('data-sl-toolbar-search', !!next?.toolbarOnWide)
       if (input.disabled !== disabled) input.disabled = clear.disabled = disabled
-      const item = next?.accessory
-      if (!item) {
-        accessory?.remove()
-        accessory = undefined
-      } else {
-        const [label, symbol] = item
-        if (!label.trim()) throw new TypeError('A search accessory needs an accessible name')
-        if (!accessory) {
-          accessory = button(
-            label,
-            h('span', { 'aria-hidden': 'true' }),
-            e => {
-              if (
-                !accessory?.isConnected ||
-                e.currentTarget !== accessory ||
-                input.disabled ||
-                input.value ||
-                !model?.accessory
-              )
-                return
-              sink({ action: model.accessory[2] })
-            },
-            'sl-search-accessory',
-          )
-          accessory.addEventListener('mousedown', event => event.preventDefault())
-          clear.after(accessory)
-        }
-        if (accessory.disabled !== disabled) accessory.disabled = disabled
-        if (accessory.title !== label) {
-          accessory.title = label
-          accessory.setAttribute('aria-label', label)
-        }
-        setSymbol(accessory.firstElementChild!, symbol, icons)
+      if (next?.leadingAction || leading) {
+        leading = patchAction('leadingAction', leading)
+        if (glyph.hidden !== !!leading) glyph.hidden = !!leading
       }
+      if (next?.accessory || accessory) accessory = patchAction('accessory', accessory)
       if (!next) return
       if (input.placeholder !== next.label) {
         input.placeholder = next.label

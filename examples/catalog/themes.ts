@@ -59,7 +59,7 @@ const clear = h(
   { type: 'button', class: 'reset clear', 'aria-label': 'Сбросить цвет', title: 'Сбросить цвет' },
   '↺',
 )
-const variants: Record<ButtonStyle, string> = {
+const variants: Record<Exclude<ButtonStyle, 'elevated'>, string> = {
   prominent: 'Акцентная',
   tinted: 'С оттенком',
   bordered: 'Контурная',

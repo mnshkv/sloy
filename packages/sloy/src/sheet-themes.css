@@ -1,3 +1,53 @@
+@scope ([data-sl-theme='material3']) to ([data-sl-theme]) {
+  @media (max-width: 680px) {
+    /* The handle occupies a 36px header before the application's content.
+       Popovers and full-screen presentations have no bottom-sheet handle. */
+    .sl-sheet:not(.sl-popup, [data-sl-popover], [data-detent='fullScreen']) {
+      --sl-sheet-corners: calc(var(--sl-radius) * 7 / 6) calc(var(--sl-radius) * 7 / 6) 0 0;
+      --sl-page-fill: var(--sl-surface-low);
+      background: var(--sl-surface-low);
+      box-shadow: none;
+      &::backdrop {
+        background: rgb(0 0 0 / 32%);
+      }
+      & .sl-sheet-head {
+        background: var(--sl-surface-low);
+      }
+      &:not([data-dismiss-disabled]) .sl-sheet-head {
+        padding-block: 36px 0;
+      }
+      & .sl-grabber {
+        height: 36px;
+        &::before {
+          width: 32px;
+          height: 4px;
+          border-radius: 100px;
+          background: var(--sl-outline);
+        }
+      }
+    }
+    /* The vertical layout flattens the header into the form grid.
+       Reserve the handle there and keep both rail commands in the peek. */
+    :scope[data-sl-axis='vertical'][data-sl-layout='stack']
+      :is(.sl-sheet-adaptive, :where([data-sl-side-bar='shared']) .sl-sheet-single):not([data-sl-popover]) {
+      &:not([data-dismiss-disabled], [data-detent='fullScreen']) > form {
+        padding-block-start: 36px;
+      }
+      &[data-detent='small'] {
+        min-height: min(var(--sl-detent-room), calc(140px + var(--sl-bottom)));
+      }
+      /* The vertical grid's resting inset and corners belong to a sheet.
+         Restore the full-screen host bounds when the presentation changes. */
+      &[data-detent='fullScreen'] {
+        --sl-sheet-max: calc(var(--sl-height) - var(--sl-safe) - var(--sl-bottom));
+        --sl-sheet-corners: 0px;
+        max-height: var(--sl-height);
+        padding-block-start: var(--sl-safe);
+      }
+    }
+  }
+}
+
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   .sl-sheet {
     --sl-sheet-corners: 38px 38px 0 0;
@@ -7,8 +57,22 @@
   .sl-sheet::backdrop {
     background: rgb(0 0 0 / 20%);
   }
+  .sl-sheet[data-undimmed]::backdrop {
+    background: transparent;
+  }
   .sl-confirm::backdrop {
     background: rgb(41 41 58 / 23%);
+  }
+  /* Align centered alerts to whole points. Percentages in translate()
+     refer to the real dialog, including wrapped text and form fields.
+     Anchored action sheets keep their trigger's exact coordinates. */
+  .sl-confirm:not([data-sl-popover]) {
+    --sl-alert-x: calc((var(--sl-alert-area, var(--sl-width)) - 100%) / 2);
+    --sl-alert-y: calc(
+      var(--sl-top) + (var(--sl-height) + var(--sl-alert-inset, 0px) - var(--sl-alert-rise, 0px) - 100%) / 2
+    );
+    --sl-alert-dx: calc(round(nearest, var(--sl-alert-x), 1px) - var(--sl-alert-x));
+    translate: var(--sl-alert-dx) calc(round(nearest, var(--sl-alert-y), 1px) - var(--sl-alert-y));
   }
   @media (min-width: 681px) {
     .sl-alert[data-sl-popover='actions']::backdrop {
@@ -25,8 +89,12 @@
     :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-alert:has(.sl-alert-fields) {
       /* Lift a short prompt toward the top safe area. Leave enough room
          for longer text and wait for the actual keyboard before resizing. */
-      bottom: calc(var(--sl-covered, 0px) + min(2 * var(--sl-safe), 14dvh));
-      max-height: calc(var(--sl-height) - var(--sl-safe) - min(2 * var(--sl-safe), 14dvh) - 20px);
+      --sl-alert-rise: min(2 * var(--sl-safe), 14dvh);
+      @supports (bottom: round(up, 1dvh, 1px)) {
+        --sl-alert-rise: round(up, min(2 * var(--sl-safe), 14dvh), 1px);
+      }
+      bottom: calc(var(--sl-covered, 0px) + var(--sl-alert-rise));
+      max-height: calc(var(--sl-height) - var(--sl-safe) - var(--sl-alert-rise) - 20px);
     }
   }
   :scope[data-sl-duo] .sl-confirm {
@@ -34,7 +102,8 @@
   }
   :scope[data-sl-duo='outer'][data-sl-side-bar='shared']:not([data-sl-outer-landscape]) .sl-confirm,
   :scope[data-sl-duo='paired'][data-sl-side-bar='shared'] .sl-confirm {
-    max-width: calc(var(--sl-width) - var(--sl-rail-width) - 20px);
+    --sl-alert-area: calc(var(--sl-width) - var(--sl-rail-width));
+    max-width: calc(var(--sl-alert-area) - 20px);
     right: var(--sl-rail-width);
   }
   :scope[data-sl-duo='paired'][data-sl-side-bar='shared'][data-sl-window-side='left'] .sl-confirm {
@@ -43,18 +112,26 @@
   }
   @media (orientation: landscape) {
     :scope[data-sl-duo='inner'] .sl-confirm {
+      /* Round the outside margin down on either physical half. This
+         keeps the extra fraction of a point away from the hinge. */
       &[data-presentation-side='left'] {
+        --sl-alert-area: 50dvw;
+        --sl-alert-dx: calc(round(down, var(--sl-alert-x), 1px) - var(--sl-alert-x));
         right: 50%;
       }
       &[data-presentation-side='right'] {
+        --sl-alert-area: 50dvw;
+        --sl-alert-dx: calc(var(--sl-alert-x) - round(down, var(--sl-alert-x), 1px));
         left: 50%;
       }
       /* WebKit may reject indexed env() including its fallback. */
       @media (horizontal-viewport-segments: 2) {
         &[data-presentation-side='left'] {
+          --sl-alert-area: env(viewport-segment-width 0 0, 50dvw);
           right: calc(100% - env(viewport-segment-width 0 0));
         }
         &[data-presentation-side='right'] {
+          --sl-alert-area: env(viewport-segment-width 1 0, 50dvw);
           left: calc(100% - env(viewport-segment-width 1 0));
         }
       }
@@ -235,6 +312,26 @@
       &[data-under-sheet] {
         width: calc(var(--sl-width, 100%) - 32px);
         inset-inline: 16px;
+        /* Only the front sheet casts a shadow. Its full transparent
+           backdrop still catches taps outside both panels. */
+        & + .sl-sheet[data-stacked][data-detent='large'] {
+          box-shadow: 0 0 56px rgb(0 0 0 / 11.5%);
+          &::backdrop {
+            background: transparent;
+          }
+        }
+        &:has(+ .sl-sheet[data-stacked][data-detent='large']) {
+          box-shadow: none;
+          /* The page is already dimmed. Shade just the previous sheet. */
+          &:not(:has(+ [data-undimmed]))::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: rgb(0 0 0 / 10%);
+          }
+        }
       }
       &[data-stacked]:not([data-under-sheet]) {
         --sl-detent-size: calc(var(--sl-height) - max(62px, var(--sl-safe)) - 10px);
@@ -252,6 +349,21 @@
       @media (min-height: 680px) {
         width: min(936px, calc(var(--sl-width) - 80px));
       }
+    }
+  }
+
+  @media (min-width: 681px) and (min-height: 680px) {
+    /* The tablet sheet keeps its top edge clear of the status area and
+       leaves a separate gap above the keyboard, even when Safari pans. */
+    :scope[data-sl-keyboard]:not([data-sl-duo])
+      .sl-sheet:is([data-detent='medium'], [data-detent='large']) {
+      --sl-sheet-gap-bottom: 19px;
+      --sl-sheet-gap-top: max(var(--sl-safe), var(--sl-sheet-gap-bottom));
+      top: calc(var(--sl-top) + var(--sl-sheet-gap-top));
+      bottom: calc(var(--sl-covered, 0px) + var(--sl-sheet-gap-bottom));
+      height: 852px;
+      max-height: calc(var(--sl-height) - var(--sl-sheet-gap-top) - var(--sl-sheet-gap-bottom));
+      border-radius: 38px;
     }
   }
 
@@ -544,6 +656,29 @@
         --sl-sheet-fill: var(--sl-sheet-opaque, var(--sl-glass-panel-fill));
         -webkit-backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
         backdrop-filter: var(--sl-sheet-filter, blur(var(--sl-glass-panel-blur)));
+      }
+      :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-sheet[data-detent='medium'] {
+        /* The floating sheet has a light rim and a neutral tint over the
+           translucent panel. Keep the same material with either backdrop. */
+        /* Regular Medium uses #bfbfbf to darken the glass. This veil
+           includes the refraction missing from a plain CSS backdrop
+           blur and still lets the underlying page show through. */
+        --sl-sheet-tint: light-dark(rgb(191 191 191 / 40%), transparent);
+        --sl-sheet-fill: var(
+          --sl-sheet-opaque,
+          linear-gradient(
+            light-dark(#fff9, transparent),
+            var(--sl-sheet-tint) 9px,
+            var(--sl-sheet-tint) calc(100% - 12px),
+            light-dark(#fffc, transparent)
+          ),
+          var(--sl-glass-panel-fill)
+        );
+        & .sl-grabber::before {
+          /* The header isolates its children from backdrop blending.
+             Approximate #ccc linear burn over the live light material. */
+          background: light-dark(rgb(0 0 0 / 23%), #333);
+        }
       }
     }
     :scope[data-sl-duo='inner'] .sl-sheet[data-detent='medium'],

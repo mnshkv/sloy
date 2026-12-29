@@ -80,16 +80,16 @@ pub mod prelude {
     #[cfg(feature = "extended-ui")]
     pub use crate::{
         AccessoryBar, ActionItem, BottomToolbar, Calendar, CalendarStyle, CheckState, ColorPanel,
-        ControlLabel, EmptyStateStyle, FieldPurpose, FormField, FormSection, Glass, GrowingEditor,
-        ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection, PastedFile, Popover,
-        PopoverAlignment, PopoverEdge, RadioOption, RowLabel, ScrollEdge, ScrollEdgeEffect,
-        SectionHeaderStyle, Shortcut, SidebarRow, SidebarSplit, SidebarStyle, SubmitLabel,
-        SwipeEdge, SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun,
+        ControlLabel, EmptyStateStyle, FieldPurpose, FieldStyle, FormField, FormSection, Glass,
+        GrowingEditor, ListAnchor, Mark, MenuAlignment, MenuPanel, MenuStyle, MultiSelection,
+        PastedFile, Popover, PopoverAlignment, PopoverEdge, RadioOption, RowLabel, ScrollEdge,
+        ScrollEdgeEffect, SectionHeaderStyle, Shortcut, SidebarRow, SidebarSplit, SidebarStyle,
+        SubmitLabel, SwipeEdge, SwipeTint, TabBar, TextCapitalization, TextReplacement, TextRun,
         TitleDisplayMode, Weekday, WindowSide,
     };
     pub use crate::{
         Alert, AlertAction, Align, Anchor, AppResult, Application, Axis, Border, ButtonRole,
-        ButtonStyle, ColorRole, Column, Context, ControlSize, DateMode, DisplaySettings,
+        ButtonStyle, CardStyle, ColorRole, Column, Context, ControlSize, DateMode, DisplaySettings,
         Environment, FilterChip, FontWeight, HttpError, Icon, ImageFit, Insets, Justify, Layout,
         Length, ListRange, ListStyle, LiteralFilter, MenuAction, Navigation, Opacity, Page,
         PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError, PlatformRequest,
@@ -220,7 +220,7 @@ pub use document::{
     Span,
 };
 #[cfg(feature = "extended-ui")]
-pub use form::{FieldPurpose, FormField, RadioOption, SubmitLabel, TextCapitalization};
+pub use form::{FieldPurpose, FieldStyle, FormField, RadioOption, SubmitLabel, TextCapitalization};
 #[cfg(feature = "extended-ui")]
 pub use glass::Glass;
 #[cfg(feature = "extended-ui")]
@@ -245,7 +245,8 @@ pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Store
 #[cfg(feature = "extended-ui")]
 pub use style::EmptyStateStyle;
 pub use style::{
-    ButtonRole, ButtonStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier, ViewStyle,
+    ButtonRole, ButtonStyle, CardStyle, ColorRole, ControlSize, ListStyle, Theme, ViewModifier,
+    ViewStyle,
 };
 pub use view::{
     Alert, AlertAction, Column, DateMode, FilterChip, ImageFit, MenuAction, Page, Placement, Scene,

@@ -177,7 +177,7 @@ svg {
     [data-sl-button-style='tinted'],
     [data-sl-button-style='destructive']
   ) {
-  --sl-button-fill: color-mix(in srgb, var(--sl-danger) 14%, transparent);
+  --sl-button-fill: color-mix(in srgb, var(--sl-danger) var(--sl-danger-tint, 14%), transparent);
   --sl-button-ink: var(--sl-critical, var(--sl-danger));
 }
 .sl-button[data-sl-button-style='destructive'] {

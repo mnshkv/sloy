@@ -3,6 +3,23 @@ import { action, duo, expect, openRuntime, test } from './ui-fixtures'
 test.use({ ...duo, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
 
+test('HIG headline uses the semibold text style at the selected text size', async ({ page }) => {
+  await page.addStyleTag({ url: './page-themes.css' })
+  await page.evaluate(async entry => {
+    const { createView }: typeof import('@sloy/ui/page') = await import(entry)
+    createView<string>(document.querySelector('main')!, () => {}).update({
+      kind: 'styled',
+      style: { theme: { name: 'hig' }, layout: { textStyle: 'headline' } },
+      body: { kind: 'text', text: 'Настройки' },
+    })
+  }, './page.js')
+  const title = page.getByText('Настройки')
+  await expect(title).toHaveCSS('font-size', '17px')
+  await page.locator('html').evaluate(el => el.style.setProperty('--sl-font-size', '24px'))
+  await expect(title).toHaveCSS('font-size', '25.5px')
+  await expect(title).toHaveCSS('font-weight', '590')
+})
+
 for (const profile of ['page', 'stack']) {
   test(profile + ' theme entry matches the full host including nested palettes', async ({ page }) => {
     const styles = []
@@ -81,8 +98,8 @@ for (const profile of ['page', 'stack']) {
       await expect(icon).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
       await action(page, 'Ещё').tap()
       const item = page.getByRole('menuitem', { name: 'Архив' })
-      await expect(item.locator('svg')).toHaveCSS('width', '22px')
-      await expect(item.locator('svg')).toHaveCSS('height', '22px')
+      await expect(item.locator('svg')).toHaveCSS('width', '20px')
+      await expect(item.locator('svg')).toHaveCSS('height', '20px')
       await item.tap()
     }
     expect(styles[1]).toEqual(styles[0])

@@ -320,8 +320,7 @@
   outline-offset: -3px;
 }
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  /* The inset belongs to the moving content, not to the revealed commands.
-     Keep the row's outer box stable from pointer down through dismissal. */
+  /* Keep the row's outer box stable from pointer down through dismissal. */
   :where(:scope, :scope *):is(.sl-form-list, .sl-form-body):not(
       .sl-window,
       [data-sl-list-style='plain'],
@@ -346,6 +345,19 @@
   }
   :where(:scope, :scope *).sl-actions:has(> .sl-action-tray) > .sl-action-front {
     border-radius: 100px;
+  }
+  :is(.sl-form-list, .sl-form-body) > .sl-actions:has(> .sl-action-tray[data-full-width]) {
+    background: transparent;
+    &,
+    & + .sl-actions {
+      box-shadow: none;
+    }
+    & + .sl-list-row {
+      border-top-color: transparent;
+    }
+    & > .sl-action-front {
+      background: light-dark(#e5e5ea, #2c2c2e);
+    }
   }
   .sl-action-tray {
     align-items: center;

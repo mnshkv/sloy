@@ -45,23 +45,31 @@
 }
 
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  .sl-sheet.sl-surface[data-sl-popover][data-detent] {
-    border-radius: 38px;
-    box-shadow: 0 10px 100px rgb(0 0 0 / 30%);
-    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-      background: light-dark(rgb(255 255 255 / 89.44%), rgb(30 30 30 / 89.44%));
-      -webkit-backdrop-filter: blur(130px);
-      backdrop-filter: blur(130px);
-    }
-    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-      background: var(--sl-panel);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
   @media (min-width: 681px) {
+    .sl-sheet.sl-surface[data-sl-popover][data-detent],
+    .sl-surface.sl-popup.sl-color-popup {
+      border-radius: 38px;
+      box-shadow: 0 10px 100px rgb(0 0 0 / 30%);
+      @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        background: light-dark(rgb(255 255 255 / 89.44%), rgb(30 30 30 / 89.44%));
+        -webkit-backdrop-filter: blur(130px);
+        backdrop-filter: blur(130px);
+      }
+      @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+        background: var(--sl-panel);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
     .sl-color-popup {
+      --sl-popup-align: center;
       --sl-popup-gap: 13px;
+      --sl-popup-clearance: 53px;
+      max-width: var(--sl-popup-span, calc(var(--sl-width, 100vw) - 20px));
+      max-height: min(
+        calc(var(--sl-height, 100dvh) - var(--sl-safe, 0px) - 20px),
+        max(148px, var(--sl-popup-room, 100dvh))
+      );
     }
     /* Reference 56 × 13 curve. Anchor the center of its baseline,
        then rotate the same silhouette for each physical edge. */

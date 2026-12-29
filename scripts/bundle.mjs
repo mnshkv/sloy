@@ -14,7 +14,7 @@ import {
 import { basename, extname, join, resolve } from 'node:path'
 import { npmCommand } from './npm.mjs'
 import { createApp, localizeCrateLicense, uiFiles, version } from './new.mjs'
-import { output, references, starters, frameworkManifest } from './distribution.mjs'
+import { output, references, sourceTests, starters, frameworkManifest } from './distribution.mjs'
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
 mkdirSync(output, { recursive: true })
@@ -31,6 +31,13 @@ function zip(name, cwd, entry) {
 function copySource() {
   const dest = join(staging, 'sloy')
   mkdirSync(dest)
+  // zip follows symlinks, including a link replacing the tests directory.
+  if (!lstatSync('tests').isDirectory()) throw new Error('Expected a directory: tests')
+  for (const file of sourceTests) {
+    const path = join('tests', file)
+    if (!lstatSync(path).isFile()) throw new Error('Expected a regular file: ' + path)
+    cpSync(path, join(dest, path))
+  }
   // Only include project sources, manifests, documentation and public images.
   // Build directories, caches, local configuration and private QA files stay out.
   // Explicit native sources only. Do not archive local IDE settings, signing
@@ -100,6 +107,7 @@ function copySource() {
     '.tools',
     'ocr',
     'test-results',
+    'playwright-report',
     'artifacts',
   ])
   for (const name of [
@@ -124,37 +132,6 @@ function copySource() {
     'docs/DOCUMENTS.md',
     'docs/PLATFORM.md',
     'docs/MINIAPPS.md',
-    'tests/ui-fixtures.ts',
-    'tests/host.spec.ts',
-    'tests/host-back.spec.ts',
-    'tests/runtime.spec.ts',
-    'tests/composition.spec.ts',
-    'tests/adaptive.spec.ts',
-    'tests/settings.spec.ts',
-    'tests/actions.spec.ts',
-    'tests/refreshable.spec.ts',
-    'tests/selection.spec.ts',
-    'tests/page.spec.ts',
-    'tests/compact-themes.spec.ts',
-    'tests/stack-compact.spec.ts',
-    'tests/toolbar-overflow.spec.ts',
-    'tests/scene-lifetime.spec.ts',
-    'tests/measured.spec.ts',
-    'tests/reading.spec.ts',
-    'tests/growing-editor.spec.ts',
-    'tests/rich-text.spec.ts',
-    'tests/content-button.spec.ts',
-    'tests/tab-panels.spec.ts',
-    'tests/menu-panels.spec.ts',
-    'tests/photos.spec.ts',
-    'tests/shaders.spec.ts',
-    'tests/glass.spec.ts',
-    'tests/application.spec.ts',
-    'tests/conversation.spec.ts',
-    'tests/framework.spec.ts',
-    'tests/catalog.spec.ts',
-    'tests/document.spec.ts',
-    'tests/notebook.spec.ts',
     'scripts/upgrade-releases.json',
     ...[
       'capture-upgrade',

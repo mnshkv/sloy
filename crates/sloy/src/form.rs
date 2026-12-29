@@ -60,6 +60,15 @@ pub enum FieldPurpose {
 }
 
 wire_enum! {
+    /// Material text field surface. The HIG theme keeps its own field layout.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum FieldStyle {
+        Outlined,
+        Filled,
+    }
+}
+
+wire_enum! {
     /// Hint for the virtual Return key. Use submit to bind an action.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum SubmitLabel {
@@ -116,6 +125,8 @@ pub struct FormField<M> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,
     pub purpose: FieldPurpose,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_style: Option<FieldStyle>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placeholder: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -143,6 +154,7 @@ impl<M> FormField<M> {
             max_length: None,
             read_only: false,
             purpose: FieldPurpose::Text,
+            field_style: None,
             placeholder: String::new(),
             clear_button: String::new(),
             hint: String::new(),
@@ -153,6 +165,12 @@ impl<M> FormField<M> {
     }
     pub fn purpose(mut self, purpose: FieldPurpose) -> Self {
         self.purpose = purpose;
+        self
+    }
+    /// Material 3 defaults to an outline. Choose Filled for a tinted field
+    /// with an underline. Both keep the same label and native input.
+    pub fn field_style(mut self, style: FieldStyle) -> Self {
+        self.field_style = Some(style);
         self
     }
     /// Suggest a Return key label. This does not add an action or move focus.
@@ -228,6 +246,7 @@ impl<M> FormField<M> {
             max_length: self.max_length,
             read_only: self.read_only,
             purpose: self.purpose,
+            field_style: self.field_style,
             placeholder: self.placeholder,
             clear_button: self.clear_button,
             hint: self.hint,
@@ -240,5 +259,33 @@ impl<M> FormField<M> {
 impl<M> From<FormField<M>> for View<M> {
     fn from(field: FormField<M>) -> Self {
         Self::FormField(Box::new(field))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::to_value;
+
+    #[test]
+    fn field_styles_preserve_native_editing_options_when_mapped() {
+        let ordinary: View<_> = FormField::new("Name", "", 1).into();
+        assert!(to_value(ordinary).unwrap().get("fieldStyle").is_none());
+        for (style, name) in [
+            (FieldStyle::Filled, "filled"),
+            (FieldStyle::Outlined, "outlined"),
+        ] {
+            let field: View<_> = FormField::new("Name", "Text", 1)
+                .submit(2)
+                .placeholder("Guest")
+                .field_style(style)
+                .into();
+            let wire = to_value(field.map(|n| n + 10)).unwrap();
+            assert_eq!(wire["fieldStyle"], name);
+            assert_eq!(wire["on"], 11);
+            assert_eq!(wire["submit"], 12);
+            assert_eq!(wire["value"], "Text");
+            assert_eq!(wire["placeholder"], "Guest");
+        }
     }
 }

@@ -51,6 +51,7 @@ import {
   type FilterChip,
   cancelReveals,
   controlElement,
+  dateElement,
   patchControl,
   syncSlider,
   syncPages,
@@ -269,8 +270,11 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
         },
         h('span'),
       )
-    case 'calendar':
-      return h('div', 'sl-calendar')
+    case 'calendar': {
+      const el = dateElement('sloy-calendar')
+      el.className = 'sl-calendar'
+      return el
+    }
     case 'accessoryBar':
     case 'bottomToolbar': {
       const toolbar = h('div', {
@@ -612,8 +616,13 @@ function mountNode<M>(
     case 'slider':
     case 'datePicker': {
       const control = new MountedControl(kind, key, el, sink)
-      const input = (kind === 'toggle' ? el.firstElementChild : el.lastElementChild) as
-        HTMLInputElement | HTMLSelectElement
+      const input = (
+        kind === 'datePicker'
+          ? el.querySelector('input')
+          : kind === 'toggle'
+            ? el.firstElementChild
+            : el.lastElementChild
+      ) as HTMLInputElement | HTMLSelectElement
       control.input = input
       input.addEventListener(kind === 'slider' || kind === 'datePicker' ? 'input' : 'change', control)
       return control

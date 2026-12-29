@@ -1202,6 +1202,7 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
     },
     refresh() {
       viewport?.refresh()
+      tabs?.refresh()
       split?.refresh()
     },
     dispose() {

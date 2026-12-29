@@ -677,14 +677,17 @@ test('glass uses the kit faces, independent touch targets and theme roles in eit
     nodes.map(n => {
       const s = getComputedStyle(n)
       const control = n.parentElement!.querySelector('button')
+      const { width, height } = n.getBoundingClientRect()
       return [
         n.getAttribute('data-refraction'),
-        s.borderTopLeftRadius,
+        control
+          ? Math.min(width / 2, height / 2, parseFloat(s.borderTopLeftRadius))
+          : s.borderTopLeftRadius,
         s.getPropertyValue('--sl-lens-blur').trim(),
         Number(s.getPropertyValue('--sl-lens-light')),
         ...(control
           ? [
-              n.getBoundingClientRect().height,
+              height,
               control.getBoundingClientRect().height,
               getComputedStyle(control).paddingInlineStart,
               getComputedStyle(control).fontSize,
@@ -694,10 +697,10 @@ test('glass uses the kit faces, independent touch targets and theme roles in eit
     }),
   )
   expect(rows).toEqual([
-    ['70', '1000px', '6px', 0.25, 28, 44, '10px', '15px'],
-    ['70', '1000px', '6px', 0.25, 34, 44, '12px', '17px'],
-    ['70', '1000px', '6px', 0.25, 50, 50, '20px', '17px'],
-    ['70', '1000px', '6px', 0.25, 50, 50, '0px', '19px'],
+    ['70', 14, '6px', 0.25, 28, 44, '10px', '15px'],
+    ['70', 17, '6px', 0.25, 34, 44, '12px', '17px'],
+    ['70', 25, '6px', 0.25, 50, 50, '20px', '17px'],
+    ['70', 25, '6px', 0.25, 50, 50, '0px', '19px'],
     ['70', '34px', '16px', 0.25],
     ['70', '23px', '6px', 0.4],
   ])
