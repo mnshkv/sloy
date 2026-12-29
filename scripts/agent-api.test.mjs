@@ -933,6 +933,12 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['Application::TRACK_VIEW', 'Application::TRACK_VIEW', 'application.rs', 'const TRACK_VIEW: bool'],
     ['Application::region', 'Application::region', 'application.rs', 'fn region('],
     [
+      'Application::select_value',
+      'Application::select_value',
+      'application.rs',
+      'fn select_value<T: Clone + PartialEq',
+    ],
+    [
       'Application::select_region',
       'Application::select_region',
       'application.rs',

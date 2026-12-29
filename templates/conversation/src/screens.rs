@@ -3,9 +3,9 @@ use super::*;
 
 impl Model {
     pub(super) fn scene(&self, title: &str) -> Scene<Action> {
-        let count = self.current().bookmarks.get().len();
+        let has_saved = self.select_value(|app| !app.current().bookmarks.get().is_empty());
         let mut saved = Tab::new("saved", "Избранное", Icon::Bookmark, Action::Saved);
-        if count > 0 {
+        if has_saved {
             saved = saved.indicator("Есть сохранённые записи");
         }
         let tabs = [

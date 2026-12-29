@@ -74,6 +74,18 @@ impl Application for Model {
     fn view(&self) -> Scene<String> {
         self.calls.set(self.calls.get() + 1);
         let title = self.title.get();
+        if title == "indicator" {
+            let unread = self.select_value(|app| {
+                app.draws[0].set(app.draws[0].get() + 1);
+                *app.values[app.hidden.get() % 2].get() > 0
+            });
+            let body = self.region("count", |app| {
+                app.draws[1].set(app.draws[1].get() + 1);
+                let count = app.select_value(|app| *app.values[1].get());
+                View::text(count.to_string())
+            });
+            return Page::new(if unread { "New" } else { "Inbox" }, body).into();
+        }
         if let Some(route) = title.strip_prefix("select:") {
             let target = format!("{route}/{}", self.plain);
             let badge = self.select_region(
@@ -163,6 +175,51 @@ impl Host {
         let m = &self.bridge.app.model;
         [m.calls.get(), m.draws[0].get(), m.draws[1].get()]
     }
+}
+
+#[test]
+fn scene_values_follow_fresh_branches_and_only_invalidate_the_root_on_change() {
+    let mut h = Host::default();
+    h.bridge.app.model.title.set("indicator".into());
+    assert_eq!(h.act("save")["scene"]["title"], "Inbox");
+    let ack = h.ack();
+    assert_eq!(h.act("noop"), json!({"unchanged":true}));
+    assert_eq!(h.ack(), ack);
+    assert_eq!(h.calls(), [1, 2, 1]);
+    // The old branch is no longer observed, even though both were empty.
+    assert_eq!(h.act("first"), json!({"unchanged":true}));
+    assert_eq!(h.calls(), [1, 2, 1]);
+    assert_eq!(h.act("replace")["scene"]["title"], "New");
+    let patch = h.act("both");
+    assert!(patch.get("scene").is_none());
+    assert_eq!(patch["regions"][0]["body"]["text"], "10");
+    assert_eq!(h.calls()[0], 2);
+    // A same-result edit still reconciles the host's native field.
+    h.bridge.app.model.hidden.set(2);
+    let edit = h.step(json!({"input":["draft","reject"]}));
+    assert_eq!(edit, json!({"root":h.root, "regions":[]}));
+    h.bridge.app.model.values[0].set(0);
+    assert_eq!(h.act("save")["scene"]["title"], "Inbox");
+    assert_eq!(h.calls()[0], 3);
+}
+
+#[test]
+fn scene_values_respect_preservation_explicit_invalidation_and_untracked_hosts() {
+    let mut h = Host::default();
+    h.bridge.app.model.title.set("indicator".into());
+    h.act("save");
+    assert_eq!(h.act("preserve"), json!({"unchanged":true}));
+    assert_eq!(h.calls(), [1, 1, 1]);
+    assert_eq!(h.act("save")["scene"]["title"], "New");
+    assert_eq!(h.act("plain")["scene"]["title"], "New");
+    assert_eq!(h.calls()[0], 3);
+    h.bridge.app.model.values[0].set(0);
+    let legacy = h.send(json!({"action":"save"}), json!({}));
+    assert_eq!(legacy["ok"]["scene"]["title"], "Inbox");
+    h.act("rename");
+    let calls = h.calls();
+    assert_eq!(h.act("noop"), json!({"unchanged":true}));
+    assert_eq!(h.calls(), calls);
 }
 
 #[test]

@@ -29,6 +29,17 @@ pub trait Application: Default + 'static {
     /// The default keeps applications with ordinary Rust fields working.
     const TRACK_VIEW: bool = false;
 
+    /// Select a small value for scene metadata such as a page title or tab
+    /// indicator. With TRACK_VIEW, only a change to the selected result
+    /// invalidates the root. Read State through the current model and keep
+    /// the selector pure. In components and untracked views this reads normally.
+    fn select_value<T: Clone + PartialEq + 'static>(
+        &self,
+        read: impl Fn(&Self) -> T + 'static,
+    ) -> T {
+        root::select_value(self, read)
+    }
+
     /// A keyed part of the scene that can redraw without calling view.
     /// Pass a method or a closure reading the current model through its
     /// argument. Capture only stable inputs, such as a row id. Nested regions

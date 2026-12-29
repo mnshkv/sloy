@@ -78,6 +78,8 @@ test('a Wasm reaction after typing sends one row and leaves the adjacent menu an
       input.dispatchEvent(new Event('input', { bubbles: true }))
       app.dispatch({ action: { React: [10000, 'Heart'] } })
       app.dispatch({ action: { Bookmark: 9998 } })
+      app.dispatch({ action: { Bookmark: 10000 } })
+      app.dispatch({ action: { Bookmark: 9998 } })
       const mutations = observer.takeRecords().map(m => m.attributeName ?? m.type)
       observer.disconnect()
       return {
@@ -94,6 +96,8 @@ test('a Wasm reaction after typing sends one row and leaves the adjacent menu an
         { full: false, regions: ['@/15:composer-studio'] },
         { full: false, regions: ['@/6:studio'], rows: ['10000'] },
         { full: true, rows: ['9998'] },
+        { full: false, regions: ['@/6:studio'], rows: ['10000'] },
+        { full: false, regions: ['@/6:studio'], rows: ['9998'] },
       ],
       mutations: [],
       connected: true,
@@ -103,6 +107,13 @@ test('a Wasm reaction after typing sends one row and leaves the adjacent menu an
     await expect(draft).toHaveValue('Сохранить выделение!')
     await expect(page.getByRole('button', { name: 'Нравится', exact: true })).toBeVisible()
     await expect(page.getByRole('tab', { name: /Есть сохранённые записи/ })).toHaveCount(1)
+    const last = await session.evaluate(({ app, frames }) => {
+      frames.length = 0
+      app.dispatch({ action: { Bookmark: 10000 } })
+      return [...frames]
+    })
+    expect(last).toEqual([{ full: true, rows: ['10000'] }])
+    await expect(page.getByRole('tab', { name: /Есть сохранённые записи/ })).toHaveCount(0)
   } finally {
     await session.evaluate(s => s.app.dispose())
     await session.dispose()

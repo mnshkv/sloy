@@ -1,6 +1,6 @@
 //! One tracked scene per mount. The host owns the scene and all resolved
-//! bodies. Rust keeps only dependency clocks and typed region renderers.
-use super::{ACTIVE, Dependency, Inputs, Reader, Scope, next_revision};
+//! bodies. Rust keeps the inputs, derived values and typed region renderers.
+use super::{ACTIVE, Dependency, Inputs, Pass, Reader, Scope, next_revision};
 use crate::{Application, Retained, Scene, View};
 use std::ptr;
 
@@ -12,11 +12,93 @@ struct Region<A: Application> {
     draw: Draw<A>,
 }
 
+struct SceneValue<A> {
+    deps: Vec<Dependency>,
+    unchanged: Box<dyn Fn(&A) -> bool>,
+}
+
 struct Root<A: Application> {
     version: String,
     deps: Vec<Dependency>,
+    values: Vec<SceneValue<A>>,
     children: Vec<String>,
     regions: Vec<Region<A>>,
+}
+
+fn registered<A: Application>(pass: &mut Pass) -> &mut Root<A> {
+    pass.root
+        .as_mut()
+        .unwrap()
+        .downcast_mut::<Root<A>>()
+        .unwrap()
+}
+
+fn mounted<A: Application>(pass: &Pass, model: &A) -> bool {
+    pass.owner == Some(ptr::from_ref(model).cast())
+        && pass.root.as_ref().is_some_and(|root| root.is::<Root<A>>())
+}
+
+// Isolate the selector's reads from reads that unconditionally invalidate
+// the scene. It may switch branches without changing its result.
+fn capture<T>(read: impl FnOnce() -> T) -> (T, Vec<Dependency>) {
+    let outer = ACTIVE.with_borrow_mut(|active| {
+        active
+            .as_mut()
+            .unwrap()
+            .reader
+            .replace(Reader::new("@value".into()))
+    });
+    let value = read();
+    let deps = ACTIVE.with_borrow_mut(|active| {
+        let pass = active.as_mut().unwrap();
+        let reader = std::mem::replace(&mut pass.reader, outer).unwrap();
+        if !reader.children.is_empty() {
+            pass.error = Some("select_value expects a pure data selector".into());
+        }
+        reader.deps.into_values().collect()
+    });
+    (value, deps)
+}
+
+impl<A> SceneValue<A> {
+    fn live(&mut self, model: &A) -> bool {
+        if self.deps.iter().all(Dependency::live) {
+            return true;
+        }
+        let (unchanged, deps) = capture(|| (self.unchanged)(model));
+        self.deps = deps;
+        unchanged
+    }
+}
+
+pub(crate) fn select_value<A: Application, T: Clone + PartialEq + 'static>(
+    model: &A,
+    read: impl Fn(&A) -> T + 'static,
+) -> T {
+    let direct = ACTIVE.with_borrow(|active| {
+        active.as_ref().is_some_and(|pass| {
+            pass.reader
+                .as_ref()
+                .is_some_and(|reader| reader.path == "@")
+                && mounted(pass, model)
+        })
+    });
+    if !direct {
+        return read(model);
+    }
+    let (value, deps) = capture(|| read(model));
+    if !deps.is_empty() {
+        let saved = value.clone();
+        ACTIVE.with_borrow_mut(|active| {
+            let pass = active.as_mut().unwrap();
+            let root = registered::<A>(pass);
+            root.values.push(SceneValue {
+                deps,
+                unchanged: Box::new(move |model| read(model) == saved),
+            });
+        });
+    }
+    value
 }
 
 pub(crate) struct Projection<M> {
@@ -90,11 +172,7 @@ fn register<A: Application>(
     // Register only the mounted model's direct regions. A region inside
     // another builder is an ordinary dependency of that builder.
     let independent = scope.outer.as_ref().is_some_and(|r| r.path == "@")
-        && ACTIVE.with_borrow(|active| {
-            let pass = active.as_ref().unwrap();
-            pass.owner == Some(ptr::from_ref(model).cast())
-                && pass.root.as_ref().is_some_and(|root| root.is::<Root<A>>())
-        });
+        && ACTIVE.with_borrow(|active| mounted(active.as_ref().unwrap(), model));
     let view = draw(model, scope, &key, Inputs::Region { independent });
     if independent {
         let View::Retained { name, .. } = &view else {
@@ -102,12 +180,7 @@ fn register<A: Application>(
         };
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
-            let root = pass
-                .root
-                .as_mut()
-                .unwrap()
-                .downcast_mut::<Root<A>>()
-                .unwrap();
+            let root = registered::<A>(pass);
             root.regions.push(Region {
                 name: name.clone(),
                 key: key.clone(),
@@ -128,6 +201,7 @@ impl<A: Application> Root<A> {
             pass.root = Some(Box::new(Self {
                 version: version.clone(),
                 deps: Vec::new(),
+                values: Vec::new(),
                 children: Vec::new(),
                 regions: Vec::new(),
             }));
@@ -137,7 +211,7 @@ impl<A: Application> Root<A> {
             let pass = active.as_mut().unwrap();
             pass.owner = None;
             let reader = pass.reader.take().unwrap();
-            let root = pass.root.as_mut().unwrap().downcast_mut::<Self>().unwrap();
+            let root = registered::<A>(pass);
             root.deps = reader.deps.into_values().collect();
             root.children = reader.children;
         });
@@ -214,7 +288,9 @@ pub(crate) fn project<A: Application>(
     if !invalidate
         && let Some(mut root) = previous.and_then(|root| root.downcast::<Root<A>>().ok())
         && retained.root.as_ref() == Some(&root.version)
-        && (preserve || root.deps.iter().all(Dependency::live))
+        && (preserve
+            || (root.deps.iter().all(Dependency::live)
+                && root.values.iter_mut().all(|value| value.live(model))))
     {
         let frame = if preserve {
             super::reuse_scene();
