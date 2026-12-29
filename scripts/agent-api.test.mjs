@@ -68,6 +68,89 @@ test('API check reports lost Rust signatures, UI names and package exports per e
   )
 })
 
+test('API check compiles the old TypeScript consumer even when all export names survive', async t => {
+  const { compareApi } = await import('./check-api.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'Sloy typed consumer '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  function sdk(name, declarations) {
+    const root = join(dir, name)
+    const ui = join(root, 'packages/sloy/lib')
+    const agent = join(root, 'templates/app')
+    mkdirSync(ui, { recursive: true })
+    mkdirSync(agent, { recursive: true })
+    const version = '0.2.0-alpha.7'
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'sloy-sdk', version }))
+    writeFileSync(
+      join(agent, 'agent-api.mjs'),
+      'export function scan() { return [{symbol:"View::button", signature:"pub fn button()"}] }',
+    )
+    writeFileSync(
+      join(ui, 'package.json'),
+      JSON.stringify({
+        name: '@sloy/ui',
+        version,
+        type: 'module',
+        exports: { './host': { types: './host.d.ts', import: './host.js' } },
+      }),
+    )
+    writeFileSync(join(ui, 'host.js'), 'export class Queue {}\nexport function render() {}')
+    writeFileSync(join(ui, 'host.d.ts'), 'export * from "./shape.js"')
+    writeFileSync(
+      join(ui, 'shape.d.ts'),
+      declarations +
+        `
+      export type Mode = "light" | "dark"
+      export interface Appearance<T extends Mode> { mode: T }
+    `,
+    )
+    return root
+  }
+  const previous = sdk(
+    'old',
+    `
+    export type Card<T, K = T> = { value: T; key?: K }
+    export type Button = { label: string; hint?: string }
+    export interface Options { title: string }
+    export declare class Queue { private tail; flush(): void }
+    export declare function render(title: string): Queue
+  `,
+  )
+  const candidate = sdk(
+    'next',
+    `
+    export type Card<Value, Key> = { value: Value; key?: Key }
+    export type Button = { label: string }
+    export interface Options { title: string; required: boolean }
+    export declare class Queue { private pending; flush(): void }
+    export declare function render(title: string, width: number): Queue
+  `,
+  )
+  const changed = await compareApi(previous, candidate)
+  assert.deepEqual(changed.missing, [])
+  assert.equal(changed.ok, false)
+  assert.deepEqual([...new Set(changed.types.errors.map(e => e.name))].sort(), [
+    'type ./host Button',
+    'type ./host Card',
+    'type ./host Options',
+    'value ./host render',
+  ])
+  assert(changed.types.errors.some(e => e.rule === 'keys' && e.message.includes('hint')))
+  const compatible = sdk(
+    'safe',
+    `
+    export type Card<Value, Key = Value> = { key?: Key; value: Value }
+    export type Button = { hint?: string; label: string; icon?: string }
+    export interface Options { title: string; extra?: boolean }
+    export declare class Queue { private pending; flush(): void; clear(): void }
+    export declare function render(name: string, width?: number): Queue
+  `,
+  )
+  const safe = await compareApi(previous, compatible)
+  assert.deepEqual(safe.types.errors, [])
+  assert(safe.types.checked > 0)
+  assert(safe.ok)
+})
+
 test('UI suggestions respect method receivers, the renderer and exact aliases', () => {
   const issues = [
     'no method named `maxLines` found for enum `sloy::View<M>` in the current scope',

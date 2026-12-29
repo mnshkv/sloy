@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
+import { compareTypes, compilerOptions, declaration } from './api-types.mjs'
 import { scan } from '../templates/app/agent-api.mjs'
 
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -20,16 +21,11 @@ async function webSurface(directory) {
   const entries = Object.entries(manifest.exports)
   const program = ts.createProgram(
     entries.filter(([, item]) => item.types).map(([, item]) => join(directory, item.types)),
-    {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      types: [],
-      noEmit: true,
-    },
+    compilerOptions,
   )
   const checker = program.getTypeChecker()
   const surface = []
+  const declarations = new Map()
   for (const [name, item] of entries) {
     if (name.endsWith('.css')) {
       assert(statSync(join(directory, item)).isFile(), name)
@@ -44,15 +40,20 @@ async function webSurface(directory) {
     for (const key of Object.keys(js)) surface.push('runtime ' + name + ' ' + key)
     for (const symbol of exports) {
       const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
-      if (target.flags & ts.SymbolFlags.Type) surface.push('type ' + name + ' ' + symbol.name)
+      function add(kind) {
+        const key = kind + ' ' + name + ' ' + symbol.name
+        surface.push(key)
+        declarations.set(key, declaration(source.fileName, symbol.name, target, checker))
+      }
+      if (target.flags & ts.SymbolFlags.Type) add('type')
       if (
         target.flags & ts.SymbolFlags.Value &&
         !symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration)
       )
-        surface.push('value ' + name + ' ' + symbol.name)
+        add('value')
     }
   }
-  return surface.sort()
+  return { names: surface.sort(), declarations }
 }
 
 async function surface(root) {
@@ -98,20 +99,22 @@ export async function compareApi(previous, candidate = resolve(import.meta.dirna
       counts[kind] = check(profile + '.' + kind, names, after.profiles[profile][kind])
     checked[profile] = counts
   }
-  check('web', before.web, after.web)
+  check('web', before.web.names, after.web.names)
+  const types = compareTypes(before.web.declarations, after.web.declarations)
   const web = {}
-  for (const item of before.web) {
+  for (const item of before.web.names) {
     const [kind] = item.split(' ')
     web[kind] = (web[kind] ?? 0) + 1
   }
   return {
     schemaVersion: 1,
     command: 'check-api',
-    ok: missing.length === 0,
+    ok: missing.length === 0 && types.errors.length === 0,
     fromVersion: before.version,
     toVersion: after.version,
     profiles: checked,
     web,
+    types,
     missing,
   }
 }

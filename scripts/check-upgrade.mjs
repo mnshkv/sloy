@@ -12,6 +12,7 @@ const previous = resolve(process.argv[2])
 const candidate = process.argv[3] ? resolve(process.argv[3]) : resolve(import.meta.dirname, '..')
 const api = await compareApi(previous, candidate)
 assert.deepEqual(api.missing, [], 'Public API removed or changed: ' + JSON.stringify(api.missing))
+assert.deepEqual(api.types.errors, [], 'Incompatible TypeScript API: ' + JSON.stringify(api.types.errors))
 console.log('verified', api.fromVersion, 'API', JSON.stringify(api.profiles), JSON.stringify(api.web))
 const sdk = await import(pathToFileURL(join(previous, 'scripts/new.mjs')).href)
 const { createApp: old, version: from } = sdk

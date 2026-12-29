@@ -133,6 +133,7 @@ function copySource() {
     'scripts/upgrade-releases.json',
     ...[
       'capture-upgrade',
+      'api-types',
       'check-api',
       'check-links',
       'check-upgrade',
