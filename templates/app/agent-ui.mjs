@@ -156,6 +156,18 @@ const entries = {
     'Tab<String>',
   ],
   'Tabs::minimized': [tabs + '.minimized(true)', 'Minimized|свернуть вкладки', 'Action', 'Tabs<String>'],
+  'Tabs::top_bar_on_wide': [
+    tabs + '.top_bar_on_wide(true)',
+    'верхняя панель вкладок|iPad tabs',
+    'Action',
+    'Tabs<String>',
+  ],
+  'Tabs::sidebar_button': [
+    tabs + '.sidebar_button("Папки", "folders".into())',
+    'кнопка боковой панели|sidebar toggle',
+    'Action',
+    'Tabs<String>',
+  ],
   'Tabs::minimize_behavior': [
     tabs + '.minimize_behavior(TabBarMinimizeBehavior::OnScrollDown)',
     'tabBarMinimizeBehavior|свернуть при прокрутке',
@@ -792,6 +804,7 @@ const apple = {
   'ActionItem::toolbar': ['UIBarButtonItem', 'Toolbar - Top - iPhone', 'Toolbar - Top - iPhone Duo'],
   'Page::bottom_bar': ['UIToolbar', 'Toolbar - Bottom - iPhone'],
   'Tabs::new': ['UITabBar', 'Tab Bar - iPhone', 'Tab Bar - iPhone Duo'],
+  'Tabs::top_bar_on_wide': [null, 'Tab Bar - iPad'],
   'Glass::regular': ['UIGlassEffect', 'Liquid Glass - Regular - Medium', 'Liquid Glass - Regular - Small'],
   'Glass::clear': [null, 'Liquid Glass - Clear'],
   glass_effect: [null, 'Button - Liquid Glass - Text'],

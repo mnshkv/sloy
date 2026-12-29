@@ -229,3 +229,151 @@ test.describe('Duo window sides', () => {
     }
   })
 })
+
+test.describe('iPad top placement', () => {
+  const wide = { width: 820, height: 1180 }
+  test.use({ viewport: wide, screen: wide })
+  async function setup(page: Page) {
+    return page.evaluateHandle(async entry => {
+      const ui: UI = await import(entry)
+      const root = document.querySelector('main')!
+      let selected = 0,
+        extra = 2,
+        large = false,
+        fixed = false,
+        icon = true
+      const log: string[] = []
+      const host = ui.createScene<string>(root, e => {
+        if (!('action' in e)) return
+        log.push(e.action)
+        if (e.action.startsWith('t')) {
+          selected = Number(e.action.slice(1))
+          draw(extra, large, fixed, icon)
+        }
+      })
+      function draw(n = 2, long = false, custom = false, sidebar = true) {
+        extra = n
+        large = long
+        fixed = custom
+        icon = sidebar
+        const items: Tabs<string>['items'] = Array.from({ length: 6 }, (_, i) => ({
+          id: String(i),
+          label: i === 5 ? 'Search' : (long ? 'Длинное название раздела ' : 'Tab ') + (i + 1),
+          on: 't' + i,
+          symbol: { icon: i === 5 ? 'search' : 'home' },
+          role: i === 5 ? 'search' : undefined,
+        }))
+        host.update({
+          kind: 'themed',
+          theme: { name: 'hig' },
+          base: {
+            kind: 'tabs',
+            items,
+            selected: String(selected),
+            topBarOnWide: true,
+            sidebarButton: sidebar ? ['Folders', 'folders'] : undefined,
+            bottomBar: custom ? { labels: true } : undefined,
+            content: {
+              kind: 'page',
+              title: 'Title',
+              subtitle: 'Detail',
+              titleDisplayMode: 'inlineLeading',
+              toolbar: [
+                { label: 'Back', on: 'back', symbol: { icon: 'back' }, placement: 'navigation' },
+                ...Array.from({ length: n }, (_, i) => ({
+                  label: 'Command ' + i,
+                  on: 'c' + i,
+                  symbol: { icon: 'plus' as const },
+                  placement: 'primary' as const,
+                  group: 'group' + i,
+                })),
+              ],
+              body: { kind: 'field', label: 'Draft', on: 'edit', value: 'work' },
+            },
+          },
+        })
+      }
+      draw()
+      const field = root.querySelector('input')
+      const group = root.querySelector('[role=tablist]')
+      return {
+        draw,
+        log,
+        same: () => field === root.querySelector('input') && group === root.querySelector('[role=tablist]'),
+        dispose: host.dispose,
+      }
+    }, './index.js')
+  }
+  test('sidebar button is a separate command and the same tabs reflow across compact and wide windows', async ({
+    page,
+  }) => {
+    const api = await setup(page)
+    const top = page.locator('.sl-top-tabs'),
+      bar = page.getByRole('tablist'),
+      toggle = page.getByRole('button', { name: 'Folders' })
+    await expect(top).toHaveCSS('width', '491px')
+    await expect(top).toHaveCSS('height', '44px')
+    await expect(toggle).toHaveCSS('width', '54px')
+    await expect(bar.getByRole('button')).toHaveCount(0)
+    await expect(bar.getByRole('tab')).toHaveCount(6)
+    const search = bar.getByRole('tab', { name: 'Search' })
+    await expect(search).toHaveCSS('width', '54px')
+    const title = page.getByRole('heading')
+    await expect(title).toHaveAccessibleDescription('Detail')
+    const topBox = (await top.boundingBox())!
+    const body = (await page.locator('.sl-page-body').boundingBox())!
+    expect(body.y - topBox.y).toBe(98)
+    expect((await page.getByRole('button', { name: 'Back' }).boundingBox())!.x).toBe(10)
+    expect((await page.getByRole('button', { name: 'Command 0' }).boundingBox())!.x).toBeGreaterThan(
+      topBox.x + topBox.width,
+    )
+    await toggle.tap()
+    await expect(bar.getByRole('tab', { selected: true })).toHaveAccessibleName('Tab 1')
+    expect(await api.evaluate(m => m.log)).toEqual(['folders'])
+    const field = page.getByRole('textbox', { name: 'Draft' })
+    await field.fill('unsaved')
+    await page.setViewportSize(screen)
+    await expect(top).toHaveCount(0)
+    await expect(page.locator('.sl-tabs')).toHaveAttribute('data-dock', 'bottom')
+    await expect(field).toHaveValue('unsaved')
+    await expect(field).toBeFocused()
+    await page.setViewportSize(wide)
+    await expect(toggle).toBeVisible()
+    await expect(field).toHaveValue('unsaved')
+    expect(await api.evaluate(m => m.same())).toBe(true)
+    await toggle.focus()
+    await api.evaluate(m => m.draw(2, false, false, false))
+    await expect(toggle).toHaveCount(0)
+    await expect(bar.getByRole('tab', { selected: true })).toBeFocused()
+    await api.evaluate(m => m.draw(2, false, true))
+    await expect(top).toHaveCount(0)
+    await expect(page.locator('.sl-tabs')).toHaveAttribute('data-sl-custom-tabs', '')
+    await api.evaluate(m => m.dispose())
+    await expect(bar).toHaveCount(0)
+  })
+  test('long labels scroll within the bar and dense page commands keep their own row', async ({ page }) => {
+    const api = await setup(page)
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '24px'
+      document.documentElement.dir = 'rtl'
+    })
+    await api.evaluate(m => m.draw(5, true))
+    const top = page.locator('.sl-top-tabs'),
+      list = page.getByRole('tablist'),
+      tools = page.getByRole('toolbar')
+    await expect(top).toHaveCSS('height', '54px')
+    await expect(tools).toHaveAttribute('data-sl-own-row', '')
+    expect(await list.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+    const group = (await top.boundingBox())!
+    expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(group.y + group.height)
+    await list.getByRole('tab').first().press('End')
+    const search = list.getByRole('tab', { name: 'Search' })
+    await expect(search).toBeFocused()
+    await expect(search).toHaveAttribute('aria-selected', 'true')
+    await expect(search).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: 'Command 2' }).tap()
+    expect(await api.evaluate(m => m.log)).toEqual(['t5', 'c2'])
+    await api.evaluate(m => m.dispose())
+    await expect(top).toHaveCount(0)
+  })
+})

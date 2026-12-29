@@ -393,6 +393,11 @@ impl<'a, M> Walk<'a, '_, '_, M> {
             }),
             #[cfg(feature = "extended-ui")]
             Scene::Tabs(tabs) => {
+                if let Some((label, on)) = &tabs.sidebar_button
+                    && tabs.bottom_bar.is_none()
+                {
+                    self.tap(label, on);
+                }
                 for tab in &tabs.items {
                     self.tap(&tab.label, &tab.on);
                 }

@@ -109,6 +109,7 @@
     }
   }
   .sl-toolbar,
+  .sl-top-tabs,
   .sl-tabs:not([data-sl-custom-tabs]) > .sl-tab-bar {
     color: var(--sl-vibrant);
     --sl-chrome-fill: var(--sl-glass-small-fill);
@@ -123,6 +124,7 @@
     border-radius: var(--sl-surface-radius, 34px);
   }
   .sl-bar-group,
+  .sl-top-tabs,
   .sl-tabs:not([data-sl-custom-tabs], [data-sl-compound]) > .sl-tab-bar,
   .sl-tabs[data-sl-compound] :is(.sl-tab-cluster, .sl-tab[data-sl-role]),
   .sl-confirm,
@@ -181,6 +183,7 @@
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     .sl-bar-group,
+    .sl-top-tabs,
     .sl-tabs:not([data-sl-custom-tabs], [data-sl-compound]) > .sl-tab-bar,
     .sl-tabs[data-sl-compound] :is(.sl-tab-cluster, .sl-tab[data-sl-role]),
     .sl-popup:not(.sl-anchored-menu),
@@ -193,6 +196,7 @@
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .sl-bar-group,
+    .sl-top-tabs,
     .sl-tabs:not([data-sl-custom-tabs], [data-sl-compound]) > .sl-tab-bar,
     .sl-tabs[data-sl-compound] :is(.sl-tab-cluster, .sl-tab[data-sl-role]),
     .sl-popup,

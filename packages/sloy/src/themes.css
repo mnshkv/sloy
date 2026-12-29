@@ -620,7 +620,7 @@
   .sl-tabs[data-dock='side'] .sl-tab {
     flex-basis: var(--sl-tab-stride);
   }
-  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs], [data-sl-minimized])
+  .sl-tabs:not([data-dock='leading'], [data-dock='top'], [data-sl-custom-tabs], [data-sl-minimized])
     :is(
       .sl-tab-bar:not(:has(.sl-tab-cluster)),
       .sl-tab-cluster:not(:has(+ [aria-selected='true']))
@@ -651,17 +651,20 @@
     top: 2px;
     height: calc(var(--sl-tab-stride) - 4px);
   }
-  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab[aria-selected='true'] .sl-tab-symbol {
+  .sl-tabs:not([data-dock='leading'], [data-dock='top'], [data-sl-custom-tabs])
+    .sl-tab[aria-selected='true']
+    .sl-tab-symbol {
     background: none;
     color: var(--sl-accent);
   }
-  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab {
+  .sl-tabs:not([data-dock='leading'], [data-dock='top'], [data-sl-custom-tabs]) .sl-tab {
     font-size: 0.625rem;
     line-height: 0.75rem;
     letter-spacing: -0.01em;
     font-weight: 590;
   }
-  .sl-tabs:not([data-dock='leading'], [data-sl-custom-tabs]) .sl-tab[aria-selected='false'] {
+  .sl-tabs:not([data-dock='leading'], [data-dock='top'], [data-sl-custom-tabs])
+    .sl-tab[aria-selected='false'] {
     color: var(--sl-text);
   }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab {
@@ -801,6 +804,135 @@
         padding: 0;
         flex-basis: var(--sl-rail-button);
       }
+    }
+  }
+  /* iPad places the label strip between page commands. Wider command
+     groups and split columns get a full row below it. */
+  .sl-tabs[data-dock='top'] {
+    --sl-top-tabs-height: max(44px, 1.25rem + 24px);
+    --sl-top-tabs-y: max(12px, var(--sl-safe));
+    --sl-top-tabs-space: calc(var(--sl-top-tabs-height) + 10px);
+    & > .sl-top-tabs {
+      position: absolute;
+      z-index: 3;
+      inset: var(--sl-top-tabs-y) 0 auto;
+      margin-inline: auto;
+      width: max-content;
+      max-width: calc(100% - 244px - env(safe-area-inset-left) - env(safe-area-inset-right));
+      height: var(--sl-top-tabs-height);
+      display: flex;
+      border-radius: 100px;
+      padding-inline-start: 4px;
+      color: var(--sl-vibrant);
+    }
+    & .sl-tab-bar {
+      position: relative;
+      background: transparent;
+      color: inherit;
+      border-radius: inherit;
+      min-width: 0;
+      /* Let the final destination scroll clear of the clip even when
+         earlier localized labels have fractional advances. */
+      padding-inline-end: 4px;
+      scroll-padding-inline-end: 4px;
+    }
+    & .sl-tab {
+      flex: 0 0 auto;
+      padding: 0 18px;
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+      letter-spacing: -0.23px;
+      font-weight: 510;
+      min-width: 75px;
+      max-width: 15rem;
+      & .sl-tab-symbol {
+        display: none;
+        background: none;
+      }
+      &[aria-selected='true'] {
+        font-weight: 590;
+        &::before {
+          content: '';
+          position: absolute;
+          inset: 4px 0;
+          border-radius: inherit;
+          z-index: -1;
+          background: var(--sl-vibrant-fill);
+        }
+      }
+      &:has(.sl-tab-badge:not([hidden])) {
+        padding-inline-end: 36px;
+      }
+    }
+    & .sl-tab-badge {
+      inset: 3px 6px auto auto;
+      max-width: 30px;
+      &:dir(rtl) {
+        left: 6px;
+        right: auto;
+      }
+    }
+    & .sl-tab[data-sl-role],
+    & .sl-tab-sidebar {
+      display: grid;
+      place-items: center;
+      border-radius: 100px;
+      width: 54px;
+      min-width: 54px;
+      padding: 0;
+      flex: none;
+      outline-offset: -4px;
+      & .sl-tab-symbol {
+        display: grid;
+        font-size: 17px;
+      }
+      & .sl-icon {
+        width: 19px;
+        height: 19px;
+      }
+      & .sl-tab-label {
+        display: none;
+      }
+    }
+    & > .sl-tab-panel.sl-stack > .sl-page:not(:has(> [data-sl-own-row])) {
+      grid-template-rows: minmax(var(--sl-top-tabs-space), auto) auto minmax(0, 1fr) auto;
+      & > .sl-toolbar[aria-orientation='horizontal'] {
+        flex-wrap: wrap;
+        row-gap: 10px;
+        &:has(> [data-sl-title='inlineLeading']) {
+          row-gap: 4px;
+        }
+        &:has(> [data-sl-title='inline']) {
+          row-gap: 9px;
+        }
+        &::before {
+          content: '';
+          flex: 1;
+          height: var(--sl-top-tabs-height);
+        }
+        & > .sl-bar-group:has([data-placement='navigation']) {
+          order: -1;
+        }
+        & > .sl-bar-space {
+          display: none;
+        }
+        & > .sl-inline-title {
+          order: 1;
+          flex: 0 0 100%;
+          padding-inline: 10px;
+          row-gap: 2px;
+          min-height: min-content;
+          &:is([data-sl-title='inline'], [data-sl-title='inlineLeading']) {
+            font-size: 1.0625rem;
+            line-height: 1.375rem;
+            letter-spacing: -0.43px;
+          }
+        }
+      }
+    }
+    & > .sl-tab-panel:not(.sl-stack),
+    & > .sl-tab-panel.sl-stack > .sl-page:has(> [data-sl-own-row]) {
+      padding-top: calc(var(--sl-top-tabs-y) + var(--sl-top-tabs-space));
     }
   }
   .sl-sheet {

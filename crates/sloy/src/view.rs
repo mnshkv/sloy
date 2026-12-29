@@ -1653,6 +1653,12 @@ pub struct Tabs<M> {
     #[serde(rename = "minimizeBehavior", skip_serializing_if = "Option::is_none")]
     pub minimize_behavior: Option<TabBarMinimizeBehavior>,
     #[cfg(feature = "extended-ui")]
+    #[serde(rename = "topBarOnWide", skip_serializing_if = "std::ops::Not::not")]
+    pub top_bar_on_wide: bool,
+    #[cfg(feature = "extended-ui")]
+    #[serde(rename = "sidebarButton", skip_serializing_if = "Option::is_none")]
+    pub sidebar_button: Option<(String, M)>,
+    #[cfg(feature = "extended-ui")]
     #[serde(rename = "bottomBar", skip_serializing_if = "Option::is_none")]
     pub bottom_bar: Option<crate::TabBar>,
 }
@@ -1669,6 +1675,10 @@ impl<M> Tabs<M> {
             label: "Разделы".into(),
             minimized: false,
             minimize_behavior: None,
+            #[cfg(feature = "extended-ui")]
+            top_bar_on_wide: false,
+            #[cfg(feature = "extended-ui")]
+            sidebar_button: None,
             #[cfg(feature = "extended-ui")]
             bottom_bar: None,
         }
@@ -1687,6 +1697,24 @@ impl<M> Tabs<M> {
     /// scrolling restores all tabs. Custom bottom bars keep their geometry.
     pub fn minimize_behavior(mut self, behavior: TabBarMinimizeBehavior) -> Self {
         self.minimize_behavior = Some(behavior);
+        self
+    }
+    /// Use a horizontal tab bar in the top safe area of a wide HIG window.
+    /// Narrow windows and vertical rails retain their compact layout.
+    #[cfg(feature = "extended-ui")]
+    pub fn top_bar_on_wide(mut self, enabled: bool) -> Self {
+        self.top_bar_on_wide = enabled;
+        if !enabled {
+            self.sidebar_button = None;
+        }
+        self
+    }
+    /// Include a leading sidebar command in the wide top bar. The command
+    /// does not select a destination. This also enables the top bar.
+    #[cfg(feature = "extended-ui")]
+    pub fn sidebar_button(mut self, label: impl Into<String>, on: M) -> Self {
+        self.top_bar_on_wide = true;
+        self.sidebar_button = Some((label.into(), on));
         self
     }
     /// Keep this bar below the content at every width. Without this option

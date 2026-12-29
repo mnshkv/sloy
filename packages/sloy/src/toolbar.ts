@@ -234,6 +234,13 @@ export class Toolbar {
         adjust(this.more, 1)
       }
     }
+    if (!vertical) {
+      // Two 44pt commands and a 12pt gap fit on either side of the
+      // wide tab strip. Roomier toolbars use their own row.
+      let leading = 0
+      for (const button of visible) if (button.dataset.placement === 'navigation') leading++
+      this.el.toggleAttribute('data-sl-own-row', leading > 2 || visible.size - leading > 2)
+    }
     if (this.heading && !vertical) {
       // Center the title in the page even with an unequal number of
       // actions. Leave room for the title when the toolbar is crowded.

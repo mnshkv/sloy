@@ -254,6 +254,7 @@ impl Application for Demo {
                 ],
                 Stack::new("home", home, "back".to_owned()),
             )
+            .sidebar_button("Show folders", "toggle folders".to_owned())
             .into();
         }
         #[cfg(feature = "extended-ui")]
@@ -660,6 +661,16 @@ fn tabs_allow_switching_and_only_the_current_split_column_is_active() -> AppResu
     app.tap("Open")?;
     assert_eq!(app.model().name, "Visible");
     assert_eq!(app.model().events, ["tabs", "edit", "split", "result"]);
+    Ok(())
+}
+
+#[cfg(feature = "extended-ui")]
+#[test]
+fn wide_sidebar_button_sends_its_own_action() -> AppResult {
+    let mut app = TestApp::<Demo>::start()?;
+    app.action("tabs".to_owned())?;
+    app.tap("Show folders")?;
+    assert_eq!(app.model().events, ["tabs", "toggle folders"]);
     Ok(())
 }
 

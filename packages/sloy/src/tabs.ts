@@ -39,6 +39,8 @@ export type Tabs<M> = {
   bottomBar?: TabBar
   minimized?: boolean
   minimizeBehavior?: TabBarMinimizeBehavior
+  topBarOnWide?: boolean
+  sidebarButton?: readonly [label: string, on: M]
 }
 type Sink<M> = (event: UiEvent<M>) => void
 type Panel<M> = BackTarget & {
@@ -75,6 +77,10 @@ export function tabHost<M>(
 ) {
   const bar = h('div', { class: 'sl-tab-bar', role: 'tablist' })
   let cluster: HTMLElement | undefined
+  let wide = false
+  let header: HTMLElement | undefined
+  let sidebar: HTMLButtonElement | undefined
+  let toggle: Tabs<M>['sidebarButton']
   let trailing: HTMLButtonElement | undefined
   let previous: HTMLButtonElement | undefined
   let requested = false
@@ -110,7 +116,7 @@ export function tabHost<M>(
     compact =
       !custom &&
       entries.size > 1 &&
-      root.dataset.dock !== 'leading' &&
+      (root.dataset.dock === 'side' || root.dataset.dock === 'bottom') &&
       root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
     root.toggleAttribute('data-sl-compound', compact && !!trailing)
     const small = compact && minimized
@@ -230,22 +236,70 @@ export function tabHost<M>(
     if (indicator.style.height !== offsetHeight + 'px') indicator.style.height = offsetHeight + 'px'
   }
   const measure = () => {
-    const inset = !vertical && !traits.keyboard && bar.offsetHeight ? root.offsetHeight - bar.offsetTop : 0
+    const inset =
+      !vertical && !header && !traits.keyboard && bar.offsetHeight ? root.offsetHeight - bar.offsetTop : 0
     if (root.style.getPropertyValue('--sl-tab-inset') !== inset + 'px')
       root.style.setProperty('--sl-tab-inset', inset + 'px')
     placeIndicator()
   }
   const observer = new ResizeObserver(measure)
   observer.observe(bar, { box: 'border-box' })
+  const updateSidebar = () => {
+    if (!header || !toggle) {
+      if (sidebar && document.activeElement === sidebar) current?.button.focus({ preventScroll: true })
+      sidebar?.remove()
+      sidebar = undefined
+      return
+    }
+    if (!sidebar) {
+      const glyph = h('span', { 'aria-hidden': true })
+      setSymbol(glyph, { icon: 'sidebar' }, icons)
+      sidebar = h('button', { type: 'button', class: 'sl-tab-sidebar' }, glyph)
+      sidebar.onclick = () => {
+        if (toggle) sink({ action: toggle[1] })
+      }
+      header.prepend(sidebar)
+    }
+    if (sidebar.getAttribute('aria-label') !== toggle[0]) {
+      sidebar.setAttribute('aria-label', toggle[0])
+      sidebar.title = toggle[0]
+    }
+  }
   const layout = (next: SceneTraits) => {
     traits = next
     const bottom = traits.layout === 'stack' || traits.width < 720
-    const dock = custom ? 'bottom' : traits.axis === 'vertical' ? 'side' : bottom ? 'bottom' : 'leading'
-    vertical = dock !== 'bottom'
+    const dock = custom
+      ? 'bottom'
+      : traits.axis === 'vertical'
+        ? 'side'
+        : bottom
+          ? 'bottom'
+          : wide
+            ? 'top'
+            : 'leading'
+    vertical = dock === 'side' || dock === 'leading'
     if (root.dataset.dock !== dock) {
+      const focused = document.activeElement
+      const restore = focused instanceof HTMLElement && bar.contains(focused)
+      const leavingSidebar = !!sidebar && focused === sidebar
       root.dataset.dock = dock
       bar.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal')
+      if (dock === 'top') {
+        header = h('div', 'sl-top-tabs', bar)
+        root.prepend(header)
+        updateSidebar()
+      } else if (header) {
+        root.prepend(bar)
+        sidebar?.remove()
+        header.remove()
+        header = sidebar = undefined
+      }
       if (trailing || minimized || behavior !== 'never') presentation()
+      if (leavingSidebar) current?.button.focus({ preventScroll: true })
+      else if (restore && focused !== document.activeElement) {
+        const target = focused.hidden ? current?.button : focused
+        target?.focus({ preventScroll: true })
+      }
     }
     current?.show(traits)
     measure()
@@ -287,6 +341,8 @@ export function tabHost<M>(
       bottomBar,
       minimized: start = false,
       minimizeBehavior = 'never',
+      topBarOnWide,
+      sidebarButton,
     }: Tabs<M>) {
       const ids = new Set(items.map(item => item.id))
       if (ids.size !== items.length || ids.has('') || !ids.has(selected))
@@ -303,12 +359,13 @@ export function tabHost<M>(
           minimized = start
         } else root.addEventListener('scroll', scrolled, { capture: true, passive: true })
       }
+      const adaptive = !bottomBar && root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
+      const nextWide = adaptive && !!topBarOnWide
+      const wideChanged = nextWide !== wide
+      wide = nextWide
+      toggle = sidebarButton
       let detached: Tab<M> | undefined
-      if (
-        !bottomBar &&
-        items.length > 1 &&
-        root.closest<HTMLElement>('[data-sl-theme]')?.dataset.slTheme === 'hig'
-      ) {
+      if (adaptive && items.length > 1) {
         for (const item of items) if (item.role) detached = item
       }
       const focus = bar.contains(document.activeElement)
@@ -337,9 +394,11 @@ export function tabHost<M>(
           indicator?.remove()
           indicator = undefined
         }
+      }
+      if (geometryChanged || wideChanged) {
         // Changing the dock can change the effective column width.
         layout({ ...traits })
-      }
+      } else if (header) updateSidebar()
       const name = label ?? 'Разделы'
       if (bar.getAttribute('aria-label') !== name) bar.setAttribute('aria-label', name)
       if (root.dataset.tabs !== String(items.length)) {
@@ -414,6 +473,7 @@ export function tabHost<M>(
       current = undefined
       entries.clear()
       bar.remove()
+      header?.remove()
       root.classList.remove('sl-tabs')
       delete root.dataset.tabs
       delete root.dataset.dock
