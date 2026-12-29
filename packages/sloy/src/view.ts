@@ -1,3 +1,4 @@
+import { modelJson } from './model-json.js'
 import type { IconAssets } from './symbol.js'
 import { bindAccessoryBar, type AccessoryBar } from './accessory.js'
 import { bindColorPanel, type ColorPanel } from './color-panel.js'
@@ -905,7 +906,7 @@ function patch<M>(
           count: view.count,
           focus: view.focus,
           reading: view.scrollAnchor ? (host.readings ??= readingHistory())(view.scrollAnchor) : undefined,
-          request: range => sink({ input: [node.on!, JSON.stringify(range)] }),
+          request: range => sink({ input: [node.on!, modelJson(range)] }),
         },
         retained && last?.kind === 'lazyList' ? last.children : undefined,
       )

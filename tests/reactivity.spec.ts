@@ -276,3 +276,37 @@ test('an empty region patch undoes native edits without disturbing the other fie
     selection: [1, 4],
   })
 })
+
+test('editing across an emoji boundary never sends an older Wasm draft', async ({ page }) => {
+  await page.route('**/conversation.wasm', route =>
+    route.fulfill({ path: 'examples/conversation/dist/app.wasm', contentType: 'application/wasm' }),
+  )
+  const session = await page.evaluateHandle(async entry => {
+    const { mountApplication }: typeof import('@sloy/ui') = await import(entry)
+    return mountApplication(document.querySelector('main')!, './conversation.wasm', 'Start', {
+      key: 'test:unicode-draft',
+    })
+  }, './index.js')
+  try {
+    const draft = page.getByRole('textbox', { name: 'Сообщение' })
+    const send = page.getByRole('button', { name: 'Отправить', exact: true })
+    await draft.fill('A🌱B')
+    await draft.evaluate(el => (el as HTMLTextAreaElement).setSelectionRange(2, 3))
+    await draft.press('Backspace')
+    // WebKit can leave a single UTF-16 unit. Chromium removes the pair.
+    await send.click()
+    await expect(page.locator('.sl-actions[data-key="10001"]')).toContainText(/A\uFFFD?B/)
+    await expect(draft).toHaveValue('')
+
+    // Exercise both orphan halves even on engines that round DOM selections.
+    await session.evaluate(app => app.dispatch({ input: ['Draft', 'а\udc00\ud83cб 🌱 \\ud800 \\\ud800'] }))
+    const text = 'а��б 🌱 \\ud800 \\�'
+    await expect(draft).toHaveValue(text)
+    await send.click()
+    await expect(page.locator('.sl-actions[data-key="10002"]')).toContainText(text)
+    await expect(draft).toHaveValue('')
+  } finally {
+    await session.evaluate(app => app.dispose())
+    await session.dispose()
+  }
+})

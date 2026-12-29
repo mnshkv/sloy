@@ -1,3 +1,4 @@
+import { modelJson } from './model-json.js'
 import { h } from './dom.js'
 import type { UiEvent } from './view.js'
 
@@ -15,6 +16,12 @@ export type GrowingEditor<M> = {
 }
 export type TextReplacement = { start: number; end: number; removed: string; inserted: string }
 export type PastedFile = { name: string; mime: string; size: number; url: string }
+
+// A repaired surrogate occupies the same UTF-16 slot as the original unit.
+// Check only mismatched echoes. The Unicode flag preserves complete pairs.
+function repairedEcho(raw: string, echo: string) {
+  return raw.length === echo.length && raw.replace(/[\ud800-\udfff]/gu, '\ufffd') === echo
+}
 
 export function growingElement() {
   return h(
@@ -128,7 +135,12 @@ export function bindGrowingEditor<M>(
     const { on, onReplace } = view
     invalidate(el)
     sink({ input: [on, value] })
-    if (old && onReplace != null && el.isConnected && accepted === value) {
+    if (
+      old &&
+      onReplace != null &&
+      el.isConnected &&
+      (accepted === value || repairedEcho(value, accepted))
+    ) {
       const { start, end, value: previous } = old
       const suffix = previous.slice(end)
       if (
@@ -142,7 +154,7 @@ export function bindGrowingEditor<M>(
           removed: previous.slice(start, end),
           inserted: value.slice(start, value.length - suffix.length),
         }
-        sink({ input: [onReplace, JSON.stringify(replacement)] })
+        sink({ input: [onReplace, modelJson(replacement)] })
       }
     }
   }
@@ -233,7 +245,7 @@ export function bindGrowingEditor<M>(
     })
     for (let node: Node | null = el.parentNode; node; node = node.parentNode)
       lifetime.observe(node, { childList: true })
-    sink({ input: [view.onPasteFiles, JSON.stringify(batch)] })
+    sink({ input: [view.onPasteFiles, modelJson(batch)] })
   })
   return (next: GrowingEditor<M>, disabled = false) => {
     view = next
@@ -255,7 +267,13 @@ export function bindGrowingEditor<M>(
       mirror.style.setProperty('--sl-max', max + 'px')
     if (!composing && (!confirming || accepted === input.value)) {
       accepted = next.value
-      if (input.value !== accepted) input.value = accepted
+      if (input.value !== accepted) {
+        if (input.matches(':focus') && repairedEcho(input.value, accepted)) {
+          const { selectionStart, selectionEnd, selectionDirection } = input
+          input.value = accepted
+          input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+        } else input.value = accepted
+      }
     }
     syncSize()
   }

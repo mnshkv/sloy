@@ -534,3 +534,40 @@ test('a visible trailing caret follows a shorter editor and rewrapping without s
   })
   expect(blurred).toMatchObject({ focused: false, events: 1, top: 0 })
 })
+
+test('Unicode repair preserves the insertion point and replacement metadata', async ({ page }) => {
+  const result = await page.evaluate(async entry => {
+    const { createView }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: unknown[] = []
+    const props = {
+      kind: 'growingEditor' as const,
+      label: 'Draft',
+      on: 'edit',
+      onReplace: 'replace',
+      value: 'Q🌱W',
+    }
+    const editor = createView<string>(root, event => {
+      if (!('input' in event)) return
+      const [key, value] = event.input
+      if (key === 'edit') {
+        // Echo the value accepted by a UTF-8 model.
+        props.value = new TextDecoder().decode(new TextEncoder().encode(value))
+        editor.update(props)
+      } else events.push(JSON.parse(value))
+    })
+    editor.update(props)
+    const input = root.querySelector('textarea')!
+    input.focus()
+    input.setSelectionRange(1, 3)
+    input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', bubbles: true }))
+    input.setRangeText('x\udc00y', 1, 3, 'end')
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertText', bubbles: true }))
+    return { value: input.value, caret: [input.selectionStart, input.selectionEnd], events }
+  }, './index.js')
+  expect(result).toEqual({
+    value: 'Qx�yW',
+    caret: [4, 4],
+    events: [{ start: 1, end: 3, removed: '🌱', inserted: 'x�y' }],
+  })
+})

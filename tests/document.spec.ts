@@ -421,3 +421,19 @@ test('repeated paragraph breaks split a live page and join again without rebuild
   expect(await first.evaluate(el => el.isConnected)).toBe(true)
   await model.evaluate(({ host }) => host.dispose())
 })
+
+test('block payloads repair orphan UTF-16 units without interpreting literal escapes', async ({ page }) => {
+  const model = await setup(page)
+  await select(page, 1, 4)
+  await editor(page).evaluate(el => {
+    const text = el.querySelectorAll('[data-text]')[1].firstChild!
+    text.nodeValue = 'Идея\ud800 🌱 \\udc00'
+    getSelection()!.collapse(text, text.nodeValue.length)
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+  })
+  expect(await model.evaluate(({ changes }) => changes.at(-1))).toMatchObject({
+    at: 1,
+    remove: ['b'],
+    insert: [{ id: 'b', text: 'Идея� 🌱 \\udc00' }],
+  })
+})

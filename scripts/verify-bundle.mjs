@@ -110,6 +110,7 @@ function checkSDK(dir) {
     'packages/sloy/lib/refreshable.js',
     'packages/sloy/lib/reading.js',
     'packages/sloy/lib/growing-editor.js',
+    'packages/sloy/lib/model-json.js',
     'crates/sloy/src/glass.rs',
     'packages/sloy/lib/glass.css',
     'packages/sloy/lib/sheet-themes.css',

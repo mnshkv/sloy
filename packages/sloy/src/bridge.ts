@@ -1,3 +1,5 @@
+import { modelJson } from './model-json.js'
+
 type Instance = {
   memory: WebAssembly.Memory
   reserve: (size: number) => number
@@ -90,8 +92,7 @@ export async function openBridge<Event, Frame>(source: ModuleSource, signal?: Ab
     },
   ): Frame => {
     const dispatch = retained && wasm.send_retained
-    const json = JSON.stringify(dispatch ? { event, retained } : event)
-    if (json === undefined) throw new TypeError('Events must be JSON serializable')
+    const json = modelJson(dispatch ? { event, retained } : event)
     const input = encoder.encode(json)
     const start = wasm.reserve(input.byteLength) >>> 0
     // A Wasm call can grow memory, invalidating any borrowed view.

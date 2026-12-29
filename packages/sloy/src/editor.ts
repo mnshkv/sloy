@@ -1,3 +1,4 @@
+import { modelJson } from './model-json.js'
 import { button, h, keyId } from './dom.js'
 import { menu, sheet, toast, type MenuItem, type Surface } from './surfaces.js'
 import { attachmentMenu, mediaView, shareText, sketch } from './editor-media.js'
@@ -434,7 +435,7 @@ class Editor {
     if (this.disposed || this.readOnly) return
     const before = this.blocks.slice(at, at + remove)
     const time = Date.now()
-    const payload = JSON.stringify({ at, remove: before.map(b => b.id), insert, time })
+    const payload = modelJson({ at, remove: before.map(b => b.id), insert, time })
     this.emitting = true
     try {
       if (options.files?.length && this.options.submit)
