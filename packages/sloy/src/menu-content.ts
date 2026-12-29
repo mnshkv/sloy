@@ -16,6 +16,39 @@ export type MenuItem = MenuLabel & {
   expanded?: boolean
 }
 type Branch = { name: string; trigger: HTMLButtonElement; menu: HTMLElement }
+type Bounds = { x: number; y: number; left: number; right: number; top: number; bottom: number }
+
+// Keep the submenu in its original keyboard and Back hierarchy. A manual
+// popover lets its first level escape the dialog's scrolling clip, without
+// adding a second focus trap. Smaller windows keep the inline disclosure.
+function inline(menu: HTMLElement) {
+  if (!menu.hasAttribute('popover')) return
+  menu.removeAttribute('popover')
+  menu.style.left = menu.style.top = menu.style.maxHeight = ''
+}
+
+function placeSubmenu(body: HTMLElement, { trigger, menu }: Branch, bounds: Bounds) {
+  if (!menu.showPopover) return
+  const width = parseFloat(getComputedStyle(body).getPropertyValue('--sl-submenu-width'))
+  const { x, y, left, right, top, bottom } = bounds
+  const after = x + body.offsetWidth - 8
+  const before = x + 8 - width
+  const fitsRight = after + width <= right - 10
+  const fitsLeft = before >= left + 10
+  const focus = document.activeElement
+  if (width && (fitsRight || fitsLeft) && bottom - top >= 100) {
+    if (!menu.hasAttribute('popover')) {
+      menu.popover = 'manual'
+      menu.showPopover()
+    }
+    menu.style.left = (fitsRight && (!fitsLeft || !body.matches(':dir(rtl)')) ? after : before) + 'px'
+    menu.style.maxHeight = bottom - top - 20 + 'px'
+    const start = y + trigger.offsetTop - body.parentElement!.scrollTop - 10
+    menu.style.top = Math.max(top + 10, Math.min(start, bottom - menu.offsetHeight - 10)) + 'px'
+  } else inline(menu)
+  if (focus instanceof HTMLElement && menu.contains(focus) && focus !== document.activeElement)
+    focus.focus({ preventScroll: true })
+}
 
 function label({ text, subtitle }: MenuLabel) {
   return h('span', 'sl-menu-text', text, subtitle && h('span', 'sl-menu-subtitle', subtitle))
@@ -31,6 +64,11 @@ export function menuContent(
   const parents = new Map<HTMLElement, Branch>()
   const branches: Branch[] = []
   const opened: Branch[] = []
+  let bounds: Bounds | undefined
+  const place = (area = bounds) => {
+    bounds = area
+    if (area && opened.length) placeSubmenu(body, opened[0], area)
+  }
   const shortcuts: { shortcut: Shortcut; disabled?: boolean; entry: HTMLButtonElement }[] = []
   const choices = (level: HTMLElement) =>
     Array.from(level.querySelectorAll<HTMLButtonElement>('button:enabled')).filter(
@@ -42,6 +80,8 @@ export function menuContent(
     branch.trigger.setAttribute('aria-expanded', 'false')
     if (restore) branch.trigger.focus({ preventScroll: true })
     branch.menu.hidden = true
+    inline(branch.menu)
+    place()
     return true
   }
   function open(branch: Branch, focus: boolean, restoring = false) {
@@ -51,6 +91,7 @@ export function menuContent(
       branch.menu.hidden = false
       branch.trigger.setAttribute('aria-expanded', 'true')
       opened.push(branch)
+      place()
     }
     if (focus) choices(branch.menu)[0]?.focus()
   }
@@ -156,6 +197,13 @@ export function menuContent(
     if (e.isComposing) return
     if (shortcuts.length) runShortcut(e, shortcuts, command => command.entry.click())
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+    // Consecutive dismissals can make a native dialog's cancel event
+    // non-cancelable. Handle the inner levels before the dialog sees Esc.
+    if (e.key === 'Escape' && opened.length) {
+      e.preventDefault()
+      collapse(true)
+      return
+    }
     const target = document.activeElement as HTMLButtonElement
     const level = target?.closest<HTMLElement>('[role=menu]') ?? body
     const parent = parents.get(level)
@@ -193,5 +241,5 @@ export function menuContent(
             : (current + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length
     enabled[n].focus()
   }
-  return { keydown, back: () => collapse(true) }
+  return { keydown, back: () => collapse(true), place: parents.size ? place : undefined }
 }

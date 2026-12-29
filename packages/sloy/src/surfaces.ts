@@ -385,6 +385,7 @@ function openPopup(
   open: (title: string, cls: string, onClose: () => void) => Dialog,
   anchored = false,
   control = false,
+  placeMenu?: ReturnType<typeof menuContent>['place'],
 ) {
   const rect = () =>
     anchor instanceof HTMLElement
@@ -461,7 +462,9 @@ function openPopup(
       frame.el.style.setProperty('--sl-anchor-x', (pos.left + pos.right) / 2 - frameLeft + 'px')
     }
     frame.el.style.left = frameLeft - start + 'px'
-    frame.el.style.top = Math.max(top + 8, Math.min(y, top + vh - d - 10)) + 'px'
+    const frameTop = Math.max(top + 8, Math.min(y, top + vh - d - 10))
+    frame.el.style.top = frameTop + 'px'
+    placeMenu?.({ x: frameLeft, y: frameTop, left, right, top, bottom: top + vh })
   }
   focusContainer(frame.el)
   frame.show(anchor instanceof HTMLElement ? anchor : anchor.owner)
@@ -472,6 +475,7 @@ function openPopup(
     attributeFilter: ['data-sl-window-side', 'data-sl-side-bar'],
   })
   const { signal } = controller
+  if (placeMenu) frame.el.addEventListener('scroll', () => placeMenu(), { signal, passive: true })
   if (changes && anchor instanceof HTMLElement) {
     observer.observe(anchor)
     changes.observe(
@@ -516,6 +520,8 @@ export function menu(
         dispose: () => {},
       })),
     !!panel,
+    false,
+    panel ? undefined : content.place,
   )
   frame.el.onkeydown = e => {
     if (e.defaultPrevented || (panel && e.target instanceof Element && panel.contains(e.target))) return

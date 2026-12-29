@@ -253,3 +253,86 @@ test('an already expanded disabled path remains readable without allowing activa
   await expect(page.getByRole('menu')).toHaveCount(0)
   await host.evaluate(h => h.dispose())
 })
+
+test('iPad submenu keeps one modal and current keyboard focus through rotation and nested Back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  const host = await mount(page)
+  const menu = page.getByRole('menu', { name: 'Options' })
+  const sort = menu.getByRole('menuitem', { name: 'Sort' })
+  const child = page.getByRole('menu', { name: 'Sort' })
+  const time = child.getByRole('menuitem', { name: 'Time' })
+  const newest = menu.getByRole('menuitemcheckbox', { name: 'Newest' })
+  for (const rtl of [false, true]) {
+    await host.evaluate((h, rtl) => h.draw({ rtl }), rtl)
+    const trigger = action(page, 'Options')
+    await trigger.press('ArrowDown')
+    await page.keyboard.press('End')
+    await expect(sort).toBeFocused()
+    await expect(sort).toHaveCSS('font-size', '15px')
+    await expect(sort).toHaveCSS('height', '40px')
+    await expect(menu).toHaveCSS('width', '250px')
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight'
+    await page.keyboard.press(forward)
+    await expect(time).toBeFocused()
+    await expect(child).toHaveAttribute('popover', 'manual')
+    const initial = (await menu.boundingBox())!
+    const position = (await child.boundingBox())!
+    expect(position.width).toBe(250)
+    expect(position.x - initial.x).toBe(rtl ? -242 : 242)
+    expect(position.y - (await sort.boundingBox())!.y).toBe(-10)
+    await page.keyboard.press(forward)
+    await expect(newest).toBeFocused()
+    await page.setViewportSize(size)
+    await expect(child).not.toHaveAttribute('popover')
+    await expect(newest).toBeFocused()
+    await expect(menu).toHaveCSS('width', '238px')
+    await page.setViewportSize({ width: 1210, height: 834 })
+    await expect(child).toHaveAttribute('popover', 'manual')
+    await expect(newest).toBeFocused()
+    await expect(page.locator('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(time).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(sort).toBeFocused()
+    await expect(child).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  }
+  expect(await host.evaluate(h => h.events)).toEqual([])
+  await host.evaluate(h => h.dispose())
+})
+
+test('the iPad flyout stays inside a short viewport, follows scrolling and falls back in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 265 })
+  const host = await mount(page)
+  await host.evaluate(h => h.draw({ expanded: true }))
+  const trigger = action(page, 'Options')
+  const child = page.getByRole('menu', { name: 'Sort' })
+  const check = async () => {
+    const b = (await child.boundingBox())!
+    expect(b.y).toBeGreaterThanOrEqual(10)
+    expect(b.y + b.height).toBeLessThanOrEqual(255)
+  }
+  await trigger.tap()
+  await expect(child).toHaveAttribute('popover', 'manual')
+  await check()
+  await page.locator('dialog').evaluate(el => {
+    el.scrollTop = el.scrollHeight
+  })
+  await check()
+  await page.getByRole('menuitemcheckbox', { name: 'Newest' }).tap()
+  await expect(page.locator('[popover]')).toHaveCount(0)
+  expect(await host.evaluate(h => h.events)).toEqual(['new-1'])
+  await page.evaluate(() =>
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', { value: undefined, configurable: true }),
+  )
+  await trigger.tap()
+  await expect(child).not.toHaveAttribute('popover')
+  await child.getByRole('menuitemcheckbox', { name: 'Oldest' }).tap()
+  expect(await host.evaluate(h => h.events)).toEqual(['new-1', 'old-1'])
+  await host.evaluate(h => h.dispose())
+})

@@ -21,6 +21,9 @@
 }
 .sl-popup {
   position: fixed;
+  /* The host sets physical left/top. The browser's default right: 0
+     would win over the anchor in RTL and separate adjacent panels. */
+  inset: auto;
   margin: 0;
   border-radius: var(--sl-surface-radius, var(--sl-radius, 18px));
   background: var(--sl-glass);
