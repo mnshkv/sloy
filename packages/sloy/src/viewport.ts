@@ -129,7 +129,9 @@ function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewpor
   const keyboardThreshold = 96
   let editor: Element | null = null
   let beforeJump: { height: number; until: number } | undefined
+  let otherPanel: { width: number; height: number } | undefined
   let layoutWidth = 0,
+    panelWidth = 0,
     baseline = 0,
     editingHeight = 0,
     folding = false
@@ -153,6 +155,7 @@ function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewpor
       editingHeight = 0
       folding = false
       beforeJump = undefined
+      otherPanel = undefined
     }
     // During a fold, WebKit may report the new layout width together with
     // the old panel's window and visual viewport. Its positive height is
@@ -167,14 +170,17 @@ function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewpor
       editing &&
       touch &&
       Math.abs(h - baseline) < keyboardThreshold &&
-      Math.max(cssWidth, layoutWidth) > Math.min(cssWidth, layoutWidth) * 1.5
+      Math.max(cssWidth, panelWidth) > Math.min(cssWidth, panelWidth) * 1.5
     ) {
+      // The keyboard can leave less room on the outer screen. Keep just
+      // the other panel of this session, with no cross-field/device cache.
+      const leavingHeight = beforeJump?.height ?? editingHeight
+      editingHeight = otherPanel?.width === cssWidth ? otherPanel.height : leavingHeight
+      otherPanel = { width: panelWidth, height: leavingHeight }
       folding = true
-      if (beforeJump) {
-        editingHeight = beforeJump.height
-        beforeJump = undefined
-      }
+      beforeJump = undefined
     }
+    panelWidth = cssWidth
     // Until a coherent sample arrives, the reported height can cover part
     // of the keyboard, or only a thin strip on the smaller panel.
     const inconsistent =
@@ -230,6 +236,7 @@ function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewpor
       }
       folding = false
       editingHeight = focused && keyboard && measured ? visible : 0
+      if (!editingHeight) otherPanel = undefined
     }
     return { w, baseline, visible, top, keyboard, fixedHeight }
   }

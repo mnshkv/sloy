@@ -749,6 +749,24 @@ test('@webkit-gtk a settled keyboard resize becomes the baseline for a later fol
   expect(trace[3]).toEqual([false, '587px', '0px'])
 })
 
+test('@webkit-gtk an editor returning to a known panel reuses its own last usable rectangle', async ({
+  page,
+}) => {
+  const trace = await editThroughFold(page, [
+    [466, 232, 466, 596, 364, 224, 364],
+    [951, 431, 951, 587, 156, 255, 156],
+    [466, 422, 466, 596, 174, 62, 174],
+    [951, 537, 951, 587, 50, -82, 50],
+    [951, 587, 951, 587, 0, 587, 0],
+    [951, 587, 951, 587, 0, 292, 0],
+    [466, 596, 466, 596, 0, 62, 0],
+  ])
+  expect(trace[2]).toEqual([true, '224px', '174px'])
+  expect(trace[3]).toEqual([true, '255px', '50px'])
+  expect(trace[4]).toEqual([false, '587px', '0px'])
+  expect(trace[6]).toEqual([true, '292px', '0px'])
+})
+
 test('@webkit-gtk ordinary page scrolling is not added to the keyboard pan', async ({ page }) => {
   const model = await duoViewport(page)
   const read = () => model.evaluate(m => m.read())
