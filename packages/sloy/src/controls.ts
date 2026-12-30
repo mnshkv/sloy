@@ -351,10 +351,13 @@ function datePickerElement() {
   input.addEventListener('pointerdown', event => {
     if (event.button !== 0 || input.disabled || !input.validity.valid) return
     if (preview.textContent && !field.matches(':focus-within'))
-      input.setAttribute('data-sl-picker-focus', '')
+      input.setAttribute('data-sl-picker-focus', event.pointerType)
   })
   input.addEventListener('click', () => {
     if (!input.hasAttribute('data-sl-picker-focus')) return
+    // A system date sheet need not set :open on the input. Keep a tap on
+    // its localized face stable until keyboard editing, cancellation or blur.
+    if (input.type === 'date' && input.getAttribute('data-sl-picker-focus') === 'touch') return
     // Some native time controls edit inline. Check after the browser's
     // default click action so their selected segment is visible immediately.
     requestAnimationFrame(() => {

@@ -1393,6 +1393,9 @@ test('native date and time keep their local values inside scalable 34px faces', 
   const initial = (await date.boundingBox())!
   await page.touchscreen.tap(initial.x + initial.width / 2, initial.y + 2)
   await expect(date).toBeFocused()
+  // The picker can open out of process. Its :open state is not guaranteed
+  // to reflect the request in the first frame after the tap.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   await expect(previews.first()).toBeVisible()
   expect((await date.boundingBox())!.width).toBe(initial.width)
   await page.keyboard.press('Escape')
@@ -1400,6 +1403,9 @@ test('native date and time keep their local values inside scalable 34px faces', 
   await expect(previews.first()).toBeVisible()
   await expect(previews.nth(1)).toBeHidden()
   await expect(time).toHaveCSS('opacity', '1')
+  await date.focus()
+  await expect(previews.first()).toBeHidden()
+  await expect(date).toHaveCSS('opacity', '1')
   await page.locator('main').evaluate(el => {
     el.setAttribute('tabindex', '-1')
     el.focus()

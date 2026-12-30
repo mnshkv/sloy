@@ -334,6 +334,11 @@ test('@webkit-gtk narrow RTL menus keep names and keyboard navigation', async ({
   const print = page.getByRole('menuitem', { name: 'Print' })
   await expect(print).toBeFocused()
   await expect(print).toBeInViewport()
+  // A further resize (for example when a keyboard appears) has no new
+  // keydown that could bring the active item back into view.
+  await page.setViewportSize({ width: 236, height: 196 })
+  await expect(print).toBeInViewport({ ratio: 0.95 })
+  await expect(print).toBeFocused()
   expect(await dialog.evaluate(el => el.scrollWidth === el.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(more).toBeFocused()

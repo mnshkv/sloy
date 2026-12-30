@@ -65,9 +65,16 @@ export function menuContent(
   const branches: Branch[] = []
   const opened: Branch[] = []
   let bounds: Bounds | undefined
-  const place = (area = bounds) => {
-    bounds = area
-    if (area && opened.length) placeSubmenu(body, opened[0], area)
+  function reveal(item: Element) {
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
+  const place = (area?: Bounds) => {
+    if (area) bounds = area
+    if (bounds && opened.length) placeSubmenu(body, opened[0], bounds)
+    // Resizing can clip the focused command without another key event.
+    // Ordinary scrolling only repositions a flyout and must not snap back.
+    const active = area && document.activeElement
+    if (active && body.contains(active)) reveal(active)
   }
   const shortcuts: { shortcut: Shortcut; disabled?: boolean; entry: HTMLButtonElement }[] = []
   const choices = (level: HTMLElement) =>
@@ -79,7 +86,7 @@ export function menuContent(
     // WebKit can move focus without revealing an inline submenu in a
     // scrolling dialog. Reveal just the active item, including on Home/End.
     item.focus({ preventScroll: true })
-    item.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    reveal(item)
   }
   function collapse(restore: boolean) {
     const branch = opened.pop()
@@ -248,5 +255,5 @@ export function menuContent(
             : (current + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length
     focusItem(enabled[n])
   }
-  return { keydown, back: () => collapse(true), place: parents.size ? place : undefined }
+  return { keydown, back: () => collapse(true), place }
 }
