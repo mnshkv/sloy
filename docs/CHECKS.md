@@ -16,10 +16,13 @@ npm run test:changed
 ```sh
 npm run test:changed -- --base origin/main --dry-run
 npm run test:changed -- crates/sloy/src/state.rs
+npm run test:changed -- templates/split/lib.rs --offline
 npm run test:changed -- scripts/ci.mjs scripts/changed.mjs
 npm run test:changed -- tests/reactivity.spec.ts
 npm run test:changed -- packages/sloy/src/growing-editor.ts tests/growing-editor.spec.ts:7
 ```
+
+Для шаблонов `app`, `minimal`, `stack` и `split` команда создаёт временный проект в `target/`, запускает его тесты Rust и собирает Wasm. После каждого события хост сравнивает результат точечного обновления с полной сценой из независимого экземпляра. В `app` дополнительно создаётся экран для проверки перехода и возврата. Установка зависимостей в проект и запуск браузера не требуются. Флаг `--offline` подходит, когда Cargo уже скачал зависимости.
 
 [Планировщик](../scripts/changed.mjs) подбирает тесты Rust по модулю или пакету, тесты Node и Playwright по именам файлов и известным связям. Суффикс `:строка` выбирает один сценарий Playwright даже при указании связанного исходника. Можно передать несколько строк одного файла. Тесты компонентов читают библиотеку UI напрямую. Для тестов с Wasm или целым приложением команда собирает только нужные примеры и запускает серверы только тех приложений, которые открывает браузер. В плане `SLOY_TEST_SERVERS=` означает, что сервер не нужен. Если вручную передаёте пути после правки исходников, включите сами исходники вместе с тестом.
 

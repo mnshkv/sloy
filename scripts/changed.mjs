@@ -68,6 +68,12 @@ const imported = new Map([
   ['scripts/check-reactivity.mjs', ['catalog', 'conversation']],
 ])
 const specPath = path => path.split(':', 1)[0]
+const localTemplates = new Map([
+  ['templates/app/src/', 'stack'],
+  ['templates/minimal/', 'minimal'],
+  ['templates/project/', 'app'],
+  ['templates/split/', 'split'],
+])
 export function browserServers(specs) {
   return [...new Set(specs.flatMap(spec => served.get(specPath(spec)) ?? []))].sort()
 }
@@ -121,6 +127,7 @@ export function changedChecks(files, exists = existsSync) {
   const docs = []
   const modules = new Set()
   const models = new Set()
+  const starters = new Set()
   const specs = new Set()
   const node = new Set()
   const scripts = new Set()
@@ -139,6 +146,15 @@ export function changedChecks(files, exists = existsSync) {
       /^(?:templates\/(tabs|conversation|notebook)|examples\/(counter|catalog|packing))\/.*\.rs$/.exec(file)
     if (model) {
       models.add(model[1] || model[2])
+      continue
+    }
+    const starter = file.endsWith('.rs') && [...localTemplates].find(([prefix]) => file.startsWith(prefix))
+    if (starter) {
+      starters.add(starter[1])
+      continue
+    }
+    if (file === 'scripts/check-local.mjs' && exists(file)) {
+      for (const name of localTemplates.values()) starters.add(name)
       continue
     }
     if (file.startsWith('scripts/') && (imported.has(file) || served.has(file)) && exists(file)) {
@@ -168,13 +184,17 @@ export function changedChecks(files, exists = existsSync) {
   for (const spec of specs) if (specPath(spec) !== spec) specs.delete(specPath(spec))
   if (node.has('scripts/create-sloy.test.mjs')) commands.push(['npm', 'run', 'bundle'])
   else {
-    const builds = scripts.size || specs.size ? fixtureBuilds([...specs, ...scripts], paths, exists) : []
+    const builds =
+      scripts.size || specs.size || starters.size
+        ? fixtureBuilds([...specs, ...scripts], paths, exists)
+        : []
     if (!builds.length && (node.has('scripts/agent.test.mjs') || node.has('scripts/upgrade.test.mjs')))
       builds.push(['npm', 'run', 'build:ui'])
     commands.push(...builds)
   }
 
   if (node.size) commands.push(['node', '--test', ...node])
+  if (starters.size) commands.push(['node', 'scripts/check-local.mjs', ...[...starters].sort()])
   for (const file of scripts) commands.push(['node', file, ...(imported.has(file) ? ['--functional'] : [])])
   if (specs.size) commands.push(['npm', 'run', 'test:e2e', '--', ...specs])
   return { commands, unmatched }

@@ -136,6 +136,26 @@ test('keyboard checks use the built tabs application and launch their own origin
   assert.deepEqual(browserServers([spec]), [])
 })
 
+test('local starters check just the affected generated projects and share one UI build', () => {
+  const check = (...names) => ['node', 'scripts/check-local.mjs', ...names]
+  const ready = () => true
+  const paths = ['templates/split/lib.rs', 'templates/project/screens/home.rs', 'templates/project/lib.rs']
+  assert.deepEqual(changedChecks(paths, ready), { commands: [check('app', 'split')], unmatched: [] })
+  assert.deepEqual(changedChecks(['templates/app/src/lib.rs'], () => false).commands, [ui, check('stack')])
+  assert.deepEqual(
+    changedChecks(['templates/minimal/lib.rs', 'packages/sloy/src/retained.ts'], ready).commands,
+    [ui, check('minimal'), browser('tests/reactivity.spec.ts')],
+  )
+  assert.deepEqual(changedChecks(['scripts/check-local.mjs', ...paths], ready).commands, [
+    check('app', 'minimal', 'split', 'stack'),
+  ])
+  assert.deepEqual(changedChecks(['templates/minimal/lib.rs', 'scripts/agent.test.mjs'], ready).commands, [
+    ui,
+    ['node', '--test', 'scripts/agent.test.mjs'],
+    check('minimal'),
+  ])
+})
+
 test('only selected Wasm and served examples are rebuilt, with no unrelated servers', () => {
   const spec = 'tests/reactivity.spec.ts'
   const app = 'tests/application.spec.ts'

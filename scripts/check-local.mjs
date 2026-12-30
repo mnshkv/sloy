@@ -1,15 +1,17 @@
 // The generated project's own host expands patches. Its sibling Wasm
 // instance uses plain send() as the reference for every scene and snapshot.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { createApp } from './new.mjs'
 
-export async function checkLocal(directory, template) {
+export async function checkLocal(directory, template, output = 'dist') {
   const ui = file => import(pathToFileURL(join(directory, 'vendor/ui', file)).href)
   const { openBridge } = await ui('bridge.js')
   const { sceneBridge } = await ui('retained.js')
-  const module = await WebAssembly.compile(readFileSync(join(directory, 'dist/app.wasm')))
+  const module = await WebAssembly.compile(readFileSync(join(directory, output, 'app.wasm')))
   const reference = await openBridge(module)
   const host = await sceneBridge(module, true)
   let visible, saved
@@ -36,6 +38,15 @@ export async function checkLocal(directory, template) {
     }
     return frame
   }
+  if (template === 'app') {
+    const home = step({ launch: [[], { online: true, visible: true }] }, 'scene').scene
+    step({ action: 'Back' }, 'unchanged')
+    const route = step({ action: { Open: 'Details' } }, 'scene').scene
+    assert.equal(route.pages.at(-1).id, 'details')
+    step({ action: { Open: 'Details' } }, 'unchanged')
+    assert.deepEqual(step({ action: 'Back' }, 'scene').scene, home)
+    return
+  }
   step({ action: 'Start' }, 'scene')
   if (template === 'minimal') {
     step({ input: ['Set', '11'] }, ['@/7:counter'])
@@ -61,3 +72,37 @@ export async function checkLocal(directory, template) {
   assert(!('snapshot' in step({ action: 'Start' }, 'unchanged')))
   step({ restore: saved }, 'scene')
 }
+
+// These starters have no workspace crate. Exercise the generated model and
+// protocol with the source checkout's Vite and no app install or server.
+async function checkStarters(names) {
+  const allowed = ['minimal', 'stack', 'split', 'app']
+  if (!names.length || names.some(name => !allowed.includes(name)))
+    throw new Error('node scripts/check-local.mjs <' + allowed.join('|') + '> ...')
+  const root = resolve(import.meta.dirname, '..')
+  const target = join(root, 'target')
+  mkdirSync(target, { recursive: true })
+  const temp = mkdtempSync(join(target, 'check-local-'))
+  const env = { ...process.env, CARGO_TARGET_DIR: join(temp, 'target') }
+  if (existsSync(join(root, '.tools/rustup/toolchains'))) env.RUSTUP_HOME = join(root, '.tools/rustup')
+  try {
+    for (const template of new Set(names)) {
+      const cwd = createApp(join(temp, template), {
+        template,
+        target: 'web',
+        compact: template === 'minimal' || template === 'stack',
+      })
+      const options = { cwd, env, stdio: 'inherit' }
+      if (template === 'app') execFileSync(process.execPath, ['add.mjs', 'screen', 'details'], options)
+      execFileSync('cargo', ['test', '--locked', '--lib'], options)
+      execFileSync(process.execPath, ['build.mjs', 'wasm'], options)
+      await checkLocal(cwd, template, 'public')
+      console.log('Verified generated model and Wasm host for ' + template)
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+  await checkStarters(process.argv.slice(2))
