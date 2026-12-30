@@ -260,12 +260,13 @@ export function observeViewport(
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')
   // Keep the fixed border box at the full viewport size. Encode the two
-  // insets on separate axes. WebKitGTK can miss padding-only changes on
-  // this box, so observe the actual size of its contents as well.
+  // insets on separate axes. Keep the empty box transparent and outside hit
+  // testing. With visibility:hidden WebKit can stop delivering size changes
+  // after the first swap until the next user interaction.
   probe.style.cssText =
-    'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px) 0 0'
+    'position:fixed;inset:0;pointer-events:none;background:none;padding:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px) 0 0'
   const insetProbe = document.createElement('div')
-  insetProbe.style.cssText = 'width:100%;height:100%'
+  insetProbe.style.cssText = 'width:100%;height:100%;pointer-events:none;background:none'
   probe.append(insetProbe)
   document.body.append(probe)
   const media = matchMedia('(pointer:coarse)')

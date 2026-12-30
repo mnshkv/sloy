@@ -449,6 +449,17 @@ test('@webkit-gtk Duo taps skip measurement while insets, physical edges and inp
   await side('right')
   await model.evaluate(m => m.inset(84, 0))
   await side('left')
+  // A second swap also has to work without an intervening tap or resize.
+  await model.evaluate(m => m.inset(0, 84))
+  await side('right')
+  expect(
+    await model.evaluate(({ input }) => {
+      const { x, y, width, height } = input.getBoundingClientRect()
+      return document.elementFromPoint(x + width / 2, y + height / 2) === input
+    }),
+  ).toBe(true)
+  await model.evaluate(m => m.inset(84, 0))
+  await side('left')
   await model.evaluate(m => {
     m.inset(0, 0)
     m.move(482)
