@@ -1,4 +1,5 @@
 import { button, h } from './dom.js'
+import { beginComposition, endComposition, cancelComposition, composing } from './text-composition.js'
 import { setSymbol, type IconAssets, type SymbolContent } from './symbol.js'
 import type { UiEvent } from './view.js'
 
@@ -23,16 +24,15 @@ export function bindSearch(
   input.spellcheck = false
   input.autocomplete = 'off'
   input.setAttribute('autocorrect', 'off')
-  let composing = false
   let last = input.value
   const send = () => {
-    if (signal.aborted || input.disabled || composing || last === input.value) return
+    if (signal.aborted || input.disabled || composing(input) || last === input.value) return
     last = input.value
     actions.change(last)
   }
   const clear = () => {
     if (signal.aborted || input.disabled) return
-    composing = false
+    cancelComposition(input)
     input.value = ''
     send()
     input.focus({ preventScroll: true })
@@ -44,27 +44,14 @@ export function bindSearch(
     },
     { signal },
   )
-  input.addEventListener(
-    'compositionstart',
-    () => {
-      composing = true
-    },
-    { signal },
-  )
-  input.addEventListener(
-    'compositionend',
-    () => {
-      composing = false
-      queueMicrotask(send)
-    },
-    { signal },
-  )
+  input.addEventListener('compositionstart', beginComposition, { signal })
+  input.addEventListener('compositionend', event => endComposition(event, send), { signal })
   input.addEventListener(
     'keydown',
     event => {
       if (input.disabled || (event.key !== 'Enter' && event.key !== 'Escape')) return
       event.stopPropagation()
-      if (event.isComposing || composing || event.keyCode === 229) return
+      if (event.isComposing || composing(input) || event.keyCode === 229) return
       event.preventDefault()
       if (event.key === 'Escape') {
         if (input.value) clear()
@@ -85,12 +72,14 @@ export function bindSearch(
   return {
     clear,
     update(value: string) {
-      if (input.disabled) composing = false
-      if (signal.aborted || composing) return
+      if (signal.aborted) return
+      if (input.disabled || input.readOnly) cancelComposition(input)
+      if (composing(input)) return
       last = value
       if (input.value !== value) input.value = value
     },
     dispose() {
+      if (!signal.aborted) cancelComposition(input)
       controller.abort()
     },
   }
@@ -155,7 +144,6 @@ export function pageSearch<M>(
     },
     h('div', 'sl-search-field', glyph, input, clear),
   )
-  el.hidden = true
   function patchAction(key: 'leadingAction' | 'accessory', current?: HTMLButtonElement) {
     const item = model?.[key]
     if (!item) {
@@ -197,17 +185,15 @@ export function pageSearch<M>(
   input.addEventListener('input', updateActions)
   return {
     el,
-    update(next?: Search<M>, disabled = false) {
+    update(next: Search<M>, disabled = false) {
       model = next
-      if (el.hidden !== !next) el.hidden = !next
-      if (placement === 'page') el.toggleAttribute('data-sl-toolbar-search', !!next?.toolbarOnWide)
+      if (placement === 'page') el.toggleAttribute('data-sl-toolbar-search', !!next.toolbarOnWide)
       if (input.disabled !== disabled) input.disabled = clear.disabled = disabled
-      if (next?.leadingAction || leading) {
+      if (next.leadingAction || leading) {
         leading = patchAction('leadingAction', leading)
         if (glyph.hidden !== !!leading) glyph.hidden = !!leading
       }
-      if (next?.accessory || accessory) accessory = patchAction('accessory', accessory)
-      if (!next) return
+      if (next.accessory || accessory) accessory = patchAction('accessory', accessory)
       if (input.placeholder !== next.label) {
         input.placeholder = next.label
         input.setAttribute('aria-label', next.label)

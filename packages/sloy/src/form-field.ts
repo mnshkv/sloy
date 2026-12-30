@@ -1,4 +1,5 @@
 import { h, keyId } from './dom.js'
+import { composing } from './text-composition.js'
 
 // Keep the model string unchanged. Keyboard hints do not authorize native
 // validation to swallow a sheet's submit event, trim email, or parse numbers.
@@ -105,7 +106,6 @@ export function patchFormField<M>(
   input: HTMLInputElement,
   view: FormField<M>,
   disabled: boolean | undefined,
-  composing: WeakSet<HTMLInputElement | HTMLTextAreaElement>,
 ) {
   const label = input.previousElementSibling!
   const text = label.firstElementChild!
@@ -165,7 +165,7 @@ export function patchFormField<M>(
             !input.isConnected ||
             input.disabled ||
             input.readOnly ||
-            composing.has(input) ||
+            composing(input) ||
             !input.value ||
             action !== clearAction(input)
           )

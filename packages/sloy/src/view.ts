@@ -5,6 +5,13 @@ import { bindColorPanel, type ColorPanel } from './color-panel.js'
 import { bindCalendar, type Calendar } from './calendar.js'
 import type { DocumentView, EditorFactory, EditorHandle, EditorCommand } from './editor-model.js'
 import { h } from './dom.js'
+import {
+  beginComposition,
+  endComposition,
+  cancelComposition,
+  composing,
+  type TextControl,
+} from './text-composition.js'
 import { pageSearch, type Search } from './search.js'
 import { bindSectionIndex, type SectionIndex } from './section-index.js'
 import { patchPicture, type Picture, type ImageAssets } from './picture.js'
@@ -226,7 +233,6 @@ type Mounted<M> = {
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
   options?: { value: string; title: string; el: HTMLOptionElement }[]
 }
-const composing = new WeakSet<TextControl>()
 const applied = new WeakMap<HTMLElement, NodeView<unknown>>()
 // A native input can change before the model accepts or rejects the edit.
 // Revisit only component boundaries on the control's ancestor path.
@@ -409,19 +415,6 @@ function createExtended(kind: ExtendedView<never>['kind']): HTMLElement {
   }
 }
 
-type TextControl = HTMLInputElement | HTMLTextAreaElement
-function beginComposition(event: Event) {
-  composing.add(event.currentTarget as TextControl)
-}
-function endComposition(event: Event) {
-  const field = event.currentTarget as TextControl
-  composing.delete(field)
-  // Some keyboards send a final input before compositionend, others after.
-  queueMicrotask(() => {
-    if (field.isConnected) field.dispatchEvent(new Event('input'))
-  })
-}
-
 function create(
   kind: Exclude<Mounted<unknown>['kind'], 'searchField'>,
   extensions?: Extensions,
@@ -524,7 +517,7 @@ class MountedControl<M> implements EventListenerObject {
       case 'formField':
       case 'textEditor': {
         const field = event.currentTarget as TextControl
-        if (field.disabled || composing.has(field)) return
+        if (field.disabled || composing(field)) return
         if (event.type === 'keydown') {
           const key = event as KeyboardEvent
           if (this.kind === 'formField' && key.key === 'Escape')
@@ -990,7 +983,8 @@ function patch<M>(
       node.submit = view.kind === 'field' ? view.submit : undefined
       node.value = view.value
       // Native editing can change a control even if the model rejected its event.
-      if (!composing.has(field) && field.value !== view.value) field.value = view.value
+      if (field.disabled || field.readOnly) cancelComposition(field)
+      if (!composing(field) && field.value !== view.value) field.value = view.value
       break
     }
     case 'picker': {
@@ -1229,11 +1223,11 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     case 'formField': {
       const input = node.input as HTMLInputElement
       const previousType = input.type
-      patchFormField(input, view, node.disabled, composing)
-      if (previousType !== input.type || input.readOnly || input.disabled) composing.delete(input)
+      patchFormField(input, view, node.disabled)
+      if (previousType !== input.type || input.readOnly || input.disabled) cancelComposition(input)
       node.submit = view.submit
       node.value = view.value
-      if (!composing.has(input) && input.value !== view.value) input.value = view.value
+      if (!composing(input) && input.value !== view.value) input.value = view.value
       syncClear(input)
       break
     }

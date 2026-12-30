@@ -499,21 +499,29 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       }
       bar?.update(page.toolbar ?? [])
       syncFolding()
-      if (page.search && !search) {
-        search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск', 'page', options.icons)
-        scroll.insertBefore(search.el, content)
+      // A late native input belongs to the original search field. A title
+      // edit or a resize keeps the same owner, a new destination does not.
+      const key = destinationKey(page.body)
+      if (search && (!page.search || key !== bodyKey)) {
+        search.dispose()
+        search = undefined
       }
-      search?.update(page.search)
+      if (page.search) {
+        if (!search) {
+          search = pageSearch(sink, options.clearSearchLabel ?? 'Очистить поиск', 'page', options.icons)
+          scroll.insertBefore(search.el, content)
+        }
+        search.update(page.search)
+      }
       if (features?.scrollEdges && (page.topEdge || page.bottomEdge)) {
         edges ??= features.scrollEdges(scroll, content, heading)
-        edges.update(page.topEdge, page.bottomEdge, page.search ? search?.el : undefined)
+        edges.update(page.topEdge, page.bottomEdge, search?.el)
       } else if (edges) {
         edges.dispose()
         edges = undefined
       }
       // A keyed page body identifies a destination. A title edit, a
       // transition update or a resize alone must keep the reading position.
-      const key = destinationKey(page.body)
       if (key !== bodyKey) {
         bodyKey = key
         scroll.scrollTop = 0

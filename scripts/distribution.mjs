@@ -67,6 +67,7 @@ export const sourceTests = [
   'rich-text.spec.ts',
   'runtime.spec.ts',
   'scene-lifetime.spec.ts',
+  'text-composition.spec.ts',
   'scroll-edges.spec.ts',
   'section-index.spec.ts',
   'selection.spec.ts',

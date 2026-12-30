@@ -97,6 +97,8 @@ function checkSDK(dir) {
     'crates/sloy/src/retained/mounted.rs',
     'packages/sloy/lib/form-field.js',
     'packages/sloy/lib/form-field.d.ts',
+    'packages/sloy/lib/text-composition.js',
+    'packages/sloy/lib/text-composition.d.ts',
     'packages/sloy/lib/actions.js',
     'packages/sloy/lib/accessory.js',
     'packages/sloy/lib/popover.js',
