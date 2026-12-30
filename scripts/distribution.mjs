@@ -56,6 +56,7 @@ export const sourceTests = [
   'native-settings.spec.ts',
   'native-sheets.spec.ts',
   'native-toolbar-pages.spec.ts',
+  'navigation-focus.spec.ts',
   'notebook.spec.ts',
   'page-titles.spec.ts',
   'page.spec.ts',

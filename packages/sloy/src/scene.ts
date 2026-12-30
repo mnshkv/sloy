@@ -353,6 +353,12 @@ function destinationKey<M>(view: View<M>) {
   return body.kind === 'keyed' ? body.key : undefined
 }
 
+// A shadow tree owns its focused descendant. Its host is the only element
+// visible to document.activeElement when the framework is embedded.
+function activeElement(el: HTMLElement) {
+  return (el.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement ?? el.ownerDocument.activeElement
+}
+
 function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof fullPage, moving = true) {
   const heading = h('h1', 'sl-page-title')
   const content = h('div', 'sl-page-body')
@@ -424,6 +430,22 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     }
   }
   let bodyKey: string | undefined
+  let returnFocus: HTMLElement | undefined
+  function focusPage(keyboard: boolean, trigger?: HTMLElement) {
+    const active = activeElement(el)
+    // Another host, a sheet or an explicit focus request takes precedence.
+    if (active && active !== el.ownerDocument.body && !active.closest('[inert]')) return
+    if (el.inert || !el.isConnected) return
+    if (trigger && el.contains(trigger) && trigger.matches('button,a')) {
+      trigger.focus({ preventScroll: true })
+      if (activeElement(el) === trigger) return
+    }
+    if (keyboard) {
+      const target = title ? heading : el
+      target.tabIndex = -1
+      target.focus({ preventScroll: true })
+    }
+  }
   let appear: M | undefined
   let showing = false
   let visibility: MutationObserver | undefined
@@ -438,6 +460,18 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
   }
   return {
     el,
+    leave(remember: boolean) {
+      const active = activeElement(el)
+      const origin = active instanceof HTMLElement && el.contains(active) ? active : undefined
+      returnFocus = remember ? origin : undefined
+      // Capture keyboard modality before the losing layer becomes inert.
+      return !!origin?.matches(':focus-visible')
+    },
+    enter(keyboard: boolean, returning: boolean) {
+      const trigger = returnFocus
+      returnFocus = undefined
+      focusPage(keyboard, returning ? trigger : undefined)
+    },
     axis(axis: BarAxis, stacked = true) {
       const changed = el.dataset.bar !== axis
       if (changed) el.dataset.bar = axis
@@ -447,6 +481,9 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
     },
     update(page: Page<M>) {
       if (page.keyboardBar && !features?.keyboardBar) unsupportedView('keyboardBar')
+      const active = activeElement(el)
+      const command =
+        active && content.contains(active) && active.matches('button:focus-visible,a:focus-visible')
       if (fill !== page.background) {
         const colors = features?.colors
         if (page.background && !colors) unsupportedView('page background')
@@ -586,6 +623,8 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         showing = false
         visibility = undefined
       }
+      // A retry or a destructive action can remove its own keyboard target.
+      if (command && !active.isConnected) focusPage(true)
     },
     dispose() {
       stopFolding?.()
@@ -631,7 +670,6 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
     id: string
     host: ReturnType<typeof pageHost<M>>
     release?: () => void
-    returnFocus?: HTMLElement
   }
   const layers: Layer[] = [],
     retiring = new Set<Layer>()
@@ -692,12 +730,10 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
       const oldLength = layers.length
       const returning = shared === next.pages.length && shared < oldLength
       const pushing = shared > 0 && shared === oldLength && shared < next.pages.length
-      const origin = document.activeElement
-      if (shared !== next.pages.length || shared !== oldLength) {
+      const changing = shared !== next.pages.length || shared !== oldLength
+      const keyboard = changing && !!layers.at(-1)?.host.leave(pushing)
+      if (changing) {
         for (const layer of retiring) remove(layer)
-      }
-      if (pushing && origin instanceof HTMLElement && layers[shared - 1].host.el.contains(origin)) {
-        layers[shared - 1].returnFocus = origin
       }
       for (let i = oldLength - 1; i >= shared; i--) unmount(layers.pop()!, returning && i === oldLength - 1)
       for (const [i, { id, page }] of next.pages.entries()) {
@@ -722,15 +758,7 @@ function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, f
         if (host.el.inert !== !top) host.el.inert = !top
         host.update(i === 0 ? page : withBack(page, next))
       }
-      const current = layers.at(-1)!
-      if (returning && current.returnFocus?.isConnected && current.returnFocus.matches('button,a')) {
-        current.returnFocus.focus({ preventScroll: true })
-      }
-      if (pushing && origin instanceof HTMLElement && origin.matches(':focus-visible')) {
-        const heading = current.host.el.querySelector('h1')!
-        heading.tabIndex = -1
-        heading.focus({ preventScroll: true })
-      }
+      if (changing && oldLength) layers.at(-1)!.host.enter(keyboard, returning)
       if (oldLength !== layers.length) root.dataset.depth = String(layers.length)
     },
     dispose() {
@@ -951,7 +979,6 @@ function splitHost<M>(
   }
   const current = (s: SplitContent<M>): Column =>
     s.kind === 'split' ? s.current : s.showDetail ? 'detail' : 'content'
-  let returnFocus: HTMLElement | undefined
   const focusMaterial = () => {
     if (scene.kind === 'sidebarSplit')
       root.toggleAttribute('data-sl-window-inactive', !(scene.active ?? document.hasFocus()))
@@ -1000,12 +1027,11 @@ function splitHost<M>(
     swapSide: () => split.swapSide(),
     layout: (traits: SceneTraits) => split.updateFromParent(traits),
     update(next: SplitContent<M>) {
-      const changed = pair && split.stacked && current(next) !== current(scene)
-      if (changed && next.kind === 'sidebarSplit' && next.showDetail) {
-        const origin = document.activeElement
-        returnFocus =
-          origin instanceof HTMLElement && panes.content.el.contains(origin) ? origin : undefined
-      }
+      const from = current(scene)
+      const to = current(next)
+      const changed = split.stacked && from !== to
+      const returning = to === 'sidebar' || from === 'detail'
+      const keyboard = changed && !!panes[from]?.leave(!returning)
       scene = next
       split.select(current(next), next.kind === 'split' && next.showSidebar)
       if (next.kind === 'split') {
@@ -1024,11 +1050,7 @@ function splitHost<M>(
       // A fold changes the toolbar only. Replaying a previous model frame
       // here would overwrite native edits still awaiting acknowledgement.
       panes.detail.update(next.kind === 'sidebarSplit' ? withBack(next.detail, next, true) : next.detail)
-      if (changed && current(next) === 'content') {
-        if (returnFocus?.isConnected && returnFocus.matches('a,button'))
-          returnFocus.focus({ preventScroll: true })
-        returnFocus = undefined
-      }
+      if (changed) panes[to]?.enter(keyboard, returning)
     },
     dispose() {
       if (pair) {
