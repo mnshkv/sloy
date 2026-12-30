@@ -1751,6 +1751,24 @@
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) > .sl-tab-panel {
     bottom: 0;
   }
+  /* Some compositors report backdrop-filter support but paint sharp rows
+     behind the labels. Fade the page within the existing scroll clearance.
+     Keep the edge below the glass and out of hit testing and scroll layout. */
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs], [data-keyboard])::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--sl-tab-clearance);
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+      transparent,
+      var(--sl-soft) calc(100% - var(--sl-tab-rest) - var(--sl-tab-height) * 0.75)
+    );
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      content: none;
+    }
+  }
   @container sl-page (max-width: 16rem) {
     .sl-tabs[data-dock='bottom'] .sl-page-title {
       font-size: clamp(1.5rem, 14cqi, 2.125rem);

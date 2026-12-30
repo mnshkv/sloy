@@ -1,4 +1,4 @@
-import { test, expect, phone, duo, openRuntime, topStripWidth } from './ui-fixtures'
+import { test, expect, phone, duo, openRuntime, samplePixels, topStripWidth } from './ui-fixtures'
 import type { Page } from '@playwright/test'
 import type { TabRole, TabBarMinimizeBehavior, Theme, View, Tabs } from '@sloy/ui'
 
@@ -172,6 +172,50 @@ for (const side of [false, true]) {
     })
   })
 }
+
+test('floating HIG tabs keep page text out of the labels even if the compositor skips blur', async ({
+  page,
+}) => {
+  const host = await adaptive(page)
+  const root = page.locator('.sl-tabs')
+  const edge = () => root.evaluate(el => getComputedStyle(el, '::after').content)
+  const label = page.getByRole('tab').nth(1).locator('.sl-tab-label')
+  await host.evaluate(m => m.draw({ count: 3 }))
+  await expect(root).toHaveAttribute('data-dock', 'bottom')
+  // Simulate a compositor that parses the filter but paints the unblurred page.
+  // Hide just the label ink and put a high-contrast band behind the second tab.
+  const probe = await page.addStyleTag({
+    content: `
+      .sl-tab-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important }
+      .sl-tab-label { -webkit-text-fill-color: transparent }
+      .sl-tab-panel { background: var(--band) !important }
+      .sl-tab-panel > * { visibility: hidden }
+    `,
+  })
+  for (const scheme of ['light', 'dark']) {
+    await page.evaluate(theme => (document.documentElement.dataset.theme = theme), scheme)
+    const sample = async (color: string) => {
+      await root.evaluate((el, value) => el.style.setProperty('--band', value), color)
+      return (await samplePixels(label, [2, 2]))[0]
+    }
+    const white = await sample('#fff')
+    const black = await sample('#000')
+    for (const [i, channel] of white.entries()) expect(Math.abs(channel - black[i])).toBeLessThan(10)
+  }
+  await probe.evaluate(el => {
+    el.parentNode?.removeChild(el)
+  })
+  await expect(page.getByRole('tab').nth(1)).toBeVisible()
+  await page.getByRole('tab').nth(1).tap()
+  await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
+  await root.evaluate(el => el.setAttribute('data-keyboard', ''))
+  expect(await edge()).toBe('none')
+  await root.evaluate(el => el.removeAttribute('data-keyboard'))
+  await host.evaluate(m => m.draw({ custom: true }))
+  expect(await edge()).toBe('none')
+  await host.evaluate(m => m.draw({ material: true }))
+  expect(await edge()).toBe('none')
+})
 
 test('scroll minimization ignores small movements, restores on reversal, and releases custom and Material bars', async ({
   page,
