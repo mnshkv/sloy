@@ -68,6 +68,62 @@ test('API check reports lost Rust signatures, UI names and package exports per e
   )
 })
 
+test('API check distinguishes hidden Rust match arms from public constructors and new enums', async t => {
+  const { compareApi } = await import('./check-api.mjs')
+  const tmp = mkdtempSync(join(tmpdir(), 'Sloy enum review '))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  function sdk(name, edit) {
+    const sdkRoot = join(tmp, name)
+    const src = join(sdkRoot, 'crates/sloy/src')
+    const ui = join(sdkRoot, 'packages/sloy/lib')
+    const agent = join(sdkRoot, 'templates/app')
+    cpSync(root, src, { recursive: true })
+    mkdirSync(agent, { recursive: true })
+    cpSync(resolve('templates/app/agent-api.mjs'), join(agent, 'agent-api.mjs'))
+    mkdirSync(ui, { recursive: true })
+    const version = '0.2.0-alpha.7'
+    writeFileSync(join(sdkRoot, 'package.json'), JSON.stringify({ name: 'sloy-sdk', version }))
+    writeFileSync(join(ui, 'package.json'), JSON.stringify({ name: '@sloy/ui', version, exports: {} }))
+    const path = join(src, 'view.rs')
+    writeFileSync(path, edit(readFileSync(path, 'utf8')))
+    return sdkRoot
+  }
+  const before = sdk('before', source => source)
+  const after = sdk('after', source =>
+    source.replace(
+      'pub enum View<M> {',
+      `pub enum BrandNew {
+    One,
+}
+pub enum View<M> {
+    #[doc(hidden)]
+    WireSlot {
+        inner: Box<Self>,
+    },
+    #[cfg(feature = "stack")]
+    #[doc(hidden)]
+    StackOnly(Box<Self>),`,
+    ),
+  )
+  const report = await compareApi(before, after)
+  assert(report.ok)
+  assert.deepEqual(
+    report.variants.added.map(({ name, profiles }) => [name, profiles]),
+    [
+      ['View::StackOnly', ['full', 'stack', 'stack-images']],
+      ['View::WireSlot', ['full', 'page', 'stack', 'stack-images']],
+    ],
+  )
+  assert(report.variants.added.every(v => v.file === 'view.rs' && v.line > 0))
+  assert(report.variants.checked.full > report.variants.checked.page)
+  const removed = await compareApi(after, before)
+  assert.equal(removed.ok, false)
+  assert.deepEqual(
+    removed.missing.filter(x => x.scope === 'page.variants'),
+    [{ scope: 'page.variants', name: 'View::WireSlot' }],
+  )
+})
+
 test('API check compiles the old TypeScript consumer even when all export names survive', async t => {
   const { compareApi } = await import('./check-api.mjs')
   const dir = mkdtempSync(join(tmpdir(), 'Sloy typed consumer '))

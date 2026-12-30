@@ -39,14 +39,14 @@ const extended = new Set([
 ])
 const stack = new Set(['Stack', 'Navigation::stack', 'ToolbarItem', 'Placement'])
 
-function enabled(lines, i, flags) {
+function enabled(lines, i, flags, includeHidden = false) {
   // Follow attributes across derives and Rustdoc. Ignore unknown cfg forms
   // instead of recommending an item whose availability we cannot determine.
   for (let j = i - 1; j >= 0; j--) {
     const attr = lines[j].trim()
     if (attr.startsWith('///')) continue
     if (!attr.startsWith('#[')) break
-    if (attr === '#[doc(hidden)]') return false
+    if (attr === '#[doc(hidden)]' && !includeHidden) return false
     if (attr.startsWith('#[cfg(')) {
       const condition = attr.slice(6, -2)
       const feature = value => flags.includes(/^feature\s*=\s*"([^"]+)"$/.exec(value.trim())?.[1])
@@ -69,7 +69,7 @@ function signature(lines, i) {
   return text.replace(/ \{$|[,;]$/, '')
 }
 
-export function scan(root, profile) {
+export function scan(root, profile, { variants } = {}) {
   const flags = features.get(profile)
   // An inherent impl may live in a different module from its type.
   const files = [
@@ -146,6 +146,7 @@ export function scan(root, profile) {
           if (kind !== 'fn') {
             types.add(name)
             scope = { name, kind, indent }
+            if (kind === 'enum') variants?.set(name, new Map())
           }
           continue
         }
@@ -158,8 +159,16 @@ export function scan(root, profile) {
         }
         continue
       }
-      if (!scope || indent !== scope.indent + 4 || !enabled(lines, i, flags)) continue
+      if (!scope || indent !== scope.indent + 4) continue
       const { name, kind } = scope
+      // The maintainer check must also see multi-line and doc-hidden cases
+      // that Rust requires in a match. Keep them out of agent suggestions.
+      if (variants && kind === 'enum') {
+        const variant = /^([A-Z]\w*)\s*(?:[({,=]|$)/.exec(text)
+        if (variant && enabled(lines, i, flags, true))
+          variants.get(name).set(variant[1], { file, line: i + 1 })
+      }
+      if (!enabled(lines, i, flags)) continue
       if (kind === 'struct') {
         const field = /^pub (\w+):/.exec(text)
         if (field) emit(name + '.' + field[1])

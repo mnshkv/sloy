@@ -66,10 +66,16 @@ async function surface(root) {
   const { scan: discover = scan } = await load(api)
   const lookup = existsSync(ui) ? (await load(ui)).lookupUi : undefined
   const src = join(root, 'crates/sloy/src')
-  const result = { version, profiles: {}, web: await webSurface(lib) }
+  const result = { version, profiles: {}, variants: {}, web: await webSurface(lib) }
   for (const profile of profiles) {
-    const signatures = discover(src, profile).map(item => item.symbol + ' ' + item.signature)
+    const declarations = discover(src, profile)
+    const signatures = declarations.map(item => item.symbol + ' ' + item.signature)
     assert(signatures.length > 0, 'Empty API for ' + profile)
+    // Use the same parser on both trees even if an older SDK only knew
+    // about simple variants. Discovery still uses each SDK's own contract.
+    const variants = new Map()
+    if (declarations.some(item => item.signature.startsWith('pub enum '))) scan(src, profile, { variants })
+    result.variants[profile] = variants
     const { views = [], modifiers = [] } = lookup?.({ root: src, profile }) ?? {}
     result.profiles[profile] = { signatures, views, modifiers }
   }
@@ -93,11 +99,27 @@ export async function compareApi(previous, candidate = resolve(import.meta.dirna
     return saved.length
   }
   const checked = {}
+  const variantCounts = {}
+  const added = new Map()
   for (const profile of profiles) {
     const counts = {}
     for (const [kind, names] of Object.entries(before.profiles[profile]))
       counts[kind] = check(profile + '.' + kind, names, after.profiles[profile][kind])
     checked[profile] = counts
+    variantCounts[profile] = 0
+    for (const [type, previousCases] of before.variants[profile]) {
+      const currentCases = after.variants[profile].get(type)
+      if (!currentCases) continue // Entire missing enums already fail the signature check.
+      variantCounts[profile] += previousCases.size
+      for (const key of previousCases.keys())
+        if (!currentCases.has(key)) missing.push({ scope: profile + '.variants', name: type + '::' + key })
+      for (const [key, location] of currentCases) {
+        if (previousCases.has(key)) continue
+        const name = type + '::' + key
+        if (!added.has(name)) added.set(name, { name, ...location, profiles: [] })
+        added.get(name).profiles.push(profile)
+      }
+    }
   }
   check('web', before.web.names, after.web.names)
   const types = compareTypes(before.web.declarations, after.web.declarations)
@@ -113,6 +135,7 @@ export async function compareApi(previous, candidate = resolve(import.meta.dirna
     fromVersion: before.version,
     toVersion: after.version,
     profiles: checked,
+    variants: { checked: variantCounts, added: [...added.keys()].sort().map(name => added.get(name)) },
     web,
     types,
     missing,
