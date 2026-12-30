@@ -2,11 +2,13 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**[Sloy 0.2 · Alpha 7](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.7)** добавляет [адаптивную навигацию](docs/COMPONENTS.md), [эффекты стекла](templates/app/glass.md) и [шаблон переписки](templates/conversation/src/screens.rs). Агент может найти компонент по [имени из Figma Assets](docs/THEMING.md#от-макета-к-компоненту) и получить пример для выбранного профиля Rust.
+**Sloy 0.2 · кандидат Beta 1** для Web и PWA. В этой версии модель может обновлять независимые области без вызова корневого `view`. Агент проверяет результат через `TestApp` и повторяет тот же сценарий на Wasm. [Как перейти с Alpha 7](docs/SDK.md#переход-с-alpha-7-на-beta-1) · [Границы совместимости и оставшиеся проверки](docs/BETA.md).
 
-[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-sdk.zip) · [Готовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.7/docs/releases/v0.2.0-alpha.7.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+Последний опубликованный выпуск **[Sloy 0.2 · Alpha 7](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.7)** добавляет [адаптивную навигацию](docs/COMPONENTS.md), [эффекты стекла](templates/app/glass.md) и [шаблон переписки](templates/conversation/src/screens.rs). Агент может найти компонент по [имени из Figma Assets](docs/THEMING.md#от-макета-к-компоненту) и получить пример для выбранного профиля Rust.
 
-Для проектов на Alpha 3–6 в SDK есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-36). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+[SDK Alpha 7](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-sdk.zip) · [Проект Alpha 7](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-app.zip) · [Изменения Alpha 7](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.7/docs/releases/v0.2.0-alpha.7.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+
+Для проектов на Alpha 3–7 в SDK Beta 1 есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-37). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
@@ -18,7 +20,7 @@
 
 В созданном приложении выполните `node agent.mjs context --json`. Запрос `node agent.mjs api View::button --json` покажет сигнатуру и место в локальном Rust API. После `npm ci` команда `node agent.mjs check --json` собирает ошибки Rust и TypeScript за один вызов. Команда `node agent.mjs test --json` запускает тесты Rust и показывает, какой сценарий упал и на какой строке. Начиная с Alpha 6 команда `node agent.mjs verify --json` объединяет проверки, тесты модели и сборку с проверкой готовых файлов. [Полный путь от задачи до проверки](docs/SDK.md#sloy-ai-first).
 
-В ветке `next` для каждого шаблона есть [сценарий сверки экрана](templates/app/replay.md). После изменения Rust в созданном проекте можно проверить локальные обновления и сохранение данных без установки зависимостей npm.
+Для каждого шаблона в Beta 1 есть [сценарий сверки экрана](templates/app/replay.md). После изменения Rust в созданном проекте можно проверить локальные обновления и сохранение данных без установки зависимостей npm.
 
 ```sh
 node build.mjs wasm
@@ -175,9 +177,9 @@ Page::new("Мой проект", counter).into()
 
 При `sloy::export!(Local<Model>, reactive)` фреймворк отслеживает чтения состояния. Если браузер уже применил эту часть сцены и значения совпадают, Rust пропускает её построение и отправляет ссылку на предыдущую версию. Если компонент зависит от обычных аргументов, используйте `View::component_with`. [Правила обновления и ключей](docs/COMPONENTS.md#состояние-и-идентичность).
 
-В ветке `next` после Alpha 7 появился `View::select` для подписки на одно поле или вычисленное значение. Например, изменение текста сообщения оставит счётчик непрочитанных прежним. [Пример с тремя строками и общим счётчиком](templates/app/reactivity.md) можно запустить как отдельный экран или как тест.
+В Beta 1 появился `View::select` для подписки на одно поле или вычисленное значение. Например, изменение текста сообщения оставит счётчик непрочитанных прежним. [Пример с тремя строками и общим счётчиком](templates/app/reactivity.md) можно запустить как отдельный экран или как тест.
 
-В шаблонах `app` и `conversation` ветки `next` включено отслеживание корня. Например, при наборе сообщения Sloy вызывает только те области, которым нужен черновик. В существующем `Application` сначала проверьте входы экрана, затем включите `const TRACK_VIEW: bool = true` и выделите независимые части через [`self.region`](docs/APPLICATIONS.md#обновление-без-вызова-view).
+В шаблонах `app`, `tabs` и `conversation` в Beta 1 включено отслеживание корня. Например, при наборе сообщения Sloy вызывает только те области, которым нужен черновик. В существующем `Application` сначала проверьте входы экрана, затем включите `const TRACK_VIEW: bool = true` и выделите независимые части через [`self.region`](docs/APPLICATIONS.md#обновление-без-вызова-view).
 
 ## Из чего состоит Sloy
 

@@ -256,7 +256,7 @@ let button = self.select_region(
 
 ## Переписка с историей и вводом
 
-В полном профиле Alpha 7 есть [шаблон conversation](../templates/conversation/src/lib.rs). Из исходного SDK создайте проект и проверьте его тесты.
+В полном профиле есть [шаблон conversation](../templates/conversation/src/lib.rs). Из исходного SDK создайте проект и проверьте его тесты.
 
 ```sh
 node scripts/sloy.mjs new ../Chat --template conversation --target web --theme material3
