@@ -157,6 +157,82 @@ test('flips at an edge and reuses the form across compact, missing and duplicate
   await expect(dialog).toHaveCount(0)
 })
 
+async function keyboardViewport(page: Page, height: number, offsetTop = 0, scale = 1) {
+  await page.evaluate(
+    async ({ height, offsetTop, scale }) => {
+      const vv = window.visualViewport!
+      Object.defineProperties(vv, {
+        width: { configurable: true, value: innerWidth / scale },
+        scale: { configurable: true, value: scale },
+        height: { configurable: true, value: height },
+        offsetTop: { configurable: true, value: offsetTop },
+      })
+      vv.dispatchEvent(new Event('resize'))
+      // Let both the viewport host and the anchored dialog settle.
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    },
+    { height, offsetTop, scale },
+  )
+}
+
+test('@webkit-gtk a focused popover keeps its arrow when WebKit loses the keyboard height', async ({
+  page,
+}) => {
+  const model = await mount(page)
+  const dialog = page.getByRole('dialog')
+  const field = dialog.getByRole('textbox')
+  await field.focus()
+  await keyboardViewport(page, 420)
+  await expect(dialog).toHaveAttribute('data-sl-popover', 'bottom')
+  const box = await dialog.boundingBox()
+  for (const invalid of [-82, 0]) {
+    await keyboardViewport(page, invalid)
+    await expect(dialog).toHaveAttribute('data-sl-popover', 'bottom')
+    expect(await dialog.boundingBox()).toEqual(box)
+    await expect(field).toBeFocused()
+  }
+  await keyboardViewport(page, size.height)
+  await expect(dialog).toHaveAttribute('data-sl-popover', 'top')
+  await model.evaluate(m => m.host.dispose())
+})
+
+test('@webkit-gtk an editable popup stays clear of the keyboard, follows a pan and respects zoom', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { popup, observeViewport }: typeof import('@sloy/ui') = await import(entry)
+    const view = observeViewport(document.querySelector('main')!, () => {})
+    const body = document.createElement('div')
+    body.style.cssText = 'height:160px;width:200px'
+    const field = document.createElement('input')
+    body.append(field)
+    const dialog = popup({ x: 280, y: 310 }, body, 'Search')
+    field.focus()
+    return { dialog, view }
+  }, './index.js')
+  const dialog = page.getByRole('dialog')
+  await keyboardViewport(page, 420)
+  const box = (await dialog.boundingBox())!
+  expect(box.y + box.height).toBeLessThan(310)
+  await keyboardViewport(page, -82)
+  expect(await dialog.boundingBox()).toEqual(box)
+  // A pan can arrive as a window scroll without another viewport resize.
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 230 })
+    window.dispatchEvent(new Event('scroll'))
+  })
+  await expect.poll(async () => (await dialog.boundingBox())!.y).toBeGreaterThan(310)
+  await keyboardViewport(page, 290, 30, 2)
+  const zoom = (await dialog.boundingBox())!
+  expect(zoom.y).toBeGreaterThanOrEqual(30)
+  expect(zoom.y + zoom.height).toBeLessThanOrEqual(320)
+  await expect(dialog.getByRole('textbox')).toBeFocused()
+  await model.evaluate(m => {
+    m.dialog.close()
+    m.view.dispose()
+  })
+})
+
 test('popover inside another sheet resolves its parent, contains overflow and respects cancellation', async ({
   page,
 }) => {

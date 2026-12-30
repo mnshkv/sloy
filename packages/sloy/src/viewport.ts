@@ -1,3 +1,5 @@
+import { pinchZoom } from './visible-viewport.js'
+
 /** Geometry, not a model name, decides how much space a scene can use. */
 export type BarAxis = 'horizontal' | 'vertical'
 export type BarPreference = BarAxis | 'automatic'
@@ -145,7 +147,7 @@ function viewportReader(root: HTMLElement, probe: HTMLElement, vv: VisualViewpor
     const fixedHeight = probe.offsetHeight || html.clientHeight || innerHeight
     const h = Math.min(fixedHeight, html.clientHeight || fixedHeight)
     if (!w || !h) return
-    const zoom = vv && vv.scale > 1.01 && vv.width < w - 3
+    const zoom = vv && pinchZoom(vv, w)
     if (zoom && layoutWidth === w) return
     const active = document.activeElement
     const field = editable(active) ? active : null

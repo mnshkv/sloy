@@ -2,6 +2,7 @@ import { button, h, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
 import { backOwner, visibleTrigger, type BackResult } from './back.js'
 import { menuContent, type MenuItem } from './menu-content.js'
+import { overlayViewport } from './visible-viewport.js'
 export type { MenuItem } from './menu-content.js'
 export type DismissReason = 'button' | 'escape' | 'backdrop' | 'swipe'
 export type DismissGuard = (reason: DismissReason, signal: AbortSignal) => boolean | Promise<boolean>
@@ -421,9 +422,7 @@ function openPopup(
     if (!frame.el.open) return
     const pos =
       anchor instanceof HTMLElement && (!anchor.isConnected || !anchor.offsetWidth) ? initial : rect()
-    const vv = window.visualViewport
-    const vh = vv && vv.height > 0 ? vv.height : innerHeight
-    const top = vv && vv.height > 0 ? Math.max(0, vv.offsetTop) : 0
+    const { height: vh, top, left: origin, width } = overlayViewport()
     // The system strip follows the physical window, even when the menu
     // has a point anchor or the writing direction changes. Intersect the
     // CSS margins with the visual viewport instead of counting them twice.
@@ -431,9 +430,8 @@ function openPopup(
     const start = parseFloat(css.marginLeft) || 0
     const end = parseFloat(css.marginRight) || 0
     const limit = document.documentElement.clientWidth || innerWidth
-    const origin = vv && vv.width > 0 ? Math.max(0, vv.offsetLeft) : 0
     const left = Math.max(start, origin)
-    const right = Math.min(limit - end, origin + (vv && vv.width > 0 ? vv.width : innerWidth))
+    const right = Math.min(limit - end, origin + width)
     const center = control && css.getPropertyValue('--sl-popup-align').trim() === 'center'
     const gap = parseFloat(css.getPropertyValue('--sl-popup-gap')) || 8
     const minY = top + (center ? Math.max(8, parseFloat(css.getPropertyValue('--sl-safe')) || 0) : 8)
@@ -497,7 +495,7 @@ function openPopup(
   observer.observe(frame.el)
   edges.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-sl-window-side', 'data-sl-side-bar'],
+    attributeFilter: ['data-sl-window-side', 'data-sl-side-bar', 'style'],
   })
   const { signal } = controller
   if (placeMenu) frame.el.addEventListener('scroll', () => placeMenu(), { signal, passive: true })

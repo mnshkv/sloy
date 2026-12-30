@@ -1,3 +1,5 @@
+import { overlayViewport } from './visible-viewport.js'
+
 export type PopoverEdge = 'top' | 'bottom' | 'leading' | 'trailing'
 export type PopoverAlignment = 'start' | 'center' | 'end'
 export type Popover = {
@@ -77,9 +79,8 @@ export function bindPopover(
   }
   const place = () => {
     if (!el.open || signal.aborted) return
-    const vv = window.visualViewport
-    const width = vv?.width || html.clientWidth
-    const height = vv?.height || innerHeight
+    const viewport = overlayViewport()
+    const { width, height } = viewport
     const compact = width < 681
     const actions = kind === 'actions'
     const next = (!compact || actions) && !html.dataset.slDuo ? source(root, model.anchor) : undefined
@@ -96,12 +97,12 @@ export function bindPopover(
     if (!anchor || clipped) return reset()
     const pos = anchor.getBoundingClientRect()
     const gutter = actions && compact ? 4 : 10
-    const left = (vv?.offsetLeft ?? 0) + gutter
+    const left = viewport.left + gutter
     const right = left + width - 2 * gutter
     const safe = getComputedStyle(html)
-    const top = (vv?.offsetTop ?? 0) + Math.max(10, parseFloat(safe.getPropertyValue('--sl-safe')) || 0)
+    const top = viewport.top + Math.max(10, parseFloat(safe.getPropertyValue('--sl-safe')) || 0)
     const bottom =
-      (vv?.offsetTop ?? 0) + height - Math.max(10, parseFloat(safe.getPropertyValue('--sl-bottom')) || 0)
+      viewport.top + height - Math.max(10, parseFloat(safe.getPropertyValue('--sl-bottom')) || 0)
     if (
       pos.right <= left ||
       pos.left >= right ||
@@ -203,7 +204,7 @@ export function bindPopover(
     attributes: true,
     attributeFilter: ['data-sl-popover-anchor', 'hidden', 'inert', 'aria-hidden', 'dir'],
   })
-  changes.observe(html, { attributes: true, attributeFilter: ['data-sl-duo', 'dir'] })
+  changes.observe(html, { attributes: true, attributeFilter: ['data-sl-duo', 'dir', 'style'] })
   window.addEventListener('resize', schedule, { signal })
   window.addEventListener(
     'scroll',

@@ -44,6 +44,8 @@ const related = new Map([
   ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
   ['packages/sloy/src/search.ts', 'tests/accessory.spec.ts'],
   ['packages/sloy/src/scene.ts', 'tests/sidebar-split.spec.ts'],
+  ['packages/sloy/src/visible-viewport.ts', 'tests/popover.spec.ts'],
+  ['packages/sloy/src/surfaces.ts', 'tests/popover.spec.ts'],
   ['packages/sloy/src/viewport.ts', 'tests/scene-lifetime.spec.ts'],
 ])
 
