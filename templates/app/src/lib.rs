@@ -4,8 +4,8 @@ use sloy::{LocalState, Page, Placement, Scene, Stack, State, ToolbarItem, UiApp,
 #[derive(Default)]
 pub struct List {
     items: State<Vec<(String, bool)>>,
-    draft: String,
-    editing: Option<Vec<String>>,
+    draft: State<String>,
+    editing: State<Option<Vec<String>>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -22,16 +22,20 @@ pub enum Action {
 
 impl UiApp for List {
     type Action = Action;
+    const TRACK_VIEW: bool = true;
 
     fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
         match event {
             UiEvent::Action(Action::Start) => {}
-            UiEvent::Input(Action::Draft, text) => self.draft = text,
+            UiEvent::Input(Action::Draft, text) => {
+                self.draft.set(text);
+            }
             UiEvent::Action(Action::Add) => {
-                if !self.draft.trim().is_empty() {
+                let title = self.draft.get().trim();
+                if !title.is_empty() {
                     self.items
-                        .update(|items| items.push((self.draft.trim().to_owned(), false)));
-                    self.draft.clear();
+                        .update(|items| items.push((title.to_owned(), false)));
+                    self.draft.set(String::new());
                 }
             }
             UiEvent::Toggle(Action::Check(id), checked) => {
@@ -41,21 +45,26 @@ impl UiApp for List {
                 }
             }
             UiEvent::Action(Action::Edit) => {
-                self.editing = Some(
+                self.editing.set(Some(
                     self.items
                         .get()
                         .iter()
                         .map(|(name, _)| name.clone())
                         .collect(),
-                );
+                ));
             }
             UiEvent::Input(Action::Rename(id), value) => {
-                let names = self.editing.as_mut().ok_or("Редактирование завершено")?;
-                *names.get_mut(id).ok_or("Нет такого пункта")? = value;
+                self.editing.update(|editing| {
+                    let names = editing.as_mut().ok_or("Редактирование завершено")?;
+                    *names.get_mut(id).ok_or("Нет такого пункта")? = value;
+                    Ok::<_, String>(())
+                })?;
             }
-            UiEvent::Action(Action::Back) => self.editing = None,
+            UiEvent::Action(Action::Back) => {
+                self.editing.set(None);
+            }
             UiEvent::Action(Action::Save) => {
-                if let Some(names) = self.editing.take() {
+                if let Some(names) = self.editing.update(Option::take) {
                     self.items.update(|items| {
                         for ((title, _), name) in items.iter_mut().zip(names) {
                             *title = name.trim().to_owned();
@@ -70,8 +79,8 @@ impl UiApp for List {
     }
 
     fn body(&self) -> Scene<Action> {
-        let list = View::component("items", || {
-            let mut rows = self
+        let list = self.region("items", |app| {
+            let mut rows = app
                 .items
                 .get()
                 .iter()
@@ -84,25 +93,30 @@ impl UiApp for List {
             View::list(rows)
         });
         let body = View::column([
-            View::submit_field("Новый пункт", &self.draft, Action::Draft, Action::Add),
+            self.region("draft", |app| {
+                View::submit_field("Новый пункт", app.draft.get(), Action::Draft, Action::Add)
+            }),
             list,
         ]);
         let root = Page::new("Мой проект", body).toolbar([
             ToolbarItem::new(Placement::Secondary, "Изменить список", "✎", Action::Edit)
-                .disabled(self.items.get().is_empty()),
+                .disabled(self.select_value(|app| app.items.get().is_empty())),
             ToolbarItem::new(Placement::Compose, "Добавить", "+", Action::Add)
-                .disabled(self.draft.trim().is_empty()),
+                .disabled(self.select_value(|app| app.draft.get().trim().is_empty())),
         ]);
         let mut stack = Stack::new("list", root, Action::Back);
-        if let Some(names) = &self.editing {
-            let fields = names.iter().enumerate().map(|(id, name)| {
-                View::field(format!("Пункт {}", id + 1), name, Action::Rename(id)).key(id)
-            });
+        if self.select_value(|app| app.editing.get().is_some()) {
             let page = Page::new(
                 "Изменить список",
                 View::column([
                     View::text("Очистите название, чтобы убрать пункт из списка."),
-                    View::list(fields),
+                    self.region("names", |app| {
+                        let names = app.editing.get().as_deref().unwrap_or_default();
+                        View::list(names.iter().enumerate().map(|(id, name)| {
+                            View::field(format!("Пункт {}", id + 1), name, Action::Rename(id))
+                                .key(id)
+                        }))
+                    }),
                 ]),
             )
             .toolbar([ToolbarItem::new(

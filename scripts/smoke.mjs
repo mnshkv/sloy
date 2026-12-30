@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
 import { checkKeyboard } from './check-keyboard.mjs'
+import { checkLocal } from './check-local.mjs'
 import {
   readdirSync,
   existsSync,
@@ -1195,7 +1196,7 @@ async function checkThemeGuide(cwd) {
   const model = join(cwd, 'src/lib.rs')
   const code = readFileSync(model, 'utf8')
     .replace(
-      /        let counter = View::component[\s\S]*?\.into\(\)\n/,
+      /        let counter = self\.region[\s\S]*?\.into\(\)\n/,
       '        design::screen(Action::Reset)\n',
     )
     .replace(
@@ -1536,6 +1537,7 @@ async function smoke() {
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     if (template === 'conversation') await checkConversationRange(cwd)
+    if (['minimal', 'stack', 'split'].includes(template)) await checkLocal(cwd, template)
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
     if (template === 'stack' && !process.argv.includes('--functional')) {
       const { groups } = JSON.parse(run(cwd, 'size', '--json'))

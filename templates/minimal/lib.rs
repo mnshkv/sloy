@@ -15,6 +15,7 @@ pub enum Action {
 
 impl UiApp for Model {
     type Action = Action;
+    const TRACK_VIEW: bool = true;
 
     fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
         match event {
@@ -32,8 +33,8 @@ impl UiApp for Model {
     }
 
     fn body(&self) -> Scene<Action> {
-        let counter = View::component("counter", || {
-            let count = *self.count.get();
+        let counter = self.region("counter", |app| {
+            let count = *app.count.get();
             View::list([
                 View::progress("Прогресс", count as u32, 10),
                 View::stepper("Значение", count, 0..=10, Action::Set),

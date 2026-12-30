@@ -186,6 +186,19 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(readme.includes('startEmbedded'), target === 'embedded')
     assert.equal(readme.includes('docs/records.md'), mount === 'mountApplication')
     assert.equal(existsSync(join(app, 'docs/records.md')), mount === 'mountApplication')
+    const local = mount !== 'mountApplication'
+    assert.equal(guide.includes('docs/local-state.md'), local)
+    assert.equal(existsSync(join(app, 'docs/local-state.md')), local)
+    if (local) {
+      for (const term of [
+        'UiApp::region',
+        'UiApp::TRACK_VIEW',
+        'UiApp::select_region',
+        'UiApp::select_value',
+      ]) {
+        assert.equal(run(app, ['agent.mjs', 'api', term]).example, 'docs/local-state.md', term)
+      }
+    }
     for (const name of [
       'forms',
       'actions',

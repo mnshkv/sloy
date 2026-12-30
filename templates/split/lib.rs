@@ -7,8 +7,8 @@ use sloy::{
 const SECTIONS: [&str; 3] = ["Первый раздел", "Второй раздел", "Третий раздел"];
 
 pub struct Model {
-    current: Column,
-    sidebar: bool,
+    current: State<Column>,
+    sidebar: State<bool>,
     selected: State<usize>,
     favorites: State<[bool; SECTIONS.len()]>,
     filtered: State<bool>,
@@ -18,8 +18,8 @@ pub struct Model {
 impl Default for Model {
     fn default() -> Self {
         Self {
-            current: Column::Content,
-            sidebar: true,
+            current: State::new(Column::Content),
+            sidebar: State::new(true),
             selected: State::default(),
             favorites: State::default(),
             filtered: State::default(),
@@ -77,26 +77,29 @@ impl Model {
 
 impl UiApp for Model {
     type Action = Action;
+    const TRACK_VIEW: bool = true;
 
     fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
         use Action::*;
         match event {
             UiEvent::Action(Start) => {}
             UiEvent::Action(Back) => {
-                self.current = match self.current {
+                self.current.set(match self.current.get() {
                     Column::Content => Column::Sidebar,
                     _ => Column::Content,
-                };
+                });
             }
             UiEvent::Action(Sidebar) => {
-                self.sidebar = !self.sidebar;
-                self.current = Column::Sidebar;
+                self.sidebar.update(|shown| *shown = !*shown);
+                self.current.set(Column::Sidebar);
             }
-            UiEvent::Action(Dismiss) => self.current = Column::Content,
+            UiEvent::Action(Dismiss) => {
+                self.current.set(Column::Content);
+            }
             UiEvent::Action(Filter(only_favorites)) => {
                 self.filtered.set(only_favorites);
                 self.query.set(String::new());
-                self.current = Column::Content;
+                self.current.set(Column::Content);
             }
             UiEvent::Input(Query, text) => {
                 self.query.set(text);
@@ -105,12 +108,12 @@ impl UiApp for Model {
                 let first = self.matches().next();
                 if let Some(i) = first {
                     self.selected.set(i);
-                    self.current = Column::Detail;
+                    self.current.set(Column::Detail);
                 }
             }
             UiEvent::Action(Open(i)) if i < SECTIONS.len() => {
                 self.selected.set(i);
-                self.current = Column::Detail;
+                self.current.set(Column::Detail);
             }
             UiEvent::Toggle(Favorite(i), on) if i < SECTIONS.len() => {
                 if self.favorites.get()[i] != on {
@@ -138,7 +141,7 @@ impl UiApp for Model {
             } else {
                 "Разделы"
             },
-            View::component("sections", || self.sections()),
+            self.region("sections", Self::sections),
         )
         .searchable(Search::new("Поиск", self.query.get(), Query).submit(First))
         .toolbar([ToolbarItem::new(
@@ -150,19 +153,19 @@ impl UiApp for Model {
         let i = *self.selected.get();
         let detail = Page::new(
             SECTIONS[i],
-            View::list([View::switch(
-                "В избранном",
-                self.favorites.get()[i],
-                Favorite(i),
-            )]),
+            self.select_region(
+                "favorite",
+                move |app| app.favorites.get()[i],
+                move |_, &on| View::list([View::switch("В избранном", on, Favorite(i))]),
+            ),
         )
         .toolbar([ToolbarItem::new(Placement::Navigation, "Назад", "‹", Back).collapsed_only()]);
         Split {
             sidebar,
             content,
             detail,
-            current: self.current,
-            show_sidebar: self.sidebar,
+            current: *self.current.get(),
+            show_sidebar: *self.sidebar.get(),
             back: Back,
             dismiss: Dismiss,
         }

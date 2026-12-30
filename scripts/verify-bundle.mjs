@@ -73,6 +73,7 @@ function checkSDK(dir) {
     'templates/app/refresh.md',
     'templates/app/selection.md',
     'templates/app/reactivity.md',
+    'templates/app/local-state.md',
     'templates/app/conversation.md',
     'templates/app/glass.md',
     'templates/app/migration.md',
@@ -91,6 +92,7 @@ function checkSDK(dir) {
     'crates/sloy/src/form.rs',
     'crates/sloy/src/application/testing/controls.rs',
     'crates/sloy/src/state/root.rs',
+    'crates/sloy/src/retained/mounted.rs',
     'packages/sloy/lib/form-field.js',
     'packages/sloy/lib/form-field.d.ts',
     'packages/sloy/lib/actions.js',
@@ -212,6 +214,7 @@ function checkSource(dir) {
     'scripts/check-api.mjs',
     'scripts/check-agent-contract.mjs',
     'scripts/check-keyboard.mjs',
+    'scripts/check-local.mjs',
     'scripts/api-types.mjs',
     'scripts/check-links.mjs',
     'scripts/check-upgrade.mjs',
@@ -574,7 +577,7 @@ async function testStarter(dir, template) {
   checkWasm(join(dir, 'dist', 'app.wasm'))
   for (const path of list(join(dir, 'dist')))
     assert(
-      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|reactivity\.md|conversation\.md|glass\.md|migration\.md)$/.test(
+      !/(AGENTS\.md|agent.*\.mjs|records\.md|forms\.md|actions\.md|refresh\.md|selection\.md|reactivity\.md|local-state\.md|conversation\.md|glass\.md|migration\.md)$/.test(
         path,
       ),
       path,
