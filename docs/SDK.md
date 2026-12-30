@@ -106,6 +106,19 @@ npm run build
 
 При успехе ответ содержит `tests` и `artifacts` с полями `target`, `entry`, `wasm`, `offline` и, для PWA, `buildId`. Команда не открывает интерфейс. Проверьте основной сценарий в браузере, а для `embedded` ещё и в контейнере.
 
+### Сверить обновления экрана
+
+Если `node agent.mjs context --json` возвращает `commands.replay`, в проекте есть готовый сценарий `docs/replay.json`. После изменения модели Rust из корня доверенного проекта выполните команды из `commands.wasm` и `commands.replayWasm`
+
+```sh
+node build.mjs wasm
+node agent.mjs replay docs/replay.json --public --json
+```
+
+Этот путь использует `public/app.wasm`. Достаточно Rust, цели `wasm32-unknown-unknown` и зависимостей Cargo. После `verify` или `npm run build` запустите `node agent.mjs replay docs/replay.json --json`, чтобы проверить `dist/app.wasm`. Команда читает уже собранный модуль. Сверьте его путь в `replay.source`.
+
+На каждом шаге `replay` сравнивает экран после точечного обновления с полной проекцией той же модели. При расхождении отчёт укажет первый проблемный шаг. Для проверки своего сценария скопируйте пример в `tests/edit.json`, измените события и передайте новый путь. Формат и примеры ответов на эффекты описаны в `docs/replay.md` созданного проекта. Команда не обращается к сети. Проверяйте фокус, жесты и раскладку отдельно в браузере.
+
 ### Получить отчёт о тестах
 
 В Alpha 4 команда `node agent.mjs test --json` запускает `cargo test --locked` в каталоге приложения. Она проверяет тесты Rust на компьютере. Дополнительные команды, которые вы добавили в `npm test`, выполняйте отдельно. В выводе `context` сохранена команда `commands.test` и добавлена `commands.testJson`. Из старого приложения можно вызвать `node ../sloy-sdk/scripts/sloy.mjs agent test --json` без замены локальных помощников.
