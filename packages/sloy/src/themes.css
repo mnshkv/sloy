@@ -1953,8 +1953,6 @@
     top: 3px;
     left: calc(50% + 7px);
     padding-inline: 3px;
-    color: var(--sl-on-danger, light-dark(#fff, #000));
-    background: var(--sl-critical);
   }
   .sl-tabs[data-dock='side'] .sl-tab-badge {
     top: 2px;

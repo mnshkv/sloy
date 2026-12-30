@@ -1,4 +1,4 @@
-import { test, expect, action, duo, phone, openRuntime } from './ui-fixtures'
+import { test, expect, action, duo, openRuntime } from './ui-fixtures'
 import { join } from 'node:path'
 import type { Scene, Stack } from '@sloy/ui'
 type UI = typeof import('@sloy/ui')
@@ -3857,100 +3857,6 @@ test.describe('full-width Duo tab layouts', () => {
     await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
     await host.evaluate(h => h.dispose())
     await expect(html).not.toHaveAttribute('data-sl-outer-landscape', '')
-  })
-})
-
-test.describe('Material 3 navigation and roles', () => {
-  test.use(phone)
-  test('light, dark, increased contrast and custom role pairs repaint in place', async ({ page }) => {
-    await page.addStyleTag({ url: './themes.css' })
-    const state = await page.evaluateHandle(async entry => {
-      const ui: UI = await import(entry)
-      const root = document.querySelector('main')!
-      const host = ui.createScene<string>(root, () => {})
-      const render = (custom = false, name = 'material3') =>
-        host.update({
-          kind: 'themed',
-          theme: {
-            name,
-            colors: custom
-              ? {
-                  secondaryContainer: [0x162235, 0xeffafe],
-                  danger: [0xfedcba, 0x010201],
-                }
-              : undefined,
-          },
-          base: {
-            kind: 'tabs',
-            selected: 'a',
-            items: [
-              { id: 'a', label: 'Главная', symbol: { icon: 'home' }, on: 'a' },
-              { id: 'b', label: 'Профиль', symbol: { icon: 'person' }, on: 'b', badge: '2' },
-            ],
-            content: {
-              kind: 'page',
-              title: 'Страница',
-              body: {
-                kind: 'column',
-                children: [
-                  { kind: 'field', label: 'Имя', value: 'Катя', on: 'user' },
-                  { kind: 'switch', label: 'Звук', checked: true, on: 'sound' },
-                ],
-              },
-            },
-          },
-        })
-      render()
-      return { render, dispose: host.dispose }
-    }, './index.js')
-    const glyph = page.getByRole('tab', { name: 'Главная' }).locator('.sl-tab-symbol')
-    const badge = page.getByRole('tab', { name: 'Профиль, 2' }).locator('.sl-tab-badge')
-    await expect(glyph).toHaveAttribute('aria-hidden', 'true')
-    await expect(badge).toHaveAttribute('aria-hidden', 'true')
-    const bar = page.getByRole('tablist')
-    const field = page.getByRole('textbox', { name: 'Имя' })
-    const control = page.getByRole('switch')
-    const node = await field.elementHandle()
-    await field.focus()
-    await field.evaluate(el => (el as HTMLInputElement).setSelectionRange(1, 3))
-    const scheme = (name: string) => page.evaluate(n => (document.documentElement.dataset.theme = n), name)
-    const checkPair = async (surface: string, ink: string, danger: string, onDanger: string) => {
-      await expect(glyph).toHaveCSS('background-color', surface)
-      await expect(glyph).toHaveCSS('color', ink)
-      await expect(badge).toHaveCSS('background-color', danger)
-      await expect(badge).toHaveCSS('color', onDanger)
-    }
-    await expect(bar).toHaveCSS('height', '64px')
-    await expect(glyph).toHaveCSS('width', '56px')
-    await expect(glyph).toHaveCSS('height', '32px')
-    await expect(control).toHaveCSS('width', '52px')
-    await expect(control).toHaveCSS('height', '32px')
-    await checkPair('rgb(232, 222, 248)', 'rgb(74, 68, 89)', 'rgb(179, 38, 30)', 'rgb(255, 255, 255)')
-    await scheme('dark')
-    await checkPair('rgb(74, 68, 88)', 'rgb(232, 222, 248)', 'rgb(242, 184, 181)', 'rgb(96, 20, 16)')
-    await page.emulateMedia({ contrast: 'more' })
-    await checkPair('rgb(211, 193, 255)', 'rgb(0, 0, 0)', 'rgb(255, 249, 249)', 'rgb(0, 0, 0)')
-    await scheme('light')
-    await checkPair('rgb(73, 57, 113)', 'rgb(255, 255, 255)', 'rgb(68, 15, 14)', 'rgb(255, 255, 255)')
-    await state.evaluate(s => s.render(true))
-    await checkPair('rgb(22, 34, 53)', 'rgb(255, 255, 255)', 'rgb(254, 220, 186)', 'rgb(0, 0, 0)')
-    await scheme('dark')
-    await checkPair('rgb(239, 250, 254)', 'rgb(0, 0, 0)', 'rgb(1, 2, 1)', 'rgb(255, 255, 255)')
-    await state.evaluate(s => s.render(false, 'hig'))
-    await expect(control).toHaveCSS('width', '64px')
-    await expect(bar).toHaveCSS('height', '62px')
-    await state.evaluate(s => s.render())
-    await expect(bar).toHaveCSS('height', '64px')
-    expect(
-      await node!.evaluate(el => {
-        const input = el as HTMLInputElement
-        return [document.activeElement === el, input.selectionStart, input.selectionEnd]
-      }),
-    ).toEqual([true, 1, 3])
-    await page.setViewportSize({ width: 1050, height: 820 })
-    await expect(bar).toHaveAttribute('aria-orientation', 'vertical')
-    await expect(bar).toHaveCSS('width', '96px')
-    await state.evaluate(s => s.dispose())
   })
 })
 

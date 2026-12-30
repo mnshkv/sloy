@@ -124,7 +124,11 @@ test('runtime-only specs need no example on a fresh checkout and accept explicit
     browser('tests/scene-lifetime.spec.ts'),
   ])
   assert.deepEqual(
-    changedChecks(['packages/sloy/src/foundation.css', 'packages/sloy/src/page-themes.css']).commands,
+    changedChecks([
+      'packages/sloy/src/foundation.css',
+      'packages/sloy/src/page-themes.css',
+      'packages/sloy/src/themes.css',
+    ]).commands,
     [ui, browser('tests/page-themes.spec.ts')],
   )
   assert.deepEqual(changedChecks(['packages/sloy/src/scene.ts'], () => true).commands, [

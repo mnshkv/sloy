@@ -44,6 +44,7 @@ const related = new Map([
   ['packages/sloy/src/tabs.ts', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/tabs.css', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/foundation.css', 'tests/page-themes.spec.ts'],
+  ['packages/sloy/src/themes.css', 'tests/page-themes.spec.ts'],
   ['packages/sloy/src/bridge.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
   ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
