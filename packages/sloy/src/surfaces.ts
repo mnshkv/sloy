@@ -1,4 +1,4 @@
-import { button, h, type Child } from './dom.js'
+import { button, h, keyId, type Child } from './dom.js'
 import { sheetGesture } from './sheet-gesture.js'
 import { backOwner, visibleTrigger, type BackResult } from './back.js'
 import { menuContent, type MenuItem } from './menu-content.js'
@@ -580,26 +580,30 @@ export function toast(
   if (signal?.aborted) return
   clearToast?.()
   const text = h('span', '', message)
-  const el = h('div', { class: 'sl-toast', role: 'status' }, text)
+  const el = h('div', { class: 'sl-toast', role: 'status', 'aria-atomic': 'true' })
   const host = toastHost()
+  let origin: HTMLElement | undefined
   let overflow: ResizeObserver | undefined
   let timer: ReturnType<typeof setTimeout>
   const clear = () => {
     if (clearToast !== clear) return
     clearToast = undefined
     overflow?.disconnect()
+    const restore = el.contains(document.activeElement) && origin
     el.remove()
     clearTimeout(timer)
     signal?.removeEventListener('abort', clear)
+    // The action may have opened a dialog or moved to another page.
+    if (restore)
+      queueMicrotask(() => {
+        if (
+          document.activeElement === document.body &&
+          visibleTrigger(restore) &&
+          !restore.closest('[inert],[aria-hidden=true],[aria-disabled=true]')
+        )
+          restore.focus({ preventScroll: true })
+      })
   }
-  if (action)
-    el.append(
-      button(action.label, action.label, () => {
-        if (clearToast !== clear) return
-        clear()
-        action.run()
-      }),
-    )
   // Never time out while a keyboard user reads the scrollable message or
   // reaches the action. Give them a fresh interval when they move on.
   let pointing = false
@@ -608,7 +612,12 @@ export function toast(
     clearTimeout(timer)
     timer = setTimeout(clear, ms)
   }
-  el.addEventListener('focusin', () => clearTimeout(timer))
+  el.addEventListener('focusin', event => {
+    clearTimeout(timer)
+    const from = event.relatedTarget
+    if (!(from instanceof Node && el.contains(from)))
+      origin = from instanceof HTMLElement ? from : undefined
+  })
   el.addEventListener('focusout', () => queueMicrotask(resume))
   el.onpointerenter = () => {
     pointing = true
@@ -621,6 +630,17 @@ export function toast(
   clearToast = clear
   signal?.addEventListener('abort', clear, { once: true })
   host.append(el)
+  el.append(text)
+  if (action) {
+    const command = button(action.label, action.label, () => {
+      if (clearToast !== clear) return
+      clear()
+      action.run()
+    })
+    text.id = 'sl-toast-' + keyId()
+    command.setAttribute('aria-describedby', text.id)
+    el.append(command)
+  }
   if (host.classList.contains('sl-tabs')) {
     overflow = new ResizeObserver(() => {
       if (!el.isConnected) return clear()

@@ -395,7 +395,7 @@ export function controlElement(kind: Control<never>['kind']): HTMLElement {
         'div',
         kind === 'notice' ? 'sl-notice' : 'sl-empty-state',
         h('span', { class: 'sl-status-symbol', 'aria-hidden': true }),
-        kind === 'notice' ? h('span', { role: 'status' }) : h('h2'),
+        kind === 'notice' ? h('span', { role: 'status', 'aria-atomic': 'true' }) : h('h2'),
         kind === 'emptyState' && h('p'),
         h('button', {
           type: 'button',
@@ -741,6 +741,10 @@ export function patchControl<M>(el: HTMLElement, view: Control<M>, disabled = fa
     case 'notice':
       setSymbol(first, view.symbol, icons)
       text(el.children[1], view.kind === 'notice' ? view.text : view.title)
+      if (view.kind === 'notice' && view.action && !el.children[1].id) {
+        el.children[1].id = 'sl-notice-' + keyId()
+        last.setAttribute('aria-describedby', el.children[1].id)
+      }
       if (view.kind === 'emptyState') text(el.children[2], view.detail)
       text(last, view.action?.[0] ?? '')
       last.toggleAttribute('hidden', !view.action)

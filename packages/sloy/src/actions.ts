@@ -1,4 +1,4 @@
-import { h } from './dom.js'
+import { h, keyId } from './dom.js'
 import { checkAction, menuButton, presentationChanged, type MenuAction } from './action-menu.js'
 import { bindActionSwipe } from './action-swipe.js'
 import { closeSwipe, contextActions } from './gestures.js'
@@ -23,7 +23,11 @@ export function bindActionButton<M>(el: HTMLElement, send: (action: M) => void, 
   const button =
     el instanceof HTMLButtonElement ? el : h('button', { type: 'button', class: 'sl-action-button' })
   const status = button === el ? undefined : h('span', { role: 'status', 'aria-atomic': 'true' })
-  if (status) el.append(status, button)
+  if (status) {
+    status.id = 'sl-snackbar-' + keyId()
+    button.setAttribute('aria-describedby', status.id)
+    el.append(status, button)
+  }
   const icon = h('span', { 'aria-hidden': 'true' })
   const label = h('span')
   button.append(icon, label)
