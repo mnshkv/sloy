@@ -13,7 +13,8 @@
   --sl-on-accent: #000;
   --sl-hig-text: light-dark(#000, #fff);
   --sl-text: var(--sl-hig-text);
-  --sl-muted: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 70%));
+  /* Keep small secondary labels readable on both the panel and grouped background. */
+  --sl-muted: light-dark(rgb(60 60 67 / 75%), rgb(235 235 245 / 70%));
   --sl-tertiary-label: light-dark(rgb(60 60 67 / 30%), rgb(235 235 245 / 30%));
   --sl-pressed-knob:
     inset 0 0 0 0.5px #0003, inset 0 1px 0.5px #fff9, inset 0 -1px 0.5px #fff9, 0 7px 6px -1px #0003;
@@ -84,6 +85,7 @@
    prioritizes small-label contrast. Keep system and author overrides. */
 @media not ((prefers-contrast: more) or (forced-colors: active)) {
   [data-sl-theme='hig'][data-sl-kit-colors] {
+    --sl-muted: light-dark(rgb(60 60 67 / 60%), rgb(235 235 245 / 70%));
     --sl-table-line: light-dark(#e6e6e6, #1a1a1a);
     --sl-menu-heading: #bfbfbf;
     --sl-menu-disabled: light-dark(#bfbfbf, #404040);

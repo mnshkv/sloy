@@ -61,6 +61,7 @@ export const sourceTests = [
   'navigation-focus.spec.ts',
   'notebook.spec.ts',
   'notices.spec.ts',
+  'page-themes.spec.ts',
   'page-titles.spec.ts',
   'page.spec.ts',
   'photos.spec.ts',
