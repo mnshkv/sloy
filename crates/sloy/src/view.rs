@@ -37,7 +37,8 @@ pub trait UiApp: Default {
     type Action: DeserializeOwned + Serialize;
 
     /// Skip body when its dependencies are unchanged. Opt in only when
-    /// every variable input, including navigation and actions, uses State.
+    /// every variable input, including navigation and actions, uses State
+    /// or is paired with a tracked revision invalidated after each write.
     /// Requires a reactive export and a host that acknowledges scene roots.
     const TRACK_VIEW: bool = false;
 

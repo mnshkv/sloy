@@ -67,6 +67,14 @@ impl<T> State<T> {
         at
     }
 
+    /// Mark this dependency as changed without replacing its value. Readers
+    /// are revisited after the event. Selectors can still skip equal results.
+    /// For data owned elsewhere, keep a `State<()>` next to it, read its
+    /// `revision()` in each dependent builder and invalidate it after writes.
+    pub fn invalidate(&mut self) {
+        self.clock.set(next_revision());
+    }
+
     /// Returns false for equal values. No invalidation in that case.
     pub fn set(&mut self, value: T) -> bool
     where
@@ -76,14 +84,14 @@ impl<T> State<T> {
             return false;
         }
         self.value = value;
-        self.clock.set(next_revision());
+        self.invalidate();
         true
     }
 
     /// Mutate a collection in place. Always invalidates, without cloning the
     /// old value or requiring PartialEq on large models.
     pub fn update<R>(&mut self, write: impl FnOnce(&mut T) -> R) -> R {
-        self.clock.set(next_revision());
+        self.invalidate();
         write(&mut self.value)
     }
 }

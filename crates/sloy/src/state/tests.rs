@@ -198,7 +198,7 @@ fn a_column_emits_only_the_changed_slots_of_an_acknowledged_sequence() {
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0][0], 2);
     assert_eq!(changes[0][1]["body"]["body"]["on"], 4);
-    data.update(|_| {});
+    data.invalidate();
     let same = run(&mut cache, &data, &order, true);
     assert_eq!(same["version"], second["version"]);
     assert!(same.get("body").is_none());

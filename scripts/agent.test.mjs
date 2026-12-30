@@ -191,6 +191,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.equal(existsSync(join(app, 'docs/local-state.md')), local)
     if (local) {
       for (const term of [
+        'State::invalidate',
         'UiApp::region',
         'UiApp::search_region',
         'UiApp::TRACK_VIEW',
@@ -241,6 +242,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
         ['ui', 'View::component'],
         ['api', 'View::select'],
         ['api', 'State::update'],
+        ['api', 'State::invalidate'],
         ['api', 'Application::TRACK_VIEW'],
         ['api', 'Application::region'],
         ['api', 'Application::search_region'],

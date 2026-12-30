@@ -219,6 +219,57 @@ fn ui_updates_regions_or_reconciles_without_body_and_recovers_after_a_rejection(
 }
 
 #[test]
+fn a_plain_model_can_invalidate_its_readers_without_rebuilding_the_page() {
+    #[derive(Default)]
+    struct Draft {
+        text: String,
+        changed: State<()>,
+        calls: Cell<u32>,
+    }
+
+    impl UiApp for Draft {
+        type Action = String;
+        const TRACK_VIEW: bool = true;
+
+        fn handle(&mut self, event: UiEvent<String>) -> Result<(), String> {
+            if let UiEvent::Input(_, text) = event
+                && text != self.text
+            {
+                self.text = text;
+                self.changed.invalidate();
+            }
+            Ok(())
+        }
+
+        fn body(&self) -> Scene<String> {
+            self.calls.set(self.calls.get() + 1);
+            let blank = self.select_value(|app| {
+                app.changed.revision();
+                app.text.is_empty()
+            });
+            let draft = self.region("draft", |app| {
+                app.changed.revision();
+                View::field("Draft", &app.text, "edit".into())
+            });
+            Page::new(if blank { "New" } else { "Edit" }, draft).into()
+        }
+    }
+
+    let mut host = Host::<Draft>::default();
+    let edit = |value| json!({"input":["edit", value]});
+    assert_eq!(host.step(edit(""))["scene"]["title"], "New");
+    assert_eq!(host.step(edit("A"))["scene"]["title"], "Edit");
+    let change = host.step(edit("AB"));
+    assert!(change.get("scene").is_none());
+    assert_eq!(change["regions"][0]["name"], "@/5:draft");
+    assert_eq!(change["regions"][0]["body"]["value"], "AB");
+    assert_eq!(host.step(edit("AB"))["regions"], json!([]));
+    assert_eq!(host.bridge.app.calls.get(), 2);
+    assert_eq!(host.step(edit(""))["scene"]["title"], "New");
+    assert_eq!(host.bridge.app.calls.get(), 3);
+}
+
+#[test]
 fn local_retries_an_unsaved_snapshot_independently_of_the_scene() {
     let mut host = Host::<Local<Model>>::default();
     let start = host.step(json!({"restore":false}));

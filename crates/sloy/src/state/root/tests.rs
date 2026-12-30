@@ -319,7 +319,7 @@ fn selector_rebinds_captures_and_reconciles_unchanged_edits_on_the_current_root(
     let scene = h.act("plain");
     assert_eq!(scene["scene"]["body"]["body"]["body"]["on"], "work/1/0");
     assert_eq!(h.calls(), [3, 3, 3]);
-    h.bridge.app.model.values[0].update(|_| {});
+    h.bridge.app.model.values[0].invalidate();
     let root = h.root.clone();
     let edit = h.step(json!({"input":["edit","rejected"]}));
     assert_eq!(edit, json!({"root":root, "regions":[]}));
