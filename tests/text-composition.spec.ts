@@ -75,6 +75,47 @@ test('disabling a field cancels composition even if the keyboard omits its final
   )
 })
 
+test('search results can change their key on every input without replacing the field or moving its caret', async ({
+  page,
+}) => {
+  const model = await page.evaluateHandle(async entry => {
+    const { createScene }: UI = await import(entry)
+    const root = document.querySelector('main')!
+    const events: string[] = []
+    let revision = 0
+    const host = createScene<string>(root, e => {
+      if ('input' in e) {
+        events.push(e.input[1])
+        draw(e.input[1])
+      }
+    })
+    function draw(value: string) {
+      host.update({
+        kind: 'page',
+        title: 'Search',
+        body: { kind: 'keyed', key: String(++revision), body: { kind: 'text', text: value } },
+        search: { label: 'Query', value, on: 'query' },
+      })
+    }
+    draw('ab')
+    const input = root.querySelector('input')!
+    input.focus()
+    input.setSelectionRange(1, 1)
+    return { input, events, draw, dispose: host.dispose }
+  }, './index.js')
+  await page.keyboard.type('12')
+  const field = page.getByRole('searchbox')
+  await expect(field).toHaveValue('a12b')
+  await expect(field).toBeFocused()
+  expect(
+    await model.evaluate(m => [m.input === document.activeElement, m.input.selectionStart, m.events]),
+  ).toEqual([true, 3, ['a1b', 'a12b']])
+  // The same query on a later navigation belongs to a different destination.
+  await model.evaluate(m => m.draw('a12b'))
+  expect(await model.evaluate(m => m.input.isConnected)).toBe(false)
+  await model.evaluate(m => m.dispose())
+})
+
 for (const change of ['hidden', 'keyed'] as const)
   test(
     'a ' + change + ' page search cannot send an older composition to its replacement',

@@ -109,13 +109,20 @@ export function pageSearch<M>(
 ) {
   const input = h('input')
   let model: Search<M> | undefined
+  let submitting: string | undefined
   let leading: HTMLButtonElement | undefined
   let accessory: HTMLButtonElement | undefined
   const binding = bindSearch(input, {
     ...commands,
     change: value => {
       updateActions()
-      if (input.isConnected && model) sink({ input: [model.on, value] })
+      if (!input.isConnected || !model) return
+      submitting = value
+      try {
+        sink({ input: [model.on, value] })
+      } finally {
+        submitting = undefined
+      }
     },
     submit: () => {
       if (input.isConnected && !input.disabled && model?.submit != null) sink({ action: model.submit })
@@ -185,6 +192,11 @@ export function pageSearch<M>(
   input.addEventListener('input', updateActions)
   return {
     el,
+    // A query can reset a keyed results list synchronously. A later page
+    // with the same text must still get a fresh input and composition.
+    echoes(next: Search<M>) {
+      return submitting !== undefined && submitting === next.value && model?.label === next.label
+    },
     update(next: Search<M>, disabled = false) {
       model = next
       if (placement === 'page') el.toggleAttribute('data-sl-toolbar-search', !!next.toolbarOnWide)

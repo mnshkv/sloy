@@ -539,7 +539,7 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
       // A late native input belongs to the original search field. A title
       // edit or a resize keeps the same owner, a new destination does not.
       const key = destinationKey(page.body)
-      if (search && (!page.search || key !== bodyKey)) {
+      if (search && (!page.search || (key !== bodyKey && !search.echoes(page.search)))) {
         search.dispose()
         search = undefined
       }
