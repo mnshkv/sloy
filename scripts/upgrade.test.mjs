@@ -50,6 +50,24 @@ test('upgrade coverage follows the SDK even for templates without their own ZIP'
   assert(earlier.every(v => v.template === 'app'))
 })
 
+test('a focused migration selects only the requested source SDK combinations', () => {
+  const sdk = { targets, templates, themes }
+  const slice = { template: 'minimal', target: 'web', theme: 'hig' }
+  assert.deepEqual(
+    [...upgradeConfigurations(sdk, slice)],
+    [slice, { ...slice, shaders: true }, { ...slice, compact: true }],
+  )
+  const subset = [...upgradeConfigurations(sdk, { theme: 'material3', target: 'pwa' })]
+  assert.deepEqual(new Set(subset.map(v => v.template)), new Set(templates))
+  assert(subset.every(v => v.theme === 'material3' && v.target === 'pwa'))
+  for (const filter of [{ template: 'unknown' }, { target: '' }, { theme: 'HIG' }])
+    assert.throws(() => [...upgradeConfigurations(sdk, filter)], /--(template|target|theme)/)
+  assert.throws(
+    () => [...upgradeConfigurations({ ...sdk, templates: ['app'] }, { template: 'conversation' })],
+    /--template/,
+  )
+})
+
 function tree(dir) {
   return Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })

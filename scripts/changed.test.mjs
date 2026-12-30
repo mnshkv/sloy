@@ -45,6 +45,16 @@ test('changed includes staged, unstaged, renamed and new files, with an optional
   assert.deepEqual(changedFiles('HEAD~1', dir), [...diff, 'previous'].sort())
 })
 
+test('changing the upgrade selector runs local migration tests without a prior SDK', () => {
+  assert.deepEqual(changedChecks(['scripts/check-upgrade.mjs', 'scripts/upgrade.mjs']), {
+    commands: [
+      ['npm', 'run', 'build:ui'],
+      ['node', '--test', 'scripts/upgrade.test.mjs'],
+    ],
+    unmatched: [],
+  })
+})
+
 test('module filters and adjacent tests are deduplicated without widening to the workspace', () => {
   const { commands, unmatched } = changedChecks([
     'crates/sloy/src/state/root/tests.rs',

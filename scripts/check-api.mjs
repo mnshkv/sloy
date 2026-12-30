@@ -82,7 +82,7 @@ async function surface(root) {
   return result
 }
 
-export async function compareApi(previous, candidate = resolve(import.meta.dirname, '..')) {
+export function assertSdkPair(previous, candidate) {
   assert.equal(json(join(previous, 'package.json')).name, 'sloy-sdk', 'Expected an unpacked public SDK')
   if (candidate !== resolve(import.meta.dirname, '..'))
     assert.equal(
@@ -90,6 +90,10 @@ export async function compareApi(previous, candidate = resolve(import.meta.dirna
       'sloy-sdk',
       'Expected an unpacked candidate SDK',
     )
+}
+
+export async function compareApi(previous, candidate = resolve(import.meta.dirname, '..')) {
+  assertSdkPair(previous, candidate)
   const before = await surface(previous)
   const after = await surface(candidate)
   const missing = []

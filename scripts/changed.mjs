@@ -23,6 +23,7 @@ const related = new Map([
   ['scripts/rust.mjs', 'scripts/changed.test.mjs'],
   ['scripts/check-api.mjs', 'scripts/agent-api.test.mjs'],
   ['scripts/check-agent-contract.mjs', 'scripts/agent.test.mjs'],
+  ['scripts/check-upgrade.mjs', 'scripts/upgrade.test.mjs'],
   ['scripts/api-types.mjs', 'scripts/agent-api.test.mjs'],
   ['scripts/check-links.mjs', 'scripts/changed.test.mjs'],
   ['scripts/distribution.mjs', 'scripts/changed.test.mjs'],

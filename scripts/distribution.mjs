@@ -96,11 +96,20 @@ export const starters = new Map([
 // Standalone ZIPs are only a subset of what an installed SDK can generate.
 // Enumerate the source SDK, so a new template joins the upgrade checks without
 // changing the list of downloads or asking older SDKs to generate it.
-export function* upgradeConfigurations({ templates, targets, themes }) {
+export function* upgradeConfigurations({ templates, targets, themes }, filter = {}) {
+  function selected(key, available) {
+    const value = filter[key]
+    if (value === undefined) return available
+    if (!available.includes(value)) throw new Error('Expected --' + key + ' ' + available.join('|'))
+    return [value]
+  }
+  const selectedTemplates = selected('template', templates)
+  const selectedThemes = selected('theme', themes)
+  const selectedTargets = selected('target', targets)
   const compactTemplates = new Set([...starters.values()].filter(p => p.compact).map(p => p.template))
-  for (const template of templates) {
-    for (const theme of themes) {
-      for (const target of targets) {
+  for (const template of selectedTemplates) {
+    for (const theme of selectedThemes) {
+      for (const target of selectedTargets) {
         const options = { template, theme, target }
         yield options
         yield { ...options, shaders: true }

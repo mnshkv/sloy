@@ -2,32 +2,45 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync } from 'node:
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
+import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { upgradeConfigurations } from './distribution.mjs'
-import { compareApi } from './check-api.mjs'
+import { assertSdkPair, compareApi } from './check-api.mjs'
 import { compareAgent } from './check-agent-contract.mjs'
 // Only use a verified, unpacked previous SDK. Both generators run locally.
-if (process.argv.length < 3 || process.argv.length > 4)
-  throw new Error('node scripts/check-upgrade.mjs <previous-sdk> [current-sdk]')
-const previous = resolve(process.argv[2])
-const candidate = process.argv[3] ? resolve(process.argv[3]) : resolve(import.meta.dirname, '..')
-const api = await compareApi(previous, candidate)
-assert.deepEqual(api.missing, [], 'Public API removed or changed: ' + JSON.stringify(api.missing))
-assert.deepEqual(api.types.errors, [], 'Incompatible TypeScript API: ' + JSON.stringify(api.types.errors))
-if (api.variants.added.length)
-  console.log('Review exhaustive Rust matches for', api.variants.added.map(v => v.name).join(', '))
-console.log('verified', api.fromVersion, 'API', JSON.stringify(api.profiles), JSON.stringify(api.web))
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { template: { type: 'string' }, target: { type: 'string' }, theme: { type: 'string' } },
+})
+if (positionals.length < 1 || positionals.length > 2)
+  throw new Error(
+    'node scripts/check-upgrade.mjs <previous-sdk> [current-sdk] [--template name] [--target mode] [--theme name]',
+  )
+const previous = resolve(positionals[0])
+const candidate = positionals[1] ? resolve(positionals[1]) : resolve(import.meta.dirname, '..')
+assertSdkPair(previous, candidate)
 const sdk = await import(pathToFileURL(join(previous, 'scripts/new.mjs')).href)
 const { createApp: old, version: from } = sdk
+const configurations = [...upgradeConfigurations(sdk, values)]
 const { createApp, version } = await import(pathToFileURL(join(candidate, 'scripts/new.mjs')).href)
 const { upgradeProject } = await import(pathToFileURL(join(candidate, 'scripts/upgrade.mjs')).href)
-assert.equal(from, api.fromVersion)
-assert.equal(version, api.toVersion)
-// Alpha 7 is the first baseline for the complete SDK and project CLI contract.
-if (!/^0\.2\.0-alpha\.[1-6]$/.test(from)) {
-  const agent = compareAgent(previous, candidate)
-  assert.deepEqual(agent.errors, [], 'Incompatible CLI responses: ' + JSON.stringify(agent.errors))
-  console.log('verified', from, 'agent responses', agent.checked, 'including errors', agent.errorCases)
+if (Object.keys(values).length) {
+  console.log('Selected migrations only (API and CLI checks skipped)', JSON.stringify(values))
+} else {
+  const api = await compareApi(previous, candidate)
+  assert.equal(from, api.fromVersion)
+  assert.equal(version, api.toVersion)
+  assert.deepEqual(api.missing, [], 'Public API removed or changed: ' + JSON.stringify(api.missing))
+  assert.deepEqual(api.types.errors, [], 'Incompatible TypeScript API: ' + JSON.stringify(api.types.errors))
+  if (api.variants.added.length)
+    console.log('Review exhaustive Rust matches for', api.variants.added.map(v => v.name).join(', '))
+  console.log('verified', api.fromVersion, 'API', JSON.stringify(api.profiles), JSON.stringify(api.web))
+  // Alpha 7 is the first baseline for the complete SDK and project CLI contract.
+  if (!/^0\.2\.0-alpha\.[1-6]$/.test(from)) {
+    const agent = compareAgent(previous, candidate)
+    assert.deepEqual(agent.errors, [], 'Incompatible CLI responses: ' + JSON.stringify(agent.errors))
+    console.log('verified', from, 'agent responses', agent.checked, 'including errors', agent.errorCases)
+  }
 }
 const tree = p =>
   new Map(
@@ -43,7 +56,7 @@ const temp = mkdtempSync(join(tmpdir(), 'Sloy-upgrade-'))
 let count = 0,
   rollbacks = 0
 try {
-  for (const opts of upgradeConfigurations(sdk)) {
+  for (const opts of configurations) {
     try {
       const v = {
         ...opts,
