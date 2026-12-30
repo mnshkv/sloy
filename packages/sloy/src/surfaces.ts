@@ -579,12 +579,18 @@ export function toast(
 ) {
   if (signal?.aborted) return
   clearToast?.()
-  const el = h('div', { class: 'sl-toast', role: 'status' }, h('span', '', message))
+  const text = h('span', '', message)
+  const el = h('div', { class: 'sl-toast', role: 'status' }, text)
+  const host = toastHost()
+  let overflow: ResizeObserver | undefined
+  let timer: ReturnType<typeof setTimeout>
   const clear = () => {
+    if (clearToast !== clear) return
+    clearToast = undefined
+    overflow?.disconnect()
     el.remove()
     clearTimeout(timer)
     signal?.removeEventListener('abort', clear)
-    if (clearToast === clear) clearToast = undefined
   }
   if (action)
     el.append(
@@ -594,8 +600,35 @@ export function toast(
         action.run()
       }),
     )
-  const timer = setTimeout(clear, ms)
+  // Never time out while a keyboard user reads the scrollable message or
+  // reaches the action. Give them a fresh interval when they move on.
+  let pointing = false
+  const resume = () => {
+    if (clearToast !== clear || pointing || el.contains(document.activeElement)) return
+    clearTimeout(timer)
+    timer = setTimeout(clear, ms)
+  }
+  el.addEventListener('focusin', () => clearTimeout(timer))
+  el.addEventListener('focusout', () => queueMicrotask(resume))
+  el.onpointerenter = () => {
+    pointing = true
+    clearTimeout(timer)
+  }
+  el.onpointerleave = el.onpointercancel = () => {
+    pointing = false
+    resume()
+  }
   clearToast = clear
   signal?.addEventListener('abort', clear, { once: true })
-  toastHost().append(el)
+  host.append(el)
+  if (host.classList.contains('sl-tabs')) {
+    overflow = new ResizeObserver(() => {
+      if (!el.isConnected) return clear()
+      if (text.scrollHeight > text.clientHeight && getComputedStyle(text).overflowY === 'auto')
+        text.tabIndex = 0
+      else text.removeAttribute('tabindex')
+    })
+    overflow.observe(text)
+  }
+  resume()
 }

@@ -121,6 +121,43 @@
   bottom: var(--sl-tab-inset, calc(var(--sl-tab-height) + var(--sl-bottom)));
   --sl-panel-inset: 0px;
 }
+/* At large text sizes a notice and dock can cover several controls.
+   Give them their own rows on narrow screens. Keep the panel absolutely
+   positioned so its scroll anchors and transitions survive layout changes. */
+.sl-tabs[data-dock='bottom']:not([data-keyboard]) {
+  container: sl-bottom-tabs / size;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto var(--sl-tab-inset, 0px) / minmax(0, 1fr);
+}
+@container sl-bottom-tabs (max-width: 16rem) and (min-height: 14rem) {
+  .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-tab-panel {
+    grid-area: 1 / 1 / 2 / 2;
+    bottom: 0;
+    --sl-tab-clearance: 12px;
+  }
+  .sl-tabs[data-dock='bottom']:not([data-keyboard]) > .sl-toast {
+    position: relative;
+    grid-area: 2 / 1;
+    inset: auto;
+    margin-block: 6px 12px;
+    max-height: calc(var(--sl-height) * 0.4);
+    pointer-events: auto;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    overflow: auto;
+    overscroll-behavior: contain;
+    & > span {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    & > button {
+      flex: none;
+      margin-inline-start: auto;
+    }
+  }
+}
 .sl-tabs[data-dock='bottom'] > .sl-tab-bar {
   inset: auto 0 0;
   border-top: 1px solid var(--sl-line);

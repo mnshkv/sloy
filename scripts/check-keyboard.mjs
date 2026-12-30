@@ -50,6 +50,17 @@ export async function checkKeyboard(browser, url, pwa) {
               () =>
                 target.evaluate(el => {
                   const r = el.getBoundingClientRect()
+                  for (const overlay of document.querySelectorAll('.sl-toast, [role=tablist]')) {
+                    if (overlay.contains(el)) continue
+                    const box = overlay.getBoundingClientRect()
+                    if (
+                      r.right > box.left &&
+                      r.left < box.right &&
+                      r.bottom > box.top &&
+                      r.top < box.bottom
+                    )
+                      return false
+                  }
                   return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
                 }),
               { message: 'Obscured focus on ' + target },
@@ -86,6 +97,7 @@ export async function checkKeyboard(browser, url, pwa) {
     const bar = await page.getByRole('tablist').boundingBox()
     assert(notice && notice.x >= 0 && notice.x + notice.width <= page.viewportSize().width, 'Clipped toast')
     assert(bar && notice.y >= 0 && notice.y + notice.height <= bar.y, 'Toast overlaps tabs')
+    await focus(page.getByRole('switch', { name: 'Не гасить экран' }))
     await press(button('Назад'))
     await expect(search).toHaveValue('Алиса')
     const refresh = page.getByRole('switch', { name: 'Обновлять при возвращении' })

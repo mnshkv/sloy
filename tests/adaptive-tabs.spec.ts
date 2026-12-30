@@ -594,6 +594,69 @@ test('a toast stays clear of bottom tabs across text scaling, theme and dock cha
   await expect(page.getByRole('status')).toHaveCount(0)
 })
 
+test('large text reserves a scrollable panel above the notice and the tab bar', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 })
+  const host = await statusOverTabs(page)
+  const bounds = () =>
+    page.getByRole('tabpanel').evaluate(panel => {
+      const bar = document.querySelector('[role=tablist]')!.getBoundingClientRect()
+      const toast = document.querySelector('.sl-toast')?.getBoundingClientRect()
+      const content = panel.getBoundingClientRect()
+      return {
+        room: content.height > 120,
+        clear: content.bottom <= (toast?.top ?? bar.top) + 0.5,
+        reachable: !toast || toast.bottom <= bar.top,
+      }
+    })
+  for (const material of [false, true]) {
+    await host.evaluate((m, material) => m.draw({ count: 3, material }), material)
+    await expect.poll(bounds).toEqual({ room: true, clear: true, reachable: true })
+    const end = await page.getByText('Document 79', { exact: true }).evaluate(el => {
+      el.scrollIntoView({ block: 'end' })
+      return (
+        el.getBoundingClientRect().bottom <=
+        document.querySelector('.sl-toast')!.getBoundingClientRect().top
+      )
+    })
+    expect(end).toBe(true)
+  }
+  const before = (await page.getByRole('tabpanel').boundingBox())!.height
+  await page.getByRole('button', { name: 'Отменить' }).click()
+  await expect.poll(bounds).toEqual({ room: true, clear: true, reachable: true })
+  expect((await page.getByRole('tabpanel').boundingBox())!.height).toBeGreaterThan(before)
+  await host.evaluate(m => m.draw({ count: 3 }))
+  await page.evaluate(() => (document.documentElement.style.fontSize = '16px'))
+  await expect(page.getByRole('tabpanel')).toHaveCSS('height', '600px')
+})
+
+test('long notices leave the action in view and wait while it has keyboard focus', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 320, height: 600 })
+  const host = await adaptive(page)
+  for (const material of [false, true]) {
+    await host.evaluate((m, material) => m.draw({ count: 3, material }), material)
+    await page.evaluate(async entry => {
+      const ui: UI = await import(entry)
+      document.documentElement.style.fontSize = '32px'
+      ui.toast('Проверьте подключение к сети. '.repeat(18), { label: 'Повторить', run() {} }, 3400)
+    }, './index.js')
+    const retry = page.getByRole('button', { name: 'Повторить' })
+    const message = page.locator('.sl-toast > span')
+    await expect(retry).toBeInViewport({ ratio: 1 })
+    expect((await page.getByRole('tabpanel').boundingBox())!.height).toBeGreaterThan(120)
+    await expect(message).toHaveAttribute('tabindex', '0')
+    await message.focus()
+    await page.clock.fastForward(5000)
+    await expect(message).toBeFocused()
+    await retry.focus()
+    await page.clock.fastForward(5000)
+    await expect(retry).toBeFocused()
+    await page.getByRole('tab', { selected: true }).focus()
+    await page.clock.fastForward(3500)
+    await expect(page.getByRole('status')).toHaveCount(0)
+  }
+})
+
 test.describe('Toast on Duo', () => {
   test.use({ viewport: { width: 469, height: 669 }, screen: { width: 951, height: 669 } })
   test('a toast clears either outer rail even with a long action', async ({ page }) => {

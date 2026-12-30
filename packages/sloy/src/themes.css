@@ -1751,6 +1751,12 @@
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) > .sl-tab-panel {
     bottom: 0;
   }
+  @container sl-page (max-width: 16rem) {
+    .sl-tabs[data-dock='bottom'] .sl-page-title {
+      font-size: clamp(1.5rem, 14cqi, 2.125rem);
+      line-height: 1.2059;
+    }
+  }
   .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]):not([data-keyboard]) .sl-page-bottom {
     --sl-panel-inset: var(--sl-tab-clearance);
   }
