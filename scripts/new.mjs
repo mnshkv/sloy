@@ -114,6 +114,8 @@ export const uiFiles = [
   'stack-images.css',
   'stack-types.d.ts',
   'pictures.css',
+  'announcements.js',
+  'announcements.d.ts',
   'effects.js',
   'effects.d.ts',
   'stack.css',

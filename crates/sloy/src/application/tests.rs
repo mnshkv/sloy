@@ -13,6 +13,7 @@ struct Model {
 #[derive(Serialize, Deserialize)]
 enum Action {
     Read,
+    Report,
     Reject,
     Save,
     Stop,
@@ -45,6 +46,13 @@ impl Application for Model {
                 cx.request_json("work", Request::get("./item"), Action::Result);
                 cx.preserve_scene();
             }
+            Action::Report => {
+                cx.announce("Saved");
+                cx.announce(" \n ");
+                cx.announce_urgent("");
+                cx.announce_urgent("Session ending");
+                cx.preserve_scene();
+            }
             Action::Save => {
                 cx.request_json("work", Request::post("./unused"), Action::Result);
                 cx.request_text("work", Request::put("./item").json(&self.number)?, |_| {
@@ -54,6 +62,7 @@ impl Application for Model {
             Action::Reject => {
                 cx.cancel("work");
                 cx.toast("never");
+                cx.announce("never");
                 cx.records.put("n", 11);
                 return Err("reject".into());
             }
@@ -78,6 +87,30 @@ impl Application for Model {
     fn view(&self) -> Scene<Action> {
         Page::new("Demo", View::text(self.number.to_string())).into()
     }
+}
+
+#[test]
+fn announcements_commit_once_without_a_new_scene_or_a_toast() -> AppResult {
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    app.action(Action::Report)?;
+    assert_eq!(app.view_update(), Some(&testing::ViewUpdate::Unchanged));
+    assert_eq!(app.toasts().count(), 0);
+    assert_eq!(
+        app.announcements().cloned().collect::<Vec<_>>(),
+        [
+            Announcement::Polite("Saved".into()),
+            Announcement::Assertive("Session ending".into()),
+        ]
+    );
+    assert_eq!(
+        to_value(app.frame()).unwrap()["commands"],
+        json!([{"announce":{"polite":"Saved"}},{"announce":{"assertive":"Session ending"}}])
+    );
+    assert!(app.action(Action::Reject).is_err());
+    app.fire("work")?;
+    assert_eq!(app.announcements().count(), 0);
+    Ok(())
 }
 
 #[test]

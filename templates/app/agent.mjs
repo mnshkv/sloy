@@ -387,7 +387,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (
         profile === 'full' &&
         context.files?.['docs/reactivity.md'] &&
-        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|Context::invalidate_view$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update))$)/.test(
+        /^(?:(?:State|Announcement)(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|Context::(?:invalidate_view|announce|announce_urgent)$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update|announcements))$)/.test(
           result.items?.[0]?.symbol,
         )
       )

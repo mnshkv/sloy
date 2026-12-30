@@ -311,6 +311,8 @@ try {
     'picture.js',
     'platform.js',
     'platform.d.ts',
+    'announcements.js',
+    'announcements.d.ts',
   ])
   pack(sdk, [
     'LICENSE',

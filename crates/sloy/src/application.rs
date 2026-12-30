@@ -248,6 +248,16 @@ impl Request {
     }
 }
 
+/// Screen reader feedback for an event that does not need a visible toast.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Announcement {
+    /// Wait for a pause in the current speech.
+    Polite(String),
+    /// Important, time-sensitive information that may interrupt speech.
+    Assertive(String),
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Command {
@@ -259,6 +269,7 @@ enum Command {
     After(u32, u32),
     Cancel(u32),
     Toast(String),
+    Announce(Announcement),
 }
 
 #[doc(hidden)]
@@ -328,6 +339,20 @@ impl<A: Application> Context<A> {
     }
     pub fn toast(&mut self, message: impl Into<String>) {
         self.commands.push(Command::Toast(message.into()));
+    }
+    /// Announce a completed action without moving focus or showing a toast.
+    /// Toasts already have a live region, so avoid announcing them twice.
+    pub fn announce(&mut self, message: impl Into<String>) {
+        self.announce_with(message.into(), Announcement::Polite);
+    }
+    /// Request an interruption for urgent feedback, such as an expiring session.
+    pub fn announce_urgent(&mut self, message: impl Into<String>) {
+        self.announce_with(message.into(), Announcement::Assertive);
+    }
+    fn announce_with(&mut self, message: String, priority: fn(String) -> Announcement) {
+        if !message.trim().is_empty() {
+            self.commands.push(Command::Announce(priority(message)));
+        }
     }
     fn schedule(
         &mut self,

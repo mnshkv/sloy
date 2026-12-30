@@ -7,6 +7,7 @@ import type { requestPlatform, PlatformRequest, PlatformError } from './platform
 import { watchDisplay, type DisplaySettings } from './display.js'
 import type { PhotoPicker, PhotoResult, PhotoSource } from './photos.js'
 import { toast } from './surfaces.js'
+import { announcer, type Announcement } from './announcements.js'
 
 type Environment = { online: boolean; visible: boolean }
 type HttpRequest = {
@@ -37,6 +38,7 @@ type Command =
   | { after: [number, number] }
   | { cancel: number }
   | { toast: string }
+  | { announce: Announcement }
 
 // Bound decoded bytes too. A compressed or chunked response has no reliable
 // Content-Length and the result must also fit into a single Wasm message.
@@ -88,10 +90,12 @@ type Services = { picker: typeof PhotoPicker; platform: typeof requestPlatform }
 export function effects<R>(
   send: (event: Event<R>) => void,
   services?: Services,
+  root: HTMLElement = document.body,
 ): HostDriver<Event<R>, R, Command> {
   const pending = new Map<number, () => void>()
   let photos: PhotoPicker | undefined
   const notices = new AbortController()
+  let feedback: ReturnType<typeof announcer> | undefined
   let hidden = false,
     suspended = false
   const environment = () => ({
@@ -103,6 +107,7 @@ export function effects<R>(
     const next = environment()
     if (current.online === next.online && current.visible === next.visible) return
     current = next
+    if (!next.visible) feedback?.clear()
     send({ environment: next })
   }
   const hide = () => {
@@ -192,6 +197,11 @@ export function effects<R>(
           const [id, ms] = command.after
           const timer = window.setTimeout(() => resolve(id, 'elapsed'), ms)
           pending.set(id, () => clearTimeout(timer))
+        } else if ('announce' in command) {
+          if (current.visible && !notices.signal.aborted) {
+            feedback ??= announcer(root)
+            feedback.send(command.announce)
+          }
         } else toast(command.toast, undefined, 3400, notices.signal)
       }
     },
@@ -203,6 +213,7 @@ export function effects<R>(
       document.removeEventListener('visibilitychange', update)
       for (const id of pending.keys()) cancel(id)
       photos?.dispose()
+      feedback?.clear()
       notices.abort()
     },
   }
@@ -220,7 +231,7 @@ export function mountDataHost<M, R>(
     root,
     source,
     options,
-    send => effects<R>(send, services),
+    send => effects<R>(send, services, root),
     create,
     makeEditor,
   )

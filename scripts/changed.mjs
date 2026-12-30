@@ -38,6 +38,7 @@ const related = new Map([
   ['templates/app/agent-replay.mjs', 'scripts/agent-check.test.mjs'],
   ['templates/app/replays.json', 'scripts/agent.test.mjs'],
   ['packages/sloy/src/retained.ts', 'tests/reactivity.spec.ts'],
+  ['packages/sloy/src/effects.ts', 'tests/announcements.spec.ts'],
   ['packages/sloy/src/editor.ts', 'tests/document.spec.ts'],
   ['packages/sloy/src/model-json.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/tabs.ts', 'tests/adaptive-tabs.spec.ts'],

@@ -154,6 +154,8 @@ function checkSDK(dir) {
       'stack-types.d.ts',
       'effects.js',
       'effects.d.ts',
+      'announcements.js',
+      'announcements.d.ts',
     ].map(file => 'packages/sloy/lib/' + file),
   ])
     assert(existsSync(join(dir, path)), path)

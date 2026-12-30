@@ -28,10 +28,12 @@ impl Application for Preferences {
     type Action = Action;
     const TRACK_VIEW: bool = true;
 
-    fn update(&mut self, event: UiEvent<Action>, _: &mut Context<Self>) -> AppResult {
+    fn update(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
         if let UiEvent::Toggle(Action::Set(index), value) = event {
-            if index < CHANNELS.len() {
+            if index < CHANNELS.len() && self.enabled.get()[index] != value {
                 self.enabled.update(|channels| channels[index] = value);
+                let count = self.enabled.get().iter().filter(|&&on| on).count();
+                cx.announce(format!("Включено каналов — {count}"));
             }
         }
         Ok(())
@@ -63,6 +65,10 @@ fn change_channel() -> AppResult {
     let mut app = TestApp::<Preferences>::start()?;
     app.track_updates()?;
     app.set_checked("Почта", true)?;
+    assert_eq!(
+        app.announcements().next(),
+        Some(&Announcement::Polite("Включено каналов — 1".into()))
+    );
     assert_eq!(app.control("Почта")?.checked, Some(true));
     assert_eq!(app.control("Календарь")?.checked, Some(false));
     app.set_checked("Задачи", true)?;
@@ -72,6 +78,12 @@ fn change_channel() -> AppResult {
     Ok(())
 }
 ```
+
+## Что услышит пользователь
+
+Переключатель уже сообщает своё состояние. Через `cx.announce` добавляем только новый итог, который виден в другом месте экрана. Вызывайте метод в обработчике события. Вызов из `view` повторял бы сообщение при отрисовке. Если вы уже показали `cx.toast` с тем же текстом, дополнительное объявление не нужно.
+
+`cx.announce_urgent` оставьте для срочной информации, например об истечении сеанса. `app.announcements()` показывает запросы последнего кадра в порядке отправки. Чтобы проверить, что слышит пользователь, включите экранный диктор на устройстве.
 
 ## Когда вызывается корень
 

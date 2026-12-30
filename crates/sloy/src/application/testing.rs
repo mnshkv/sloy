@@ -292,6 +292,13 @@ impl<A: Application> TestApp<A> {
             _ => None,
         })
     }
+    /// Screen reader requests in the latest frame, in the order they were issued.
+    pub fn announcements(&self) -> impl Iterator<Item = &Announcement> {
+        self.last.commands.iter().filter_map(|c| match c {
+            Command::Announce(announcement) => Some(announcement),
+            _ => None,
+        })
+    }
     pub fn request(&self, key: &str) -> Option<&Request> {
         let id = self.runtime.context.active.get(key)?.id;
         match self.pending.get(&id)? {
@@ -351,7 +358,7 @@ impl<A: Application> TestApp<A> {
                 Command::Cancel(id) => {
                     self.pending.remove(id);
                 }
-                Command::Toast(_) | Command::ReleasePhoto(_) => (),
+                Command::Toast(_) | Command::Announce(_) | Command::ReleasePhoto(_) => (),
             }
         }
     }
