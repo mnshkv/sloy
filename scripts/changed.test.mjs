@@ -113,6 +113,27 @@ test('runtime-only specs need no example on a fresh checkout and accept explicit
     ui,
     browser('tests/scene-lifetime.spec.ts'),
   ])
+  assert.deepEqual(changedChecks(['packages/sloy/src/scene.ts'], () => true).commands, [
+    ui,
+    browser('tests/sidebar-split.spec.ts'),
+  ])
+})
+
+test('keyboard checks use the built tabs application and launch their own origin', () => {
+  const script = 'scripts/check-keyboard.mjs'
+  const verify = ['node', script]
+  assert.deepEqual(changedChecks([script], () => true).commands, [verify])
+  assert.deepEqual(changedChecks([script], path => !path.endsWith('index.html')).commands, [
+    ...fixtures('tabs'),
+    verify,
+  ])
+  const spec = 'tests/adaptive-tabs.spec.ts'
+  assert.deepEqual(changedChecks([script, 'packages/sloy/src/tabs.ts'], () => true).commands, [
+    ...fixtures('tabs'),
+    verify,
+    browser(spec),
+  ])
+  assert.deepEqual(browserServers([spec]), [])
 })
 
 test('only selected Wasm and served examples are rebuilt, with no unrelated servers', () => {

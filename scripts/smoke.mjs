@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
+import { checkKeyboard } from './check-keyboard.mjs'
 import {
   readdirSync,
   existsSync,
@@ -73,6 +74,7 @@ async function checkConversationRange(directory) {
 async function checkBrowser(engine, url, template, directory, compact) {
   const browser = await engine.launch()
   try {
+    if (template === 'tabs') await checkKeyboard(browser, url, true)
     const context = await browser.newContext({
       viewport: { width: 382, height: 678 },
       screen: { width: 466, height: 678 },

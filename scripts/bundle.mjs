@@ -136,6 +136,7 @@ function copySource() {
       'api-types',
       'check-api',
       'check-agent-contract',
+      'check-keyboard',
       'check-links',
       'check-upgrade',
       'check-offline',

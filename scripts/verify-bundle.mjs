@@ -20,6 +20,7 @@ import { gzipSync } from 'node:zlib'
 import { webkit } from '@playwright/test'
 import { npmCommand } from './npm.mjs'
 import { withBuild } from './test-server.mjs'
+import { checkKeyboard } from './check-keyboard.mjs'
 
 import { frameworkManifest, output as out, references, sourceTests, starters } from './distribution.mjs'
 const workspace = mkdtempSync(join(tmpdir(), 'sloy-release-'))
@@ -209,6 +210,7 @@ function checkSource(dir) {
     'scripts/bundle.mjs',
     'scripts/check-api.mjs',
     'scripts/check-agent-contract.mjs',
+    'scripts/check-keyboard.mjs',
     'scripts/api-types.mjs',
     'scripts/check-links.mjs',
     'scripts/check-upgrade.mjs',
@@ -597,6 +599,7 @@ async function testStarter(dir, template) {
         await page.getByRole('tab', { name: 'Мой план, 1' }).tap()
         await page.reload()
         await page.getByRole('tab', { name: 'Мой план, 1' }).waitFor()
+        await checkKeyboard(browser, url, true)
         return
       }
       if (template === 'app') {

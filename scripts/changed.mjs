@@ -43,12 +43,14 @@ const related = new Map([
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
   ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
   ['packages/sloy/src/search.ts', 'tests/accessory.spec.ts'],
+  ['packages/sloy/src/scene.ts', 'tests/sidebar-split.spec.ts'],
   ['packages/sloy/src/viewport.ts', 'tests/scene-lifetime.spec.ts'],
 ])
 
 // Most specs intercept /runtime/ and read the UI library directly. Only a
 // few navigate to an example origin or load its Wasm into their own page.
 const served = new Map([
+  ['scripts/check-keyboard.mjs', ['tabs']],
   ['tests/application.spec.ts', ['tabs']],
   ['tests/catalog.spec.ts', ['catalog']],
   ['tests/conversation.spec.ts', ['conversation']],
@@ -68,9 +70,9 @@ export function browserServers(specs) {
   return [...new Set(specs.flatMap(spec => served.get(specPath(spec)) ?? []))].sort()
 }
 
-function fixtureBuilds(specs, wire, paths, exists) {
-  const servers = new Set(browserServers(specs))
-  const wasm = [...specs, ...wire].flatMap(test => imported.get(specPath(test)) ?? [])
+function fixtureBuilds(checks, paths, exists) {
+  const servers = new Set(browserServers(checks))
+  const wasm = checks.flatMap(test => imported.get(specPath(test)) ?? [])
   const examples = new Set([...servers, ...wasm])
   const changed = prefix => paths.some(path => path.startsWith(prefix))
   const ui = changed('packages/sloy/')
@@ -119,7 +121,7 @@ export function changedChecks(files, exists = existsSync) {
   const models = new Set()
   const specs = new Set()
   const node = new Set()
-  const wire = new Set()
+  const scripts = new Set()
   const paths = [...new Set(files.map(file => posix.normalize(file)))].sort()
   for (const file of paths) {
     if (/^(?:AGENTS|README|docs\/[\w-]+)\.md$/.test(file) && exists(file)) {
@@ -137,8 +139,8 @@ export function changedChecks(files, exists = existsSync) {
       models.add(model[1] || model[2])
       continue
     }
-    if (file.startsWith('scripts/') && imported.has(file) && exists(file)) {
-      wire.add(file)
+    if (file.startsWith('scripts/') && (imported.has(file) || served.has(file)) && exists(file)) {
+      scripts.add(file)
       continue
     }
     if (file === 'scripts/check-runner.mjs' && exists(file)) {
@@ -164,14 +166,14 @@ export function changedChecks(files, exists = existsSync) {
   for (const spec of specs) if (specPath(spec) !== spec) specs.delete(specPath(spec))
   if (node.has('scripts/create-sloy.test.mjs')) commands.push(['npm', 'run', 'bundle'])
   else {
-    const builds = wire.size || specs.size ? fixtureBuilds([...specs], wire, paths, exists) : []
+    const builds = scripts.size || specs.size ? fixtureBuilds([...specs, ...scripts], paths, exists) : []
     if (!builds.length && (node.has('scripts/agent.test.mjs') || node.has('scripts/upgrade.test.mjs')))
       builds.push(['npm', 'run', 'build:ui'])
     commands.push(...builds)
   }
 
   if (node.size) commands.push(['node', '--test', ...node])
-  for (const file of wire) commands.push(['node', file, '--functional'])
+  for (const file of scripts) commands.push(['node', file, ...(imported.has(file) ? ['--functional'] : [])])
   if (specs.size) commands.push(['npm', 'run', 'test:e2e', '--', ...specs])
   return { commands, unmatched }
 }
