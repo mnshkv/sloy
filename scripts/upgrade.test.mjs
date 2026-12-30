@@ -60,10 +60,10 @@ function tree(dir) {
       }),
   )
 }
-function fixture(t) {
+function fixture(t, template = 'app') {
   const parent = mkdtempSync(join(tmpdir(), 'Sloy upgrade '))
   t.after(() => rmSync(parent, { recursive: true, force: true }))
-  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  const options = { template, theme: 'material3', target: 'pwa' }
   const root = createApp(join(parent, 'Путь с пробелами'), options)
   const file = name => join(root, name)
   const update = (name, edit) => writeFileSync(file(name), edit(read(root, name)))
@@ -81,7 +81,7 @@ function fixture(t) {
     ])
       update(name, s => s.replaceAll(version, previous))
     update('agent-ui.mjs', s => '// Previous SDK\n' + s)
-    for (const name of added) rmSync(file(name))
+    for (const name of added) rmSync(file(name), { force: template !== 'app' })
     const files = {}
     for (const path of runtimeFiles(createApp, options).keys()) {
       if (existsSync(file(path))) files[path] = [hash(readFileSync(file(path)))]
@@ -91,6 +91,42 @@ function fixture(t) {
   }
   return { file, root, parent, update, older }
 }
+
+test('an upgrade seeds replay for the retained app model without imposing new template regions', t => {
+  for (const template of ['minimal', 'tabs']) {
+    const { root, file, older } = fixture(t, template)
+    const path = 'docs/replay.json'
+    const original = read(root, path)
+    const fresh = JSON.parse(original)
+    assert(fresh.steps.some(step => Array.isArray(step.expect)))
+    const run = older()
+    const before = tree(root)
+    const preview = run({ dryRun: true })
+    assert(preview.ok && preview.files.includes(path))
+    assert.deepEqual(tree(root), before)
+    assert(run().applied)
+    const sample = JSON.parse(read(root, path))
+    assert.deepEqual(
+      sample.steps.map(step => step.event),
+      fresh.steps.map(step => step.event),
+    )
+    assert.deepEqual(sample.steps[0], fresh.steps[0])
+    assert.deepEqual(
+      sample.steps.filter(s => s.defer),
+      fresh.steps.filter(s => s.defer),
+    )
+    for (const step of sample.steps.slice(1)) if (!step.defer) assert(!Object.hasOwn(step, 'expect'))
+    const again = run()
+    assert.deepEqual(again.files, [])
+    assert(!again.preserved.includes(path))
+    // Nobody should lose a scenario they edited after the migration.
+    writeFileSync(file(path), original)
+    assert.deepEqual(run({ rollback: true, dryRun: true }).conflicts, [path])
+    writeFileSync(file(path), JSON.stringify(sample, null, 2) + '\n')
+    assert(run({ rollback: true }).applied)
+    assert.deepEqual(tree(root), before)
+  }
+})
 
 test('only a stock mesh bootstrap gets a glass hint, and it stays app-owned', t => {
   const { file, update, older } = fixture(t)

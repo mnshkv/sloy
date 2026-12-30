@@ -108,6 +108,9 @@ try {
   assert(verified.tests.passed >= 2)
   assert.equal(verified.artifacts.target, 'web')
   assert.equal(verified.artifacts.offline, false)
+  const { replay } = agent('replay', 'docs/replay.json')
+  assert.equal(replay.source, 'dist/app.wasm')
+  assert.equal(replay.checked, JSON.parse(read('docs/replay.json')).steps.length)
   run('test')
   await withBuild(join(project, 'dist'), async url => {
     for (const engine of [webkit, chromium]) await exercise(engine, url)

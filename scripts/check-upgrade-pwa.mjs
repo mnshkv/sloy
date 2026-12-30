@@ -23,6 +23,7 @@ const build = stage => {
   run(process.execPath, 'agent.mjs', 'test', 'edit_profile', '--json')
   run(npm, ...args, 'test')
   run(npm, ...args, 'run', 'build')
+  if (stage === 'after') run(process.execPath, 'agent.mjs', 'replay', 'docs/replay.json', '--json')
   renameSync(join(project, 'dist'), join(temp, stage))
 }
 
@@ -156,6 +157,18 @@ try {
   assert(code?.includes('fn edit_profile()'))
   const source = code + '\n\nsloy::app!(Profile);\n'
   writeFileSync(join(project, 'src/lib.rs'), source)
+  // The app now uses different actions from the starter. A custom scenario
+  // must survive an SDK upgrade and rollback alongside its Rust model.
+  const scenario = JSON.stringify({
+    schemaVersion: 1,
+    steps: [
+      { event: { launch: [[], { online: true, visible: true }] }, expect: 'scene' },
+      { event: { input: ['Name', 'Вера'] } },
+      { event: { toggle: ['Notifications', true] } },
+      { event: { action: 'Save' } },
+    ],
+  })
+  writeFileSync(join(project, 'docs/replay.json'), scenario)
   const entry = read('main.ts')
   install()
   build('before')
@@ -173,6 +186,7 @@ try {
     assert.deepEqual(changed.files, plan.files)
     assert.equal(read('main.ts'), entry)
     assert.equal(read('src/lib.rs'), source)
+    assert.equal(read('docs/replay.json'), scenario)
     install()
     build(stage)
   }

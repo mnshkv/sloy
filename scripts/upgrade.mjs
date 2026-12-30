@@ -38,6 +38,15 @@ function json(bytes, path) {
   throw failure('INVALID_MANIFEST', 'Проверьте файл ' + path)
 }
 
+// The upgrade keeps src/ intact. An Alpha model can return a whole scene for
+// events the new starter handles with region patches. Keep the same scenario
+// and full-vs-visible comparisons, including the deferred native input pair.
+function replayForExistingModel(generated) {
+  const scenario = JSON.parse(generated)
+  for (const step of scenario.steps.slice(1)) if (!step.defer) delete step.expect
+  return Buffer.from(JSON.stringify(scenario, null, 2) + '\n')
+}
+
 // The original --name is only present in the generated document, not in
 // package.json. Decode the three entities emitted by new.mjs, without
 // evaluating any project markup or loading its scripts.
@@ -164,8 +173,15 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
     if (!same(before, after)) changes.push({ path, before, after })
   }
 
-  for (const [path, latest] of current) {
+  for (const [path, generated] of current) {
     const bytes = read(root, path)
+    let latest = generated
+    if (path === 'docs/replay.json' && !base?.files[path]) {
+      const sample = replayForExistingModel(generated)
+      // Rollback must check the exact bytes originally seeded. On an
+      // idempotent run recognize either starter without rewriting it.
+      if (rollback || installed !== version || refresh || same(bytes, sample)) latest = sample
+    }
     if (rollback) {
       // Untrusted journals cannot introduce paths or executable content.
       // Check every restored byte against the previous public release.

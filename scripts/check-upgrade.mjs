@@ -93,6 +93,16 @@ try {
       // App-owned code always keeps the original tests and comments,
       // including for starters whose examples changed between releases.
       for (const [path, bytes] of before) if (path.startsWith('src/')) expected.set(path, bytes)
+      const replay = 'docs/replay.json'
+      if (!before.has(replay) && expected.has(replay)) {
+        const starter = JSON.parse(expected.get(replay))
+        const seeded = JSON.parse(current.get(replay))
+        assert.deepEqual(seeded, {
+          ...starter,
+          steps: starter.steps.map((step, i) => (i === 0 || step.defer ? step : { event: step.event })),
+        })
+        expected.set(replay, current.get(replay))
+      }
       cmp(current, expected)
       if (migrate.applied) {
         const preview = upgradeProject(app, { rollback: true, dryRun: true })
