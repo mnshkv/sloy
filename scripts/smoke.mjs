@@ -1537,6 +1537,14 @@ async function smoke() {
     for (const command of ['test', 'build'])
       execFileSync(process.execPath, [cli, command], { cwd, env, stdio: 'inherit' })
     if (template === 'conversation') await checkConversationRange(cwd)
+    const replay = JSON.parse(
+      execFileSync(process.execPath, ['agent.mjs', 'replay', 'docs/replay.json', '--json'], {
+        cwd,
+        env,
+        encoding: 'utf8',
+      }),
+    )
+    assert.equal(replay.replay.checked, replay.replay.steps)
     if (['minimal', 'stack', 'split'].includes(template)) await checkLocal(cwd, template)
     assert.equal(readFileSync(join(cwd, 'dist/app.wasm')).subarray(1, 4).toString(), 'asm')
     if (template === 'stack' && !process.argv.includes('--functional')) {

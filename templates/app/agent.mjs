@@ -32,7 +32,7 @@ export const launchModes = {
   pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
 }
 const usage =
-  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр] | agent verify. Добавьте --json для автоматизации.'
+  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр] | agent verify | agent replay <сценарий.json> [--public]. Добавьте --json для автоматизации.'
 
 export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
 export function printFailure(command, error, json) {
@@ -120,6 +120,8 @@ function projectContext(directory, config, sdk) {
     'src/settings.rs': 'Настройки.',
     'src/library.rs': 'Операции над документами.',
     'docs/records.md': 'Запись, удаление и тест перезапуска через TestApp.',
+    'docs/replay.md': 'Сверка точечных обновлений с полным экраном на собранном Wasm.',
+    'docs/replay.json': 'Сценарий replay для исходного шаблона.',
     'docs/migration.md': 'Проверка чтения прежних данных через StorageSnapshot и TestApp::snapshot.',
     'docs/forms.md': 'Адаптивная форма, фокус после ошибки и проверка по подписям и test_id через TestApp.',
     'docs/actions.md':
@@ -186,6 +188,11 @@ function projectContext(directory, config, sdk) {
       test: ['npm', 'test'],
       testJson: [...runner, 'test', '--json'],
       ...(existsSync(join(directory, 'agent-verify.mjs')) && { verify: [...agent, 'verify', '--json'] }),
+      ...(existsSync(join(directory, 'agent-replay.mjs')) && {
+        replay: [...agent, 'replay', 'docs/replay.json', '--json'],
+        wasm: ['node', 'build.mjs', 'wasm'],
+        replayWasm: [...agent, 'replay', 'docs/replay.json', '--public', '--json'],
+      }),
       build: ['npm', 'run', 'build'],
       dev: ['npm', 'run', target === 'embedded' ? 'dev:mock' : 'dev'],
     },
@@ -212,6 +219,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
+        public: { type: 'boolean' },
         profile: { type: 'string' },
         kind: { type: 'string' },
         limit: { type: 'string' },
@@ -219,18 +227,21 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
     })
     command = positionals[0] ?? 'context'
     if (
-      !['context', 'api', 'ui', 'check', 'test', 'verify'].includes(command) ||
+      !['context', 'api', 'ui', 'check', 'test', 'verify', 'replay'].includes(command) ||
+      (values.public !== undefined && command !== 'replay') ||
       (values.kind !== undefined && (command !== 'ui' || !['view', 'modifier'].includes(values.kind))) ||
       (command === 'api' || command === 'ui'
         ? positionals.length > 2 ||
           (positionals.length < 2 && (command === 'api' || values.limit !== undefined))
-        : positionals.length > (command === 'test' ? 2 : 1) ||
+        : (command === 'replay'
+            ? positionals.length !== 2 || !positionals[1].trim()
+            : positionals.length > (command === 'test' ? 2 : 1)) ||
           values.profile !== undefined ||
           values.limit !== undefined)
     )
       throw failure('INVALID_ARGUMENTS', usage)
     const config = projectConfig(directory)
-    const projectCheck = ['check', 'test', 'verify'].includes(command)
+    const projectCheck = ['check', 'test', 'verify', 'replay'].includes(command)
     if (!config && (!sdk || projectCheck))
       throw failure('NOT_SLOY_PROJECT', 'Запустите команду из каталога приложения Sloy.')
     const context = config ? projectContext(directory, config, sdk) : sdkContext(sdk)
@@ -397,7 +408,21 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         (!testFilter || testFilter.length > 160 || /^-|[\x00-\x1f]/.test(testFilter))
       )
         throw failure('INVALID_ARGUMENTS', 'Укажите часть имени теста длиной до 160 символов.')
-      if (command === 'verify') {
+      if (command === 'replay') {
+        if (!context.commands.replay || (sdk && sdk.version !== context.version))
+          throw failure(
+            'SLOY_REPLAY_UNAVAILABLE',
+            'Используйте agent.mjs из проекта с поддержкой replay или SDK той же версии.',
+          )
+        const { replayProject } = await import('./agent-replay.mjs')
+        result = {
+          ...result,
+          ...(await replayProject(directory, positionals[1], context.version, {
+            sdkRoot: sdk?.root,
+            fromPublic: values.public,
+          })),
+        }
+      } else if (command === 'verify') {
         if (!context.commands.verify)
           throw failure(
             'SLOY_VERIFY_UNAVAILABLE',
@@ -446,6 +471,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (result.hint) console.log(result.hint)
     } else if (projectCheck) {
       for (const check of result.checks) console.log((check.ok ? '✓ ' : '× ') + check.name)
+      if (result.replay) console.log(`Проверено шагов ${result.replay.checked} из ${result.replay.steps}.`)
       if (result.artifacts)
         console.log(
           'Сборка ' +
@@ -463,6 +489,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       for (const diag of result.diagnostics)
         console.log(
           (diag.test ? diag.test + ' · ' : '') +
+            (diag.step ? 'Шаг ' + diag.step + ' ·' : '') +
             [diag.file, diag.line, diag.column].filter(Boolean).join(':') +
             ' ' +
             diag.code +

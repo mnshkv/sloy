@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { checkProject } from '../templates/app/agent-check.mjs'
+import { compareSteps, replayProject } from '../templates/app/agent-replay.mjs'
 
 const checker = new URL('../templates/app/agent-check.mjs', import.meta.url).href
 
@@ -502,4 +503,131 @@ test('verify separates build failures from invalid app files and never forwards 
   mkdirSync(join(dir, 'public'))
   symlinkSync(join(dir, 'dist/app.wasm'), join(dir, 'public/app.wasm'), 'file')
   assert.equal(code(), 'SLOY_OUTPUT_LINK')
+})
+
+test('agent replay validates the complete scenario before loading a module', async t => {
+  const { dir, write } = fixture(t)
+  const run = () => replayProject(dir, 'private-data.json', 'test')
+  const step = { event: { input: ['Draft', 'private-data'] } }
+  const wait = { ...step, defer: true, expect: 'unchanged' }
+  function rejects(result, code) {
+    assert.equal(result.ok, false)
+    assert.equal(result.diagnostics[0].code, code)
+    assert(!JSON.stringify(result).includes('private-data'))
+  }
+  rejects(await run(), 'SLOY_REPLAY_READ')
+  write('private-data.json', '{ private-data')
+  rejects(await run(), 'SLOY_REPLAY_READ')
+  for (const bad of [
+    null,
+    {},
+    { schemaVersion: 1, steps: [] },
+    { schemaVersion: 2, steps: [step] },
+    { schemaVersion: 1, steps: [step], extraneous: true },
+  ]) {
+    write('private-data.json', JSON.stringify(bad))
+    rejects(await run(), 'SLOY_REPLAY_INVALID')
+  }
+  for (const bad of [
+    null,
+    {},
+    { event: 'private-data' },
+    { event: { input: [], action: 'Start' } },
+    { ...step, exepct: 'scene' },
+    { ...step, expect: [] },
+    { ...step, expect: [42] },
+    { ...step, expect: 'skip' },
+    { ...step, defer: 'true' },
+    wait,
+  ]) {
+    write('private-data.json', JSON.stringify({ schemaVersion: 1, steps: [step, bad] }))
+    const result = await run()
+    rejects(result, 'SLOY_REPLAY_INVALID')
+    assert.equal(result.diagnostics[0].step, 2)
+  }
+  for (const bad of [
+    { ...step, defer: true },
+    { ...wait, event: { action: 'Skip' } },
+  ]) {
+    write('private-data.json', JSON.stringify({ schemaVersion: 1, steps: [bad, step] }))
+    rejects(await run(), 'SLOY_REPLAY_INVALID')
+  }
+  write('private-data.json', JSON.stringify({ schemaVersion: 1, steps: [wait, { event: 'idle' }] }))
+  rejects(await run(), 'SLOY_REPLAY_WASM')
+  mkdirSync(join(dir, 'dist'))
+  write('dist/app.wasm', 'private-data')
+  rejects(await run(), 'SLOY_REPLAY_WASM')
+  write('vendor/ui/package.json', 'private-data')
+  rejects(await run(), 'SLOY_VERSION_MISMATCH')
+})
+
+test('agent replay keeps the visible scene and acknowledged snapshot across region updates', () => {
+  const scene = { kind: 'stack', pages: [{ title: 'private-data' }] }
+  const snapshot = { note: 'private-data' }
+  const next = { kind: 'stack', pages: [{ title: 'edited' }] }
+  const first = { scene, snapshot, snapshotVersion: '5' }
+  const one = { name: '@/6:я🙂' }
+  const two = { name: '@/3:a/:' }
+  const steps = [
+    { event: { action: 'Start' }, expect: 'scene' },
+    { event: { input: ['Draft', 'private-data'] }, defer: true, expect: 'unchanged' },
+    { event: 'idle', expect: ['я🙂', 'a/:'] },
+    { event: { toggle: ['Check', false] }, expect: 'reconcile' },
+    { event: 'idle', expect: 'unchanged' },
+  ]
+  const reference = { send: event => (event.action ? first : { scene: next, snapshot }) }
+  function run(second = {}, third = {}) {
+    const saved = []
+    const frames = [
+      first,
+      { unchanged: true, ...second },
+      { scene: next, regions: [one, two], ...third },
+      { scene: next, regions: [] },
+      { unchanged: true },
+    ]
+    const result = compareSteps(steps, reference, {
+      update(_event, apply) {
+        const frame = frames.shift()
+        if (!frame.unchanged) apply(structuredClone(frame.scene))
+        return frame
+      },
+      saved: version => saved.push(version),
+    })
+    assert(!JSON.stringify(result).includes('private-data'))
+    if (result.ok) assert.deepEqual(saved, ['5'])
+    return result
+  }
+  assert.deepEqual(run().replay, {
+    steps: 5,
+    checked: 5,
+    deferred: 1,
+    updates: { scene: 1, regions: 1, reconcile: 1, unchanged: 2 },
+  })
+  assert.equal(run({}, { regions: [two, one] }).diagnostics[0].code, 'SLOY_REPLAY_EXPECT')
+  assert.equal(run({}, { scene }).diagnostics[0].code, 'SLOY_REPLAY_SCENE')
+  assert.equal(run({ changes: { writes: ['private-data'] } }).diagnostics[0].code, 'SLOY_REPLAY_EFFECTS')
+  assert.equal(run({ commands: ['private-data'] }).diagnostics[0].code, 'SLOY_REPLAY_EFFECTS')
+  assert.equal(run({ snapshot: null }).diagnostics[0].code, 'SLOY_REPLAY_SNAPSHOT')
+  delete steps[1].defer
+  const stale = run()
+  assert.equal(stale.diagnostics[0].code, 'SLOY_REPLAY_SCENE')
+  assert.equal(stale.diagnostics[0].step, 2)
+  assert.equal(stale.replay.checked, 1)
+})
+
+test('agent replay hides private payloads in both model and host errors', () => {
+  const fail = () => {
+    throw new Error('private-data')
+  }
+  const steps = [{ event: { action: 'private-data' } }]
+  for (const [send, code] of [
+    [fail, 'SLOY_REPLAY_EVENT'],
+    [() => ({ kind: 'stack' }), 'SLOY_REPLAY_FRAME'],
+  ]) {
+    const report = compareSteps(steps, { send }, { update: fail })
+    assert.equal(report.ok, false)
+    assert.equal(report.diagnostics[0].code, code)
+    assert.equal(report.diagnostics[0].step, 1)
+    assert(!JSON.stringify(report).includes('private-data'))
+  }
 })

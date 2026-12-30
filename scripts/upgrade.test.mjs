@@ -21,7 +21,7 @@ import { hash, runtimeFiles, releaseHistory } from './upgrade-files.mjs'
 import { upgradeProject } from './upgrade.mjs'
 
 const previous = '0.2.0-alpha.5'
-const added = ['vendor/ui/actions.js', 'vendor/sloy/src/actions.rs', 'docs/actions.md']
+const added = ['vendor/ui/actions.js', 'vendor/sloy/src/actions.rs', 'docs/actions.md', 'docs/replay.json']
 const cli = resolve('scripts/sloy.mjs')
 const read = (root, path) => readFileSync(join(root, path), 'utf8')
 
@@ -128,6 +128,7 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
   ])
     appendFileSync(file(path), secret)
   writeFileSync(file('docs/actions.md'), secret)
+  writeFileSync(file('docs/replay.json'), JSON.stringify({ custom: secret }))
   writeFileSync(file('public/app.wasm'), secret)
   update('package.json', s => {
     const value = JSON.parse(s)
@@ -169,7 +170,13 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
   )
   const entry = plan.userDiffs.find(x => x.path === 'main.ts')
   assert(entry.line > 1 && entry.projectLines === 1)
-  assert.deepEqual(plan.preserved, ['AGENTS.md', 'README.md', 'docs/actions.md', 'docs/forms.md'])
+  assert.deepEqual(plan.preserved, [
+    'AGENTS.md',
+    'README.md',
+    'docs/actions.md',
+    'docs/forms.md',
+    'docs/replay.json',
+  ])
   assert.deepEqual(tree(root), before)
   assert(!JSON.stringify(plan).includes(secret))
   const done = run()

@@ -103,6 +103,7 @@ function copySource() {
     'tsconfig.json',
     'palettes.json',
     'sessions.json',
+    'replays.json',
     '.gitignore',
   ])
   const exclude = new Set([
@@ -332,6 +333,7 @@ try {
     'templates/app/sdk-version.mjs',
     'templates/app/agent-test.mjs',
     'templates/app/agent-verify.mjs',
+    'templates/app/agent-replay.mjs',
     'templates/app/agent-api.mjs',
     'templates/app/agent-ui.mjs',
     'templates/app/agent-guide.md',
@@ -342,6 +344,8 @@ try {
     'templates/app/selection.md',
     'templates/app/reactivity.md',
     'templates/app/local-state.md',
+    'templates/app/replay.md',
+    'templates/app/replays.json',
     'templates/app/conversation.md',
     'templates/app/glass.md',
     'templates/app/migration.md',

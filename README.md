@@ -18,6 +18,15 @@
 
 В созданном приложении выполните `node agent.mjs context --json`. Запрос `node agent.mjs api View::button --json` покажет сигнатуру и место в локальном Rust API. После `npm ci` команда `node agent.mjs check --json` собирает ошибки Rust и TypeScript за один вызов. Команда `node agent.mjs test --json` запускает тесты Rust и показывает, какой сценарий упал и на какой строке. Начиная с Alpha 6 команда `node agent.mjs verify --json` объединяет проверки, тесты модели и сборку с проверкой готовых файлов. [Полный путь от задачи до проверки](docs/SDK.md#sloy-ai-first).
 
+В ветке `next` для каждого шаблона есть [сценарий сверки экрана](templates/app/replay.md). После изменения Rust в созданном проекте можно проверить локальные обновления и сохранение данных без установки зависимостей npm.
+
+```sh
+node build.mjs wasm
+node agent.mjs replay docs/replay.json --public --json
+```
+
+Для уже собранного `dist/app.wasm` уберите `--public`. Когда измените действия исходного шаблона, скопируйте сценарий в свой файл и передайте его путь команде.
+
 ## Длинная лента с полем ввода
 
 В Alpha 7 появился шаблон [conversation](templates/conversation/src/screens.rs). Компоненты истории, панели ввода, вкладок и меню доступны и по отдельности. В [примере для существующего приложения](templates/app/conversation.md) есть тест привязок модели.

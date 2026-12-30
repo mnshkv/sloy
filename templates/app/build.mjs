@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, readFileSync } from 'node:fs'
-import { build } from 'vite'
 import { webTargets } from './web-targets.mjs'
 import { wasmPaths } from './wasm-paths.mjs'
 import { runtimeMismatch } from './sdk-version.mjs'
@@ -41,6 +40,7 @@ if (process.argv[2] === 'wasm') {
   const [from] = files
   copyFileSync(from, 'public/app.wasm')
 } else if (process.argv[2] === 'web') {
+  const { build } = await import('vite')
   await build({ base: './', build: webTargets })
   if (mode === 'pwa') {
     const { buildOffline } = await import('@sloy/ui/offline')

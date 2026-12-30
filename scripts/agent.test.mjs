@@ -268,6 +268,20 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     assert.deepEqual(context, run(app, [cli, 'agent', 'context']))
     assert.deepEqual(context.commands.testJson, ['node', 'agent.mjs', 'test', '--json'])
     assert.deepEqual(context.commands.verify, ['node', 'agent.mjs', 'verify', '--json'])
+    assert.deepEqual(context.commands.replay, ['node', 'agent.mjs', 'replay', 'docs/replay.json', '--json'])
+    assert.deepEqual(context.commands.wasm, ['node', 'build.mjs', 'wasm'])
+    assert.deepEqual(context.commands.replayWasm, [
+      'node',
+      'agent.mjs',
+      'replay',
+      'docs/replay.json',
+      '--public',
+      '--json',
+    ])
+    assert(context.files['docs/replay.md'] && context.files['docs/replay.json'])
+    const scenario = JSON.parse(readFileSync(join(app, 'docs/replay.json'), 'utf8'))
+    assert.equal(scenario.schemaVersion, 1)
+    assert(scenario.steps.length >= 2)
     assert(existsSync(join(app, 'agent-npm.mjs')))
     assert.equal(context.version, version)
     assert.equal(context.scope, 'project')
@@ -414,6 +428,46 @@ test('a customized Stack is identified by its mount and never by a commented exa
   assert.equal(run(root, ['agent.mjs', 'api', 'View::image']).items[0].symbol, 'View::image')
 })
 
+test('agent replay needs a project, one scenario and a built module', t => {
+  const dir = folder(t)
+  run(dir, [cli, 'agent', 'replay', 'case.json'], 'NOT_SLOY_PROJECT')
+  run(dir, [cli, 'new', 'App'])
+  const root = join(dir, 'App')
+  run(root, ['agent.mjs', 'context', '--public'], 'INVALID_ARGUMENTS')
+  for (const args of [[], [''], ['a', 'b'], ['one', '--profile', 'full'], ['one', '--limit', '2']])
+    run(root, ['agent.mjs', 'replay', ...args], 'INVALID_ARGUMENTS')
+  writeFileSync(join(root, 'case.json'), '{"schemaVersion":1,"steps":[{"event":{"action":"Start"}}]}')
+  const check = spawnSync(process.execPath, ['agent.mjs', 'replay', 'case.json', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  assert.equal(check.status, 1)
+  assert.equal(check.stderr, '')
+  const result = JSON.parse(check.stdout)
+  assert.deepEqual(result.checks, [{ name: 'replay', ok: false }])
+  assert.equal(result.diagnostics[0].code, 'SLOY_REPLAY_WASM')
+  // A valid, empty Wasm module has no Sloy exports. The external CLI
+  // must not try to execute local JS to open it, or use it as a fallback.
+  writeFileSync(join(root, 'public/app.wasm'), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))
+  writeFileSync(
+    join(root, 'vendor/ui/bridge.js'),
+    'import { writeFileSync } from "node:fs"; writeFileSync("loaded", "")',
+  )
+  for (const [args, code] of [
+    [[], 'SLOY_REPLAY_WASM'],
+    [['--public'], 'SLOY_REPLAY_HOST'],
+  ]) {
+    const proc = spawnSync(process.execPath, [cli, 'agent', 'replay', 'case.json', ...args, '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(proc.status, 1)
+    assert.equal(proc.stderr, '')
+    assert.equal(JSON.parse(proc.stdout).diagnostics[0].code, code)
+    assert(!existsSync(join(root, 'loaded')))
+  }
+})
+
 test('the SDK can guide an existing app without writing tools into the project', t => {
   const dir = folder(t)
   run(dir, [cli, 'new', 'Existing'])
@@ -421,8 +475,11 @@ test('the SDK can guide an existing app without writing tools into the project',
   rmSync(join(root, 'agent-test.mjs'))
   rmSync(join(root, 'agent-ui.mjs'))
   rmSync(join(root, 'agent-verify.mjs'))
+  rmSync(join(root, 'agent-replay.mjs'))
   const older = run(root, [cli, 'agent', 'context']).commands
   assert.equal(older.verify, undefined)
+  assert.equal(older.replay, undefined)
+  run(root, [cli, 'agent', 'replay', 'case.json'], 'SLOY_REPLAY_UNAVAILABLE')
   run(root, [cli, 'agent', 'verify'], 'SLOY_VERIFY_UNAVAILABLE')
   assert.deepEqual(older.ui, ['node', cli, 'agent', 'ui', '--json'])
   assert(run(root, older.ui.slice(1, -1)).views.includes('View::card'))

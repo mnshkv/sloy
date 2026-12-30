@@ -25,6 +25,7 @@ const usage = `Sloy ${version}
   sloy agent check [--json]
   sloy agent test [фильтр] [--json]
   sloy agent verify [--json]
+  sloy agent replay <сценарий.json> [--public] [--json]
   sloy dev | build | test | serve
   sloy size [--json] [--max-gzip BYTES]
   sloy --version

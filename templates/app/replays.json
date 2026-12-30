@@ -1,0 +1,52 @@
+{
+  "app": [
+    { "event": { "launch": [[], { "online": true, "visible": true }] }, "expect": "scene" },
+    { "event": { "action": "Back" }, "expect": "unchanged" }
+  ],
+  "minimal": [
+    { "event": { "action": "Start" }, "expect": "scene" },
+    { "event": { "input": ["Set", "11"] }, "expect": ["counter"] },
+    { "event": { "input": ["Set", "12"] }, "expect": "reconcile" },
+    { "event": { "action": "Reset" }, "expect": ["counter"] },
+    { "event": { "action": "Start" }, "expect": "unchanged" }
+  ],
+  "stack": [
+    { "event": { "action": "Start" }, "expect": "scene" },
+    { "event": { "input": ["Draft", "К"] }, "expect": "scene" },
+    { "event": { "input": ["Draft", "Карта"] }, "expect": ["draft"] },
+    { "event": { "action": "Add" }, "expect": "scene" },
+    { "event": { "toggle": [{ "Check": 0 }, true] }, "expect": ["items"] }
+  ],
+  "split": [
+    { "event": { "action": "Start" }, "expect": "scene" },
+    { "event": { "input": ["Query", "втор"] }, "expect": ["sections", "query"] },
+    { "event": { "action": "First" }, "expect": "scene" },
+    { "event": { "toggle": [{ "Favorite": 1 }, true] }, "expect": ["sections", "favorite"] },
+    { "event": { "action": "Back" }, "expect": "scene" }
+  ],
+  "notes": [
+    { "event": { "restore": [] }, "expect": "scene" },
+    { "event": { "action": "Start" } },
+    { "event": { "input": ["Query", "поездка"] } },
+    { "event": { "action": "Back" } }
+  ],
+  "tabs": [
+    { "event": { "launch": [[], { "online": true, "visible": true }] }, "expect": "scene" },
+    { "event": { "resolve": [1, { "text": "[]" }] } },
+    { "event": { "input": ["Search", " "] }, "expect": "unchanged", "defer": true },
+    { "event": { "resolve": [2, "elapsed"] }, "expect": ["agenda-search"] }
+  ],
+  "conversation": [
+    { "event": { "launch": [[], { "online": true, "visible": true }] }, "expect": "scene" },
+    {
+      "event": {
+        "input": [{ "Window": "Studio" }, "{\"start\":9980,\"end\":10000,\"anchors\":[\"9981\"]}"]
+      }
+    },
+    { "event": { "input": ["Draft", "З"] }, "expect": ["preview-studio", "composer-studio"] },
+    { "event": { "input": ["Draft", "Завтра"] }, "expect": ["composer-studio"] },
+    { "event": { "action": { "Bookmark": 9998 } }, "expect": "scene" },
+    { "event": { "action": { "Bookmark": 10000 } }, "expect": ["studio"] },
+    { "event": { "action": "Send" } }
+  ]
+}

@@ -74,7 +74,7 @@ export async function checkLocal(directory, template, output = 'dist') {
 }
 
 // These starters have no workspace crate. Exercise the generated model and
-// protocol with the source checkout's Vite and no app install or server.
+// protocol without npm dependencies, browser or server.
 async function checkStarters(names) {
   const allowed = ['minimal', 'stack', 'split', 'app']
   if (!names.length || names.some(name => !allowed.includes(name)))
@@ -96,6 +96,11 @@ async function checkStarters(names) {
       if (template === 'app') execFileSync(process.execPath, ['add.mjs', 'screen', 'details'], options)
       execFileSync('cargo', ['test', '--locked', '--lib'], options)
       execFileSync(process.execPath, ['build.mjs', 'wasm'], options)
+      execFileSync(
+        process.execPath,
+        ['agent.mjs', 'replay', 'docs/replay.json', '--public', '--json'],
+        options,
+      )
       await checkLocal(cwd, template, 'public')
       console.log('Verified generated model and Wasm host for ' + template)
     }

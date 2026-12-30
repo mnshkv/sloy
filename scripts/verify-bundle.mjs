@@ -74,6 +74,8 @@ function checkSDK(dir) {
     'templates/app/selection.md',
     'templates/app/reactivity.md',
     'templates/app/local-state.md',
+    'templates/app/replay.md',
+    'templates/app/replays.json',
     'templates/app/conversation.md',
     'templates/app/glass.md',
     'templates/app/migration.md',
@@ -136,6 +138,7 @@ function checkSDK(dir) {
     'templates/app/sdk-version.mjs',
     'templates/app/agent-test.mjs',
     'templates/app/agent-verify.mjs',
+    'templates/app/agent-replay.mjs',
     'docs/MINIAPPS.md',
     'examples/mini-host/README.md',
     'examples/mini-host/diagnostics/probe.js',
@@ -448,11 +451,13 @@ async function checkAgent(dir) {
     assert.equal(data.ok, success)
     assert.deepEqual(
       data.checks.map(check => check.name),
-      command === 'verify'
-        ? ['cargo', 'tsc', 'test', 'build', 'dist']
-        : command === 'check'
-          ? ['cargo', 'tsc']
-          : ['cargo'],
+      command === 'replay'
+        ? ['replay']
+        : command === 'verify'
+          ? ['cargo', 'tsc', 'test', 'build', 'dist']
+          : command === 'check'
+            ? ['cargo', 'tsc']
+            : ['cargo'],
     )
     return data
   }
@@ -540,6 +545,8 @@ async function checkAgent(dir) {
   assert.equal(verified.artifacts.target, 'pwa')
   assert.equal(verified.artifacts.buildId, JSON.parse(read(join(dir, 'dist/release.json'))).hash)
   assert(verified.artifacts.offline)
+  const replayed = runAgent(true, 'replay', 'docs/replay.json')
+  assert.equal(replayed.replay.checked, replayed.replay.steps)
   const { inspectBuild } = await import(pathToFileURL(join(dir, 'agent-verify.mjs')).href)
   assert.equal((await inspectBuild(dir, 'web')).code, 'SLOY_UNEXPECTED_WORKER')
   for (const [file, corrupt, code] of [

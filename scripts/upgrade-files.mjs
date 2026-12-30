@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { basename, join, relative, sep } from 'node:path'
 
 export const hash = bytes => createHash('sha256').update(bytes).digest('base64')
-export const guide = path => path.endsWith('.md') && !path.startsWith('vendor/')
+export const guide = path =>
+  path === 'docs/replay.json' || (path.endsWith('.md') && !path.startsWith('vendor/'))
 const projectFiles = new Set([
   'Cargo.toml',
   'main.ts',
