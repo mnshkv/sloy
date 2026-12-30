@@ -185,9 +185,17 @@ test('virtual rows restore focus by logical position and close when a binding is
   await model.evaluate(m => m.lock(5))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await action(page, 'Запись 4').press('Shift+F10')
+  const headings = await page.evaluateHandle(() => {
+    const visits: string[] = []
+    document.addEventListener('focusin', event => {
+      if (event.target instanceof HTMLHeadingElement) visits.push(event.target.textContent ?? '')
+    })
+    return visits
+  })
   await page.getByRole('menuitem', { name: 'Удалить' }).click()
   await expect(action(page, 'Запись 4')).toHaveCount(0)
   await expect(action(page, 'Запись 6')).toBeFocused()
+  expect(await headings.jsonValue()).toEqual([])
   expect(await model.evaluate(m => m.events)).toEqual(['remove-4'])
   await model.evaluate(m => m.host.dispose())
 })

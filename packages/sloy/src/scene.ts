@@ -623,8 +623,10 @@ function pageHost<M>(sink: Sink<M>, options: SceneOptions, features?: typeof ful
         showing = false
         visibility = undefined
       }
-      // A retry or a destructive action can remove its own keyboard target.
-      if (command && !active.isConnected) focusPage(true)
+      // A destructive action can remove the button the native dialog just
+      // refocused. Let the closing menu restore a surviving row first. Only
+      // fall back to the heading if no other control took focus this turn.
+      if (command && !active.isConnected) queueMicrotask(() => focusPage(true))
     },
     dispose() {
       stopFolding?.()
