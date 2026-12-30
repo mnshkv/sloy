@@ -9,7 +9,9 @@ export function h<T extends keyof HTMLElementTagNameMap>(
   const node = document.createElement(tag)
   if (typeof attrs === 'string') node.className = attrs
   else
-    for (const [key, v] of Object.entries(attrs)) {
+    for (const [key, attr] of Object.entries(attrs)) {
+      // ARIA states are tokens. For example, aria-pressed=false still identifies a toggle.
+      const v = typeof attr === 'boolean' && /^aria-/i.test(key) ? String(attr) : attr
       if (v === false || v == null) continue
       if (key.startsWith('on') && typeof v === 'function') node.addEventListener(key.slice(2), v)
       else node.setAttribute(key, v === true ? '' : String(v))

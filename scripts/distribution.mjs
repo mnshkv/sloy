@@ -35,6 +35,7 @@ export const sourceTests = [
   'content-button.spec.ts',
   'conversation.spec.ts',
   'document.spec.ts',
+  'dom.spec.ts',
   'edit-menu.spec.ts',
   'empty-states.spec.ts',
   'framework.spec.ts',

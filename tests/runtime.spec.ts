@@ -3982,6 +3982,8 @@ test.describe('Material 3 navigation and roles', () => {
     }, './index.js')
     const glyph = page.getByRole('tab', { name: 'Главная' }).locator('.sl-tab-symbol')
     const badge = page.getByRole('tab', { name: 'Профиль, 2' }).locator('.sl-tab-badge')
+    await expect(glyph).toHaveAttribute('aria-hidden', 'true')
+    await expect(badge).toHaveAttribute('aria-hidden', 'true')
     const bar = page.getByRole('tablist')
     const field = page.getByRole('textbox', { name: 'Имя' })
     const control = page.getByRole('switch')
