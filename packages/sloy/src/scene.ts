@@ -1238,7 +1238,11 @@ export async function mountSceneHost<M>(
   options: SceneOptions,
   create: typeof createScene,
 ) {
-  const bridge = await sceneBridge<M, UiEvent<M>, Scene<M>>(source, false, options.signal)
+  const bridge = await sceneBridge<M, UiEvent<M>, Scene<M> | { scene: Scene<M> } | { unchanged: true }>(
+    source,
+    true,
+    options.signal,
+  )
   options.signal?.throwIfAborted()
   let disposed = false
   const dispatch = (event: UiEvent<M>) => {
@@ -1298,7 +1302,7 @@ export async function mountLocalHost<M, S = unknown>(
 ) {
   const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(
     source,
-    false,
+    true,
     options.signal,
   )
   options.signal?.throwIfAborted()

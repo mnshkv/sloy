@@ -232,7 +232,7 @@ struct Pass {
     previous: BTreeMap<String, Component>,
     next: BTreeMap<String, Component>,
     reader: Option<Reader>,
-    // Root<A> is typed by the mounted Application. The owner address is
+    // Root<A, M> is typed by the mounted model and its actions. The owner address is
     // compared only during the synchronous call to view_with, never dereferenced.
     root: Option<Box<dyn Any>>,
     owner: Option<*const ()>,

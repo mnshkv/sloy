@@ -277,6 +277,82 @@ test('an empty region patch undoes native edits without disturbing the other fie
   })
 })
 
+test('scene and local hosts acknowledge regions separately from snapshot writes', async ({ page }) => {
+  await page.route('**/runtime/bridge.js', route =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export const connect=()=>{throw Error("unexpected connect")}, openBridge=()=>({retained:true,send:(event,ack)=>event.action(ack)})',
+    }),
+  )
+  const result = await page.evaluate(async entry => {
+    const { mountScene, mountLocal }: typeof import('@sloy/ui') = await import(entry)
+    const root = document.querySelector('main')!
+    type Ack = { root: string; views: Record<string, string>; snapshot?: string }
+    type Reply = (ack: Ack) => unknown
+    const acks: unknown[] = []
+    const part = (version: string, text: string) => ({
+      kind: 'retained',
+      name: 'draft',
+      version,
+      body: { kind: 'text', text },
+    })
+    const start = (ack: Ack) => {
+      acks.push([ack.root, ack.views.draft, ack.snapshot])
+      return { root: 'a', scene: { kind: 'page', title: '', body: part('1', 'One') } }
+    }
+    const patch = (ack: Ack) => {
+      acks.push([ack.root, ack.views.draft, ack.snapshot])
+      return { root: 'b', regions: [part('2', 'Two')] }
+    }
+    const first = await mountScene<Reply>(root, 'mock', start)
+    first.dispatch({ action: patch })
+    const text = root.querySelector('.sl-page')!.textContent
+    first.dispose()
+
+    let attempts = 0
+    const local = await mountLocal<Reply, number>(
+      root,
+      'mock',
+      ack => ({ ...start(ack), snapshotVersion: 'x', snapshot: 1 }),
+      {
+        key: 'test',
+        storage: {
+          getItem: () => null,
+          setItem: () => {
+            if (++attempts === 2) throw Error('quota')
+          },
+        },
+        onStorageError: () => {},
+      },
+    )
+    local.dispatch({ action: ack => ({ ...patch(ack), snapshotVersion: 'y', snapshot: 2 }) })
+    const dirty = local.dirty
+    for (let i = 0; i < 2; i++) {
+      local.dispatch({
+        action: ack => {
+          acks.push([ack.root, ack.views.draft, ack.snapshot])
+          return { unchanged: true, snapshotVersion: 'y', ...(i ? {} : { snapshot: 2 }) }
+        },
+      })
+    }
+    const after = local.dirty
+    const saved = root.querySelector('.sl-page')!.textContent
+    local.dispose()
+    return { acks, text, saved, dirty, after, attempts }
+  }, './scene.js')
+  expect(result.acks).toEqual([
+    ['', undefined, undefined],
+    ['a', '1', undefined],
+    ['', undefined, undefined],
+    ['a', '1', 'x'],
+    ['b', '2', 'x'],
+    ['b', '2', 'y'],
+  ])
+  expect(result).toMatchObject({ dirty: true, after: false, attempts: 3 })
+  expect(result.text).toContain('Two')
+  expect(result.saved).toContain('Two')
+})
+
 test('editing across an emoji boundary never sends an older Wasm draft', async ({ page }) => {
   await page.route('**/conversation.wasm', route =>
     route.fulfill({ path: 'examples/conversation/dist/app.wasm', contentType: 'application/wasm' }),

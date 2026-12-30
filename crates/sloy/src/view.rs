@@ -35,6 +35,47 @@ pub enum UiEvent<A> {
 /// of the state *after* the event. No HTML, viewport sizes or JS APIs in Rust.
 pub trait UiApp: Default {
     type Action: DeserializeOwned + Serialize;
+
+    /// Skip body when its dependencies are unchanged. Opt in only when
+    /// every variable input, including navigation and actions, uses State.
+    /// Requires a reactive export and a host that acknowledges scene roots.
+    const TRACK_VIEW: bool = false;
+
+    /// Read derived metadata in body. Equal results keep the root intact.
+    fn select_value<T: Clone + PartialEq + 'static>(&self, read: impl Fn(&Self) -> T + 'static) -> T
+    where
+        Self: 'static,
+    {
+        crate::state::root::select_value::<Self, Self::Action, T>(self, read)
+    }
+
+    /// Redraw this part of the scene independently of body. The key must
+    /// be unique and the function must read the model passed to it.
+    fn region(
+        &self,
+        id: impl ToString,
+        draw: impl Fn(&Self) -> View<Self::Action> + 'static,
+    ) -> View<Self::Action>
+    where
+        Self: 'static,
+    {
+        crate::state::root::region(self, id.to_string(), draw)
+    }
+
+    /// Rebuild a region only if the selected result or an input read by
+    /// its builder changes. Nested regions depend on their parent.
+    fn select_region<T: PartialEq + 'static>(
+        &self,
+        id: impl ToString,
+        read: impl Fn(&Self) -> T + 'static,
+        build: impl Fn(&Self, &T) -> View<Self::Action> + 'static,
+    ) -> View<Self::Action>
+    where
+        Self: 'static,
+    {
+        crate::state::root::select_region(self, id.to_string(), read, build)
+    }
+
     fn handle(&mut self, event: UiEvent<Self::Action>) -> Result<(), String>;
     fn body(&self) -> Scene<Self::Action>;
     /// Optional projection for hosts that acknowledge retained revisions.

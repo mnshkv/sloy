@@ -1,15 +1,15 @@
 //! One tracked scene per mount. The host owns the scene and all resolved
 //! bodies. Rust keeps the inputs, derived values and typed region renderers.
 use super::{ACTIVE, Dependency, Inputs, Pass, Reader, Scope, next_revision};
-use crate::{Application, Retained, Scene, View};
+use crate::{Application, Retained, Scene, UiApp, View};
 use std::ptr;
 
-type Draw<A> = Box<dyn Fn(&A, Scope, &str, Inputs) -> View<<A as Application>::Action>>;
+type Draw<A, M> = Box<dyn Fn(&A, Scope, &str, Inputs) -> View<M>>;
 
-struct Region<A: Application> {
+struct Region<A, M> {
     name: String,
     key: String,
-    draw: Draw<A>,
+    draw: Draw<A, M>,
 }
 
 struct SceneValue<A> {
@@ -17,25 +17,28 @@ struct SceneValue<A> {
     unchanged: Box<dyn Fn(&A) -> bool>,
 }
 
-struct Root<A: Application> {
+struct Root<A, M> {
     version: String,
     deps: Vec<Dependency>,
     values: Vec<SceneValue<A>>,
     children: Vec<String>,
-    regions: Vec<Region<A>>,
+    regions: Vec<Region<A, M>>,
 }
 
-fn registered<A: Application>(pass: &mut Pass) -> &mut Root<A> {
+fn registered<A: 'static, M: 'static>(pass: &mut Pass) -> &mut Root<A, M> {
     pass.root
         .as_mut()
         .unwrap()
-        .downcast_mut::<Root<A>>()
+        .downcast_mut::<Root<A, M>>()
         .unwrap()
 }
 
-fn mounted<A: Application>(pass: &Pass, model: &A) -> bool {
+fn mounted<A: 'static, M: 'static>(pass: &Pass, model: &A) -> bool {
     pass.owner == Some(ptr::from_ref(model).cast())
-        && pass.root.as_ref().is_some_and(|root| root.is::<Root<A>>())
+        && pass
+            .root
+            .as_ref()
+            .is_some_and(|root| root.is::<Root<A, M>>())
 }
 
 // Isolate the selector's reads from reads that unconditionally invalidate
@@ -71,7 +74,7 @@ impl<A> SceneValue<A> {
     }
 }
 
-pub(crate) fn select_value<A: Application, T: Clone + PartialEq + 'static>(
+pub(crate) fn select_value<A: 'static, M: 'static, T: Clone + PartialEq + 'static>(
     model: &A,
     read: impl Fn(&A) -> T + 'static,
 ) -> T {
@@ -80,7 +83,7 @@ pub(crate) fn select_value<A: Application, T: Clone + PartialEq + 'static>(
             pass.reader
                 .as_ref()
                 .is_some_and(|reader| reader.path == "@")
-                && mounted(pass, model)
+                && mounted::<A, M>(pass, model)
         })
     });
     if !direct {
@@ -91,7 +94,7 @@ pub(crate) fn select_value<A: Application, T: Clone + PartialEq + 'static>(
         let saved = value.clone();
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
-            let root = registered::<A>(pass);
+            let root = registered::<A, M>(pass);
             root.values.push(SceneValue {
                 deps,
                 unchanged: Box::new(move |model| read(model) == saved),
@@ -101,15 +104,22 @@ pub(crate) fn select_value<A: Application, T: Clone + PartialEq + 'static>(
     value
 }
 
+#[derive(serde::Serialize)]
 pub(crate) struct Projection<M> {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub scene: Option<Scene<M>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<Vec<View<M>>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unchanged: bool,
 }
 
 impl<M> Projection<M> {
-    fn scene(scene: Option<Scene<M>>) -> Self {
+    pub(crate) fn scene(scene: Option<Scene<M>>) -> Self {
         Self {
+            unchanged: scene.is_none(),
             scene,
             root: None,
             regions: None,
@@ -131,11 +141,11 @@ pub(crate) fn mapped(name: &str) {
     });
 }
 
-pub(crate) fn region<A: Application>(
+pub(crate) fn region<A: 'static, M: 'static>(
     model: &A,
     key: String,
-    draw: impl Fn(&A) -> View<A::Action> + 'static,
-) -> View<A::Action> {
+    draw: impl Fn(&A) -> View<M> + 'static,
+) -> View<M> {
     let Some(scope) = Scope::enter(&key) else {
         return draw(model).keyed(key);
     };
@@ -144,12 +154,12 @@ pub(crate) fn region<A: Application>(
     })
 }
 
-pub(crate) fn select_region<A: Application, T: PartialEq + 'static>(
+pub(crate) fn select_region<A: 'static, M: 'static, T: PartialEq + 'static>(
     model: &A,
     key: String,
     read: impl Fn(&A) -> T + 'static,
-    build: impl Fn(&A, &T) -> View<A::Action> + 'static,
-) -> View<A::Action> {
+    build: impl Fn(&A, &T) -> View<M> + 'static,
+) -> View<M> {
     let Some(mut scope) = Scope::enter(&key) else {
         return build(model, &read(model)).keyed(key);
     };
@@ -163,16 +173,16 @@ pub(crate) fn select_region<A: Application, T: PartialEq + 'static>(
     })
 }
 
-fn register<A: Application>(
+fn register<A: 'static, M: 'static>(
     model: &A,
     key: String,
     scope: Scope,
-    draw: impl Fn(&A, Scope, &str, Inputs) -> View<A::Action> + 'static,
-) -> View<A::Action> {
+    draw: impl Fn(&A, Scope, &str, Inputs) -> View<M> + 'static,
+) -> View<M> {
     // Register only the mounted model's direct regions. A region inside
     // another builder is an ordinary dependency of that builder.
     let independent = scope.outer.as_ref().is_some_and(|r| r.path == "@")
-        && ACTIVE.with_borrow(|active| mounted(active.as_ref().unwrap(), model));
+        && ACTIVE.with_borrow(|active| mounted::<A, M>(active.as_ref().unwrap(), model));
     let view = draw(model, scope, &key, Inputs::Region { independent });
     if independent {
         let View::Retained { name, .. } = &view else {
@@ -180,7 +190,7 @@ fn register<A: Application>(
         };
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
-            let root = registered::<A>(pass);
+            let root = registered::<A, M>(pass);
             root.regions.push(Region {
                 name: name.clone(),
                 key: key.clone(),
@@ -191,8 +201,12 @@ fn register<A: Application>(
     view.keyed(key)
 }
 
-impl<A: Application> Root<A> {
-    fn mount(model: &A, retained: &Retained) -> Projection<A::Action> {
+impl<A: 'static, M: 'static> Root<A, M> {
+    fn mount(
+        model: &A,
+        retained: &Retained,
+        build: fn(&A, &Retained) -> Scene<M>,
+    ) -> Projection<M> {
         let version = next_revision().to_string();
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
@@ -206,23 +220,24 @@ impl<A: Application> Root<A> {
                 regions: Vec::new(),
             }));
         });
-        let scene = model.view_with(retained);
+        let scene = build(model, retained);
         ACTIVE.with_borrow_mut(|active| {
             let pass = active.as_mut().unwrap();
             pass.owner = None;
             let reader = pass.reader.take().unwrap();
-            let root = registered::<A>(pass);
+            let root = registered::<A, M>(pass);
             root.deps = reader.deps.into_values().collect();
             root.children = reader.children;
         });
         Projection {
+            unchanged: false,
             scene: Some(scene),
             root: Some(version),
             regions: None,
         }
     }
 
-    fn refresh(&mut self, model: &A, native_edit: bool) -> Projection<A::Action> {
+    fn refresh(&mut self, model: &A, native_edit: bool) -> Projection<M> {
         let mut patches = Vec::new();
         let mut refreshed = false;
         for part in &self.regions {
@@ -263,6 +278,7 @@ impl<A: Application> Root<A> {
         // An edit may have been rejected or normalized to the old value.
         // An empty patch asks the host to reconcile its existing controls.
         Projection {
+            unchanged: false,
             scene: None,
             root: Some(self.version.clone()),
             regions: Some(patches),
@@ -277,16 +293,56 @@ pub(crate) fn project<A: Application>(
     invalidate: bool,
     native_edit: bool,
 ) -> Projection<A::Action> {
-    if !A::TRACK_VIEW || retained.root.is_none() || !ACTIVE.with_borrow(Option::is_some) {
+    if !A::TRACK_VIEW {
         return Projection::scene(
             retained.project_scene(preserve && !invalidate, || model.view_with(retained)),
+        );
+    }
+    project_root(
+        model,
+        retained,
+        preserve,
+        invalidate,
+        native_edit,
+        A::view_with,
+    )
+}
+
+pub(crate) fn project_ui<A: UiApp + 'static>(
+    model: &A,
+    retained: &Retained,
+    preserve: bool,
+    invalidate: bool,
+    native_edit: bool,
+) -> Projection<A::Action> {
+    project_root(
+        model,
+        retained,
+        preserve,
+        invalidate,
+        native_edit,
+        A::body_with,
+    )
+}
+
+fn project_root<A: 'static, M: 'static>(
+    model: &A,
+    retained: &Retained,
+    preserve: bool,
+    invalidate: bool,
+    native_edit: bool,
+    build: fn(&A, &Retained) -> Scene<M>,
+) -> Projection<M> {
+    if retained.root.is_none() || !ACTIVE.with_borrow(Option::is_some) {
+        return Projection::scene(
+            retained.project_scene(preserve && !invalidate, || build(model, retained)),
         );
     }
     // Take the root out of thread-local storage before invoking user code.
     // A failed pass cannot leave a new dependency set under an old token.
     let previous = ACTIVE.with_borrow_mut(|active| active.as_mut().unwrap().root.take());
     if !invalidate
-        && let Some(mut root) = previous.and_then(|root| root.downcast::<Root<A>>().ok())
+        && let Some(mut root) = previous.and_then(|root| root.downcast::<Root<A, M>>().ok())
         && retained.root.as_ref() == Some(&root.version)
         && (preserve
             || (root.deps.iter().all(Dependency::live)
@@ -301,7 +357,7 @@ pub(crate) fn project<A: Application>(
         ACTIVE.with_borrow_mut(|active| active.as_mut().unwrap().root = Some(root));
         return frame;
     }
-    Root::mount(model, retained)
+    Root::mount(model, retained, build)
 }
 
 #[cfg(test)]

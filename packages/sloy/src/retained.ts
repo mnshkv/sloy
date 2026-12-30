@@ -264,9 +264,12 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>, track = false, changes?
   return { next, scene: result }
 }
 
-export type LocalUpdate<M, S> = { scene: Scene<M>; snapshot?: S; snapshotVersion?: string | null }
+export type LocalUpdate<M, S> = ({ scene: Scene<M> } | { unchanged: true }) & {
+  snapshot?: S
+  snapshotVersion?: string | null
+}
 
-function sceneOf<M>(frame: Scene<M> | LocalUpdate<M, unknown>): Scene<M> {
+function sceneOf<M>(frame: Scene<M> | { scene: Scene<M> }): Scene<M> {
   return 'scene' in frame ? frame.scene : frame
 }
 

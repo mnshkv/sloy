@@ -37,7 +37,7 @@ pub trait Application: Default + 'static {
         &self,
         read: impl Fn(&Self) -> T + 'static,
     ) -> T {
-        root::select_value(self, read)
+        root::select_value::<Self, Self::Action, T>(self, read)
     }
 
     /// A keyed part of the scene that can redraw without calling view.
@@ -528,6 +528,7 @@ impl<A: Application> Runtime<A> {
             scene,
             root,
             regions,
+            unchanged,
         } = root::project(
             model,
             retained,
@@ -536,7 +537,7 @@ impl<A: Application> Runtime<A> {
             native_edit,
         );
         Ok(Frame {
-            unchanged: scene.is_none() && regions.is_none(),
+            unchanged,
             scene,
             root,
             regions,
@@ -559,7 +560,7 @@ impl<A: Application> RetainedApp for Runtime<A> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize, String> {
+    ) -> Result<impl Serialize + use<A>, String> {
         self.apply(event, retained)
     }
 }

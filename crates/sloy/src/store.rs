@@ -1,7 +1,7 @@
 //! Durable, keyed state for applications too large for a Local snapshot.
 //! The empty collection is the startup index. All other collections are
 //! loaded on demand. A single frame's writes commit together in IndexedDB.
-use crate::{App, Retained, Scene, UiApp, UiEvent, retained::RetainedApp};
+use crate::{App, Retained, Scene, UiApp, UiEvent, retained::RetainedApp, state::root};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 /// Keys are unique within each collection. Restore validates their values in Rust.
@@ -222,24 +222,43 @@ impl<T: RecordState> App for Stored<T> {
 // frame so growing the scene does not require a separate heap allocation.
 #[derive(Serialize)]
 struct StoredUpdate<M, R> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    scene: Option<Scene<M>>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    unchanged: bool,
+    #[serde(flatten)]
+    projection: root::Projection<M>,
     #[serde(skip_serializing_if = "Changes::is_empty")]
     changes: Changes<R>,
 }
 impl<T: RecordState> RetainedApp for Stored<T> {
+    const TRACK_BODY: bool = T::TRACK_VIEW;
+
     fn render(
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize, String> {
+    ) -> Result<impl Serialize + use<T>, String> {
         let changes = self.apply(event)?;
         let scene = retained.project_scene(changes.preserve_scene, || self.0.body_with(retained));
         Ok(StoredUpdate {
-            unchanged: scene.is_none(),
-            scene,
+            projection: root::Projection::scene(scene),
+            changes,
+        })
+    }
+
+    fn render_mounted(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize + use<T>, String>
+    where
+        Self: 'static,
+    {
+        let restore = matches!(event, RecordMessage::Restore { .. });
+        let edit = matches!(
+            event,
+            RecordMessage::Event(UiEvent::Input(..) | UiEvent::Toggle(..))
+        );
+        let changes = self.apply(event)?;
+        Ok(StoredUpdate {
+            projection: root::project_ui(&self.0, retained, changes.preserve_scene, restore, edit),
             changes,
         })
     }

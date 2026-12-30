@@ -1,8 +1,10 @@
 //! A host can acknowledge specific view revisions after applying a frame.
 //! No previous scene, renderer state or pointers are stored in Wasm.
-use crate::{App, Local, LocalState, UiApp, View};
+use crate::{App, Local, LocalMessage, LocalState, UiApp, UiEvent, View, state::root};
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod mounted;
 mod versions;
 use versions::ViewVersions;
 
@@ -68,44 +70,124 @@ pub(crate) struct Request<M> {
 }
 
 pub(crate) trait RetainedApp: App {
+    const TRACK_BODY: bool = false;
+
     fn render(
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize, String>;
+    ) -> Result<impl Serialize + use<Self>, String>;
+
+    fn render_mounted(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize + use<Self>, String>
+    where
+        Self: 'static,
+    {
+        self.render(event, retained)
+    }
+}
+
+// Raw UiApp hosts expect a Scene at the top level. Only hosts that send a
+// root acknowledgement understand the envelope used for independent regions.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum UiUpdate<M> {
+    Scene(crate::Scene<M>),
+    Tracked(root::Projection<M>),
 }
 
 impl<T: UiApp> RetainedApp for T {
+    const TRACK_BODY: bool = T::TRACK_VIEW;
+
     fn render(
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize, String> {
+    ) -> Result<impl Serialize + use<T>, String> {
         self.handle(event)?;
         Ok(self.body_with(retained))
+    }
+
+    fn render_mounted(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize + use<T>, String>
+    where
+        Self: 'static,
+    {
+        let native_edit = !matches!(event, UiEvent::Action(_));
+        self.handle(event)?;
+        if retained.root.is_none() {
+            return Ok(UiUpdate::Scene(self.body_with(retained)));
+        }
+        Ok(UiUpdate::Tracked(root::project_ui(
+            self,
+            retained,
+            false,
+            false,
+            native_edit,
+        )))
     }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LocalUpdate<M, S> {
-    scene: crate::Scene<M>,
+    #[serde(flatten)]
+    projection: root::Projection<M>,
     #[serde(skip_serializing_if = "Option::is_none")]
     snapshot: Option<S>,
     snapshot_version: Option<String>,
 }
 
 impl<T: LocalState> RetainedApp for Local<T> {
+    const TRACK_BODY: bool = T::TRACK_VIEW;
+
     fn render(
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize, String> {
+    ) -> Result<impl Serialize + use<T>, String> {
+        self.update_local(event, retained, |app, _, _| {
+            root::Projection::scene(Some(app.body_with(retained)))
+        })
+    }
+
+    fn render_mounted(
+        &mut self,
+        event: Self::Message,
+        retained: &Retained,
+    ) -> Result<impl Serialize + use<T>, String>
+    where
+        Self: 'static,
+    {
+        self.update_local(event, retained, |app, restore, edit| {
+            root::project_ui(app, retained, false, restore, edit)
+        })
+    }
+}
+
+impl<T: LocalState> Local<T> {
+    fn update_local(
+        &mut self,
+        event: LocalMessage<T::Action, T::Snapshot>,
+        retained: &Retained,
+        project: impl FnOnce(&T, bool, bool) -> root::Projection<T::Action>,
+    ) -> Result<LocalUpdate<T::Action, T::Snapshot>, String> {
+        let restore = matches!(event, LocalMessage::Restore { .. });
+        let edit = matches!(
+            event,
+            LocalMessage::Event(UiEvent::Input(..) | UiEvent::Toggle(..))
+        );
         self.apply(event)?;
         let snapshot_version = self.0.snapshot_version().map(|n| n.to_string());
         let changed = snapshot_version.is_none() || snapshot_version != retained.snapshot;
         Ok(LocalUpdate {
-            scene: self.0.body_with(retained),
+            projection: project(&self.0, restore, edit),
             snapshot: changed.then(|| self.0.snapshot()),
             snapshot_version,
         })

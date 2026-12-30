@@ -353,13 +353,32 @@ fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> 
 
 #[allow(private_bounds)]
 impl<A: retained::RetainedApp> Bridge<A> {
-    pub fn send_reactive(&mut self, cache: &mut Observation) -> *const u8 {
+    fn observed<F: Serialize>(
+        &mut self,
+        cache: &mut Observation,
+        render: impl FnOnce(&mut A, A::Message, &Retained) -> Result<F, String>,
+    ) -> *const u8 {
         let reply = wire::from_slice::<retained::Request<A::Message>>(&self.input).and_then(|r| {
             cache
-                .project(&r.retained, || self.app.render(r.event, &r.retained))
+                .project(&r.retained, || render(&mut self.app, r.event, &r.retained))
                 .map(|frame| write_reply(&mut self.output, Ok(frame)))
         });
         reply.unwrap_or_else(|reason| write_reply(&mut self.output, Err::<(), _>(reason)))
+    }
+    pub fn send_reactive(&mut self, cache: &mut Observation) -> *const u8 {
+        self.observed(cache, A::render)
+    }
+    /// Entry used by reactive Wasm exports. Independent UiApp renderers
+    /// live across events, so only a mounted model needs to be 'static.
+    pub fn send_mounted(&mut self, cache: &mut Observation) -> *const u8
+    where
+        A: 'static,
+    {
+        if A::TRACK_BODY {
+            self.observed(cache, A::render_mounted)
+        } else {
+            self.send_reactive(cache)
+        }
     }
     pub fn send_retained(&mut self) -> *const u8 {
         let request = wire::from_slice::<retained::Request<A::Message>>(&self.input);
@@ -378,7 +397,7 @@ macro_rules! export {
             thread_local! {
                 static OBSERVATION: RefCell<$crate::Observation> = RefCell::default();
             }
-            BRIDGE.with_borrow_mut(|b| OBSERVATION.with_borrow_mut(|cache| b.send_reactive(cache)))
+            BRIDGE.with_borrow_mut(|b| OBSERVATION.with_borrow_mut(|cache| b.send_mounted(cache)))
         }
     };
     (@retained) => {
