@@ -23,7 +23,7 @@ let views = {}
 let root = ''
 let applied = 0
 function step(event) {
-  const result = wire.send(event, { views, scene: applied > 0, root })
+  const result = wire.send(event, { views, scene: applied > 0, root, pageSearch: true })
   const expected = legacy.send(event)
   const before = applied
   const actual = host.update(event, scene => {
@@ -40,14 +40,19 @@ function step(event) {
   assert(result.root)
   root = result.root
   if (result.scene) views = {}
-  // Only inspect the list page in this fixture. The host itself resolves
-  // all nested views, including the controls on the detail and settings.
-  const region = result.regions?.[0] ?? result.scene?.content.pages?.[0].page.body.body
-  if (region) views[region.name] = region.version
-  const component = region?.body?.children.find(
-    child => child.kind === 'keyed' && child.body.kind === 'retained',
-  )?.body
-  if (component) views[component.name] = component.version
+  const body = result.scene?.content.pages?.[0].page.body
+  const regions = result.regions ?? (body?.kind === 'pageSearch' ? [body.body.body, body.search.body] : [])
+  let component
+  for (const region of regions) {
+    views[region.name] = region.version
+    const child = region.body?.children?.find(
+      child => child.kind === 'keyed' && child.body.kind === 'retained',
+    )?.body
+    if (child) {
+      views[child.name] = child.version
+      component = child
+    }
+  }
   return { ...result, component }
 }
 
@@ -64,9 +69,13 @@ const input = step({ input: ['Search', ' '] })
 assert(input.unchanged)
 if (!functional) assert(bytes(input) < 80)
 const repeat = step({ resolve: [input.commands[0].after[0], 'elapsed'] })
-assert.equal(repeat.component.version, loaded.component.version)
-assert(!repeat.component.body)
-if (!functional) assert(bytes(repeat.scene) < 1100)
+assert.equal(repeat.scene, undefined)
+assert.deepEqual(
+  repeat.regions.map(r => r.name),
+  ['@/13:agenda-search'],
+)
+assert.equal(repeat.regions[0].body.value, ' ')
+if (!functional) assert(bytes(repeat.regions) < 1100)
 const last = step({
   input: [list.on, JSON.stringify({ start: rows.length - 16, end: rows.length, focus: 1 })],
 })
@@ -91,6 +100,10 @@ const next = step({ input: ['Search', title] })
 assert.equal(next.commands[0].cancel, pending.commands[0].after[0])
 assert(step({ resolve: [next.commands[0].cancel, 'elapsed'] }).unchanged)
 const match = step({ resolve: [next.commands[1].after[0], 'elapsed'] })
+assert.deepEqual(
+  match.regions.map(r => r.name),
+  ['@/14:agenda-content', '@/13:agenda-search'],
+)
 assert.equal(match.component.body.children.length, 1)
 assert.equal(match.component.body.children[0].body.title, title)
 if (!functional)
@@ -100,6 +113,6 @@ if (!functional)
     list.children.length,
     bytes(loaded.regions),
     bytes(input),
-    bytes(repeat.scene),
+    bytes(repeat.regions),
     bytes(last.regions),
   )

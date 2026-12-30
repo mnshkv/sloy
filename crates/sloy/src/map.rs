@@ -341,6 +341,10 @@ impl<M> View<M> {
                 on: f(on),
             },
             SearchField(search) => SearchField(Box::new(search.map_with(f))),
+            PageSearch { search, body } => PageSearch {
+                search: Box::new(search.map_with(f)),
+                body: Box::new(body.map_with(f)),
+            },
             Field {
                 label,
                 value,

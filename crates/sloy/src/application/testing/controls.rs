@@ -989,6 +989,10 @@ impl<'a, M> Walk<'a, '_, '_, M> {
                 label, on, submit, ..
             } => self.field(label, on, submit.as_ref()),
             SearchField(search) => self.search(search),
+            PageSearch { search, body } => {
+                self.view(search);
+                self.view(body);
+            }
             TextEditor { label, on, .. } => self.field(label, on, None),
             #[cfg(feature = "extended-ui")]
             GrowingEditor(editor) => self.field(&editor.label, &editor.on, editor.submit.as_ref()),

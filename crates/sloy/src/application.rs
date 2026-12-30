@@ -52,6 +52,17 @@ pub trait Application: Default + 'static {
         root::region(self, id.to_string(), draw)
     }
 
+    /// Bind a page's search independently of view. Use once per page, at
+    /// the root, with a unique region id. Other hosts use Page::searchable.
+    fn search_region(
+        &self,
+        id: impl ToString,
+        page: crate::Page<Self::Action>,
+        build: impl Fn(&Self) -> crate::Search<Self::Action> + 'static,
+    ) -> crate::Page<Self::Action> {
+        root::search_region(self, id.to_string(), page, build)
+    }
+
     /// A region that only rebuilds when its selected value or a State read
     /// by the builder changes. Read the current model through the arguments.
     /// On a new parent projection both closures run again so captured inputs

@@ -238,6 +238,7 @@ struct Pass {
     owner: Option<*const ()>,
     row_changes: bool,
     keyed_changes: bool,
+    page_search: bool,
     error: Option<String>,
 }
 
@@ -295,6 +296,7 @@ impl Observation {
                 reader: None,
                 row_changes: retained.row_changes,
                 keyed_changes: retained.keyed_changes,
+                page_search: retained.page_search,
                 error: None,
             }
         });

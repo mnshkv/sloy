@@ -76,17 +76,16 @@ fn list(model: &Model, saved: bool) -> Page<Action> {
     if saved {
         Page::new("Мой план", body)
     } else {
-        Page::new("Программа", body)
-            .searchable(
-                Search::new("Тема, спикер или зал", model.query.get(), Action::Search)
-                    .submit(Action::ApplySearch),
-            )
-            .toolbar([ToolbarItem::new(
-                Placement::Primary,
-                "Обновить",
-                Icon::Refresh,
-                Action::Refresh,
-            )])
+        let page = Page::new("Программа", body).toolbar([ToolbarItem::new(
+            Placement::Primary,
+            "Обновить",
+            Icon::Refresh,
+            Action::Refresh,
+        )]);
+        model.search_region("agenda-search", page, |app| {
+            Search::new("Тема, спикер или зал", app.query.get(), Action::Search)
+                .submit(Action::ApplySearch)
+        })
     }
 }
 

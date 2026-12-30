@@ -191,7 +191,7 @@ function render(children, apply = () => {}) {
 }
 const names = ['__proto__', 'constructor', 'toJSON', 'hasOwnProperty', '0', '', 'книга 📖']
 const versions = Object.fromEntries(names.map(name => [name, '1']))
-const capabilities = { rowChanges: true, keyedChanges: true, compactRows: true, root: '' }
+const capabilities = { rowChanges: true, keyedChanges: true, compactRows: true, pageSearch: true, root: '' }
 const first = render(names.map(name => row(name, '1', name)))
 assert.deepEqual(request, { ...capabilities, views: {} })
 const second = render(names.map(name => row(name, '1')))
@@ -427,6 +427,48 @@ assert.throws(
 assert.equal(request.root, '')
 assert.equal(request.views.overlay, '1')
 assert.equal(request.scene, undefined)
+const query = (version, value) => ({
+  ...row('search', version),
+  body: {
+    kind: 'searchField',
+    label: 'Find',
+    value,
+    toolbarOnWide: true,
+    on: row('action', 'not-a-version', value),
+    submit: 'open',
+  },
+})
+const searchPage = () => ({
+  root: 'q1',
+  scene: {
+    kind: 'page',
+    title: 'Index',
+    body: {
+      kind: 'pageSearch',
+      search: { kind: 'keyed', key: 'query', body: query('1', 'A') },
+      body: row('results', '1', 'First'),
+    },
+  },
+})
+const beforeQuery = sendRoot(searchPage())
+const afterQuery = sendRoot({ root: 'q2', regions: [query('2', 'AB')] })
+assert.deepEqual(request.views, { search: '1', results: '1' })
+assert.equal(beforeQuery.search.value, 'A')
+assert.equal(afterQuery.body, beforeQuery.body)
+assert.equal(afterQuery.search.value, 'AB')
+assert.equal(afterQuery.search.submit, 'open')
+assert.equal(afterQuery.search.toolbarOnWide, true)
+assert.equal(afterQuery.search.kind, undefined)
+assert.deepEqual(afterQuery.search.on, query('2', 'AB').body.on)
+const freshResults = sendRoot({ root: 'q3', regions: [row('results', '2', 'Second')] })
+assert.deepEqual(freshResults.search, afterQuery.search)
+assert.throws(
+  () => sendRoot({ root: 'q4', regions: [row('search', '3', 'invalid')] }, assert.fail),
+  /Invalid retained page search/,
+)
+sendRoot(searchPage())
+assert.equal(request.root, '')
+assert.deepEqual(request.views, { search: '2', results: '2' })
 for (const [frame, error] of [
   [{ root: 'r2', regions: [row('missing', '2', '?')] }, /Unknown region/],
   [{ root: 'r2', regions: [newBody, newBody] }, /Invalid region update/],

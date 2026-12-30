@@ -143,13 +143,15 @@ impl UiApp for Model {
             },
             self.region("sections", Self::sections),
         )
-        .searchable(Search::new("Поиск", self.query.get(), Query).submit(First))
         .toolbar([ToolbarItem::new(
             Placement::Navigation,
             "Группы",
             "☰",
             Sidebar,
         )]);
+        let content = self.search_region("query", content, |app| {
+            Search::new("Поиск", app.query.get(), Query).submit(First)
+        });
         let i = *self.selected.get();
         let detail = Page::new(
             SECTIONS[i],

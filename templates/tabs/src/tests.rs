@@ -199,6 +199,13 @@ fn track_tabs_during_refresh() -> AppResult {
     app.input(Action::Search, "Алиса")?;
     assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
     app.fire("filter")?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec![
+            "agenda-content".into(),
+            "agenda-search".into()
+        ]))
+    );
     assert_eq!(app.model().matches.positions.get(), &[0]);
     app.tap("Тихие интерфейсы")?;
     app.set_checked("Не гасить экран", true)?;

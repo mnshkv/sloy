@@ -28,6 +28,9 @@ pub struct Retained {
     /// The host can expand plain keyed rows in a complete selection body.
     #[serde(default, rename = "compactRows")]
     pub(crate) compact_rows: bool,
+    /// Resolve an independently retained search in the page's search slot.
+    #[serde(default, rename = "pageSearch")]
+    pub(crate) page_search: bool,
 }
 
 impl Retained {
@@ -38,6 +41,7 @@ impl Retained {
             root: Some(root.unwrap_or_default().into()),
             row_changes: true,
             keyed_changes: true,
+            page_search: true,
             ..Self::default()
         }
     }

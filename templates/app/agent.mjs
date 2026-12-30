@@ -127,7 +127,7 @@ function projectContext(directory, config, sdk) {
     'docs/refresh.md': 'Обновление списка, request_json, ответ, ошибка и повтор в TestApp.',
     'docs/selection.md': 'MultiSelection, check_row, выбор при фильтрации и групповые действия.',
     'docs/reactivity.md':
-      'TRACK_VIEW, Application::region, Application::select_value, Application::select_region, State, View::select и проверка через TestApp::track_updates.',
+      'TRACK_VIEW, Application::region, Application::search_region, Application::select_value, Application::select_region, State, View::select и проверка через TestApp::track_updates.',
     'docs/local-state.md':
       'UiApp::TRACK_VIEW, области, селекторы и сохранение через LocalState или RecordState.',
     'docs/glass.md': 'Жидкое стекло, градиент, настройка шейдеров и проверка действий.',
@@ -376,14 +376,14 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (
         profile === 'full' &&
         context.files?.['docs/reactivity.md'] &&
-        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|select_region|select_value)$|Context::invalidate_view$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update))$)/.test(
+        /^(?:State(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|Context::invalidate_view$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update))$)/.test(
           result.items?.[0]?.symbol,
         )
       )
         result.example = 'docs/reactivity.md'
       if (
         context.files?.['docs/local-state.md'] &&
-        /^(?:UiApp::(?:TRACK_VIEW|region|select_region|select_value)$|State(?:$|::)|LocalState::snapshot(?:_version)?$|View::(?:component|component_with|select)$)/.test(
+        /^(?:UiApp::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|State(?:$|::)|LocalState::snapshot(?:_version)?$|View::(?:component|component_with|select)$)/.test(
           result.items?.[0]?.symbol,
         )
       )

@@ -333,6 +333,8 @@ impl Application for Model {
             Input(Search, text) => {
                 self.query.set(text);
                 cx.after("filter", Duration::from_millis(140), ApplySearch);
+                // The native field already displays this edit. The next
+                // projection (including a refresh) will echo the latest query.
                 cx.preserve_scene();
             }
             Tap(action @ (ClearSearch | ApplySearch)) => {

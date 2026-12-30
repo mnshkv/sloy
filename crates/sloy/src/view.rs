@@ -62,6 +62,20 @@ pub trait UiApp: Default {
         crate::state::root::region(self, id.to_string(), draw)
     }
 
+    /// Bind a page's search independently of body. Use once per page, at
+    /// the root, with a unique region id. Other hosts use Page::searchable.
+    fn search_region(
+        &self,
+        id: impl ToString,
+        page: Page<Self::Action>,
+        build: impl Fn(&Self) -> Search<Self::Action> + 'static,
+    ) -> Page<Self::Action>
+    where
+        Self: 'static,
+    {
+        crate::state::root::search_region(self, id.to_string(), page, build)
+    }
+
     /// Rebuild a region only if the selected result or an input read by
     /// its builder changes. Nested regions depend on their parent.
     fn select_region<T: PartialEq + 'static>(
@@ -611,6 +625,11 @@ pub enum View<M> {
     Transition {
         effect: Transition,
         value: String,
+        body: Box<Self>,
+    },
+    #[doc(hidden)]
+    PageSearch {
+        search: Box<Self>,
         body: Box<Self>,
     },
     #[doc(hidden)]

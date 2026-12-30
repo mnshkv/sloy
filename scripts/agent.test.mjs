@@ -192,6 +192,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     if (local) {
       for (const term of [
         'UiApp::region',
+        'UiApp::search_region',
         'UiApp::TRACK_VIEW',
         'UiApp::select_region',
         'UiApp::select_value',
@@ -242,6 +243,7 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
         ['api', 'State::update'],
         ['api', 'Application::TRACK_VIEW'],
         ['api', 'Application::region'],
+        ['api', 'Application::search_region'],
         ['api', 'Application::select_value'],
         ['api', 'TestApp::track_updates'],
         ['api', 'app.view_update'],

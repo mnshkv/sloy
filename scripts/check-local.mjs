@@ -53,7 +53,7 @@ export async function checkLocal(directory, template) {
     step({ action: 'Save' }, 'scene')
   } else {
     assert.equal(template, 'split')
-    step({ input: ['Query', 'втор'] }, 'scene')
+    step({ input: ['Query', 'втор'] }, ['@/8:sections', '@/5:query'])
     step({ action: 'First' }, 'scene')
     step({ toggle: [{ Favorite: 1 }, true] }, ['@/8:sections', '@/8:favorite'])
     step({ action: 'Back' }, 'scene')

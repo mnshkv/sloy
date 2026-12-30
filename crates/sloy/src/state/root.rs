@@ -19,6 +19,7 @@ struct SceneValue<A> {
 
 struct Root<A, M> {
     version: String,
+    page_search: bool,
     deps: Vec<Dependency>,
     values: Vec<SceneValue<A>>,
     children: Vec<String>,
@@ -74,17 +75,21 @@ impl<A> SceneValue<A> {
     }
 }
 
+fn at_root<A: 'static, M: 'static>(pass: &Pass, model: &A) -> bool {
+    pass.reader
+        .as_ref()
+        .is_some_and(|reader| reader.path == "@")
+        && mounted::<A, M>(pass, model)
+}
+
 pub(crate) fn select_value<A: 'static, M: 'static, T: Clone + PartialEq + 'static>(
     model: &A,
     read: impl Fn(&A) -> T + 'static,
 ) -> T {
     let direct = ACTIVE.with_borrow(|active| {
-        active.as_ref().is_some_and(|pass| {
-            pass.reader
-                .as_ref()
-                .is_some_and(|reader| reader.path == "@")
-                && mounted::<A, M>(pass, model)
-        })
+        active
+            .as_ref()
+            .is_some_and(|pass| at_root::<A, M>(pass, model))
     });
     if !direct {
         return read(model);
@@ -154,6 +159,30 @@ pub(crate) fn region<A: 'static, M: 'static>(
     })
 }
 
+pub(crate) fn search_region<A: 'static, M: 'static>(
+    model: &A,
+    key: String,
+    mut page: crate::Page<M>,
+    build: impl Fn(&A) -> crate::Search<M> + 'static,
+) -> crate::Page<M> {
+    let supported = ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()
+            .is_some_and(|pass| pass.page_search && at_root::<A, M>(pass, model))
+    });
+    if !supported {
+        return page.searchable(build(model));
+    }
+    // Page owns the search slot, independently of its body and modifiers.
+    // Only the negotiated wire format needs a marker for that slot.
+    page.search = None;
+    page.body = View::PageSearch {
+        search: Box::new(region(model, key, move |app| build(app).into())),
+        body: Box::new(page.body),
+    };
+    page
+}
+
 pub(crate) fn select_region<A: 'static, M: 'static, T: PartialEq + 'static>(
     model: &A,
     key: String,
@@ -214,6 +243,7 @@ impl<A: 'static, M: 'static> Root<A, M> {
             pass.reader = Some(Reader::new("@".into()));
             pass.root = Some(Box::new(Self {
                 version: version.clone(),
+                page_search: retained.page_search,
                 deps: Vec::new(),
                 values: Vec::new(),
                 children: Vec::new(),
@@ -344,6 +374,7 @@ fn project_root<A: 'static, M: 'static>(
     if !invalidate
         && let Some(mut root) = previous.and_then(|root| root.downcast::<Root<A, M>>().ok())
         && retained.root.as_ref() == Some(&root.version)
+        && retained.page_search == root.page_search
         && (preserve
             || (root.deps.iter().all(Dependency::live)
                 && root.values.iter_mut().all(|value| value.live(model))))

@@ -28,6 +28,7 @@ export const columnChanges = new WeakMap<
 >()
 type Marker<M> = { kind: 'retained'; name: string; version: string; body?: View<M> | RowChanges<M> }
 type WireView<M> = View<M> | Marker<M>
+type PageSearch<M> = { kind: 'pageSearch'; search: WireView<M>; body: View<M> | PageSearch<M> }
 type Tracked<M> = { version: string; template: Scene<M>; scene: Scene<M> }
 type RowTuple<M> =
   | [key: string, text: string]
@@ -232,8 +233,21 @@ function resolve<M>(frame: Scene<M>, previous: Parts<M>, track = false, changes?
     }
     return view
   }
-  const page = <T extends Pick<Page<M>, 'body' | 'overlay' | 'bottomBar' | 'keyboardBar'>>(p: T) => {
-    p.body = expand(p.body)
+  const page = <T extends Pick<Page<M>, 'body' | 'search' | 'overlay' | 'bottomBar' | 'keyboardBar'>>(
+    p: T,
+  ) => {
+    // Keep the marker in the tracked template. The renderer receives the
+    // same page.search as it would from a complete, untracked projection.
+    let body: View<M> | PageSearch<M> = p.body as View<M> | PageSearch<M>
+    while (body.kind === 'pageSearch') {
+      const wrapped = expand(body.search)
+      const field = wrapped.kind === 'keyed' ? wrapped.body : wrapped
+      if (field.kind !== 'searchField') throw new TypeError('Invalid retained page search')
+      const { kind: _, ...search } = field
+      p.search ??= search
+      body = body.body
+    }
+    p.body = expand(body)
     if (p.overlay) p.overlay = expand(p.overlay)
     if (p.bottomBar) p.bottomBar = expand(p.bottomBar)
     if (p.keyboardBar) p.keyboardBar = expand(p.keyboardBar)
@@ -299,6 +313,7 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
               rowChanges: true,
               keyedChanges: true,
               compactRows: true,
+              pageSearch: acceptDeltas || undefined,
               snapshot,
               scene: ready || undefined,
               root: acceptDeltas ? (ready && tracked ? tracked.version : '') : undefined,

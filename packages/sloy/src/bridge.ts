@@ -89,6 +89,7 @@ export async function openBridge<Event, Frame>(source: ModuleSource, signal?: Ab
       rowChanges?: boolean
       keyedChanges?: boolean
       compactRows?: boolean
+      pageSearch?: boolean
     },
   ): Frame => {
     const dispatch = retained && wasm.send_retained

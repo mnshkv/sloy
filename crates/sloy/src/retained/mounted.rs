@@ -86,7 +86,13 @@ impl<A: RetainedApp + 'static> Host<A> {
         serde_json::from_slice(&self.bridge.output).unwrap()
     }
     fn step(&mut self, event: Value) -> Value {
+        self.step_with_search(event, false)
+    }
+    fn step_with_search(&mut self, event: Value, page_search: bool) -> Value {
         let mut ack = json!({"root":self.root, "views":{}, "scene":!self.root.is_empty(), "snapshot":self.snapshot});
+        if page_search {
+            ack["pageSearch"] = json!(true);
+        }
         for (key, version) in self.cache.versions() {
             ack["views"][key] = json!(version);
         }
@@ -96,6 +102,83 @@ impl<A: RetainedApp + 'static> Host<A> {
             self.root = token.to_owned();
         }
         result["ok"].take()
+    }
+}
+
+#[derive(Default)]
+struct Finder {
+    query: State<String>,
+    calls: Cell<u32>,
+    map_actions: bool,
+}
+
+impl UiApp for Finder {
+    type Action = String;
+    const TRACK_VIEW: bool = true;
+
+    fn handle(&mut self, event: UiEvent<String>) -> Result<(), String> {
+        if let UiEvent::Input(_, value) = event {
+            self.query.set(value);
+        }
+        Ok(())
+    }
+    fn body(&self) -> Scene<String> {
+        self.calls.set(self.calls.get() + 1);
+        let page = Page::new("Find", View::text("List"));
+        let page = self.search_region("find", page, |app| {
+            crate::Search::new("Query", app.query.get(), "input".into())
+                .toolbar_on_wide(true)
+                .submit("submit".into())
+        });
+        if self.map_actions {
+            let prefix = format!("{}.", self.calls.get());
+            return page.map(|action| format!("{prefix}{action}")).into();
+        }
+        page.into()
+    }
+}
+
+#[test]
+fn page_search_retains_the_binding_only_for_a_supporting_host() {
+    let mut host = Host::<Finder>::default();
+    let edit = |text| json!({"input":["input",text]});
+    let full = host.step(edit("A"));
+    assert_eq!(full["scene"]["search"]["value"], "A");
+    assert_eq!(full["scene"]["body"]["kind"], "text");
+    let initial = host.step_with_search(edit("A"), true);
+    let body = &initial["scene"]["body"];
+    assert_eq!(body["kind"], "pageSearch");
+    assert_eq!(body["body"]["text"], "List");
+    assert_eq!(body["search"]["body"]["name"], "@/4:find");
+    assert!(initial["scene"].get("search").is_none());
+
+    let change = host.step_with_search(edit("ABC"), true);
+    assert_eq!(host.bridge.app.calls.get(), 2);
+    assert!(change.get("scene").is_none());
+    let patch = &change["regions"][0];
+    assert_eq!(patch["name"], "@/4:find");
+    assert_eq!(
+        patch["body"],
+        json!({
+            "kind":"searchField", "label":"Query", "value":"ABC", "on":"input",
+            "submit":"submit", "toolbarOnWide":true,
+        })
+    );
+    let plain = host.step(edit("ABC"));
+    assert_eq!(plain["scene"]["search"]["value"], "ABC");
+    assert_eq!(host.step(edit("ABCD"))["scene"]["search"]["value"], "ABCD");
+    assert_eq!(host.bridge.app.calls.get(), 4);
+}
+
+#[test]
+fn mapped_page_search_reenters_the_mapper_on_change() {
+    let mut host = Host::<Finder>::default();
+    host.bridge.app.map_actions = true;
+    for i in 1..=2 {
+        let frame = host.step_with_search(json!({"input":["query",i.to_string()]}), true);
+        let search = &frame["scene"]["body"]["search"]["body"]["body"];
+        assert_eq!(search["on"], format!("{i}.input"));
+        assert_eq!(search["submit"], format!("{i}.submit"));
     }
 }
 
