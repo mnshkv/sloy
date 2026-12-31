@@ -885,3 +885,117 @@ test('a narrow drawer with larger text scrolls inside its own pane', async ({ pa
   expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   expect(await page.locator('[data-column=detail] .sl-page-scroll').evaluate(el => el.scrollTop)).toBe(0)
 })
+
+test('vertical indicators stay centered by the tab width across counts, directions and type sizes', async ({
+  page,
+}) => {
+  const host = await navigation(page)
+  const measure = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('.sl-tab-bar') as HTMLElement
+      const barRect = bar.getBoundingClientRect()
+      const tabs = document.querySelectorAll('.sl-tab')
+      const symbols = document.querySelectorAll('.sl-tab-symbol')
+      const labels = document.querySelectorAll('.sl-tab-label')
+      return Array.from(tabs, (tab, index) => {
+        const box = tab.getBoundingClientRect()
+        const symbol = symbols[index].getBoundingClientRect()
+        const label = labels[index].getBoundingClientRect()
+        const symbolStyle = getComputedStyle(symbols[index])
+        const labelStyle = getComputedStyle(labels[index])
+        return {
+          bar: {
+            x: barRect.x,
+            right: barRect.right,
+            width: barRect.width,
+            overflow: bar.scrollWidth - bar.clientWidth,
+          },
+          tab: { x: box.x, right: box.right, width: box.width, y: box.y, height: box.height },
+          symbol: {
+            y: symbol.y,
+            width: symbol.width,
+            height: symbol.height,
+            bg: symbolStyle.backgroundColor,
+            radius: symbolStyle.borderTopLeftRadius,
+          },
+          label: {
+            width: label.width,
+            height: label.height,
+            color: labelStyle.color,
+            font: [
+              labelStyle.fontSize,
+              labelStyle.lineHeight,
+              labelStyle.fontWeight,
+              labelStyle.letterSpacing,
+            ].map(parseFloat),
+          },
+          selected: tab.getAttribute('aria-selected') === 'true',
+          centering: symbol.x - box.x - (box.width - symbol.width) / 2,
+        }
+      })
+    })
+  async function verify(count: number, rtl: boolean, fontSize: number, dark = false) {
+    await page.evaluate(
+      ({ fontSize, dark }) => {
+        const html = document.documentElement
+        html.style.fontSize = fontSize + 'px'
+        html.dataset.theme = dark ? 'dark' : 'light'
+      },
+      { fontSize, dark },
+    )
+    await host.evaluate((m, data) => m.draw(data), { count, rtl })
+    await page.evaluate(
+      () =>
+        new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    const tabs = await measure()
+    expect(tabs).toHaveLength(count)
+    const bar = tabs[0].bar
+    expect(bar.overflow).toBeLessThanOrEqual(0)
+    const ordered = [...tabs].sort((a, b) => a.tab.x - b.tab.x)
+    // WebKit floors each flex item to 1/64 px without redistributing the remainder.
+    const cover = count / 64
+    expect(Math.abs(tabs.reduce((sum, tab) => sum + tab.tab.width, 0) - bar.width)).toBeLessThanOrEqual(
+      cover,
+    )
+    expect(Math.abs(ordered[0].tab.x - bar.x)).toBeLessThanOrEqual(cover)
+    expect(Math.abs(ordered.at(-1)!.tab.right - bar.right)).toBeLessThanOrEqual(cover)
+    for (let index = 1; index < ordered.length; index++)
+      expect(Math.abs(ordered[index].tab.x - ordered[index - 1].tab.right)).toBeLessThanOrEqual(1 / 64)
+    for (const tab of tabs) {
+      // Engine layout units are 1/64 px; centering comes from the measured tab width, not a fixed offset.
+      expect(Math.abs(tab.centering)).toBeLessThanOrEqual(1 / 64)
+      expect(tab.symbol.height).toBe(32)
+      expect(Math.abs(tab.symbol.width - Math.min(tab.tab.width, 56))).toBeLessThanOrEqual(1 / 64)
+      expect(tab.symbol.radius).toBe('16px')
+      expect(Math.abs(tab.label.width - tab.tab.width)).toBeLessThanOrEqual(1 / 64)
+      expect(tab.label.font).toEqual([fontSize * 0.75, fontSize, 500, 0.5])
+      const free = tab.tab.height - (48 + tab.label.height)
+      expect(Math.abs(tab.symbol.y - (tab.tab.y + free / 2 + 6))).toBeLessThanOrEqual(1 / 64)
+    }
+    return tabs
+  }
+  await page.setViewportSize({ width: 412, height: 892 })
+  await expect(page.locator('html')).toHaveCSS('--sl-width', '412px')
+  const light = await verify(3, false, 16)
+  expect(light.find(tab => tab.selected)!.symbol.bg).toBe('rgb(232, 222, 248)')
+  expect(light.find(tab => tab.selected)!.label.color).toBe('rgb(98, 91, 113)')
+  const dark = await verify(3, true, 16, true)
+  expect(dark.find(tab => tab.selected)!.symbol.bg).toBe('rgb(74, 68, 88)')
+  expect(dark.find(tab => tab.selected)!.label.color).toBe('rgb(204, 194, 220)')
+  for (const width of [320, 280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(page.locator('html')).toHaveCSS('--sl-width', width + 'px')
+    await verify(width === 320 ? 6 : 5, width === 280, width === 280 ? 24 : 16)
+  }
+  await page.setViewportSize({ width: 412, height: 892 })
+  await expect(page.locator('html')).toHaveCSS('--sl-width', '412px')
+  await verify(3, true, 16)
+  const tabs = page.getByRole('tab')
+  await tabs.first().press('ArrowLeft')
+  await expect(page.getByRole('tabpanel')).toHaveAccessibleName('Profile, 2')
+  const current = await measure()
+  expect(current[0].selected).toBe(false)
+  expect(current[1].selected).toBe(true)
+  expect(Math.abs(current[1].centering)).toBeLessThanOrEqual(1 / 64)
+})

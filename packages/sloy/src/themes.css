@@ -61,6 +61,10 @@
       --sl-glass-radius: 100px;
     }
   }
+  /* Liquid Glass labels are untracked in the kit while the system font
+     applies SF Pro optical tracking automatically. Restore the untracked
+     advance at each label size; the shared HIG gate below decides when
+     that compensation is safe. */
   :where(:scope, :scope *).sl-glass[data-glass]:has(> .sl-glass-content > .sl-button) {
     --sl-glass-radius: 1000px;
     --sl-glass-label: 1.0625rem;
@@ -106,16 +110,20 @@
     line-height: 1.125rem;
     font-weight: var(--sl-button-weight, 510);
   }
-  /* Accessory Bar / Web Form also uses a small glass label. */
+  /* Accessory Bar / Web Form also uses a small glass label. The shared
+     HIG gate applies the compensation in both directions for safe
+     languages and leaves connected scripts at the system's native
+     spacing. */
   @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
     :where(
-      :scope .sl-accessory-title:dir(ltr),
+      :scope .sl-accessory-title,
       :is(:scope, :scope *).sl-glass[data-glass]
         > .sl-glass-content
-        > .sl-button:dir(ltr):not([data-sl-button-style], .sl-icon-button, .sl-content-button)
+        > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button)
     ) {
       letter-spacing: if(
-        not style(--sl-font: var(--sl-hig-font)): normal; else: var(--sl-glass-tracking, calc(0.23em / 15))
+        style(--sl-hig-type-tracking: 0): normal;
+          style(--sl-font: var(--sl-hig-font)): var(--sl-glass-tracking, calc(0.23em / 15)) ; else: normal
       );
     }
   }
@@ -1492,11 +1500,15 @@
     }
     &:enabled:active {
       opacity: 1;
+      --sl-confirm-ripple-x: 82%;
+      &:dir(rtl) {
+        --sl-confirm-ripple-x: 18%;
+      }
       &::before {
         border-radius: 8px;
         background:
           radial-gradient(
-            ellipse 70% 70% at 82% 100%,
+            ellipse 70% 70% at var(--sl-confirm-ripple-x) 100%,
             color-mix(in srgb, currentColor 10%, transparent) 99%,
             transparent
           ),

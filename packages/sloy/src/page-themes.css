@@ -5,6 +5,20 @@
 [data-sl-theme] {
   --sl-theme-radius: initial;
   --sl-danger-tint: initial;
+  /* The HIG type tracking gate is local to a HIG scope; every nested theme
+     boundary stops an inherited value. */
+  --sl-hig-type-tracking: initial;
+}
+/* Whether the nearest language is known (1) or absent, empty or
+   undetermined (0). [lang] inherits from ancestors and recomputes when an
+   element's own lang changes; an absent value falls back to 0 at the
+   gate. No rule matches every host element. */
+[lang] {
+  --sl-hig-type-lang: 1;
+}
+[lang=''],
+[lang]:lang(und) {
+  --sl-hig-type-lang: 0;
 }
 :root[data-sl-theme='hig'],
 [data-sl-theme='hig'] {
@@ -18,6 +32,13 @@
   --sl-tertiary-label: light-dark(rgb(60 60 67 / 30%), rgb(235 235 245 / 30%));
   --sl-pressed-knob:
     inset 0 0 0 0.5px #0003, inset 0 1px 0.5px #fff9, inset 0 -1px 0.5px #fff9, 0 7px 6px -1px #0003;
+  /* Pressed slider lens: the kit Glass Effect is a thin top/side hairline
+     and a light blurred-outline shadow below the face, not a filled drop
+     shadow. The soft top volume lives in the thumb's glass gradient. */
+  --sl-slider-knob:
+    inset 0 0.5px 0 0 light-dark(rgb(0 0 0 / 32%), rgb(255 255 255 / 20%)),
+    inset 0.5px 0 0 light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 10%)),
+    inset -0.5px 0 0 light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 10%)), 0 5px 18px -2px rgb(0 0 0 / 7%);
   --sl-vibrant: light-dark(#1a1a1a, #f5f5f5);
   --sl-vibrant-secondary: light-dark(#727272, #8a8a8a);
   --sl-vibrant-fill: light-dark(#ededed, #121212);
@@ -198,12 +219,57 @@
   [data-sl-theme='hig'] {
     --sl-pressed-ink: #fff;
     --sl-pressed-knob: inset 0 0 0 1px var(--sl-outline);
+    --sl-slider-knob: var(--sl-pressed-knob);
   }
 }
 /* Stop structural changes at nested themes. A bare selector inside @scope
    starts at a descendant. Use :where(:scope, :scope *) for controls that
    can own a theme themselves, without changing selector specificity. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
+  /* One tracking gate for the HIG type styles that cancel the system
+     font's automatic optical tracking or add the Content Area half
+     offset. It is computed per control from the inherited language and
+     the control's own direction: a known language keeps the same
+     tracking in both directions, LTR without a language keeps its
+     existing contract, and connected scripts or unknown RTL locales fall
+     back to normal letter-spacing. */
+  :is(:scope, :scope *):where(.sl-button, .sl-accessory-title, .sl-picker select) {
+    --sl-hig-type-tracking: var(--sl-hig-type-lang, 0);
+    &:dir(ltr) {
+      --sl-hig-type-tracking: 1;
+    }
+    &:is(
+      :lang(ar),
+      :lang(fa),
+      :lang(ur),
+      :lang(ps),
+      :lang(sd),
+      :lang(ug),
+      :lang(ks),
+      :lang(ckb),
+      :lang(bal),
+      :lang(dv),
+      :lang(syr),
+      :lang(nqo)
+    ) {
+      --sl-hig-type-tracking: 0;
+    }
+  }
+  /* WebKit can leave a newly inserted HIG Popup Button's inherited
+     direction stale when an explicit dir changes in the same style update.
+     Resolve the picker and its native select only for an explicit [dir]
+     ancestor or self, leaving author direction rules untouched. */
+  :where(
+    :scope .sl-picker[data-sl-labels-hidden='true']:dir(rtl),
+    :scope [data-sl-labels-hidden='true'] .sl-picker:dir(rtl)
+  ):where([dir='rtl' i] *, [dir='rtl' i]),
+  :where(
+      :scope .sl-picker[data-sl-labels-hidden='true']:dir(rtl),
+      :scope [data-sl-labels-hidden='true'] .sl-picker:dir(rtl)
+    ):where([dir='rtl' i] *, [dir='rtl' i])
+    select:where(:dir(rtl)) {
+    direction: rtl;
+  }
   /* Button - Content Area. The transparent band belongs to the button,
      leaving its full target available to touch and keyboard focus. */
   :where(:scope, :scope *).sl-button:where(
@@ -222,16 +288,20 @@
     border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-face-radius, 1000px)));
     border-block: var(--sl-face-inset) solid transparent;
     background-clip: padding-box;
-    /* The system font already tracks optical sizes. In the Content Area
-       samples, restoring half the SF Pro tracking offset brings short
-       titles within half a point without fixing their intrinsic widths. */
+    /* The system font already applies SF Pro optical tracking at the
+       chosen size. Restoring half of that offset keeps the Content Area
+       title proportional to its own glyphs; the shared gate limits it to
+       directions and languages where that compensation is safe. */
     :where(&) {
       letter-spacing: normal;
     }
     @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-      :where(&:dir(ltr):not(.sl-glass-content > *)) {
+      :where(&:not(.sl-glass-content > *)) {
         --sl-title-tracking: calc(0.43em / 17 / 2);
-        letter-spacing: if(style(--sl-font: var(--sl-hig-font)): var(--sl-title-tracking) ; else: normal);
+        letter-spacing: if(
+          style(--sl-hig-type-tracking: 0): normal;
+            style(--sl-font: var(--sl-hig-font)): var(--sl-title-tracking) ; else: normal
+        );
       }
     }
   }
@@ -371,10 +441,14 @@
             font-weight: 590;
             line-height: 1.125rem;
             opacity: 1;
-            /* Popup Button / Label uses zero tracking in SF Pro. */
+            /* Popup Button / Label uses zero tracking in SF Pro. The
+               shared gate restores the untracked advance where safe. */
             @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-              :where(&:dir(ltr)) {
-                letter-spacing: if(style(--sl-font: var(--sl-hig-font)): 0.025em; else: normal);
+              :where(&) {
+                letter-spacing: if(
+                  style(--sl-hig-type-tracking: 0): normal; style(--sl-font: var(--sl-hig-font)): 0.025em;
+                    else: normal
+                );
               }
             }
           }
@@ -1226,9 +1300,12 @@
     :where(:scope, :scope *).sl-slider:has(> input:disabled) > :is(.sl-slider-symbol, input) {
       opacity: 0.5;
     }
-    /* Sliders / Pressed. The kit's glass tint extends the visible ink
-       by roughly 4, 2 and 1pt at the quarter marks. Only the tint gets
-       this effect. The ordinary HIG fill follows the value exactly. */
+    /* Sliders / Pressed. The kit lens is neutral white 9% glass over the
+       58 by 38 face, so the track and Fill layer show through unchanged.
+       Its Fill layer extends the filled part by about 4, 2 and 1pt at the
+       quarter marks; only the pressed kit lens reveals it. The ordinary
+       HIG fill follows the value exactly and the native range owns the
+       value, stops and focus. */
     :scope[data-sl-kit-colors] .sl-slider input:enabled[data-sl-pressed],
     :scope[data-sl-kit-colors].sl-slider input:enabled[data-sl-pressed] {
       --sl-lens-lead: min(
@@ -1247,30 +1324,25 @@
       &:dir(rtl) {
         --sl-cap: calc(100% - var(--sl-a));
       }
-      --sl-stop: radial-gradient(circle at var(--sl-cap) 50%, var(--sl-accent) 2.5px, transparent 3px);
+      --sl-stop: radial-gradient(
+        circle at var(--sl-cap) 50%,
+        var(--sl-accent) calc(var(--sl-track-height) / 2 - 0.25px),
+        transparent calc(var(--sl-track-height) / 2)
+      );
       --sl-thumb-scale: calc(58 / 38) calc(38 / 24);
-      /* Project the track into the enlarged lens. The native thumb
-         travels over the track width minus its own unscaled width. */
-      --sl-lens-stop: calc(
-        50% + (var(--sl-thumb-width) * (var(--sl-slider-value) - 0.5) + var(--sl-lens-lead)) * 38 / 58
-      );
-      --sl-lens-tint: color-mix(
-        in srgb,
-        var(--sl-accent) min(22%, 100% * var(--sl-slider-value)),
-        transparent
-      );
       --sl-thumb-ink: var(
         --sl-pressed-ink,
-        linear-gradient(transparent, #fff6 3%, transparent 16% 86%, #fff5 98%, transparent),
         linear-gradient(
-            var(--sl-slide-towards, to right),
-            var(--sl-lens-tint) calc(var(--sl-lens-stop) - 2px),
-            transparent calc(var(--sl-lens-stop) + 3px)
+            to bottom,
+            transparent 0.7px,
+            light-dark(rgb(0 0 0 / 9.5%), rgb(0 0 0 / 8%)) 5px,
+            transparent 9.5px
           )
-          center / 100% var(--sl-track-height) no-repeat,
-        linear-gradient(#fff3, rgb(255 255 255 / 9%) 48%, rgb(0 0 0 / 5%))
+          top / 100% 9.5px no-repeat,
+        linear-gradient(transparent, #fff6 3%, transparent 16% 86%, #fff5 98%, transparent),
+        linear-gradient(rgb(255 255 255 / 16%), rgb(255 255 255 / 9%) 50%, rgb(255 255 255 / 9%))
       );
-      --sl-thumb-shadow: var(--sl-pressed-knob);
+      --sl-thumb-shadow: var(--sl-slider-knob);
     }
   }
   @scope ([data-sl-theme='material3']) to ([data-sl-theme]) {

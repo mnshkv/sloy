@@ -699,4 +699,26 @@
       }
     }
   }
+
+  /* Forced colors replace author backgrounds with the page canvas.
+     Keep the dimmers as translucent CanvasText so they remain visible
+     on both light and dark palettes; the undimmed sheet stays clear.
+     This block follows every handle and backdrop declaration so equal
+     specificity resolves here, while [data-undimmed] and popover rules
+     keep their higher specificity. */
+  @media (forced-colors: active) {
+    .sl-sheet::backdrop {
+      background: color-mix(in srgb, CanvasText 20%, transparent);
+      forced-color-adjust: none;
+    }
+    .sl-confirm::backdrop {
+      background: color-mix(in srgb, CanvasText 23%, transparent);
+      forced-color-adjust: none;
+    }
+    :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-sheet[data-detent='medium'] .sl-grabber::before,
+    .sl-sheet[data-detent] .sl-grabber::before {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
 }

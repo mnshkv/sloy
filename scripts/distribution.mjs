@@ -41,6 +41,8 @@ export const sourceTests = [
   'framework.spec.ts',
   'glass.spec.ts',
   'growing-editor.spec.ts',
+  'hig-geometry.spec.ts',
+  'hig-type.spec.ts',
   'host-back.spec.ts',
   'host.spec.ts',
   'material-collections.spec.ts',

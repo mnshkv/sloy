@@ -44,7 +44,46 @@ const related = new Map([
   ['packages/sloy/src/tabs.ts', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/tabs.css', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/foundation.css', 'tests/page-themes.spec.ts'],
-  ['packages/sloy/src/themes.css', 'tests/page-themes.spec.ts'],
+  [
+    'packages/sloy/src/themes.css',
+    [
+      'tests/page-themes.spec.ts',
+      'tests/native-buttons.spec.ts',
+      'tests/material-surfaces.spec.ts',
+      'tests/hig-type.spec.ts',
+    ],
+  ],
+  [
+    'packages/sloy/src/stack-themes.css',
+    ['tests/material-surfaces.spec.ts', 'tests/compact-themes.spec.ts', 'tests/hig-type.spec.ts'],
+  ],
+  [
+    'packages/sloy/src/page-themes.css',
+    [
+      'tests/page-themes.spec.ts',
+      'tests/compact-themes.spec.ts',
+      'tests/native-controls.spec.ts',
+      'tests/native-menus.spec.ts',
+      'tests/native-buttons.spec.ts',
+      'tests/hig-type.spec.ts',
+    ],
+  ],
+  [
+    'packages/sloy/src/actions.css',
+    ['tests/actions.spec.ts', 'tests/native-menus.spec.ts', 'tests/hig-geometry.spec.ts'],
+  ],
+  ['packages/sloy/src/controls.ts', 'tests/native-controls.spec.ts'],
+  ['packages/sloy/src/controls.css', 'tests/native-controls.spec.ts'],
+  ['packages/sloy/src/dialogs.css', ['tests/native-prompts.spec.ts', 'tests/native-sheets.spec.ts']],
+  [
+    'packages/sloy/src/sheet-themes.css',
+    [
+      'tests/native-sheets.spec.ts',
+      'tests/material-surfaces.spec.ts',
+      'tests/native-prompts.spec.ts',
+      'tests/hig-geometry.spec.ts',
+    ],
+  ],
   ['packages/sloy/src/bridge.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
   ['packages/sloy/src/record-db.ts', ['tests/storage-failure.spec.ts', 'tests/record-recovery.spec.ts']],

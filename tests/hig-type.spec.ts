@@ -1,0 +1,410 @@
+import type { Page } from '@playwright/test'
+import type { Scene } from '@sloy/ui'
+import { expect, openRuntime, phone, test } from './ui-fixtures'
+
+type UI = typeof import('@sloy/ui')
+test.use({ ...phone, reducedMotion: 'reduce' })
+test.beforeEach(openRuntime)
+test.beforeEach(async ({ page }) => {
+  await page.addStyleTag({ url: './themes.css' })
+})
+
+const locale = (page: Page, lang: string | null, dir: 'ltr' | 'rtl') =>
+  page.evaluate(
+    ({ lang, dir }) => {
+      const root = document.documentElement
+      if (lang === null) root.removeAttribute('lang')
+      else root.lang = lang
+      root.dir = dir
+    },
+    { lang, dir },
+  )
+
+const boot = (page: Page) =>
+  page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    ui.createThemeScope(document.documentElement).update({ name: 'hig', kitColors: true })
+    ui.bindAppearance('light')
+  }, './index.js')
+
+test('HIG type tracking follows known languages, direction and unknown RTL fallback', async ({ page }) => {
+  await boot(page)
+  const supported = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.cssText = 'width:fit-content;margin:24px'
+    const view = ui.createView<string>(main, () => {})
+    view.update({
+      kind: 'column',
+      children: [
+        {
+          kind: 'styled',
+          style: { buttonStyle: 'plain', controlSize: 'large' },
+          body: { kind: 'button', on: 'play', text: 'Play' },
+        },
+        {
+          kind: 'styled',
+          style: { buttonStyle: 'plain', controlSize: 'medium' },
+          body: { kind: 'button', on: 'next', text: 'Далее' },
+        },
+        {
+          kind: 'glass',
+          material: {},
+          body: {
+            kind: 'styled',
+            style: { controlSize: 'small' },
+            body: { kind: 'button', on: 'small', text: 'Label' },
+          },
+        },
+        {
+          kind: 'glass',
+          material: {},
+          body: {
+            kind: 'styled',
+            style: { controlSize: 'large' },
+            body: { kind: 'button', on: 'large', text: 'Label' },
+          },
+        },
+      ],
+    })
+    await new Promise(requestAnimationFrame)
+    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
+  }, './index.js')
+  const read = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('main .sl-button'), el => ({
+        width: el.getBoundingClientRect().width,
+        letterSpacing: getComputedStyle(el).letterSpacing,
+      })),
+    )
+  const tracked = expected(supported, ['0.215px', '0.115px', '0.23px', '0.43px'])
+  const natural = Array(4).fill('normal')
+
+  for (const lang of ['en', 'ru', 'fr', 'de']) {
+    await locale(page, lang, 'ltr')
+    const ltr = await read()
+    await locale(page, lang, 'rtl')
+    const rtl = await read()
+    expect(ltr.map(x => x.letterSpacing)).toEqual(tracked)
+    expect(rtl.map(x => x.letterSpacing)).toEqual(tracked)
+    expect(rtl.map(x => x.width)).toEqual(ltr.map(x => x.width))
+  }
+
+  for (const lang of [null, '', 'und']) {
+    await locale(page, lang, 'ltr')
+    expect((await read()).map(x => x.letterSpacing)).toEqual(tracked)
+    await locale(page, lang, 'rtl')
+    expect((await read()).map(x => x.letterSpacing)).toEqual(natural)
+  }
+
+  for (const dir of ['ltr', 'rtl'] as const) {
+    await locale(page, 'ar', dir)
+    expect((await read()).map(x => x.letterSpacing)).toEqual(natural)
+  }
+
+  // A lang changed on a descendant takes effect without re-rendering.
+  await locale(page, 'ru', 'ltr')
+  const ruLtr = await read()
+  await locale(page, 'ar', 'rtl')
+  const descendant = await page.evaluate(async () => {
+    const buttons = Array.from(document.querySelectorAll('main .sl-button'))
+    const second = buttons[1]
+    second.setAttribute('lang', 'de')
+    await new Promise(requestAnimationFrame)
+    return {
+      sibling: getComputedStyle(buttons[0]).letterSpacing,
+      changed: getComputedStyle(second).letterSpacing,
+      width: second.getBoundingClientRect().width,
+    }
+  })
+  expect(descendant.sibling).toBe('normal')
+  expect(descendant.changed).toBe(tracked[1])
+  expect(descendant.width).toBe(ruLtr[1].width)
+
+  // Author font and letter-spacing override the preset tracking.
+  await locale(page, 'en', 'rtl')
+  await page.evaluate(() => document.documentElement.style.setProperty('--sl-font', 'monospace'))
+  expect((await read()).map(x => x.letterSpacing)).toEqual(natural)
+  await page.evaluate(() => document.documentElement.style.removeProperty('--sl-font'))
+  await page.addStyleTag({ content: 'main button { letter-spacing: 2px }' })
+  expect((await read()).map(x => x.letterSpacing)).toEqual(Array(4).fill('2px'))
+})
+
+test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page }) => {
+  await boot(page)
+  // Create the picker in the same task that switches the document to RTL,
+  // reproducing the initial RTL style update, then switch direction back
+  // and forth after mount below.
+  const supported = await page.evaluate(async entry => {
+    const root = document.documentElement
+    root.lang = 'fr'
+    root.dir = 'rtl'
+    const ui: UI = await import(entry)
+    const main = document.querySelector('main')!
+    main.style.width = 'fit-content'
+    ui.createView<string>(main, () => {}).update({
+      kind: 'styled',
+      style: { labelsHidden: true },
+      body: { kind: 'picker', label: 'Choice', value: 'one', options: [['one', 'Label']], on: 'select' },
+    })
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
+  }, './index.js')
+  const read = () =>
+    page.evaluate(() => {
+      const picker = document.querySelector('.sl-picker')!
+      const select = picker.querySelector('select')!
+      const css = getComputedStyle(select)
+      const chevron = getComputedStyle(picker, '::after')
+      const box = picker.getBoundingClientRect()
+      return {
+        width: box.width,
+        height: box.height,
+        selectWidth: select.getBoundingClientRect().width,
+        selectHeight: select.getBoundingClientRect().height,
+        letterSpacing: css.letterSpacing,
+        direction: css.direction,
+        textAlign: css.textAlign,
+        paddingLeft: css.paddingLeft,
+        paddingRight: css.paddingRight,
+        chevronLeft: parseFloat(chevron.left),
+        chevronRight: parseFloat(chevron.right),
+        visible: select.selectedOptions[0].textContent,
+      }
+    })
+
+  const shot = async () => {
+    await page.mouse.move(380, 830)
+    return page.locator('.sl-picker').screenshot({ animations: 'disabled', scale: 'css' })
+  }
+  const initial = await read()
+  const initialPng = await shot()
+  await locale(page, 'en', 'ltr')
+  const ltr = await read()
+  await locale(page, 'fr', 'rtl')
+  const rtl = await read()
+  const repeatedPng = await shot()
+  const tracking = expected(supported, '0.45px')
+  // The first RTL render and the repeated RTL render after LTR must be
+  // pixel-identical, including while WebKit reports the pre-layout
+  // computed letter-spacing as normal. Both CSS-scale PNGs come from the
+  // same session with no reference files.
+  expect(initialPng.equals(repeatedPng)).toBe(true)
+  expect(initial.direction).toBe('rtl')
+  expect(initial.paddingLeft).toBe('17px')
+  expect(initial.paddingRight).toBe('0px')
+  expect(initial.chevronLeft).toBe(3)
+  expect(initial.chevronRight).toBeGreaterThan(50)
+  expect(initial.width).toBe(rtl.width)
+  expect(initial.selectWidth).toBeLessThanOrEqual(initial.width + 0.01)
+  expect(initial.selectHeight).toBeGreaterThanOrEqual(44)
+  expect(initial.height).toBeGreaterThanOrEqual(44)
+  expect(ltr.letterSpacing).toBe(tracking)
+  expect(rtl.letterSpacing).toBe(tracking)
+  expect(rtl.width).toBe(ltr.width)
+  expect(ltr.direction).toBe('ltr')
+  expect(rtl.direction).toBe('rtl')
+  expect(rtl.textAlign).toBe('end')
+  expect(ltr.paddingRight).toBe('17px')
+  expect(rtl.paddingLeft).toBe('17px')
+  expect(rtl.paddingRight).toBe('0px')
+  expect(ltr.chevronLeft).toBeGreaterThan(50)
+  expect(ltr.chevronRight).toBe(3)
+  expect(rtl.chevronLeft).toBe(3)
+  expect(rtl.chevronRight).toBeGreaterThan(50)
+  expect(rtl.visible).toBe('Label')
+  expect(rtl.selectWidth).toBeLessThanOrEqual(rtl.width + 0.01)
+  expect(rtl.selectHeight).toBeGreaterThanOrEqual(44)
+  expect(rtl.height).toBeGreaterThanOrEqual(44)
+  expect(parseFloat(rtl.paddingLeft)).toBeGreaterThanOrEqual(rtl.chevronLeft + 8)
+
+  await locale(page, null, 'rtl')
+  const unknown = await read()
+  expect(unknown.letterSpacing).toBe('normal')
+  expect(unknown.paddingLeft).toBe('17px')
+  expect(unknown.chevronLeft).toBe(3)
+  if (supported) expect(unknown.width).toBeLessThan(rtl.width)
+})
+
+test('HIG accessory title and bottom toolbar follow the same language gate', async ({ page }) => {
+  await boot(page)
+  const supported = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const root = document.documentElement
+    root.style.setProperty('--sl-safe', '62px')
+    const host = ui.createScene<string>(document.querySelector('main')!, () => {})
+    const command = (id: string, symbol: string) => ({ id, on: id, symbol, label: id })
+    const button = (name: string) => ({ kind: 'button' as const, on: name, text: name })
+    const model: Scene<string> = {
+      kind: 'page',
+      title: '',
+      background: 'panel',
+      body: {
+        kind: 'column',
+        children: [1, 2, 3].map(i => ({
+          kind: 'field',
+          label: 'Subject' + i,
+          value: '',
+          on: 'text',
+        })),
+      },
+      keyboardBar: {
+        kind: 'accessoryBar',
+        style: 'form',
+        title: 'apple.com',
+        previous: 'Previous',
+        next: 'Next',
+        items: [command('Done', '⬚')],
+      },
+      bottomBar: {
+        kind: 'bottomToolbar',
+        label: 'Bottom',
+        leading: [button('Button')],
+        center: [],
+        trailing: [
+          {
+            kind: 'styled',
+            style: { buttonStyle: 'prominent' },
+            body: button('Prominent Button'),
+          },
+        ],
+      },
+    }
+    host.update({ kind: 'themed', theme: { name: 'hig', kitColors: true }, base: model })
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    document.querySelectorAll('input')[1].focus()
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
+  }, './index.js')
+  const read = () =>
+    page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>('.sl-accessory-title')!
+      return {
+        title: [title.getBoundingClientRect().width, getComputedStyle(title).letterSpacing],
+        buttons: Array.from(
+          document.querySelectorAll<HTMLElement>('.sl-bottom-toolbar .sl-row > button'),
+          el => [el.getBoundingClientRect().width, getComputedStyle(el).letterSpacing] as const,
+        ),
+      }
+    })
+  await locale(page, 'fr', 'ltr')
+  const ltr = await read()
+  await locale(page, 'fr', 'rtl')
+  const rtl = await read()
+  const titleTracking = expected(supported, '0.23px')
+  const buttonTracking = expected(supported, '0.43px')
+  expect(ltr.title[1]).toBe(titleTracking)
+  expect(rtl.title[1]).toBe(titleTracking)
+  expect(rtl.title[0]).toBe(ltr.title[0])
+  expect(ltr.buttons.map(x => x[1])).toEqual([buttonTracking, buttonTracking])
+  expect(rtl.buttons.map(x => x[1])).toEqual([buttonTracking, buttonTracking])
+  expect(rtl.buttons.map(x => x[0])).toEqual(ltr.buttons.map(x => x[0]))
+
+  for (const lang of [null, 'und', 'ar']) {
+    await locale(page, lang, 'rtl')
+    const fallback = await read()
+    expect(fallback.title[1]).toBe('normal')
+    expect(fallback.buttons.map(x => x[1])).toEqual(['normal', 'normal'])
+  }
+})
+
+test('HIG buttons keep natural width, wrapping, focus and hit target with localized text in narrow RTL', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const root = document.documentElement
+    root.lang = 'ru'
+    root.dir = 'rtl'
+    const ui: UI = await import(entry)
+    ui.createThemeScope(root).update({ name: 'hig', kitColors: true })
+    ui.bindAppearance('light')
+    const main = document.querySelector('main')!
+    main.style.width = '280px'
+    const view = ui.createView<string>(main, () => {})
+    const label = 'Продолжить настройку синхронизации данных и резервных копий'
+    view.update({
+      kind: 'column',
+      children: [
+        {
+          kind: 'styled',
+          style: { buttonStyle: 'plain', controlSize: 'large' },
+          body: { kind: 'button', on: 'long', text: label },
+        },
+        {
+          kind: 'glass',
+          material: {},
+          body: {
+            kind: 'styled',
+            style: { controlSize: 'small' },
+            body: { kind: 'button', on: 'glass-long', text: label },
+          },
+        },
+        {
+          kind: 'styled',
+          style: { buttonStyle: 'plain', controlSize: 'large' },
+          body: { kind: 'button', on: 'short', text: 'Далее' },
+        },
+      ],
+    })
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const inspect = (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector)!
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const lines = new Set(Array.from(range.getClientRects(), r => Math.round(r.top))).size
+      const box = el.getBoundingClientRect()
+      return {
+        width: box.width,
+        height: box.height,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        lines,
+        label: range.getBoundingClientRect().width,
+        letterSpacing: getComputedStyle(el).letterSpacing,
+        overflowWrap: getComputedStyle(el).overflowWrap,
+      }
+    }
+    const content = inspect('main .sl-column > .sl-button')
+    const glass = inspect('main .sl-glass .sl-button')
+    const short = document.querySelectorAll<HTMLElement>('main .sl-button')[2]
+    const shortInfo = inspect('main .sl-column > .sl-button:nth-of-type(2)')
+    short.focus()
+    const focused = document.activeElement === short
+    root.style.setProperty('--sl-font-size', '32px')
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const large = inspect('main .sl-column > .sl-button')
+    const largeGlass = inspect('main .sl-glass .sl-button')
+    return {
+      content,
+      glass,
+      short: shortInfo,
+      focused,
+      large,
+      largeGlass,
+      supported: CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)'),
+    }
+  }, './index.js')
+  for (const part of [result.content, result.glass]) {
+    expect(part.width).toBeLessThanOrEqual(280)
+    expect(part.scrollWidth).toBeLessThanOrEqual(Math.ceil(part.clientWidth))
+    expect(part.lines).toBeGreaterThan(1)
+    expect(part.height).toBeGreaterThanOrEqual(44)
+    expect(part.overflowWrap).toBe('anywhere')
+  }
+  expect(result.content.letterSpacing).toBe(expected(result.supported, '0.215px'))
+  expect(result.glass.letterSpacing).toBe(expected(result.supported, '0.23px'))
+  expect(result.short.letterSpacing).toBe(expected(result.supported, '0.215px'))
+  expect(Math.abs(result.short.width - (result.short.label + 40))).toBeLessThan(1)
+  expect(result.focused).toBe(true)
+  expect(result.large.letterSpacing).toBe(expected(result.supported, '0.43px'))
+  expect(result.large.width).toBeLessThanOrEqual(280)
+  expect(result.large.scrollWidth).toBeLessThanOrEqual(Math.ceil(result.large.clientWidth))
+  expect(result.large.height).toBeGreaterThanOrEqual(result.content.height)
+  expect(result.largeGlass.letterSpacing).toBe(expected(result.supported, '0.46px'))
+  expect(result.largeGlass.width).toBeLessThanOrEqual(280)
+  expect(result.largeGlass.scrollWidth).toBeLessThanOrEqual(Math.ceil(result.largeGlass.clientWidth))
+})
+
+function expected(supported: boolean, value: string | string[]) {
+  return supported ? value : Array.isArray(value) ? value.map(() => 'normal') : 'normal'
+}

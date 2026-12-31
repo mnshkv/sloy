@@ -472,3 +472,141 @@ test('Snackbar uses inverse colors, wraps long actions and keeps a keyboard-usab
   await app.evaluate(m => m.ui.toast('Done'))
   await expect(page.locator('.sl-toast')).toHaveCSS('height', '48px')
 })
+
+test('Basic dialog buttons grow from their fractional label advances in both schemes', async ({ page }) => {
+  const app = await mount(page)
+  async function measure(dismissLabel: string, saveLabel: string) {
+    await app.evaluate(
+      (m, labels) => m.prompt({ dismissLabel: labels[0], action: { label: labels[1], on: 'save' } }),
+      [dismissLabel, saveLabel],
+    )
+    return page.getByRole('alertdialog').evaluate(el =>
+      Array.from(el.querySelectorAll('button'), button => {
+        const range = new Range()
+        range.selectNodeContents(button)
+        const text = range.getBoundingClientRect()
+        const box = button.getBoundingClientRect()
+        const style = getComputedStyle(button)
+        const start = parseFloat(style.paddingLeft)
+        const end = parseFloat(style.paddingRight)
+        return {
+          label: button.textContent ?? '',
+          width: box.width,
+          height: box.height,
+          natural: box.width - (text.width + start + end),
+          typography: [style.fontWeight, style.fontSize, style.lineHeight, style.letterSpacing].map(
+            parseFloat,
+          ),
+          clipped:
+            button.scrollWidth > button.clientWidth ||
+            text.left < box.left + start - 1 / 64 ||
+            text.right > box.right - end + 1 / 64,
+        }
+      }),
+    )
+  }
+  for (const [dismissLabel, saveLabel] of [
+    ['Отмена', 'Сохранить'],
+    ['Abbrechen', 'Speichern'],
+  ]) {
+    const rows: Record<string, Awaited<ReturnType<typeof measure>>> = {}
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((el, theme) => (el.dataset.theme = theme), theme)
+      rows[theme] = await measure(dismissLabel, saveLabel)
+      expect(rows[theme]).toHaveLength(2)
+      expect(rows[theme].map(button => button.label).sort()).toEqual([dismissLabel, saveLabel].sort())
+      for (const button of rows[theme]) {
+        expect(button.typography).toEqual([500, 14, 20, 0.1])
+        expect(button.height).toBe(48)
+        expect(button.clipped).toBe(false)
+        // 1/64 px: engine layout quantizes the fractional glyph advance into the button box.
+        expect(Math.abs(button.natural)).toBeLessThanOrEqual(1 / 64)
+      }
+    }
+    expect(rows.dark.map(button => [button.width, button.height])).toEqual(
+      rows.light.map(button => [button.width, button.height]),
+    )
+  }
+})
+
+test('Basic dialog and Menu Standard mirror their pressed layers in RTL in both schemes', async ({
+  page,
+}) => {
+  const app = await mount(page)
+  const setPage = (dir: 'ltr' | 'rtl', theme: 'light' | 'dark') =>
+    page.locator('html').evaluate(
+      (el, value) => {
+        el.setAttribute('dir', value.dir)
+        el.dataset.theme = value.theme
+      },
+      { dir, theme },
+    )
+  async function pressDialog(dir: 'ltr' | 'rtl', theme: 'light' | 'dark') {
+    await setPage(dir, theme)
+    await app.evaluate(m => m.prompt({ dismissLabel: 'Cancel', action: { label: 'Save', on: 'save' } }))
+    const save = action(page.getByRole('alertdialog'), 'Save')
+    const box = (await save.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    const gradient = await save.evaluate(el =>
+      getComputedStyle(el, '::before').backgroundImage.replace(/\s+/g, ''),
+    )
+    const pixels = await samplePixels(save, [8, 24], [Math.ceil(box.width) - 9, 24])
+    await page.mouse.up()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    return { gradient, pixels }
+  }
+  async function pressMenu(dir: 'ltr' | 'rtl', theme: 'light' | 'dark') {
+    await setPage(dir, theme)
+    await app.evaluate(m =>
+      m.view({
+        kind: 'menu',
+        label: 'Options',
+        items: [
+          { label: 'New', on: 'new' },
+          { label: 'Share', on: 'share' },
+        ],
+      }),
+    )
+    await action(page, 'Options').press('ArrowDown')
+    const item = page.getByRole('menuitem', { name: 'New' })
+    await expect(item).toBeFocused()
+    const box = (await item.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    const clipPath = await item.evaluate(el => getComputedStyle(el, '::after').clipPath.replace(/\s+/g, ''))
+    const pixels = await samplePixels(item, [12, 24], [Math.floor(box.width) - 13, 24])
+    await page.mouse.up()
+    await expect(item).toHaveCount(0)
+    await page.mouse.move(0, 0)
+    return { clipPath, pixels }
+  }
+  const luminance = (rgb: number[]) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+  for (const theme of ['light', 'dark'] as const) {
+    const hover = theme === 'dark' ? [45, 43, 48] : [230, 225, 233]
+    const pressed = theme === 'dark' ? [64, 61, 67] : [210, 205, 213]
+    const menuLtr = await pressMenu('ltr', theme)
+    const menuRtl = await pressMenu('rtl', theme)
+    expect(menuLtr.clipPath).toContain('at82%100%')
+    expect(menuRtl.clipPath).toContain('at18%100%')
+    expect(menuLtr.pixels).toEqual([hover, pressed])
+    expect(menuRtl.pixels).toEqual([pressed, hover])
+    const dialogLtr = await pressDialog('ltr', theme)
+    const dialogRtl = await pressDialog('rtl', theme)
+    expect(dialogLtr.gradient).toMatch(/at82%100%/)
+    expect(dialogRtl.gradient).toMatch(/at18%100%/)
+    // The gradient inside stop is dithered by up to one sRGB step between mirror directions, so the
+    // physical contrast direction is checked: light pressed ink is darker, dark pressed ink is lighter.
+    // Measured mirror deltas: light WebKit [213,204,227] vs [213,205,227], Chromium [213,203,228] vs
+    // [212,203,227]; dark WebKit [72,67,83] vs [71,66,83], Chromium [71,66,84] vs [70,65,83].
+    for (const dir of ['ltr', 'rtl'] as const) {
+      const pixels = dir === 'ltr' ? dialogLtr.pixels : dialogRtl.pixels
+      const pressedSide = dir === 'rtl' ? pixels[0] : pixels[1]
+      const baseSide = dir === 'rtl' ? pixels[1] : pixels[0]
+      const contrast = luminance(pressedSide) - luminance(baseSide)
+      if (theme === 'light') expect(contrast).toBeLessThan(-8)
+      else expect(contrast).toBeGreaterThan(8)
+    }
+  }
+})

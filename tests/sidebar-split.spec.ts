@@ -375,3 +375,99 @@ for (const owner of ['root', 'tab'] as const) {
     },
   )
 }
+
+test('detail toolbar follows the sidebar column with 10pt insets in LTR and RTL', async ({ page }) => {
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await page.evaluate(() => document.documentElement.style.setProperty('--sl-safe', '32px'))
+  const app = await page.evaluateHandle(async entry => {
+    const ui: typeof import('@sloy/ui') = await import(entry)
+    const host = ui.createScene<string>(document.querySelector('main')!, () => {})
+    const draw = async (rtl: boolean) => {
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr'
+      const item = (k: number) => ({
+        kind: 'sidebarRow' as const,
+        symbol: '⬚',
+        title: 'Title',
+        value: 'Detail',
+        on: 'select' + k,
+      })
+      host.update({
+        kind: 'themed',
+        theme: { name: 'hig', kitColors: true },
+        base: {
+          kind: 'tabs',
+          topBarOnWide: true,
+          sidebarButton: ['Sidebar', 'side'],
+          selected: '0',
+          items: Array.from({ length: 6 }, (_, i) => ({
+            id: String(i),
+            label: i === 5 ? 'Search' : 'Tab ' + (i + 1),
+            symbol: i === 5 ? ({ icon: 'search' } as const) : ({ icon: 'home' } as const),
+            role: i === 5 ? ('search' as const) : undefined,
+            on: String(i),
+          })),
+          content: {
+            kind: 'sidebarSplit',
+            active: true,
+            back: 'back',
+            sidebar: {
+              sidebarStyle: 'standard',
+              title: '',
+              search: { label: 'Search', value: '', on: 'search' },
+              toolbar: [{ label: 'Edit', symbol: 'Edit', placement: 'navigation', on: 'edit' }],
+              body: { kind: 'column', children: [item(0)] },
+            },
+            detail: {
+              title: 'Title',
+              subtitle: 'Subtitle',
+              titleDisplayMode: 'large',
+              background: 'panel',
+              body: { kind: 'column', children: [] },
+              toolbar: [
+                { label: 'Back', symbol: { icon: 'back' }, placement: 'navigation', on: 'back' },
+                { label: 'Action 1', symbol: '⬚', placement: 'primary', on: 'action1', group: '1' },
+                { label: 'Action 2', symbol: '⬚', placement: 'primary', on: 'action2', group: '2' },
+              ],
+            },
+          },
+        },
+      })
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }
+    const box = (selector: string) => {
+      const el = document.querySelector(selector)
+      if (!el) return null
+      const b = el.getBoundingClientRect()
+      return [b.x, b.y, b.width, b.height]
+    }
+    const measure = () => ({
+      detail: box('[data-column=detail]'),
+      toolbar: box('.sl-pane[data-column=detail] .sl-toolbar'),
+      back: box('button[aria-label="Back"]'),
+      end: box('button[aria-label="Action 2"]'),
+    })
+    return { draw, measure, dispose: () => host.dispose() }
+  }, './index.js')
+  await app.evaluate(m => m.draw(false))
+  let data = await app.evaluate(m => m.measure())
+  // Source asset: fixed 878pt toolbar in the 890pt column with 10pt inner
+  // padding (trailing action at 1144). The component toolbar is fluid:
+  // column - 20pt, keeping the same 10pt inset on both physical sides.
+  expect(data.detail).toEqual([320, 0, 890, 834])
+  expect(data.toolbar).toEqual([330, 32, 870, 44])
+  expect(data.back).toEqual([330, 32, 44, 44])
+  expect(data.end).toEqual([1156, 32, 44, 44])
+  await page.setViewportSize({ width: 1100, height: 834 })
+  await expect.poll(() => app.evaluate(m => m.measure().detail?.[2])).toBe(780)
+  data = await app.evaluate(m => m.measure())
+  expect(data.toolbar).toEqual([330, 32, 760, 44])
+  expect(data.end).toEqual([1046, 32, 44, 44])
+  await page.setViewportSize({ width: 1210, height: 834 })
+  await app.evaluate(m => m.draw(true))
+  data = await app.evaluate(m => m.measure())
+  expect(data.detail).toEqual([0, 0, 890, 834])
+  expect(data.toolbar).toEqual([10, 32, 870, 44])
+  expect(data.back).toEqual([836, 32, 44, 44])
+  expect(data.end).toEqual([10, 32, 44, 44])
+  await app.evaluate(m => m.dispose())
+})

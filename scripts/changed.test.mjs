@@ -123,18 +123,97 @@ test('runtime-only specs need no example on a fresh checkout and accept explicit
     ui,
     browser('tests/scene-lifetime.spec.ts'),
   ])
-  assert.deepEqual(
-    changedChecks([
-      'packages/sloy/src/foundation.css',
-      'packages/sloy/src/page-themes.css',
-      'packages/sloy/src/themes.css',
-    ]).commands,
-    [ui, browser('tests/page-themes.spec.ts')],
-  )
+  assert.deepEqual(changedChecks(['packages/sloy/src/foundation.css']).commands, [
+    ui,
+    browser('tests/page-themes.spec.ts'),
+  ])
   assert.deepEqual(changedChecks(['packages/sloy/src/scene.ts'], () => true).commands, [
     ui,
     browser('tests/sidebar-split.spec.ts'),
   ])
+})
+
+test('theme sources select their nearest component regressions once across real files', () => {
+  const cases = [
+    ['actions.css', ['actions', 'native-menus', 'hig-geometry']],
+    ['controls.css', ['native-controls']],
+    ['controls.ts', ['native-controls']],
+    ['dialogs.css', ['native-prompts', 'native-sheets']],
+    [
+      'page-themes.css',
+      ['page-themes', 'compact-themes', 'native-controls', 'native-menus', 'native-buttons', 'hig-type'],
+    ],
+    ['sheet-themes.css', ['native-sheets', 'material-surfaces', 'native-prompts', 'hig-geometry']],
+    ['stack-themes.css', ['material-surfaces', 'compact-themes', 'hig-type']],
+    ['themes.css', ['page-themes', 'native-buttons', 'material-surfaces', 'hig-type']],
+  ]
+  const source = file => 'packages/sloy/src/' + file
+  const spec = name => 'tests/' + name + '.spec.ts'
+  for (const [file, specs] of cases)
+    assert.deepEqual(changedChecks([source(file)]), {
+      commands: [ui, browser(...specs.map(spec))],
+      unmatched: [],
+    })
+  assert.deepEqual(changedChecks(cases.map(([file]) => source(file))), {
+    commands: [
+      ui,
+      browser(
+        ...[
+          'actions',
+          'native-menus',
+          'hig-geometry',
+          'native-controls',
+          'native-prompts',
+          'native-sheets',
+          'page-themes',
+          'compact-themes',
+          'native-buttons',
+          'hig-type',
+          'material-surfaces',
+        ].map(spec),
+      ),
+    ],
+    unmatched: [],
+  })
+  assert.deepEqual(
+    changedChecks([
+      source('page-themes.css'),
+      spec('native-controls') + ':107',
+      spec('native-controls') + ':107',
+    ]),
+    {
+      commands: [
+        ui,
+        browser(
+          spec('page-themes'),
+          spec('compact-themes'),
+          spec('native-menus'),
+          spec('native-buttons'),
+          spec('hig-type'),
+          spec('native-controls') + ':107',
+        ),
+      ],
+      unmatched: [],
+    },
+  )
+  assert.deepEqual(
+    changedChecks([source('themes.css'), source('sheet-themes.css'), spec('hig-type') + ':9']),
+    {
+      commands: [
+        ui,
+        browser(
+          spec('native-sheets'),
+          spec('material-surfaces'),
+          spec('native-prompts'),
+          spec('hig-geometry'),
+          spec('page-themes'),
+          spec('native-buttons'),
+          spec('hig-type') + ':9',
+        ),
+      ],
+      unmatched: [],
+    },
+  )
 })
 
 test('storage modules select their profile specs and explicit lines narrow with deduplication', () => {

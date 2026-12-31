@@ -520,6 +520,63 @@ test.describe('iPad top placement', () => {
     await api.evaluate(m => m.dispose())
     await expect(bar).toHaveCount(0)
   })
+  test('±4 padding edges hit one command and RTL keeps the 54×36 slot', async ({ page }) => {
+    const api = await setup(page)
+    for (const rtl of [false, true]) {
+      await page.evaluate(rtl => (document.documentElement.dir = rtl ? 'rtl' : 'ltr'), rtl)
+      const boxes = () =>
+        page.locator('.sl-tab-sidebar').evaluate(el => {
+          const b = el.getBoundingClientRect(),
+            s = el.querySelector('span')!.getBoundingClientRect(),
+            t = document.querySelector('.sl-top-tabs')!.getBoundingClientRect()
+          return {
+            button: [b.x, b.y, b.width, b.height],
+            slot: [s.x, s.y, s.width, s.height],
+            inStrip: [s.x - t.x, s.y - t.y, s.width, s.height],
+            strip: t.width,
+          }
+        })
+      await expect.poll(async () => (await boxes()).inStrip[0]).toBe(rtl ? (await boxes()).strip - 58 : 4)
+      const info = await boxes()
+      expect(info.button.slice(2)).toEqual([54, 44])
+      expect(info.slot.slice(2)).toEqual([54, 36])
+      expect(info.slot[1] - info.button[1]).toBe(4)
+      expect(info.inStrip.slice(1)).toEqual([4, 54, 36])
+      const [bx, by, bw, bh] = info.button,
+        [sx, sy, sw, sh] = info.slot
+      const points: [string, number, number, boolean][] = [
+        ['slot center', bx + bw / 2, by + bh / 2, true],
+        ['target top +0.5', bx + bw / 2, by + 0.5, true],
+        ['target bottom -0.5', bx + bw / 2, by + bh - 0.5, true],
+        ['padding +2', sx + sw / 2, sy - 2, true],
+        ['padding -2', sx + sw / 2, sy + sh + 2, true],
+        ['1pt above', bx + bw / 2, by - 1, false],
+        ['1pt below', bx + bw / 2, by + bh + 1, false],
+        ['1pt left', bx - 1, by + bh / 2, false],
+        ['1pt right', bx + bw + 1, by + bh / 2, false],
+        ['corner 2,2', bx + 2, by + 2, false],
+      ]
+      for (const [name, x, y, hit] of points) {
+        const element = await page.evaluate(
+          ([x, y]) => (document.elementFromPoint(x, y)?.closest('.sl-tab-sidebar') ? 'sidebar' : 'other'),
+          [x, y],
+        )
+        expect(element === 'sidebar', `${rtl ? 'rtl ' : ''}${name}`).toBe(hit)
+        await api.evaluate(m => {
+          m.log.length = 0
+        })
+        // Mouse dispatch has no touch adjustment, so it checks the CSS box.
+        await page.mouse.click(x, y)
+        await expect.poll(() => api.evaluate(m => m.log.slice())).toEqual(hit ? ['folders'] : [])
+      }
+      await api.evaluate(m => {
+        m.log.length = 0
+      })
+      await page.touchscreen.tap(sx + sw / 2, sy - 2)
+      await expect.poll(() => api.evaluate(m => m.log.slice())).toEqual(['folders'])
+    }
+    await api.evaluate(m => m.dispose())
+  })
   test('long labels scroll within the bar and dense page commands keep their own row', async ({ page }) => {
     const api = await setup(page)
     await page.evaluate(() => {

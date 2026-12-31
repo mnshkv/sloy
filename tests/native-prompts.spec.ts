@@ -254,7 +254,7 @@ async function anchoredPrompt(page: Page) {
         base: hide ? source : { kind: 'alert', base: source, alert },
       })
     }
-    return { render, events, dispose: host.dispose }
+    return { render, events, dispose: host.dispose, swap: () => host.swapSide() }
   }, './index.js')
 }
 
@@ -364,4 +364,110 @@ test('an action sheet follows its current unique trigger, stays modal and falls 
   await expect(dialog).toHaveCount(0)
   expect(await api.evaluate(h => h.events)).toEqual([{ action: 'move' }, { action: 'cancel' }])
   await api.evaluate(h => h.dispose())
+})
+
+test('phone alert centers across frame widths and keeps typed text above the keyboard', async ({
+  page,
+}) => {
+  const api = await anchoredPrompt(page)
+  await api.evaluate(h => h.render({ edit: true }))
+  const dialog = page.getByRole('alertdialog')
+  const resize = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(
+      async ({ width, height }) => {
+        for (const [key, value] of Object.entries({ width, height }))
+          Object.defineProperty(screen, key, { configurable: true, value })
+        dispatchEvent(new Event('resize'))
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+      },
+      { width, height },
+    )
+  }
+  // The Figma Examples/Alert asset places the dialog at x=61 on 402pt; the
+  // component centers in the frame: (402 - 300) / 2 = 51.
+  for (const [width, height, x, alertWidth] of [
+    [402, 874, 51, 300],
+    [430, 932, 65, 300],
+    [320, 568, 18, 284],
+  ] as const) {
+    await resize(width, height)
+    await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(x)
+    expect(await dialog.boundingBox()).toMatchObject({ x, width: alertWidth })
+  }
+  await resize(402, 874)
+  const input = dialog.locator('input').first()
+  await input.fill('Typed value')
+  await input.evaluate(el => (el as HTMLInputElement).setSelectionRange(2, 6))
+  const rest = (await dialog.boundingBox())!
+  await page.evaluate(async () => {
+    Object.defineProperty(visualViewport, 'height', { configurable: true, value: 406 })
+    visualViewport!.dispatchEvent(new Event('resize'))
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+  })
+  await expect.poll(async () => (await dialog.boundingBox())!.y).toBeLessThan(rest.y)
+  expect(await dialog.boundingBox()).toMatchObject({ x: 51, width: 300 })
+  await expect(input).toBeFocused()
+  expect(await input.inputValue()).toBe('Typed value')
+  expect(
+    await input.evaluate(el => [
+      (el as HTMLInputElement).selectionStart,
+      (el as HTMLInputElement).selectionEnd,
+    ]),
+  ).toEqual([2, 6])
+  await api.evaluate(h => h.dispose())
+})
+
+test.describe('paired Duo alert', () => {
+  test.use({
+    viewport: { width: 469, height: 669 },
+    screen: { width: 951, height: 669 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  test('follows the available half without remounting or losing typed text', async ({ page }) => {
+    await page.evaluate(() => Object.defineProperty(window, 'screenX', { value: 0, configurable: true }))
+    const api = await anchoredPrompt(page)
+    await api.evaluate(h => h.render({ edit: true }))
+    const dialog = page.getByRole('alertdialog')
+    const input = dialog.locator('input').first()
+    expect(await dialog.boundingBox()).toMatchObject({ x: 117, width: 320 })
+    await input.fill('Typed value')
+    await input.evaluate(el => (el as HTMLInputElement).setSelectionRange(2, 6))
+    const kept = async (x: number, side: string) => {
+      await expect.poll(() => page.locator('html').getAttribute('data-sl-window-side')).toBe(side)
+      await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(x)
+      await expect(input).toBeFocused()
+      expect(await input.inputValue()).toBe('Typed value')
+      expect(
+        await input.evaluate(el => [
+          (el as HTMLInputElement).selectionStart,
+          (el as HTMLInputElement).selectionEnd,
+        ]),
+      ).toEqual([2, 6])
+    }
+    await api.evaluate(h => h.swap())
+    await kept(33, 'right')
+    await api.evaluate(h => h.swap())
+    await kept(117, 'left')
+    const resize = async (width: number, height: number, x: number) => {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(
+        async ({ width, height }) => {
+          for (const [key, value] of Object.entries({ width, height }))
+            Object.defineProperty(screen, key, { configurable: true, value })
+          dispatchEvent(new Event('resize'))
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        },
+        { width, height },
+      )
+      await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(x)
+      await expect(input).toBeFocused()
+      expect(await input.inputValue()).toBe('Typed value')
+    }
+    await resize(466, 678, 31)
+    await resize(951, 669, 316)
+    await resize(678, 466, 179)
+    await api.evaluate(h => h.dispose())
+  })
 })

@@ -687,3 +687,113 @@ test.describe('pointer and keyboard state layers', () => {
     ])
   })
 })
+
+test('filter chip faces size from text plus token padding and mirror the check slot', async ({ page }) => {
+  const filter = (label: string): View<string> => ({
+    kind: 'filterChips',
+    label: 'Filters',
+    items: [
+      { id: 'off', label, selected: false, on: 'off' },
+      { id: 'on', label, selected: true, on: 'on' },
+    ],
+  })
+  const model = await mount(page, filter('Label'), 360)
+  const measure = (label: string, dir: 'ltr' | 'rtl', dark: boolean) =>
+    model.evaluate(
+      (m, { label, dir, dark }) => {
+        m.root.dir = dir
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        m.view.update({
+          kind: 'filterChips',
+          label: 'Filters',
+          items: [
+            { id: 'off', label, selected: false, on: 'off' },
+            { id: 'on', label, selected: true, on: 'on' },
+          ],
+        })
+        const canvas = document.createElement('canvas').getContext('2d')!
+        const rgb = (value: string) => {
+          canvas.clearRect(0, 0, 1, 1)
+          canvas.fillStyle = value
+          canvas.fillRect(0, 0, 1, 1)
+          return Array.from(canvas.getImageData(0, 0, 1, 1).data.slice(0, 3))
+        }
+        return Array.from(m.root.querySelectorAll('.sl-chips button > span'), face => {
+          const style = getComputedStyle(face)
+          const check = getComputedStyle(face, '::before')
+          const node = Array.from(face.childNodes).find(
+            node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+          )!
+          const range = new Range()
+          range.selectNodeContents(node)
+          const text = range.getBoundingClientRect()
+          const box = face.getBoundingClientRect()
+          const selected = face.parentElement!.getAttribute('aria-pressed') === 'true'
+          const paddingStart = parseFloat(dir === 'rtl' ? style.paddingRight : style.paddingLeft)
+          const paddingEnd = parseFloat(dir === 'rtl' ? style.paddingLeft : style.paddingRight)
+          const slot = selected
+            ? parseFloat(check.width) +
+              parseFloat(check.marginLeft) +
+              parseFloat(check.marginRight) +
+              parseFloat(style.columnGap)
+            : 0
+          return {
+            width: box.width,
+            height: box.height,
+            natural: box.width - (text.width + paddingStart + paddingEnd + slot),
+            lead: (dir === 'rtl' ? box.right - text.right : text.x - box.x) - (paddingStart + slot),
+            padding: [paddingStart, paddingEnd],
+            slot,
+            typography: [style.fontWeight, style.fontSize, style.lineHeight, style.letterSpacing].map(
+              parseFloat,
+            ),
+            color: rgb(style.color),
+            fill: rgb(style.backgroundColor),
+            clipped: face.scrollWidth > face.clientWidth,
+          }
+        })
+      },
+      { label, dir, dark },
+    )
+  for (const dir of ['ltr', 'rtl'] as const) {
+    const light = await measure('Label', dir, false)
+    const dark = await measure('Label', dir, true)
+    expect(dark.map(face => [face.width, face.height])).toEqual(
+      light.map(face => [face.width, face.height]),
+    )
+    const [off, on] = light
+    expect(off.padding).toEqual([16, 16])
+    expect(on.padding).toEqual([8, 16])
+    expect(on.slot).toBeCloseTo(22, 5)
+    for (const face of light) {
+      expect(face.typography).toEqual([500, 14, 20, 0.1])
+      expect(face.height).toBe(32)
+      expect(face.clipped).toBe(false)
+      // 1/64 px: engine layout quantizes the fractional advance; padding and slot are exact tokens.
+      expect(Math.abs(face.natural)).toBeLessThanOrEqual(1 / 64)
+    }
+    expect(Math.abs(on.lead)).toBeLessThanOrEqual(1 / 64)
+    expect([off.color, on.color, on.fill]).toEqual([
+      [73, 69, 79],
+      [74, 68, 89],
+      [232, 222, 248],
+    ])
+    expect([dark[0].color, dark[1].color, dark[1].fill]).toEqual([
+      [202, 196, 208],
+      [232, 222, 248],
+      [74, 68, 88],
+    ])
+  }
+  const base = await measure('Label', 'ltr', false)
+  const localized = await measure('Filteroptionen', 'rtl', false)
+  expect(localized[0].width).toBeGreaterThan(base[0].width)
+  expect(Math.abs(localized[0].natural)).toBeLessThanOrEqual(1 / 64)
+  expect(localized[0].clipped).toBe(false)
+  await page.evaluate(() => (document.documentElement.style.fontSize = '22px'))
+  const enlarged = await measure('Filteroptionen', 'rtl', true)
+  for (const face of enlarged) {
+    expect(face.height).toBeGreaterThan(32)
+    expect(Math.abs(face.natural)).toBeLessThanOrEqual(1 / 64)
+    expect(face.clipped).toBe(false)
+  }
+})

@@ -678,3 +678,12 @@
     }
   }
 }
+/* Forced colors replace the scrim with the page canvas. Keep the dimming
+   layer as translucent CanvasText so it stays visible on light and dark
+   palettes without changing the dialog's own forced palette. */
+@media (forced-colors: active) {
+  .sl-anchored-menu:has(> .sl-menu-stack > [data-alignment])::backdrop {
+    background: color-mix(in srgb, CanvasText 23%, transparent);
+    forced-color-adjust: none;
+  }
+}

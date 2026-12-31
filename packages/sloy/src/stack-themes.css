@@ -199,7 +199,7 @@
         background-color: var(--sl-menu-hover);
       }
       &::after {
-        clip-path: ellipse(66% 66% at 82% 100%);
+        clip-path: ellipse(66% 66% at var(--sl-menu-press-x, 82%) 100%);
         background-color: color-mix(
           in srgb,
           currentColor var(--sl-menu-strong, 10%),
@@ -208,6 +208,9 @@
       }
       &:is(.sl-popup > .sl-menu *) {
         --sl-menu-press-base: var(--sl-menu-hover);
+      }
+      &:dir(rtl) {
+        --sl-menu-press-x: 18%;
       }
     }
   }
@@ -529,9 +532,16 @@
       line-height: 1.25rem;
       font-weight: 510;
       &:not(.sl-icon-button) {
-        /* Match the untracked 17pt labels with the system text face. */
+        /* Match the untracked 17pt labels with the system text face; the
+           shared HIG gate disables it for connected scripts and unknown
+           RTL containers. */
         font-size: 1.0625rem;
-        letter-spacing: 0.43px;
+        @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
+          letter-spacing: if(
+            style(--sl-hig-type-tracking: 0): normal; style(--sl-font: var(--sl-hig-font)): 0.43px;
+              else: normal
+          );
+        }
       }
       &.sl-icon-button {
         width: var(--sl-bottom-button);

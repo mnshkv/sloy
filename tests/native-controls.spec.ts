@@ -869,10 +869,12 @@ test('slider endpoints, stops and values use the same native range across RTL, s
     const y = box.y + box.height / 2
     await page.mouse.move(box.x + box.width / 2, y)
     await page.mouse.down()
+    expect(await row.locator('canvas').count()).toBe(0)
     for (const kit of [false, true]) {
       await page.evaluate(kit => document.documentElement.toggleAttribute('data-sl-kit-colors', kit), kit)
-      // The optical lead is visible only through the kit's tinted
-      // lens. The native range always reports the actual stop.
+      // The kit Fill layer's rounded end extends the visible ink by 4, 2
+      // and 1pt at the quarter marks; only the pressed kit lens reveals
+      // it. The native range always reports the actual stop.
       const stops = kit ? [0, 74, 142, 211, 280] : [0, 70, 140, 210, 280]
       for (const [index, width] of stops.entries()) {
         const value = index * 25
@@ -882,7 +884,7 @@ test('slider endpoints, stops and values use the same native range across RTL, s
           scale: 'css',
           clip: { x: box.x, y, width: box.width, height: 1 },
         })
-        const fill = await page.evaluate(async data => {
+        const sample = await page.evaluate(async data => {
           const image = new Image()
           image.src = 'data:image/png;base64,' + data
           await image.decode()
@@ -891,12 +893,60 @@ test('slider endpoints, stops and values use the same native range across RTL, s
           const ctx = canvas.getContext('2d')!
           ctx.drawImage(image, 0, 0)
           const pixels = ctx.getImageData(0, 0, image.width, 1).data
-          return Array.from({ length: image.width }, (_, x) => pixels[x * 4 + 2] - pixels[x * 4] > 80)
+          const rgb = (x: number) => [pixels[x * 4], pixels[x * 4 + 1], pixels[x * 4 + 2]]
+          return {
+            fill: Array.from({ length: image.width }, (_, x) => pixels[x * 4 + 2] - pixels[x * 4] > 80),
+            past: [rgb(143), rgb(136)],
+            rest: [rgb(200), rgb(79)],
+          }
         }, frame.toString('base64'))
+        const fill = sample.fill
         if (rtl) fill.reverse()
         expect(fill, JSON.stringify({ rtl, kit, value })).toEqual(
           Array.from({ length: 280 }, (_, i) => i < width),
         )
+        if (kit && value === 50) {
+          // One point past the Fill layer end stays neutral gray: the lens
+          // shows the real track, not a fabricated blue tint halo.
+          const [past, rest] = rtl ? [sample.past[1], sample.rest[1]] : [sample.past[0], sample.rest[0]]
+          expect(
+            Math.max(...past) - Math.min(...past),
+            JSON.stringify({ rtl, past, rest }),
+          ).toBeLessThanOrEqual(5)
+          for (const [i, channel] of past.entries())
+            expect(Math.abs(channel - rest[i]), JSON.stringify({ rtl, past, rest })).toBeLessThanOrEqual(6)
+          // Glass volume along the column 6pt right of the thumb centre:
+          // a soft neutral top inner band, a bright bottom interior and a
+          // light blurred-outline shadow instead of a heavy filled one.
+          const column = await page.screenshot({
+            scale: 'css',
+            clip: { x: box.x + 146, y: y - 20, width: 1, height: 49 },
+          })
+          const shades = await page.evaluate(async data => {
+            const image = new Image()
+            image.src = 'data:image/png;base64,' + data
+            await image.decode()
+            const canvas = document.createElement('canvas')
+            canvas.width = image.width
+            canvas.height = image.height
+            const ctx = canvas.getContext('2d')!
+            ctx.drawImage(image, 0, 0)
+            return Array.from({ length: image.height }, (_, row) =>
+              Array.from(ctx.getImageData(0, row, 1, 1).data.slice(0, 3)),
+            )
+          }, column.toString('base64'))
+          const at = (dy: number) => shades[dy + 20]
+          const neutral = (pixel: number[]) => Math.max(...pixel) - Math.min(...pixel) <= 5
+          expect(shades.length).toBe(49)
+          expect(neutral(at(-11)), JSON.stringify(at(-11))).toBe(true)
+          expect(at(-11)[1]).toBeGreaterThanOrEqual(222)
+          expect(at(-11)[1]).toBeLessThanOrEqual(242)
+          expect(at(-17)[1] - at(-11)[1]).toBeGreaterThanOrEqual(6)
+          expect(at(14)[1]).toBeGreaterThanOrEqual(250)
+          expect(neutral(at(20)), JSON.stringify(at(20))).toBe(true)
+          expect(at(20)[1]).toBeGreaterThanOrEqual(236)
+          expect(at(25)[1]).toBeGreaterThanOrEqual(240)
+        }
       }
     }
     await page.mouse.up()
