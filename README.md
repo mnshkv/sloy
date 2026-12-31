@@ -2,21 +2,36 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**Sloy 0.2 · кандидат Beta 1** для Web и PWA. В этой версии модель может обновлять независимые области без вызова корневого `view`. Агент проверяет результат через `TestApp` и повторяет тот же сценарий на Wasm. [Как перейти с Alpha 7](docs/SDK.md#переход-с-alpha-7-на-beta-1) · [Границы совместимости и оставшиеся проверки](docs/BETA.md).
+**[Sloy 0.2 · Beta 1](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-beta.1)** для Web и PWA. В этой версии модель может обновлять независимые области без вызова корневого `view`. Агент проверяет результат через `TestApp` и повторяет тот же сценарий на Wasm.
 
-Последний опубликованный выпуск **[Sloy 0.2 · Alpha 7](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-alpha.7)** добавляет [адаптивную навигацию](docs/COMPONENTS.md), [эффекты стекла](templates/app/glass.md) и [шаблон переписки](templates/conversation/src/screens.rs). Агент может найти компонент по [имени из Figma Assets](docs/THEMING.md#от-макета-к-компоненту) и получить пример для выбранного профиля Rust.
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/sloy-sdk.zip) · [Стартовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-beta.1/docs/releases/v0.2.0-beta.1.md) · [Контрольные суммы](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/SHA256SUMS)
 
-[SDK Alpha 7](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-sdk.zip) · [Проект Alpha 7](https://github.com/mnshkv/sloy/releases/download/v0.2.0-alpha.7/sloy-app.zip) · [Изменения Alpha 7](https://github.com/mnshkv/sloy/blob/v0.2.0-alpha.7/docs/releases/v0.2.0-alpha.7.md) · [Миниаппы](docs/MINIAPPS.md) · [Примеры для iOS и Android](examples/mini-host/README.md)
+## Попробовать Beta 1
 
-Для проектов на Alpha 3–7 в SDK Beta 1 есть [предпросмотр обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-37). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md). Для более ранних проектов есть [инструкция по переходу с Alpha 4](docs/SDK.md#переход-с-alpha-4-на-alpha-5).
+Нужны Node.js 22.13 или новее, npm и Rust с целью `wasm32-unknown-unknown`. Установить её можно командой `rustup target add wasm32-unknown-unknown`. В каталоге, где ещё нет папки `Agenda`, создайте приложение с вкладками. npm загрузит генератор из GitHub Releases.
+
+```sh
+npm exec --yes --package=https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/create-sloy-0.2.0-beta.1.tgz -- create-sloy Agenda --template tabs --target web --theme material3
+cd Agenda
+npm ci
+node agent.mjs verify --json
+node agent.mjs replay docs/replay.json --json
+npm run serve
+```
+
+Для установки приложения на домашний экран выберите `--target pwa`. Тема задаётся отдельно через `--theme hig` или `--theme material3`. Если у вас уже есть распакованный SDK, используйте [команды из каталога SDK](#создать-проект).
+
+Для проектов на Alpha 3–7 начните с [предпросмотра обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-37). Если код перечисляет варианты `View` в `match`, проверьте [перенос с Alpha 7](docs/SDK.md#переход-с-alpha-7-на-beta-1). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
-В [плане Beta 1](docs/BETA.md) собраны условия приёмки Web и PWA, границы совместимости API и команды для проверки перехода с Alpha 7.
+В [отчёте о Beta 1](docs/BETA.md) собраны результаты проверок, границы совместимости API и сценарии для реальных устройств. Для встраивания в нативное приложение есть [миниаппы](docs/MINIAPPS.md) и [примеры для iOS и Android](examples/mini-host/README.md).
 
 ## Sloy AI First
 
 Для работы с агентом достаточно распаковать SDK и описать нужный сценарий. В корне SDK есть `AGENTS.md`, а генератор добавляет инструкции под выбранный шаблон и режим запуска. Сайт позволяет скопировать задание для агента вместе с параметрами скачанного проекта. Код остаётся в ZIP.
+
+Агент может найти компонент по [имени из Figma Assets](docs/THEMING.md#от-макета-к-компоненту) и получить пример для выбранного профиля Rust. В SDK есть [адаптивная навигация](docs/COMPONENTS.md), [эффекты стекла](templates/app/glass.md) и [шаблон переписки](templates/conversation/src/screens.rs).
 
 В созданном приложении выполните `node agent.mjs context --json`. Запрос `node agent.mjs api View::button --json` покажет сигнатуру и место в локальном Rust API. После `npm ci` команда `node agent.mjs check --json` собирает ошибки Rust и TypeScript за один вызов. Команда `node agent.mjs test --json` запускает тесты Rust и показывает, какой сценарий упал и на какой строке. Начиная с Alpha 6 команда `node agent.mjs verify --json` объединяет проверки, тесты модели и сборку с проверкой готовых файлов. [Полный путь от задачи до проверки](docs/SDK.md#sloy-ai-first).
 
