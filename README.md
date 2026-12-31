@@ -2,16 +2,16 @@
 
 Декларативный UI-фреймворк на Rust и WebAssembly для веб-приложений, PWA и миниаппов в WebView. Модель, события и структура экрана описываются на Rust. Веб-слой `@sloy/ui` связывает их с DOM, сохраняет фокус и прокрутку, обрабатывает жесты и размещает команды с учётом размера окна.
 
-**[Sloy 0.2 · Beta 1](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-beta.1)** для Web и PWA. В этой версии модель может обновлять независимые области без вызова корневого `view`. Агент проверяет результат через `TestApp` и повторяет тот же сценарий на Wasm.
+**Предварительный выпуск [Sloy 0.2 · RC 1](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-rc.1)** для Web и PWA прошёл функциональную приёмку. В нём появились экраны в стиле SwiftUI и обнаружение конфликтов при сохранении. Визуальные отличия компонентов остаются открытыми в [задаче № 1](https://github.com/mnshkv/sloy/issues/1).
 
-[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/sloy-sdk.zip) · [Стартовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-beta.1/docs/releases/v0.2.0-beta.1.md) · [Контрольные суммы](https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/SHA256SUMS)
+[Скачать SDK](https://github.com/mnshkv/sloy/releases/download/v0.2.0-rc.1/sloy-sdk.zip) · [Стартовый проект](https://github.com/mnshkv/sloy/releases/download/v0.2.0-rc.1/sloy-app.zip) · [Что изменилось](https://github.com/mnshkv/sloy/blob/v0.2.0-rc.1/docs/releases/v0.2.0-rc.1.md) · [Контрольные суммы](https://github.com/mnshkv/sloy/releases/download/v0.2.0-rc.1/SHA256SUMS)
 
-## Попробовать Beta 1
+## Попробовать RC 1
 
 Нужны Node.js 22.13 или новее, npm и Rust с целью `wasm32-unknown-unknown`. Установить её можно командой `rustup target add wasm32-unknown-unknown`. В каталоге, где ещё нет папки `Agenda`, создайте приложение с вкладками. npm загрузит генератор из GitHub Releases.
 
 ```sh
-npm exec --yes --package=https://github.com/mnshkv/sloy/releases/download/v0.2.0-beta.1/create-sloy-0.2.0-beta.1.tgz -- create-sloy Agenda --template tabs --target web --theme material3
+npm exec --yes --package=https://github.com/mnshkv/sloy/releases/download/v0.2.0-rc.1/create-sloy-0.2.0-rc.1.tgz -- create-sloy Agenda --template tabs --target web --theme material3
 cd Agenda
 npm ci
 node agent.mjs verify --json
@@ -21,11 +21,20 @@ npm run serve
 
 Для установки приложения на домашний экран выберите `--target pwa`. Тема задаётся отдельно через `--theme hig` или `--theme material3`. Если у вас уже есть распакованный SDK, используйте [команды из каталога SDK](#создать-проект).
 
+Если проект создан на Beta 1, посмотрите план обновления из нового SDK командой `node scripts/sloy.mjs upgrade ../MyApp --dry-run --json`. Флаг `--dry-run` показывает план и ничего не обновляет. Проверьте `migrationChain`, `userDiffs`, `removed`, `conflicts` и `preserved`, затем повторите команду без `--dry-run`, чтобы применить изменения. При конфликте команда остановится до записи. Резервную копию `upgrade.sloy.json` не удаляйте до проверки сборки и данных. Если маршрут может повторяться, например 2 → 3 → 2, при переходе на `stack_indexed` вручную включите глубину в ключ экрана. Подробности в [инструкции по переносу](https://github.com/mnshkv/sloy/blob/v0.2.0-rc.1/docs/releases/v0.2.0-rc.1.md#переход-с-beta-1).
+
 Для проектов на Alpha 3–7 начните с [предпросмотра обновления SDK](docs/SDK.md#обновление-проекта-на-alpha-37). Если код перечисляет варианты `View` в `match`, проверьте [перенос с Alpha 7](docs/SDK.md#переход-с-alpha-7-на-beta-1). Перед изменением формата сохранённых данных [проверьте старые записи](templates/app/migration.md).
 
 [Первое приложение](docs/APPLICATIONS.md) · [Руководство](docs/FRAMEWORK.md) · [Компоненты](docs/COMPONENTS.md) · [Оформление](docs/THEMING.md) · [Системные API и графика](docs/PLATFORM.md) · [Документы](docs/DOCUMENTS.md) · [CLI и SDK](docs/SDK.md)
 
-В [отчёте о Beta 1](docs/BETA.md) собраны результаты проверок, границы совместимости API и сценарии для реальных устройств. Для встраивания в нативное приложение есть [миниаппы](docs/MINIAPPS.md) и [примеры для iOS и Android](examples/mini-host/README.md).
+Предыдущий выпуск [Sloy 0.2 · Beta 1](https://github.com/mnshkv/sloy/releases/tag/v0.2.0-beta.1) и его [отчёт о приёмке](docs/BETA.md) остаются доступны. В отчёте собраны результаты проверок, границы совместимости API и сценарии для реальных устройств. Для встраивания в нативное приложение есть [миниаппы](docs/MINIAPPS.md) и [примеры для iOS и Android](examples/mini-host/README.md).
+
+## Что изменилось с Beta 1
+
+- В `sloy::ui` появились экраны и контролы в стиле SwiftUI, `Binding`, макросы `vstack!`, `hstack!` и `zstack!`. Прежние конструкторы `View` остаются.
+- `Navigation::stack_indexed` передаёт глубину маршрута для повторных экранов, а `View::select_with` принимает явную ревизию для внешних данных.
+- По умолчанию перед записью хранилище проверяет, изменились ли данные в другой вкладке. Это не атомарная гарантия. Режим `writeLock` включается по запросу и действует только для вкладок, которые его используют. При сбое обновления PWA пользователь видит понятное сообщение.
+- `agent ui` и `agent api` поддерживают `--offset`. Команда `upgrade` переносит проекты с Beta 1, а откат проверяет контрольные суммы.
 
 ## Sloy AI First
 
