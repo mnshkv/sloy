@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { lookupApi } from '../templates/app/agent-api.mjs'
@@ -10,6 +10,22 @@ import { lookupUi, suggestUi } from '../templates/app/agent-ui.mjs'
 const root = resolve(import.meta.dirname, '../crates/sloy/src')
 const find = (query, options) => lookupApi({ root, query, ...options })
 const symbols = (query, options) => find(query, options).items.map(item => item.symbol)
+
+function variantSdk(tmp, name, edit = source => source, version = '0.2.0-beta.1') {
+  const sdkRoot = join(tmp, name)
+  const src = join(sdkRoot, 'crates/sloy/src')
+  const ui = join(sdkRoot, 'packages/sloy/lib')
+  const agent = join(sdkRoot, 'templates/app')
+  cpSync(root, src, { recursive: true })
+  mkdirSync(agent, { recursive: true })
+  cpSync(resolve('templates/app/agent-api.mjs'), join(agent, 'agent-api.mjs'))
+  mkdirSync(ui, { recursive: true })
+  writeFileSync(join(sdkRoot, 'package.json'), JSON.stringify({ name: 'sloy-sdk', version }))
+  writeFileSync(join(ui, 'package.json'), JSON.stringify({ name: '@sloy/ui', version, exports: {} }))
+  const path = join(src, 'view.rs')
+  writeFileSync(path, edit(readFileSync(path, 'utf8')))
+  return sdkRoot
+}
 
 test('API check reports lost Rust signatures, UI names and package exports per entry point', t => {
   const sdk = mkdtempSync(join(tmpdir(), 'Sloy prior SDK '))
@@ -72,27 +88,14 @@ test('API check distinguishes hidden Rust match arms from public constructors an
   const { compareApi } = await import('./check-api.mjs')
   const tmp = mkdtempSync(join(tmpdir(), 'Sloy enum review '))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  function sdk(name, edit) {
-    const sdkRoot = join(tmp, name)
-    const src = join(sdkRoot, 'crates/sloy/src')
-    const ui = join(sdkRoot, 'packages/sloy/lib')
-    const agent = join(sdkRoot, 'templates/app')
-    cpSync(root, src, { recursive: true })
-    mkdirSync(agent, { recursive: true })
-    cpSync(resolve('templates/app/agent-api.mjs'), join(agent, 'agent-api.mjs'))
-    mkdirSync(ui, { recursive: true })
-    const version = '0.2.0-alpha.7'
-    writeFileSync(join(sdkRoot, 'package.json'), JSON.stringify({ name: 'sloy-sdk', version }))
-    writeFileSync(join(ui, 'package.json'), JSON.stringify({ name: '@sloy/ui', version, exports: {} }))
-    const path = join(src, 'view.rs')
-    writeFileSync(path, edit(readFileSync(path, 'utf8')))
-    return sdkRoot
-  }
-  const before = sdk('before', source => source)
-  const after = sdk('after', source =>
-    source.replace(
-      'pub enum View<M> {',
-      `pub enum BrandNew {
+  const before = variantSdk(tmp, 'before', source => source, '0.2.0-alpha.7')
+  const after = variantSdk(
+    tmp,
+    'after',
+    source =>
+      source.replace(
+        'pub enum View<M> {',
+        `pub enum BrandNew {
     One,
 }
 pub enum View<M> {
@@ -103,7 +106,8 @@ pub enum View<M> {
     #[cfg(feature = "stack")]
     #[doc(hidden)]
     StackOnly(Box<Self>),`,
-    ),
+      ),
+    '0.2.0-alpha.7',
   )
   const report = await compareApi(before, after)
   assert(report.ok)
@@ -121,6 +125,155 @@ pub enum View<M> {
   assert.deepEqual(
     removed.missing.filter(x => x.scope === 'page.variants'),
     [{ scope: 'page.variants', name: 'View::WireSlot' }],
+  )
+})
+
+test('API check compares enum fields without rejecting formatting or cfg-specific declarations', async t => {
+  const { compareApi } = await import('./check-api.mjs')
+  const tmp = mkdtempSync(join(tmpdir(), 'Sloy variant fields '))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const before = variantSdk(tmp, 'before')
+  const compatible = variantSdk(tmp, 'compatible', source =>
+    source
+      .replace(
+        `    Overlay {
+        anchor: crate::Anchor,
+        body: Box<Self>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layer: Option<Box<Self>>,
+    },`,
+        `    Overlay {
+        // Named field order and formatting do not change compatibility.
+        layer: Option<
+            Box<Self>
+        >,
+        #[serde(
+            rename = "body",
+            skip_serializing_if = "Option::is_none"
+        )]
+        body: Box<Self>,
+        anchor: crate::Anchor,
+    },`,
+      )
+      .replace(
+        '        options: Vec<(String, String)>,',
+        `        options: Vec<
+            (
+                String,
+                String,
+            ),
+        >,`,
+      ),
+  )
+  const same = await compareApi(before, compatible)
+  assert(same.ok, JSON.stringify(same.variants.errors))
+  assert.deepEqual(same.missing, [])
+  assert.deepEqual(same.variants.errors, [])
+
+  const all = ['full', 'page', 'stack', 'stack-images']
+  const cases = [
+    {
+      name: 'removed',
+      variant: 'View::Column',
+      edit: source => source.replace('        children: Vec<Self>,\n', ''),
+      reason: 'field children was removed',
+    },
+    {
+      name: 'renamed',
+      variant: 'View::Column',
+      edit: source => source.replace('Column {\n        children:', 'Column {\n        items:'),
+      reason: 'field items was added',
+    },
+    {
+      name: 'added',
+      variant: 'View::Column',
+      edit: source =>
+        source.replace(
+          'Column {\n        children: Vec<Self>,',
+          'Column {\n        children: Vec<Self>,\n        extra: bool,',
+        ),
+      reason: 'field extra was added',
+    },
+    {
+      name: 'retyped',
+      variant: 'View::Column',
+      edit: source =>
+        source.replace('Column {\n        children: Vec<Self>,', 'Column {\n        children: Box<Self>,'),
+      reason: 'Vec<Self> to Box<Self>',
+    },
+    {
+      name: 'tuple',
+      variant: 'View::SearchField',
+      edit: source => source.replace('SearchField(Box<Search<M>>)', 'SearchField(Search<M>)'),
+      reason: 'Box<Search<M>> to Search<M>',
+    },
+    {
+      name: 'unit',
+      variant: 'View::Spacer',
+      edit: source => source.replace('    Spacer,', '    Spacer(u8),'),
+      reason: 'kind changed from unit to tuple',
+    },
+    {
+      name: 'hidden',
+      variant: 'View::PageSearch',
+      edit: source =>
+        source.replace(
+          '    PageSearch {\n        search: Box<Self>,\n        body: Box<Self>,',
+          '    PageSearch {\n        search: Box<Self>,\n        body: Vec<Self>,',
+        ),
+      reason: 'Box<Self> to Vec<Self>',
+    },
+    {
+      name: 'cfg',
+      variant: 'View::LazyList',
+      profiles: ['full'],
+      edit: source =>
+        source.replace(
+          'scroll_anchor: Option<Box<crate::ListAnchor>>',
+          'scroll_anchor: Option<crate::ListAnchor>',
+        ),
+      reason: 'Option<Box<crate::ListAnchor>> to Option<crate::ListAnchor>',
+    },
+    {
+      name: 'nested',
+      variant: 'View::Picker',
+      edit: source => source.replace('options: Vec<(String, String)>', 'options: Vec<(String, usize)>'),
+      reason: 'Vec<(String,String)> to Vec<(String,usize)>',
+    },
+  ]
+  for (const item of cases) {
+    const report = await compareApi(before, variantSdk(tmp, item.name, item.edit))
+    const profiles = item.profiles ?? all
+    assert.equal(report.ok, false, item.name)
+    assert.deepEqual(
+      report.missing,
+      profiles.map(profile => ({ scope: profile + '.variants', name: item.variant })),
+      item.name,
+    )
+    assert.equal(report.variants.errors.length, 1, item.name)
+    const [error] = report.variants.errors
+    assert.equal(error.name, item.variant, item.name)
+    assert.deepEqual(error.profiles, profiles, item.name)
+    assert(
+      error.reasons.some(reason => reason.includes(item.reason)),
+      item.name + ': ' + error.reasons.join('; '),
+    )
+    assert(error.previous.file === 'view.rs' && error.previous.line > 0, item.name)
+    assert(error.current.file === 'view.rs' && error.current.line > 0, item.name)
+    assert.deepEqual(report.types.errors, [], item.name)
+  }
+
+  const parenthesized = source => source.replace('options: Vec<(String, String)>', 'options: Vec<(String)>')
+  const scalar = variantSdk(tmp, 'scalar-tuple', parenthesized)
+  const oneTuple = variantSdk(tmp, 'one-tuple', source =>
+    parenthesized(source).replace('options: Vec<(String)>', 'options: Vec<(String,)>'),
+  )
+  const tupleReport = await compareApi(scalar, oneTuple)
+  assert.equal(tupleReport.ok, false)
+  assert(
+    tupleReport.variants.errors[0].reasons.some(reason =>
+      reason.includes('Vec<(String)> to Vec<(String,)>'),
+    ),
   )
 })
 
@@ -904,7 +1057,19 @@ test('all agent UI expressions and TestApp examples run with only the selected C
     const { views, modifiers } = lookupUi({ root, profile })
     assert(views.includes('View::card') && modifiers.includes('View::modifier'))
     assert(views.includes('View::select'))
+    assert(views.includes('View::select_with'))
     assert.equal(lookupUi({ root, profile, query: 'derivedStateOf' }).items[0]?.symbol, 'View::select')
+    assert.equal(lookupUi({ root, profile, query: 'selectWith' }).items[0]?.symbol, 'View::select_with')
+    assert(views.includes('vstack!') && views.includes('hstack!') && views.includes('children!'))
+    assert(views.includes('ui::text_field') && views.includes('ui::toggle') && views.includes('ui::switch'))
+    for (const query of ['ui::search_field', 'ui::picker', 'ui::stepper', 'ui::slider'])
+      assert(views.includes(query), profile + ' ' + query)
+    for (const query of ['vstack!', 'hstack!']) {
+      const [item] = lookupUi({ root, profile, query }).items
+      assert.match(item.example, /vstack! \{ spacing: 12;|hstack! \{ alignment: Align::Center, spacing: 8;/)
+      assert.deepEqual(item.events, ['Action'])
+      assert.equal(item.exampleType, undefined)
+    }
     const examples = ['use sloy::prelude::*;', 'pub fn check() {']
     const cases = []
     for (const symbol of [...views, ...modifiers]) {
@@ -969,6 +1134,670 @@ test('all agent UI expressions and TestApp examples run with only the selected C
   }
 })
 
+test('SwiftUI navigation aliases prefer real new declarations with Page, Navigation and Scene examples', () => {
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    for (const query of ['navigationTitle', 'SwiftUI.navigationTitle']) {
+      const result = lookupUi({ root, profile, query })
+      const [item] = result.items
+      assert.equal(item?.symbol, 'View::navigation_title', profile + ' ' + query)
+      assert.equal(item.kind, 'modifier')
+      assert.equal(item.exampleType, 'Page<String>')
+      assert.match(item.example, /^View::text\("Список"\)\.navigation_title\("Домой"\)$/)
+      assert.equal(item.signature, find('View::navigation_title', { profile }).items[0].signature)
+      assert.equal(result.items[1]?.symbol, 'Page::navigation_title')
+      assert(result.items.some(entry => entry.symbol === 'Page::new'))
+    }
+
+    const navigation = lookupUi({ root, profile, query: 'NavigationStack' })
+    assert.equal(navigation.total > 0, profile !== 'page', profile + ' NavigationStack')
+    if (profile !== 'page') {
+      const [item] = navigation.items
+      assert.equal(item.symbol, 'navigation_stack!')
+      assert.equal(item.kind, 'view')
+      assert.equal(item.exampleType, 'Stack<String>')
+      assert.deepEqual(item.events, ['Action'])
+      assert.match(
+        item.example,
+        /use sloy::ui::\*;.*navigation\.push\(Route::Detail\(7\)\); navigation_stack! \{ path: &navigation, back:/,
+      )
+      assert.match(item.example, /Route::Home => \("home", text\("Список"\)\.navigation_title\("Домой"\)\)/)
+      assert.ok(navigation.items.some(entry => entry.symbol === 'Navigation::stack'))
+    } else {
+      assert.deepEqual(navigation.unavailable, {
+        symbol: 'navigation_stack!',
+        profiles: ['full', 'stack', 'stack-images'],
+      })
+    }
+
+    const sheet = lookupUi({ root, profile, query: 'sheet(isPresented:)' })
+    assert.equal(sheet.total > 0, profile === 'full', profile + ' sheet')
+    if (profile === 'full') {
+      const [item] = sheet.items
+      assert.equal(item.symbol, 'Page::sheet_if')
+      assert.equal(item.kind, 'modifier')
+      assert.equal(item.exampleType, 'Scene<String>')
+      assert.deepEqual(item.events, ['Action'])
+      assert.match(
+        item.example,
+        /^Page::new\("Документы", View::text\("Черновик"\)\)\.sheet_if\(true, \|\| Sheet::new\(/,
+      )
+      assert.ok(sheet.items.some(entry => entry.symbol === 'Scene::sheet_if'))
+      assert.ok(sheet.items.some(entry => entry.symbol === 'Scene::sheet'))
+    } else {
+      assert.deepEqual(sheet.unavailable, { symbol: 'Page::sheet_if', profiles: ['full'] })
+    }
+  }
+  const item = lookupUi({ root, query: 'sheet(item:)' })
+  assert.equal(item.items[0]?.symbol, 'Page::sheet_item')
+  assert.equal(item.items[0]?.exampleType, 'Scene<String>')
+  assert.match(item.items[0].example, /sheet_item\(Some\("edit"\), \|id\| Sheet::new\(id,/)
+  assert.equal(
+    lookupUi({ root, query: 'Figma.Sheet - iPhone' }).items[0]?.symbol,
+    'Sheet::presentation_detent',
+  )
+  assert.equal(lookupUi({ root, query: 'TextField' }).items[0]?.symbol, 'FormField::new')
+})
+
+test('exact Rust names and kinds stay distinct for old and new navigation APIs', () => {
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    const title = lookupUi({ root, profile, query: 'View::navigation_title' })
+    assert.equal(title.items[0]?.symbol, 'View::navigation_title')
+    assert.equal(title.items[0]?.kind, 'modifier')
+    assert.equal(
+      lookupUi({ root, profile, query: 'navigationTitle', kind: 'modifier' }).items[0]?.symbol,
+      'View::navigation_title',
+    )
+    assert.equal(
+      lookupUi({ root, profile, query: 'navigationTitle', kind: 'view' }).items[0]?.symbol,
+      'Page::new',
+    )
+    const pageTitle = lookupUi({ root, profile, query: 'Page::navigation_title' })
+    assert.equal(pageTitle.items[0]?.symbol, 'Page::navigation_title')
+    assert.match(
+      pageTitle.items[0].example,
+      /^Page::new\("Документы", View::text\("Содержимое"\)\)\.navigation_title\("Архив"\)$/,
+    )
+    assert.equal(
+      lookupUi({ root, profile, query: 'ui::navigation_link' }).items[0]?.symbol,
+      'ui::navigation_link',
+    )
+    assert.equal(
+      lookupUi({ root, profile, query: 'sloy::ui::navigation_link' }).items[0]?.symbol,
+      'ui::navigation_link',
+    )
+    assert.equal(lookupUi({ root, profile, query: 'ui::navigation_link' }).total, 1)
+    const link = lookupUi({ root, profile, query: 'View::navigation_link' })
+    assert.equal(link.items[0]?.symbol, 'View::navigation_link')
+    assert.equal(link.items[0]?.example, 'View::navigation_link("Настройки", false, "settings".into())')
+    const uiLink = lookupUi({ root, profile, query: 'ui::navigation_link' }).items[0]
+    assert.equal(uiLink.kind, 'view')
+    assert.equal(uiLink.example, 'sloy::ui::navigation_link("Настройки", "settings".into())')
+    assert.deepEqual(uiLink.events, ['Action'])
+    assert.equal(uiLink.signature, find('ui::navigation_link', { profile }).items[0].signature)
+    assert.equal(
+      lookupUi({ root, profile, query: 'NavigationLink' }).items[0]?.symbol,
+      'ui::navigation_link',
+    )
+    assert.equal(
+      lookupUi({ root, profile, query: 'NavigationLink' }).items[1]?.symbol,
+      'View::navigation_link',
+    )
+    for (const [query, symbol] of [
+      ['Page::when', 'Page::when'],
+      ['Page::when_some', 'Page::when_some'],
+      ['Page::modifier', 'Page::modifier'],
+      ['Scene::when', 'Scene::when'],
+      ['Scene::when_some', 'Scene::when_some'],
+      ['Scene::modifier', 'Scene::modifier'],
+    ]) {
+      const [entry] = lookupUi({ root, profile, query }).items
+      assert.equal(entry?.symbol, symbol, profile + ' ' + query)
+      assert.equal(entry?.kind, 'modifier')
+      assert.equal(entry?.exampleType, symbol.startsWith('Page') ? 'Page<String>' : 'Scene<String>')
+      assert.equal(entry?.events, undefined)
+    }
+    assert.equal(lookupUi({ root, profile, query: 'Page::when', kind: 'view' }).total, 0)
+    assert.equal(
+      lookupUi({ root, profile, query: 'when', kind: 'modifier' }).items[0]?.symbol,
+      'View::when',
+    )
+    for (const query of [
+      'Page::sheet_if',
+      'Page::sheet_item',
+      'Stack::sheet_if',
+      'Stack::sheet_item',
+      'Scene::sheet_if',
+      'Scene::sheet_item',
+    ]) {
+      const result = lookupUi({ root, profile, query })
+      if (profile === 'full') {
+        assert.equal(result.items[0]?.symbol, query)
+        assert.equal(result.items[0]?.kind, 'modifier')
+        assert.equal(result.items[0]?.exampleType, 'Scene<String>')
+        assert.deepEqual(result.items[0]?.events, ['Action'])
+        assert.equal(find(query, { profile }).items[0]?.signature, result.items[0]?.signature)
+      } else {
+        assert.equal(result.total, 0, profile + ' ' + query)
+        assert.equal(find(query, { profile }).total, 0, profile + ' ' + query)
+      }
+    }
+    if (profile !== 'full')
+      assert.equal(lookupUi({ root, profile, query: 'Page::sheet_if', kind: 'modifier' }).total, 0)
+  }
+  for (const profile of ['full', 'stack', 'stack-images']) {
+    const exact = lookupUi({ root, profile, query: 'Navigation::stack' })
+    assert.equal(exact.items[0]?.symbol, 'Navigation::stack')
+    assert.match(exact.items[0].example, /Navigation::new\("inbox"\).*\.stack\(/)
+    const stack = lookupUi({ root, profile, query: 'navigation_stack!' })
+    assert.equal(stack.items[0]?.symbol, 'navigation_stack!')
+    assert.equal(
+      lookupUi({ root, profile, query: 'ui::navigation_stack!' }).items[0]?.symbol,
+      'navigation_stack!',
+    )
+    assert.equal(
+      lookupUi({ root, profile, query: 'sloy::ui::navigation_stack!' }).items[0]?.symbol,
+      'navigation_stack!',
+    )
+    assert.equal(lookupUi({ root, profile, query: 'navigation_stack!', kind: 'modifier' }).total, 0)
+  }
+  assert.equal(lookupUi({ root, profile: 'page', query: 'navigation_stack!' }).total, 0)
+  assert.equal(lookupUi({ root, query: 'Scene::sheet' }).items[0]?.symbol, 'Scene::sheet')
+  assert.equal(lookupUi({ root, query: 'Page::new' }).items[0]?.symbol, 'Page::new')
+  // Unrelated partial queries are not promoted by the new aliases.
+  assert.equal(lookupUi({ root, query: 'Link' }).items[0]?.symbol, 'TextRun::link')
+  assert.equal(lookupUi({ root, query: 'Page' }).items[0]?.symbol, 'Page::background')
+  assert.equal(lookupUi({ root, query: 'заголовок' }).items[0]?.symbol, 'View::heading')
+})
+
+test('navigation_stack! reports only public typed branches and hides the macro helper', () => {
+  const signature =
+    'navigation_stack!(path: $path:expr, back: $back:expr, depth: $depth:ident, $($branches:tt)*) | ' +
+    'navigation_stack!(path: $path:expr, back: $back:expr, $($branches:tt)*)'
+  for (const profile of ['full', 'stack', 'stack-images']) {
+    for (const query of ['navigation_stack!', 'ui::navigation_stack!', 'sloy::ui::navigation_stack!']) {
+      const result = find(query, { profile })
+      assert.equal(result.total, 1, profile + ' ' + query)
+      const [item] = result.items
+      assert.equal(item.symbol, 'navigation_stack!')
+      assert.equal(item.file, 'ui.rs')
+      assert.equal(item.signature, signature)
+      assert.match(
+        readFileSync(join(root, item.file), 'utf8').split('\n')[item.line - 1],
+        /^macro_rules! navigation_stack \{/,
+      )
+      assert.doesNotMatch(item.signature, /@branches|\$\(\$tokens|compile_error/)
+    }
+    assert.equal(find('__sloy_stack_indexed', { profile }).total, 0)
+    assert.equal(find('Navigation::__sloy_stack_indexed', { profile }).total, 0)
+  }
+  assert.equal(find('navigation_stack!', { profile: 'page' }).total, 0)
+  assert.equal(find('ui::navigation_stack!', { profile: 'page' }).total, 0)
+  for (const [query, source] of [
+    ['View::navigation_title', 'pub fn navigation_title(self, title: impl Into<String>) -> Page<M>'],
+    ['Page::navigation_title', 'pub fn navigation_title(mut self, title: impl Into<String>) -> Self'],
+  ]) {
+    const [item] = find(query).items
+    assert.equal(item.symbol, query)
+    assert.equal(item.file, 'view.rs')
+    assert.equal(item.signature, source)
+  }
+  for (const [query, source] of [
+    ['Page::when', 'pub fn when(self, condition: bool, transform: impl FnOnce(Self) -> Self) -> Self'],
+    [
+      'Page::when_some',
+      'pub fn when_some<T>(self, value: Option<T>, transform: impl FnOnce(Self, T) -> Self) -> Self',
+    ],
+    ['Page::modifier', 'pub fn modifier(self, modifier: impl FnOnce(Self) -> Self) -> Self'],
+    ['Scene::when', 'pub fn when(self, condition: bool, transform: impl FnOnce(Self) -> Self) -> Self'],
+    [
+      'Scene::when_some',
+      'pub fn when_some<T>(self, value: Option<T>, transform: impl FnOnce(Self, T) -> Self) -> Self',
+    ],
+    ['Scene::modifier', 'pub fn modifier(self, modifier: impl FnOnce(Self) -> Self) -> Self'],
+    [
+      'Page::sheet_if',
+      'pub fn sheet_if(self, presented: bool, build: impl FnOnce() -> Sheet<M>) -> Scene<M>',
+    ],
+    [
+      'Stack::sheet_if',
+      'pub fn sheet_if(self, presented: bool, build: impl FnOnce() -> Sheet<M>) -> Scene<M>',
+    ],
+    ['Scene::sheet_if', 'pub fn sheet_if(self, presented: bool, build: impl FnOnce() -> Sheet<M>) -> Self'],
+    [
+      'Page::sheet_item',
+      'pub fn sheet_item<T>(self, item: Option<T>, build: impl FnOnce(T) -> Sheet<M>) -> Scene<M>',
+    ],
+    [
+      'Stack::sheet_item',
+      'pub fn sheet_item<T>(self, item: Option<T>, build: impl FnOnce(T) -> Sheet<M>) -> Scene<M>',
+    ],
+    [
+      'Scene::sheet_item',
+      'pub fn sheet_item<T>(self, item: Option<T>, build: impl FnOnce(T) -> Sheet<M>) -> Self',
+    ],
+  ]) {
+    const [item] = find(query).items
+    assert.equal(item?.symbol, query, query)
+    assert.equal(item.file, 'view.rs', query)
+    assert.equal(item.signature, source, query)
+    assert.match(
+      readFileSync(join(root, item.file), 'utf8').split('\n')[item.line - 1],
+      new RegExp('^    ' + source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    )
+    assert.equal(find(query, { profile: 'page' }).total > 0, !query.includes('sheet_'), query)
+  }
+  const [link] = find('ui::navigation_link').items
+  assert.equal(link?.symbol, 'ui::navigation_link')
+  assert.equal(link.file, 'ui.rs')
+  assert.equal(link.signature, 'pub fn navigation_link<M>(label: impl Into<String>, on: M) -> View<M>')
+  assert.equal(find('ui::navigation_link', { profile: 'page' }).total, 1)
+  for (const profile of ['full', 'stack', 'stack-images']) {
+    for (const [query, signature] of [
+      ['Stack::when', 'pub fn when(self, condition: bool, transform: impl FnOnce(Self) -> Self) -> Self'],
+      [
+        'Stack::when_some',
+        'pub fn when_some<T>(self, value: Option<T>, transform: impl FnOnce(Self, T) -> Self) -> Self',
+      ],
+      ['Stack::modifier', 'pub fn modifier(self, modifier: impl FnOnce(Self) -> Self) -> Self'],
+      ['Stack::back_label', 'pub fn back_label(mut self, label: impl Into<String>) -> Self'],
+    ]) {
+      const [item] = find(query, { profile }).items
+      assert.equal(item?.symbol, query, profile + ' ' + query)
+      assert.equal(item.file, 'view.rs', query)
+      assert.equal(item.signature, signature, query)
+      const [entry] = lookupUi({ root, profile, query }).items
+      assert.equal(entry?.symbol, query, profile + ' ' + query)
+      assert.equal(entry.kind, 'modifier', query)
+      assert.equal(entry.exampleType, 'Stack<String>', query)
+      assert.match(
+        entry.example,
+        /^Stack::new\("inbox", Page::new\("Входящие", View::text\("Письмо"\)\), "back"\.into\(\)\)\.push\("detail", Page::new\("Письмо", View::text\("Текст"\)\)\)/,
+        query,
+      )
+      if (query === 'Stack::when_some') {
+        assert.doesNotMatch(entry.example, /\.back_label\("К списку"\)/, query)
+        assert.match(
+          entry.example,
+          /\.when_some\(Some\("К списку"\), \|stack, label\| stack\.back_label\(label\)\)/,
+        )
+      } else {
+        assert.match(entry.example, /\.back_label\("К списку"\)/, query)
+      }
+      assert.equal(entry.signature, item.signature, query)
+      assert.equal(entry.events, undefined, query)
+    }
+  }
+  for (const query of ['Stack::when', 'Stack::when_some', 'Stack::modifier', 'Stack::back_label']) {
+    assert.equal(find(query, { profile: 'page' }).total, 0, 'page api ' + query)
+    assert.equal(lookupUi({ root, profile: 'page', query }).total, 0, 'page ui ' + query)
+  }
+})
+
+// Rename the new declarations so the installed tree resembles an older or
+// partially upgraded vendored SDK. The helpers run against real source text.
+function legacySource(tmp, name, revert = { view: true, ui: true }) {
+  const vendor = join(tmp, name)
+  cpSync(root, vendor, { recursive: true })
+  if (revert.view) {
+    const file = join(vendor, 'view.rs')
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8')
+        .replaceAll('pub fn navigation_title', 'fn navigation_title')
+        .replaceAll('pub fn sheet_if', 'fn sheet_if')
+        .replaceAll('pub fn sheet_item', 'fn sheet_item')
+        .replaceAll('pub fn when(', 'fn when(')
+        .replaceAll('pub fn when_some', 'fn when_some')
+        .replaceAll('pub fn modifier(', 'fn modifier('),
+    )
+  }
+  if (revert.ui) {
+    const file = join(vendor, 'ui.rs')
+    if (existsSync(file))
+      writeFileSync(
+        file,
+        readFileSync(file, 'utf8')
+          .replace('macro_rules! navigation_stack {', 'macro_rules! old_stack {')
+          .replace('pub fn navigation_link', 'fn navigation_link')
+          .replace(
+            'pub use crate::{bindings, children, hstack, navigation_stack, vstack, zstack};',
+            'pub use crate::{bindings, children, hstack, vstack, zstack};',
+          ),
+      )
+  }
+  return vendor
+}
+
+test('older vendored SDKs keep the legacy SwiftUI navigation fallbacks', t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sloy-legacy-navigation-'))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const old = legacySource(tmp, 'old')
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    for (const query of ['navigationTitle', 'SwiftUI.navigationTitle'])
+      assert.equal(
+        lookupUi({ root: old, profile, query }).items[0]?.symbol,
+        'Page::new',
+        profile + ' ' + query,
+      )
+    const navigation = lookupUi({ root: old, profile, query: 'NavigationStack' })
+    assert.equal(navigation.total > 0, profile !== 'page', profile + ' NavigationStack')
+    if (profile !== 'page') {
+      const [item] = navigation.items
+      assert.equal(item.symbol, 'Navigation::stack')
+      assert.equal(item.exampleType, 'Stack<String>')
+      assert.match(item.example, /Navigation::new\("inbox"\).*\.stack\(/)
+      assert.doesNotMatch(item.example, /navigation_stack!/)
+    }
+    const sheet = lookupUi({ root: old, profile, query: 'sheet(isPresented:)' })
+    assert.equal(sheet.total > 0, profile === 'full', profile + ' sheet')
+    if (profile === 'full') {
+      const [item] = sheet.items
+      assert.equal(item.symbol, 'Scene::sheet')
+      assert.match(item.example, /if presented \{ scene\.sheet\(Sheet::new/)
+    }
+    assert.equal(
+      lookupUi({ root: old, profile, query: 'NavigationLink' }).items[0]?.symbol,
+      'View::navigation_link',
+    )
+    assert.equal(lookupUi({ root: old, profile, query: 'ui::navigation_link' }).total, 0)
+    assert.equal(lookupUi({ root: old, profile, query: 'navigation_stack!' }).total, 0)
+  }
+  for (const query of [
+    'navigation_stack!',
+    'ui::navigation_stack!',
+    'ui::navigation_link',
+    'View::navigation_title',
+    'Page::navigation_title',
+    'Page::when',
+    'Scene::when',
+    'Page::modifier',
+    'Scene::modifier',
+    'Page::sheet_if',
+    'Page::sheet_item',
+    'Stack::sheet_if',
+    'Stack::sheet_item',
+    'Scene::sheet_if',
+    'Scene::sheet_item',
+  ])
+    assert.equal(find(query, { root: old }).total, 0, 'old api ' + query)
+  assert.equal(find('View::modifier').items[0]?.symbol, 'View::modifier')
+  assert.equal(find('View::when').items[0]?.symbol, 'View::when')
+  assert.equal(lookupUi({ root: old, query: 'when' }).items[0]?.symbol, 'View::when')
+  for (const query of ['Stack::when', 'Stack::when_some', 'Stack::modifier']) {
+    assert.equal(find(query, { root: old }).total, 0, 'old api ' + query)
+    assert.equal(lookupUi({ root: old, profile: 'stack', query }).total, 0, 'old ui ' + query)
+  }
+  const [oldBack] = lookupUi({ root: old, profile: 'stack', query: 'Stack::back_label' }).items
+  assert.equal(oldBack?.symbol, 'Stack::back_label')
+  assert.match(oldBack.example, /\.back_label\("К списку"\)$/)
+  assert.doesNotMatch(oldBack.example, /\.(?:when|when_some|modifier)\(/)
+
+  // New ui.rs macro and link next to old view methods: the macro falls back
+  // to Page::new in its example instead of calling a missing navigation_title.
+  const macroOnly = legacySource(tmp, 'macro-only', { view: true, ui: false })
+  const [macroItem] = lookupUi({ root: macroOnly, query: 'navigation_stack!' }).items
+  assert.equal(macroItem?.symbol, 'navigation_stack!')
+  assert.match(macroItem.example, /Route::Home => \("home", Page::new\("Домой", text\("Список"\)\)\)/)
+  assert.doesNotMatch(macroItem.example, /navigation_title/)
+  assert.equal(
+    lookupUi({ root: macroOnly, query: 'NavigationStack' }).items[0]?.symbol,
+    'navigation_stack!',
+  )
+  assert.equal(
+    lookupUi({ root: macroOnly, query: 'NavigationLink' }).items[0]?.symbol,
+    'ui::navigation_link',
+  )
+  assert.equal(lookupUi({ root: macroOnly, query: 'navigationTitle' }).items[0]?.symbol, 'Page::new')
+  assert.equal(lookupUi({ root: macroOnly, query: 'sheet(isPresented:)' }).items[0]?.symbol, 'Scene::sheet')
+  assert.equal(
+    lookupUi({ root: macroOnly, profile: 'page', query: 'navigationTitle' }).items[0]?.symbol,
+    'Page::new',
+  )
+  assert.equal(
+    lookupUi({ root: macroOnly, profile: 'stack', query: 'NavigationStack' }).items[0]?.symbol,
+    'navigation_stack!',
+  )
+
+  // New view methods next to an old ui.rs: no macro or ui link exists, so
+  // NavigationStack and NavigationLink keep their legacy Rust answers.
+  const viewOnly = legacySource(tmp, 'view-only', { view: false, ui: true })
+  assert.equal(
+    lookupUi({ root: viewOnly, query: 'navigationTitle' }).items[0]?.symbol,
+    'View::navigation_title',
+  )
+  assert.equal(
+    lookupUi({ root: viewOnly, query: 'sheet(isPresented:)' }).items[0]?.symbol,
+    'Page::sheet_if',
+  )
+  assert.equal(lookupUi({ root: viewOnly, query: 'NavigationStack' }).items[0]?.symbol, 'Navigation::stack')
+  assert.equal(
+    lookupUi({ root: viewOnly, query: 'NavigationLink' }).items[0]?.symbol,
+    'View::navigation_link',
+  )
+  assert.equal(lookupUi({ root: viewOnly, query: 'navigation_stack!' }).total, 0)
+  assert.equal(lookupUi({ root: viewOnly, query: 'ui::navigation_link' }).total, 0)
+  assert.equal(
+    lookupUi({ root: viewOnly, profile: 'full', query: 'Page::sheet_if' }).items[0]?.symbol,
+    'Page::sheet_if',
+  )
+})
+
+test('bindings macro API exposes only public branches and stays out of UI and older SDKs', t => {
+  const signature =
+    'bindings!($kind:ident => $fallback:ident; $($action:path => $field:ident),+ $(,)?) | ' +
+    'bindings!($kind:ident; $($action:path => $field:ident),+ $(,)?)'
+  const declaration = find('bindings!').items[0]
+  assert.equal(declaration.signature, signature)
+  assert(!declaration.signature.includes('@dispatch'))
+  const ui = join(root, declaration.file)
+  assert.equal(readFileSync(ui, 'utf8').split('\n')[declaration.line - 1].trim(), 'macro_rules! bindings {')
+
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    for (const query of ['bindings!', 'ui::bindings!', 'sloy::ui::bindings!']) {
+      const result = find(query, { profile })
+      assert.equal(result.total, 1, profile + ' ' + query)
+      assert.equal(result.items[0].symbol, 'bindings!')
+      assert.equal(result.items[0].file, 'ui.rs')
+      assert.equal(result.items[0].signature, signature)
+      assert.equal(lookupUi({ root, profile, query }).total, 0)
+    }
+    const submit = lookupUi({ root, profile, query: 'ui::submit_field' })
+    assert.equal(submit.total, 1, profile + ' submit_field')
+    assert.equal(submit.items[0].symbol, 'ui::submit_field')
+    assert.deepEqual(submit.items[0].events, ['Input', 'Action'])
+    assert.match(
+      submit.items[0].example,
+      /sloy::ui::submit_field\("Поиск", query\.binding\("query"\.into\(\)\), "submit"\.into\(\)\)/,
+    )
+    assert.equal(find('Binding', { profile }).items[0]?.symbol, 'Binding')
+    const [binding] = lookupUi({ root, profile, query: 'Binding' }).items
+    assert.match(binding.example, /bindings! \{ update;/)
+    assert.match(binding.example, /UiEvent::Input/)
+  }
+
+  const vendor = mkdtempSync(join(tmpdir(), 'sloy-bindings-macro-'))
+  t.after(() => rmSync(vendor, { recursive: true, force: true }))
+  cpSync(root, vendor, { recursive: true })
+  const fixture = join(vendor, 'ui.rs')
+  writeFileSync(
+    fixture,
+    `#[macro_export]
+macro_rules! bindings {
+    (@dispatch $update:ident) => { () };
+}
+#[macro_export]
+macro_rules! following {
+    ($value:ident) => { () };
+}
+`,
+  )
+  assert.equal(find('bindings!', { root: vendor }).total, 0)
+  assert.equal(find('following!', { root: vendor }).items[0]?.signature, 'following!($value:ident)')
+  rmSync(fixture)
+  for (const query of ['bindings!', 'ui::bindings!', 'sloy::ui::bindings!', 'ui::submit_field']) {
+    assert.equal(find(query, { root: vendor }).total, 0, 'old api ' + query)
+    assert.equal(lookupUi({ root: vendor, query }).total, 0, 'old ui ' + query)
+  }
+})
+
+test('Binding guidance follows bindings macro and text field availability', t => {
+  const [automatic] = lookupUi({ root, query: 'Binding' }).items
+  assert.match(automatic.example, /bindings! \{ update; Action::Name => name, \}/)
+  assert.match(automatic.example, /вариант без данных/)
+  assert.match(automatic.example, /Строковый action ниже — ручной UiEvent::Input/)
+
+  const vendor = mkdtempSync(join(tmpdir(), 'sloy-partial-binding-'))
+  t.after(() => rmSync(vendor, { recursive: true, force: true }))
+  cpSync(root, vendor, { recursive: true })
+  const ui = join(vendor, 'ui.rs')
+  const source = readFileSync(ui, 'utf8')
+  const start = source.indexOf('#[macro_export]\nmacro_rules! bindings {')
+  const end = source.indexOf('\npub use crate::{bindings,', start)
+  assert(start >= 0 && end > start)
+  writeFileSync(ui, source.slice(0, start) + source.slice(end + 1).replace('bindings, ', ''))
+
+  const [manual] = lookupUi({ root: vendor, query: 'Binding' }).items
+  assert.equal(manual.symbol, 'Binding')
+  assert.doesNotMatch(manual.example, /bindings!/)
+  assert.match(manual.example, /В update обработайте UiEvent::Input и измените State/)
+  assert.match(manual.example, /sloy::ui::text_field/)
+  assert.equal(find('bindings!', { root: vendor }).total, 0)
+  assert.equal(lookupUi({ root: vendor, query: 'bindings!' }).total, 0)
+
+  writeFileSync(
+    ui,
+    readFileSync(ui, 'utf8').replace('pub fn text_field<M>', 'pub fn previous_text_field<M>'),
+  )
+  assert.equal(
+    lookupUi({ root: vendor, query: 'Binding' }).items.some(item => item.symbol === 'Binding'),
+    false,
+  )
+  assert.equal(
+    lookupUi({ root: vendor, query: 'State::binding' }).items.some(
+      item => item.symbol === 'State::binding',
+    ),
+    false,
+  )
+  const available = lookupUi({ root: vendor, limit: 100 })
+  assert(!available.views.includes('Binding') && !available.views.includes('State::binding'))
+  for (const query of ['Binding', 'State::binding'])
+    assert(
+      lookupUi({ root: vendor, query, limit: 100 }).items.every(
+        item => !item.example?.includes('sloy::ui::text_field'),
+      ),
+    )
+})
+
+test('declarative UI and typed bindings use actual declarations in every profile and disappear from older SDKs', t => {
+  const expected = new Map([
+    ['vstack!', 'vstack!'],
+    ['ui::vstack!', 'vstack!'],
+    ['sloy::ui::vstack!', 'vstack!'],
+    ['hstack!', 'hstack!'],
+    ['zstack!', 'zstack!'],
+    ['children!', 'children!'],
+    ['ui::text', 'ui::text'],
+    ['ui::button', 'ui::button'],
+    ['ui::spacer', 'ui::spacer'],
+    ['ui::text_field', 'ui::text_field'],
+    ['ui::submit_field', 'ui::submit_field'],
+    ['ui::text_editor', 'ui::text_editor'],
+    ['ui::toggle', 'ui::toggle'],
+    ['ui::switch', 'ui::switch'],
+    ['ui::search_field', 'ui::search_field'],
+    ['ui::picker', 'ui::picker'],
+    ['ui::stepper', 'ui::stepper'],
+    ['ui::slider', 'ui::slider'],
+    ['Binding', 'Binding'],
+    ['State::binding', 'State::binding'],
+    ['Binding::into_parts', 'Binding::into_parts'],
+  ])
+  for (const profile of ['full', 'page', 'stack', 'stack-images']) {
+    for (const [query, symbol] of expected) {
+      assert.equal(find(query, { profile }).items[0]?.symbol, symbol, profile + ' api ' + query)
+      if (query !== 'Binding::into_parts')
+        assert.equal(lookupUi({ root, profile, query }).items[0]?.symbol, symbol, profile + ' ui ' + query)
+    }
+    for (const [query, symbol] of [
+      ['SwiftUI.ForEach', 'children!'],
+      ['ForEach(_:id:)', 'children!'],
+      ['VStack(spacing:)', 'vstack!'],
+      ['VStack(alignment:spacing:)', 'vstack!'],
+      ['HStack(spacing:)', 'hstack!'],
+      ['HStack(alignment:spacing:)', 'hstack!'],
+      ['ZStack(alignment:)', 'zstack!'],
+    ]) {
+      assert.equal(lookupUi({ root, profile, query }).items[0]?.symbol, symbol, profile + ' alias ' + query)
+    }
+    for (const [query, symbol] of [
+      ['HStack', 'View::row'],
+      ['VStack', 'View::column'],
+      ['ZStack', 'View::zstack'],
+      ['TextField', 'FormField::new'],
+      ['Toggle', 'View::toggle'],
+      ['Picker', 'View::picker'],
+      ['Slider', 'View::slider'],
+      ['Stepper', 'View::stepper'],
+      ['SearchField', 'View::search_field'],
+    ]) {
+      const expected = query === 'TextField' && profile !== 'full' ? 'View::field' : symbol
+      assert.equal(
+        lookupUi({ root, profile, query }).items[0]?.symbol,
+        expected,
+        profile + ' legacy ' + query,
+      )
+    }
+    for (const [query, legacy] of [
+      ['DatePicker', 'View::date_picker'],
+      ['TimePicker', 'View::time_picker'],
+    ])
+      assert.equal(
+        lookupUi({ root, profile, query }).items[0]?.symbol,
+        profile === 'full' ? legacy : undefined,
+        profile + ' legacy ' + query,
+      )
+    assert.equal(find('@collect', { profile }).total, 0)
+    assert.equal(find('ui::app!', { profile }).total, 0)
+    assert.equal(find('ui::routes!', { profile }).total, 0)
+    assert.equal(lookupUi({ root, profile, query: '@collect' }).total, 0)
+    assert.equal(find('ui::image', { profile }).total > 0, profile === 'full' || profile === 'stack-images')
+    for (const query of ['ui::date_picker', 'ui::time_picker']) {
+      const symbol = profile === 'full' ? query : undefined
+      assert.equal(find(query, { profile }).items[0]?.symbol, symbol, profile + ' api ' + query)
+      assert.equal(lookupUi({ root, profile, query }).items[0]?.symbol, symbol, profile + ' ui ' + query)
+    }
+    for (const query of ['ui::stepper', 'ui::slider']) {
+      const [item] = lookupUi({ root, profile, query }).items
+      assert.deepEqual(item.events, ['Input'])
+      assert.match(item.example, /UiEvent::Input передаёт число десятичной строкой/)
+    }
+  }
+
+  const vendor = mkdtempSync(join(tmpdir(), 'sloy-declarative-older-'))
+  t.after(() => rmSync(vendor, { recursive: true, force: true }))
+  cpSync(root, vendor, { recursive: true })
+  rmSync(join(vendor, 'ui.rs'))
+  writeFileSync(
+    join(vendor, 'state.rs'),
+    `pub struct State<T> { value: T }
+impl<T> State<T> {
+    pub fn new(value: T) -> Self {
+        Self { value }
+    }
+    pub fn get(&self) -> &T {
+        &self.value
+    }
+}
+`,
+  )
+  for (const query of [...expected.keys(), 'ui::image', 'ui::date_picker', 'ui::time_picker']) {
+    assert.equal(find(query, { root: vendor }).total, 0, 'old api ' + query)
+    assert.equal(lookupUi({ root: vendor, query }).total, 0, 'old ui ' + query)
+  }
+  assert.equal(lookupUi({ root: vendor, query: 'HStack' }).items[0]?.symbol, 'View::row')
+  assert.equal(lookupUi({ root: vendor, query: 'Toggle' }).items[0]?.symbol, 'View::toggle')
+})
+
 test('the first result is an exact Rust symbol, with a one-based link to its declaration', () => {
   for (const [query, symbol, file, source] of [
     ['sloy::prelude::View::button()', 'View::button', 'view.rs', 'pub fn button('],
@@ -980,12 +1809,34 @@ test('the first result is an exact Rust symbol, with a one-based link to its dec
     ['TextRun::mark', 'TextRun::mark', 'rich_text.rs', 'pub fn mark('],
     ['TabBar::colors', 'TabBar::colors', 'tab_bar.rs', 'pub fn colors('],
     ['Shortcut::primary', 'Shortcut::primary', 'actions.rs', 'pub fn primary('],
+    ['vstack!', 'vstack!', 'ui.rs', 'macro_rules! vstack'],
+    ['hstack!', 'hstack!', 'ui.rs', 'macro_rules! hstack'],
+    ['zstack!', 'zstack!', 'ui.rs', 'macro_rules! zstack'],
+    ['children!', 'children!', 'ui.rs', 'macro_rules! children'],
+    ['ui::text', 'ui::text', 'ui.rs', 'pub fn text<M>'],
+    ['ui::button', 'ui::button', 'ui.rs', 'pub fn button<M>'],
+    ['ui::spacer', 'ui::spacer', 'ui.rs', 'pub fn spacer<M>'],
+    ['ui::text_field', 'ui::text_field', 'ui.rs', 'pub fn text_field<M>'],
+    ['ui::submit_field', 'ui::submit_field', 'ui.rs', 'pub fn submit_field<M>('],
+    ['ui::text_editor', 'ui::text_editor', 'ui.rs', 'pub fn text_editor<M>'],
+    ['ui::toggle', 'ui::toggle', 'ui.rs', 'pub fn toggle<M>'],
+    ['ui::switch', 'ui::switch', 'ui.rs', 'pub fn switch<M>'],
+    ['ui::search_field', 'ui::search_field', 'ui.rs', 'pub fn search_field<M>'],
+    ['ui::picker', 'ui::picker', 'ui.rs', 'pub fn picker<M, K: Into<String>, L: Into<String>>('],
+    ['ui::stepper', 'ui::stepper', 'ui.rs', 'pub fn stepper<M>('],
+    ['ui::slider', 'ui::slider', 'ui.rs', 'pub fn slider<M>('],
+    ['ui::date_picker', 'ui::date_picker', 'ui.rs', 'pub fn date_picker<M>'],
+    ['ui::time_picker', 'ui::time_picker', 'ui.rs', 'pub fn time_picker<M>'],
+    ['Binding', 'Binding', 'state.rs', 'pub struct Binding'],
+    ['State::binding', 'State::binding', 'state.rs', 'pub fn binding<M>'],
+    ['Binding::into_parts', 'Binding::into_parts', 'state.rs', 'pub fn into_parts(self)'],
     ['View::swipe_actions', 'View::swipe_actions', 'actions.rs', 'pub fn swipe_actions('],
     ['Page', 'Page', 'view.rs', 'pub struct Page<M>'],
     ['.padding()', 'View::padding', 'layout.rs', 'pub fn padding('],
     ['PAGE::MAP', 'Page::map', 'map.rs', 'pub fn map<N>'],
     ['View::component_with', 'View::component_with', 'state.rs', 'pub fn component_with('],
     ['View::select', 'View::select', 'state.rs', 'pub fn select<T: PartialEq'],
+    ['View::select_with', 'View::select_with', 'state.rs', 'pub fn select_with<T: PartialEq'],
     ['Application::TRACK_VIEW', 'Application::TRACK_VIEW', 'application.rs', 'const TRACK_VIEW: bool'],
     ['Application::region', 'Application::region', 'application.rs', 'fn region('],
     [
@@ -1072,6 +1923,13 @@ test('signatures keep closures, generics, lifetimes, arrays and bounds without i
     signature('Navigation::stack'),
     /mut page: impl FnMut\(&T\) -> \(K, Page<M>\)\) -> Stack<M>$/,
   )
+  assert.match(
+    signature('Navigation::stack_indexed'),
+    /mut page: impl FnMut\(usize, &T\) -> \(K, Page<M>\)\) -> Stack<M>$/,
+  )
+  for (const profile of ['full', 'stack', 'stack-images'])
+    assert.equal(find('Navigation::stack_indexed', { profile }).total, 1)
+  assert.equal(find('Navigation::stack_indexed', { profile: 'page' }).total, 0)
   assert.match(signature('View::mesh_gradient'), /colors: \[u32; 4\], animated: bool\) -> Self$/)
   assert.match(signature('State::set'), /where T: PartialEq$/)
   assert.match(signature('Application::view'), /^fn view\(&self\) -> Scene<Self::Action>$/)
@@ -1263,9 +2121,55 @@ test('the vendored source determines both signature and line, even after the fir
   })
 })
 
+test('offset paginates ranked API and UI results without gaps or duplicates', () => {
+  for (const [command, query, profile] of [
+    ['api', 'View', 'full'],
+    ['api', 'View', 'page'],
+    ['api', 'Page', 'full'],
+    ['ui', 'text', 'full'],
+    ['ui', 'stack', 'page'],
+    ['ui', 'navigation', 'full'],
+    ['ui', 'navigation', 'stack'],
+  ]) {
+    const lookup = options =>
+      command === 'api'
+        ? lookupApi({ root, query, profile, ...options })
+        : lookupUi({ root, query, profile, ...options })
+    const full = lookup({ limit: 1000 })
+    assert(full.total > 0, command + ' ' + query)
+    const limit = 3
+    const first = lookup({ limit })
+    assert.deepEqual(lookup({ limit, offset: 0 }), first)
+    const seen = []
+    for (let offset = 0; offset < full.total; offset += limit) {
+      const page = lookup({ limit, offset })
+      assert.equal(page.total, full.total)
+      assert.deepEqual(page.items, full.items.slice(offset, offset + limit))
+      seen.push(...page.items.map(item => item.symbol))
+    }
+    assert.deepEqual(
+      seen,
+      full.items.map(item => item.symbol),
+    )
+    assert.equal(new Set(seen).size, seen.length)
+    const beyond = lookup({ limit, offset: full.total + 10 })
+    assert.equal(beyond.total, full.total)
+    assert.deepEqual(beyond.items, [])
+    assert.deepEqual(
+      { unavailable: beyond.unavailable, alternative: beyond.alternative },
+      { unavailable: first.unavailable, alternative: first.alternative },
+    )
+  }
+})
+
 test('reject empty queries, invalid limits and unsupported profiles before reading the SDK', () => {
   for (const query of ['', '  ', null, 42, 'sloy::']) assert.throws(() => find(query), TypeError)
   for (const limit of [0, -1, 1.3, NaN, '5']) assert.throws(() => find('View', { limit }), RangeError)
+  for (const offset of [-1, 1.3, NaN, '5', Number.MAX_SAFE_INTEGER + 1])
+    assert.throws(() => find('View', { offset }), RangeError)
+  for (const offset of [-1, 1.5, NaN, '1', Number.MAX_SAFE_INTEGER + 1])
+    assert.throws(() => lookupUi({ root, query: 'View', offset }), RangeError)
+  assert.throws(() => lookupUi({ root, offset: 1 }), RangeError)
   assert.throws(() => find('Page', { profile: 'other' }), RangeError)
   assert.throws(() => find('Page', { root: './src' }), TypeError)
 })

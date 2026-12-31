@@ -10,6 +10,7 @@ import {
   type FileWrite,
 } from './record-db.js'
 import type { UiEvent } from './view.js'
+import { StorageRecoveryError, storageSource, unsavedGuard } from './storage-failure.js'
 
 export type StorageOperation = 'write' | 'load' | 'search'
 export type RecordSceneOptions = SceneOptions & {
@@ -39,22 +40,43 @@ export async function mountRecordHost<M, R, E, C>(
   create: typeof createScene,
   makeEditor?: (options: EditorOptions) => EditorFactory,
 ) {
-  const report = options.onStorageError ?? ((e: unknown) => console.error(e))
+  const report: (reason: unknown, operation: StorageOperation) => void =
+    options.onStorageError ?? ((e: unknown) => console.error(e))
+  const reporter = storageSource(report)
+  const guard = unsavedGuard()
+  let disposed = false
+  let writeFailed = false
+  const writeReport = (reason: unknown) => {
+    if (reason instanceof StorageRecoveryError) {
+      reporter?.report(reason, 'load')
+      return
+    }
+    if (!disposed) {
+      writeFailed = true
+      guard(true)
+    }
+    reporter?.report(reason, 'write')
+  }
   const [moduleResult, storageResult] = await Promise.allSettled([
     sceneBridge<M, StoredEvent<M, R> | E, StoredFrame<M, R, C>>(source, true, options.signal),
-    openRecordStore<R>(options.key, reason => report(reason, 'write'), {
+    openRecordStore<R>(options.key, writeReport, {
       recoverOnReload: true,
       signal: options.signal,
     }),
   ])
-  if (storageResult.status === 'rejected') throw storageResult.reason
+  if (storageResult.status === 'rejected') {
+    reporter?.released()
+    guard(false)
+    throw storageResult.reason
+  }
   const db = storageResult.value
   if (moduleResult.status === 'rejected') {
+    reporter?.released()
+    guard(false)
     await db.close()
     throw moduleResult.reason
   }
   const bridge = moduleResult.value
-  let disposed = false
   let scene: ReturnType<typeof createScene<M>>
   let host: HostDriver<E, R, C>
   let cancelIdle: (() => void) | undefined
@@ -97,7 +119,7 @@ export async function mountRecordHost<M, R, E, C>(
     } catch (reason) {
       if (!signal.aborted) {
         failedSearch = query
-        report(reason, 'search')
+        reporter?.report(reason, 'search')
       }
     }
   }
@@ -112,7 +134,7 @@ export async function mountRecordHost<M, R, E, C>(
       .catch(reason => {
         if (!disposed && request === token) {
           failedLoad = collection
-          report(reason, 'load')
+          reporter?.report(reason, 'load')
         }
       })
     return loading
@@ -138,6 +160,8 @@ export async function mountRecordHost<M, R, E, C>(
   async function dispose() {
     if (disposed) return
     disposed = true
+    writeFailed = false
+    guard(false)
     cancelSearch()
     cancelIdle?.()
     bridge.clear()
@@ -147,7 +171,11 @@ export async function mountRecordHost<M, R, E, C>(
       try {
         scene?.dispose()
       } finally {
-        await db.close()
+        try {
+          await db.close()
+        } finally {
+          reporter?.released()
+        }
       }
     }
   }
@@ -198,8 +226,19 @@ export async function mountRecordHost<M, R, E, C>(
     },
     flush,
     async retry() {
-      await db.retry()
+      try {
+        await db.retry()
+      } catch (error) {
+        if (writeFailed && !disposed) guard(true)
+        throw error
+      }
+      const saved = writeFailed
+      if (saved) {
+        writeFailed = false
+        guard(false)
+      }
       if (disposed) return
+      if (saved) reporter?.saved()
       if (failedLoad !== undefined) await loadRows(failedLoad)
       if (failedSearch && searching) await searchFor(failedSearch, searching.signal)
       // A loaded collection can request the next collection synchronously.

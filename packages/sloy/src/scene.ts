@@ -8,6 +8,8 @@ import type { EditorCommand, EditorFactory } from './editor-model.js'
 import { createThemeScope, type Theme } from './style.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge, type LocalUpdate } from './retained.js'
+import { StorageConflictError, storageSource, unsavedGuard } from './storage-failure.js'
+import { lockedSnapshots, readLockedSnapshot, requireWriteLock } from './local-lock.js'
 import { button, h, keyId } from './dom.js'
 import { navigationContent, NavigationSplitView, type Column } from './navigation.js'
 import { sceneBack, type BackResult } from './back.js'
@@ -1307,11 +1309,24 @@ export async function mountSceneHost<M>(
   }
 }
 
+function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(signal.reason)
+  let abort!: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+  })
+  return Promise.race([promise, aborted]).finally(() => signal.removeEventListener('abort', abort))
+}
+
 export type LocalSceneOptions = SceneOptions & {
   /** Choose a unique name and include the schema version. No encryption. */
   key: string
   storage?: Pick<Storage, 'getItem' | 'setItem'>
   onStorageError?: (error: unknown) => void
+  /** Serialize compare-and-set writes across tabs with Web Locks. */
+  writeLock?: boolean
 }
 
 /** Optional synchronous snapshots for small, non-sensitive state. A damaged
@@ -1332,6 +1347,8 @@ export async function mountLocalHost<M, S = unknown>(
   options: LocalSceneOptions,
   create: typeof createScene,
 ) {
+  const lockMode = options.writeLock === true
+  if (lockMode) requireWriteLock()
   const bridge = await sceneBridge<M, UiEvent<M> | { restore: S }, LocalUpdate<M, S>>(
     source,
     true,
@@ -1341,55 +1358,130 @@ export async function mountLocalHost<M, S = unknown>(
   let disposed = false
   const storage = options.storage ?? localStorage
   const key = options.key
-  let saved = storage.getItem(key)
+  const guard = unsavedGuard()
+  const reporter = storageSource(options.onStorageError)
+  let saved: string | null
+  let markerState: { expected: string | undefined; unconfirmed?: boolean } | undefined
+  try {
+    if (lockMode) {
+      let browserStorage = false
+      try {
+        browserStorage = storage === localStorage
+      } catch {
+        browserStorage = false
+      }
+      if (browserStorage) {
+        const initial = await readLockedSnapshot(storage, key, options.signal)
+        saved = initial.saved
+        markerState = { expected: initial.marker, unconfirmed: !initial.verified }
+      } else {
+        saved = storage.getItem(key)
+      }
+    } else {
+      saved = storage.getItem(key)
+    }
+  } catch (error) {
+    bridge.clear()
+    guard(false)
+    throw error
+  }
   let pending: { text: string; version?: string | null; reason: unknown } | undefined
+  function clearPending() {
+    if (!pending) return
+    pending = undefined
+    guard(false)
+    reporter?.saved()
+  }
   function persist(text: string, version?: string | null) {
     try {
       if (text !== saved) {
-        storage.setItem(key, text)
-        saved = text
+        // Detect an already changed value without claiming an atomic
+        // compare-and-swap: another writer can still race between these calls.
+        const current = storage.getItem(key)
+        if (current === saved) {
+          storage.setItem(key, text)
+          saved = text
+        } else if (current === text) saved = text
+        else throw new StorageConflictError()
       }
-      pending = undefined
-      bridge.saved(version)
     } catch (reason) {
       pending = { text, version, reason }
-      if (options.onStorageError) options.onStorageError(reason)
+      guard(true)
+      if (reporter) reporter.report(reason)
       else throw reason
+      return
     }
+    bridge.saved(version)
+    clearPending()
   }
+  const locked = lockMode
+    ? lockedSnapshots(
+        storage,
+        key,
+        saved,
+        {
+          saved: version => bridge.saved(version),
+          error: reason => reporter?.report(reason),
+          cleared: () => reporter?.saved(),
+          unsaved: active => guard(active),
+        },
+        markerState,
+      )
+    : undefined
   const dispatch = (event: UiEvent<M> | { restore: S }) => {
     if (disposed) return
     const frame = bridge.update(event, scene.update)
     // A retained model omits the snapshot only when it matches the last
     // acknowledged version. Reverting an unsaved edit must cancel its retry.
-    if ('snapshot' in frame) persist(JSON.stringify(frame.snapshot), frame.snapshotVersion)
-    else if (frame.snapshotVersion != null) pending = undefined
+    if ('snapshot' in frame) {
+      const text = JSON.stringify(frame.snapshot)
+      if (locked) locked.request(text, frame.snapshotVersion)
+      else persist(text, frame.snapshotVersion)
+    } else if (frame.snapshotVersion != null) {
+      if (locked) locked.cancel(frame.snapshotVersion)
+      else clearPending()
+    }
   }
-  const scene = create<M>(root, dispatch, options)
+  let scene!: ReturnType<typeof create<M>>
   try {
+    scene = create<M>(root, dispatch, options)
     dispatch(saved === null ? { action: initial } : { restore: JSON.parse(saved) })
+    if (locked) {
+      try {
+        await abortable(locked.flush(), options.signal)
+      } catch (error) {
+        if (!options.onStorageError || options.signal?.aborted) throw error
+      }
+      options.signal?.throwIfAborted()
+    }
   } catch (error) {
     disposed = true
+    locked?.dispose()
+    reporter?.released()
+    guard(false)
     bridge.clear()
-    scene.dispose()
+    scene?.dispose()
     throw error
   }
+  const ready = scene
   return {
     dispatch,
-    refresh: scene.refresh,
-    swapSide: scene.swapSide,
+    refresh: ready.refresh,
+    swapSide: ready.swapSide,
     get canGoBack() {
-      return !disposed && scene.canGoBack
+      return !disposed && ready.canGoBack
     },
-    handleBack: scene.handleBack,
-    setInputEnabled: scene.setInputEnabled,
+    handleBack: ready.handleBack,
+    setInputEnabled: ready.setInputEnabled,
     get dirty() {
-      return !!pending
+      return locked ? locked.dirty : !!pending
     },
     async flush() {
+      if (locked) return locked.flush()
       if (pending) throw pending.reason
     },
     async retry() {
+      if (locked) return locked.retry()
       if (disposed || !pending) return
       persist(pending.text, pending.version)
       if (pending) throw pending.reason
@@ -1397,8 +1489,11 @@ export async function mountLocalHost<M, S = unknown>(
     dispose: () => {
       if (disposed) return
       disposed = true
+      locked?.dispose()
+      reporter?.released()
+      guard(false)
       bridge.clear()
-      scene.dispose()
+      ready.dispose()
     },
   }
 }

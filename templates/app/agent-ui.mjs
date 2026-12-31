@@ -79,6 +79,8 @@ const tapPin = 'app.tap(sloy::testing::Target::action_in("trip", "pin"))?;'
 const menuStyle = (call, aliases) =>
   command('symbol(Icon::Pin).menu_style(MenuStyle::new()' + call + ')', aliases)
 const input = 'GrowingEditor::new("Сообщение", "", "draft".into())'
+const stack =
+  'Stack::new("inbox", Page::new("Входящие", View::text("Письмо")), "back".into()).push("detail", Page::new("Письмо", View::text("Текст")))'
 const growing = (call, aliases, events = 'Input') => [input + call + '.into()', aliases, events]
 const rich = (run, aliases, events) => [
   'View::rich_text([TextRun::new("Встреча "), TextRun::new("@Аня")' +
@@ -130,8 +132,121 @@ const radio = call =>
   'View::radio_group("Доставка", "shop", [RadioOption::new("shop", "Самовывоз"), RadioOption::new("post", "Почта").' +
   call +
   '], "delivery".into())'
+const bindingExample = automatic =>
+  '{ let name = State::new(String::new()); /* ' +
+  (automatic
+    ? 'bindings! { update; Action::Name => name, } (или handle) сопоставляет вариант без данных с полем. Строковый action ниже — ручной UiEvent::Input в update/handle.'
+    : 'В update обработайте UiEvent::Input и измените State.') +
+  ' */ sloy::ui::text_field("Имя", name.binding("name".into())) }'
+const navigationStack = titled =>
+  '{ use sloy::ui::*; #[derive(PartialEq)] enum Route { Home, Detail(u32) } let mut navigation = Navigation::new(Route::Home); navigation.push(Route::Detail(7)); navigation_stack! { path: &navigation, back: "back".into(), ' +
+  (titled
+    ? 'Route::Home => ("home", text("Список").navigation_title("Домой")), Route::Detail(id) => (format!("detail-{id}"), text(format!("Запись {id}")).navigation_title("Детали")), '
+    : 'Route::Home => ("home", Page::new("Домой", text("Список"))), Route::Detail(id) => (format!("detail-{id}"), Page::new("Детали", text(format!("Запись {id}")))), ') +
+  '} }'
 const entries = {
   // [expression, search aliases, event variants]
+  'vstack!': [
+    '{ use sloy::ui::*; vstack! { spacing: 12; text("Заголовок"), hstack! { alignment: Align::Center, spacing: 8; button("Готово", "done".into()), spacer(), }.padding(16), if true { text("Готово"), } else { text("Ждём"), }, } }',
+    'SwiftUI composition|VStack macro|VStack(spacing:)|VStack(alignment:spacing:)|декларативный стек',
+    'Action',
+  ],
+  'hstack!': [
+    '{ use sloy::ui::*; hstack! { alignment: Align::Center, spacing: 8; text("Слева"), spacer(), button("Готово", "done".into()), }.padding(16) }',
+    'HStack macro|HStack(spacing:)|HStack(alignment:spacing:)|горизонтальный декларативный стек',
+    'Action',
+  ],
+  'zstack!': [
+    '{ use sloy::ui::*; zstack! { alignment: Anchor::BottomEnd; text("Фон"), button("Готово", "done".into()), }.padding(16) }',
+    'ZStack macro|ZStack(alignment:)|alignment|декларативные слои',
+    'Action',
+  ],
+  'children!': [
+    '{ use sloy::ui::*; View::list(children! { text("Первая"), for id in [1usize, 2] { button(id.to_string(), id.to_string()).key(id), } }) }',
+    'children|ForEach|ForEach(_:id:)|SwiftUI.ForEach|дети стека|декларативный список',
+    'Action',
+  ],
+  'ui::text': ['sloy::ui::text("Заголовок")', 'SwiftUI Text|declarative text'],
+  'ui::button': [
+    'sloy::ui::button("Готово", "done".into())',
+    'SwiftUI Button|declarative button',
+    'Action',
+  ],
+  'ui::spacer': ['sloy::ui::spacer()', 'SwiftUI Spacer|declarative spacer'],
+  'ui::navigation_link': [
+    'sloy::ui::navigation_link("Настройки", "settings".into())',
+    'NavigationLink|SwiftUI.NavigationLink|navigationLink|навигация|ссылка|декларативная навигационная ссылка',
+    'Action',
+  ],
+  'ui::image': [
+    'sloy::ui::image("./cover.jpg", "Обложка", 180, ImageFit::Cover)',
+    'AsyncImage|SwiftUI Image|declarative image',
+  ],
+  'ui::text_field': [
+    '{ let name = State::new(String::new()); sloy::ui::text_field("Имя", name.binding("name".into())) }',
+    'TextField binding|SwiftUI TextField binding|typed text field',
+    'Input',
+  ],
+  'ui::submit_field': [
+    '{ let query = State::new(String::new()); sloy::ui::submit_field("Поиск", query.binding("query".into()), "submit".into()) }',
+    'SubmitField binding|SwiftUI SubmitField binding|onSubmit binding|typed submit field',
+    'Input,Action',
+  ],
+  'ui::text_editor': [
+    '{ let text = State::new(String::new()); sloy::ui::text_editor("Описание", text.binding("text".into())) }',
+    'TextEditor binding|SwiftUI TextEditor binding|typed editor',
+    'Input',
+  ],
+  'ui::toggle': [
+    '{ let done = State::new(false); sloy::ui::toggle("Купить", done.binding("done".into())) }',
+    'Toggle binding|SwiftUI Toggle binding|Checkbox binding',
+    'Toggle',
+  ],
+  'ui::switch': [
+    '{ let enabled = State::new(false); sloy::ui::switch("Уведомления", enabled.binding("enabled".into())) }',
+    'Switch binding|SwiftUI Switch binding',
+    'Toggle',
+  ],
+  'ui::search_field': [
+    '{ let query = State::new(String::new()); sloy::ui::search_field("Поиск", query.binding("query".into())) }',
+    'SearchField binding|SwiftUI SearchField binding|typed search field',
+    'Input',
+  ],
+  'ui::picker': [
+    '{ let sort = State::new(String::from("name")); sloy::ui::picker("Сортировка", sort.binding("sort".into()), [("name", "Имя"), ("date", "Дата")]) }',
+    'Picker binding|SwiftUI Picker binding|typed picker',
+    'Input',
+  ],
+  'ui::stepper': [
+    '{ let count = State::new(2); /* UiEvent::Input передаёт число десятичной строкой. */ sloy::ui::stepper("Количество", count.binding("count".into()), 0..=10) }',
+    'Stepper binding|SwiftUI Stepper binding|typed integer stepper',
+    'Input',
+  ],
+  'ui::slider': [
+    '{ let volume = State::new(30); /* UiEvent::Input передаёт число десятичной строкой. */ sloy::ui::slider("Громкость", volume.binding("volume".into()), 0..=100) }',
+    'Slider binding|SwiftUI Slider binding|typed integer slider',
+    'Input',
+  ],
+  'ui::date_picker': [
+    '{ let day = State::new(String::from("2027-01-01")); sloy::ui::date_picker("Дата", day.binding("date".into())) }',
+    'DatePicker binding|SwiftUI DatePicker binding|typed date picker',
+    'Input',
+  ],
+  'ui::time_picker': [
+    '{ let time = State::new(String::from("09:30")); sloy::ui::time_picker("Начало", time.binding("time".into())) }',
+    'TimePicker binding|SwiftUI TimePicker binding|typed time picker',
+    'Input',
+  ],
+  Binding: [
+    bindingExample(false),
+    'Binding|SwiftUI Binding|State binding|typed binding|UiEvent handle',
+    'Input',
+  ],
+  'State::binding': [
+    '{ let name = State::new(String::new()); sloy::ui::text_field("Имя", name.binding("name".into())) }',
+    'State binding|SwiftUI Binding|typed binding',
+    'Input',
+  ],
   column: [box, 'VStack|Column|вертикальная группа|колонка'],
   row: [row, 'HStack|строка|горизонтальная группа'],
   list: ['View::list([View::text("Запись")])', 'ListView|список'],
@@ -180,6 +295,78 @@ const entries = {
   'GrowingEditor::submit': growing('.submit("send".into())', 'отправка по Enter|IME', 'Input,Action'),
   'GrowingEditor::on_replace': growing('.on_replace("replace".into())', 'TextReplacement|замена выделения'),
   'GrowingEditor::on_paste_files': growing('.on_paste_files("paste".into())', 'PastedFile|вставка файлов'),
+  'Page::new': [
+    'Page::new("Документы", View::text("Содержимое"))',
+    'navigationTitle|SwiftUI.navigationTitle|заголовок экрана',
+    undefined,
+    'Page<String>',
+  ],
+  navigation_title: [
+    'View::text("Список").navigation_title("Домой")',
+    'navigationTitle|SwiftUI.navigationTitle|заголовок экрана|заголовок страницы',
+    undefined,
+    'Page<String>',
+  ],
+  'Page::navigation_title': [
+    'Page::new("Документы", View::text("Содержимое")).navigation_title("Архив")',
+    'navigationTitle|SwiftUI.navigationTitle|переименовать экран|заголовок страницы',
+    undefined,
+    'Page<String>',
+  ],
+  'navigation_stack!': [
+    navigationStack(true),
+    'NavigationStack|SwiftUI.NavigationStack|navigationStack|стек навигации|глубина маршрута',
+    'Action',
+    'Stack<String>',
+  ],
+  'Navigation::stack': [
+    '{ let mut navigation = Navigation::new("inbox"); navigation.push("message-42"); navigation.stack("back".into(), |route| (*route, Page::new(*route, View::text("Сообщение")))) }',
+    'NavigationStack|SwiftUI.NavigationStack|стек навигации',
+    'Action',
+    'Stack<String>',
+  ],
+  'Scene::sheet': [
+    '{ let presented = true; let scene = Scene::from(Page::new("Документы", View::text("Черновик"))); if presented { scene.sheet(Sheet::new("edit", "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into())) } else { scene } }',
+    'sheet(isPresented:)|SwiftUI.sheet(isPresented:)|conditional sheet|условный показ sheet',
+    'Action',
+    'Scene<String>',
+  ],
+  'Page::sheet_if': [
+    'Page::new("Документы", View::text("Черновик")).sheet_if(true, || Sheet::new("edit", "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetIf|sheet(isPresented:)|SwiftUI.sheet(isPresented:)|conditional sheet|условный показ sheet',
+    'Action',
+    'Scene<String>',
+  ],
+  'Page::sheet_item': [
+    'Page::new("Документы", View::text("Черновик")).sheet_item(Some("edit"), |id| Sheet::new(id, "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetItem|sheet(item:)|SwiftUI.sheet(item:)|sheet item|условный показ sheet по элементу',
+    'Action',
+    'Scene<String>',
+  ],
+  'Scene::sheet_if': [
+    'Scene::from(Page::new("Документы", View::text("Черновик"))).sheet_if(true, || Sheet::new("edit", "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetIf|sheet(isPresented:)|SwiftUI.sheet(isPresented:)|conditional sheet|условный показ sheet',
+    'Action',
+    'Scene<String>',
+  ],
+  'Scene::sheet_item': [
+    'Scene::from(Page::new("Документы", View::text("Черновик"))).sheet_item(Some("edit"), |id| Sheet::new(id, "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetItem|sheet(item:)|SwiftUI.sheet(item:)|sheet item|условный показ sheet по элементу',
+    'Action',
+    'Scene<String>',
+  ],
+  'Stack::sheet_if': [
+    'Stack::new("inbox", Page::new("Входящие", View::text("Письмо")), "back".into()).sheet_if(true, || Sheet::new("edit", "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetIf|sheet(isPresented:)|условный показ sheet над стеком',
+    'Action',
+    'Scene<String>',
+  ],
+  'Stack::sheet_item': [
+    'Stack::new("inbox", Page::new("Входящие", View::text("Письмо")), "back".into()).sheet_item(Some("edit"), |id| Sheet::new(id, "Правка", View::text("Сохранить изменения?"), "cancel".into(), "save".into()))',
+    'sheetItem|sheet(item:)|условный показ sheet над стеком по элементу',
+    'Action',
+    'Scene<String>',
+  ],
   'Page::bottom_bar': [
     'Page::new("Разговор", View::text("Сегодня")).bottom_bar(' + input + '.height(24, 128))',
     'bottomBar|safeAreaInset|нижняя панель|над клавиатурой',
@@ -442,7 +629,7 @@ const entries = {
   toggle_button: ['View::toggle_button("Важное", true, "pin".into())', 'выбор кнопкой', 'Action'],
   navigation_link: [
     'View::navigation_link("Настройки", false, "settings".into())',
-    'навигация|ссылка',
+    'NavigationLink|SwiftUI.NavigationLink|навигация|ссылка',
     'Action',
   ],
   field: ['View::field("Имя", "", "name".into())', 'TextField|поле ввода', 'Input'],
@@ -927,6 +1114,66 @@ const entries = {
   ],
   when: [title + '.when(true, |v| v.padding(8))', 'условие'],
   when_some: [title + '.when_some(Some(2), View::line_limit)', 'ifLet|условие'],
+  'Page::when': [
+    'Page::new("Документы", View::text("Содержимое")).when(true, |page| page.overlay(View::text("Правка")))',
+    'условие страницы|условное изменение страницы',
+    undefined,
+    'Page<String>',
+  ],
+  'Page::when_some': [
+    'Page::new("Документы", View::text("Содержимое")).when_some(Some("Черновик"), |page, title| page.overlay(View::text(title)))',
+    'условие страницы по значению|необязательное значение страницы|ifLet страницы',
+    undefined,
+    'Page<String>',
+  ],
+  'Page::modifier': [
+    'Page::new("Документы", View::text("Содержимое")).modifier(|page| page.overlay(View::text("Правка")))',
+    'модификатор страницы|ViewModifier страницы',
+    undefined,
+    'Page<String>',
+  ],
+  'Scene::when': [
+    'Scene::from(Page::new("Документы", View::text("Содержимое"))).when(true, |scene| scene.theme(Theme::hig()))',
+    'условие сцены|условное изменение сцены',
+    undefined,
+    'Scene<String>',
+  ],
+  'Scene::when_some': [
+    'Scene::from(Page::new("Документы", View::text("Содержимое"))).when_some(Some(Theme::hig()), |scene, theme| scene.theme(theme))',
+    'условие сцены по значению|необязательное значение сцены|ifLet сцены',
+    undefined,
+    'Scene<String>',
+  ],
+  'Scene::modifier': [
+    'Scene::from(Page::new("Документы", View::text("Содержимое"))).modifier(|scene| scene.theme(Theme::hig()))',
+    'модификатор сцены|ViewModifier сцены',
+    undefined,
+    'Scene<String>',
+  ],
+  'Stack::when': [
+    stack + '.when(true, |stack| stack.back_label("К списку"))',
+    'условие стека|условное изменение стека',
+    undefined,
+    'Stack<String>',
+  ],
+  'Stack::when_some': [
+    stack + '.when_some(Some("К списку"), |stack, label| stack.back_label(label))',
+    'условие стека по значению|необязательное значение стека|ifLet стека',
+    undefined,
+    'Stack<String>',
+  ],
+  'Stack::modifier': [
+    stack + '.modifier(|stack| stack.back_label("К списку"))',
+    'модификатор стека|ViewModifier стека',
+    undefined,
+    'Stack<String>',
+  ],
+  'Stack::back_label': [
+    stack + '.back_label("К списку")',
+    'backLabel|подпись назад|подпись кнопки назад',
+    undefined,
+    'Stack<String>',
+  ],
   style: [title + '.style("subtitle")', 'css|стиль'],
   theme: [box + '.theme(Theme::material3())', 'тема'],
   'Theme::kit_colors': [box + '.theme(Theme::hig().kit_colors())', 'kitColors|iOS Kit colors|цвета макета'],
@@ -971,6 +1218,10 @@ const entries = {
   select: [
     '{ let profile = State::new((String::from("Анна"), true)); View::select("online", || profile.get().1, |&online| View::text(if online { "В сети" } else { "Не в сети" })) }',
     'selector|derivedStateOf|реактивность|часть состояния|точечное обновление',
+  ],
+  select_with: [
+    '{ let title = State::new(String::from("Открыть")); let id = State::new(String::from("first")); let revision = id.get().clone(); View::select_with("action", revision.clone(), || title.get().clone(), move |text| View::button(text.as_str(), revision)) }',
+    'selectWith|селектор с ревизией|селектор с версией|ревизия селектора|внешние аргументы селектора',
   ],
   document_editor: [document, 'документ|редактор', 'Input'],
   focus_editor: [document + '.focus_editor()', 'фокус редактора'],
@@ -1062,6 +1313,7 @@ const interactions = {
   glass_effect: 'app.tap("Готово")?;',
   toggle_button: 'app.tap("Важное")?;',
   navigation_link: 'app.tap("Настройки")?;',
+  'ui::navigation_link': 'app.tap("Настройки")?;',
   field: 'app.fill("Имя", "Ирина")?;',
   submit_field: 'app.submit("Запрос")?;',
   form_field: 'app.fill("Почта", "hello@example.com")?;',
@@ -1365,23 +1617,40 @@ function designFor(name) {
 }
 
 function normalize(text) {
-  return text
+  const qualified = text
     .toLowerCase()
     .trim()
-    .replace(/^(?:swiftui|uikit|flutter|compose|jetpack compose|sloy)(?:[.:]+|\s+)/u, '')
-    .replace(/^(?:figma[./: ]+)?ios and ipados 27[./: ]+/u, 'figma.')
-    .replace(/^(?:prelude::)?view[.:]+/, '')
-    .replace(/ё/g, 'е')
-    .replace(/[\s._:()"/-]+/gu, '')
+    .replace(/^sloy::/, '')
+  const namespace = qualified.startsWith('ui::') ? 'ui:' : ''
+  const bare = namespace ? qualified.slice(4) : qualified
+  return (
+    namespace +
+    bare
+      .replace(/^(?:swiftui|uikit|flutter|compose|jetpack compose|sloy)(?:[.:]+|\s+)/u, '')
+      .replace(/^(?:figma[./: ]+)?ios and ipados 27[./: ]+/u, 'figma.')
+      .replace(/^(?:prelude::)?view[.:]+/, '')
+      .replace(/ё/g, 'е')
+      .replace(/[\s._:()"/-]+/gu, '')
+  )
 }
+const uiMacros = new Set(['vstack!', 'hstack!', 'zstack!', 'children!', 'navigation_stack!'])
+// SwiftUI alias keys whose legacy Rust equivalent otherwise sorts first.
+const leadingSymbols = new Map([
+  ['navigationlink', ['ui::navigation_link']],
+  ['navigationstack', ['navigation_stack!']],
+  ['navigationtitle', ['View::navigation_title', 'Page::navigation_title']],
+  ['sheetispresented', ['Page::sheet_if', 'Scene::sheet_if', 'Stack::sheet_if']],
+  ['sheetitem', ['Page::sheet_item', 'Scene::sheet_item', 'Stack::sheet_item']],
+])
 function rank(name, aliases, term) {
   const id = normalize(name)
-  if (id === term) return 0
+  const requested = uiMacros.has(name) && term.startsWith('ui:') ? term.slice(3) : term
+  if (id === requested) return 0
   const tags = aliases.split('|').filter(Boolean).map(normalize)
-  if (tags.includes(term)) return 1
-  if (id.startsWith(term)) return 2
-  if (tags.some(tag => tag.startsWith(term))) return 3
-  if (id.includes(term) || tags.some(tag => tag.includes(term))) return 4
+  if (tags.includes(requested)) return 1
+  if (id.startsWith(requested)) return 2
+  if (tags.some(tag => tag.startsWith(requested))) return 3
+  if (id.includes(requested) || tags.some(tag => tag.includes(requested))) return 4
   return Infinity
 }
 function members(root, profile, kind, application = false, request) {
@@ -1403,6 +1672,7 @@ function members(root, profile, kind, application = false, request) {
       : item.symbol === 'FormField::new'
         ? 'form_field'
         : item.symbol.slice('View::'.length)
+    if ((name === 'Binding' || name === 'State::binding') && !methods.has('ui::text_field')) continue
     const selected = request?.name === name ? request : undefined
     if (selected?.requires?.some(symbol => !methods.has(symbol))) continue
     if (name === 'button_style' && !methods.has('View::button')) continue
@@ -1413,6 +1683,8 @@ function members(root, profile, kind, application = false, request) {
     const [base, aliases = '', baseEvents, baseType] = Object.hasOwn(entries, recipe) ? entries[recipe] : []
     const exampleType = selected?.exampleType ?? baseType
     let example = selected?.example ?? base
+    if (name === 'Binding') example = bindingExample(methods.has('bindings!'))
+    if (name === 'navigation_stack!') example = navigationStack(methods.has('View::navigation_title'))
     let events = name === 'button_style' ? 'Action' : baseEvents
     // Moving the search field requires a toolbar with an actual command.
     const ipadToolbar = name === 'Page::toolbar' && !selected?.design
@@ -1514,11 +1786,22 @@ export function suggestUi(root, profile, diagnostics) {
   }
 }
 
-export function lookupUi({ root, profile = 'full', query = '', kind, limit, application = true }) {
+export function lookupUi({
+  root,
+  profile = 'full',
+  query = '',
+  kind,
+  limit,
+  offset = 0,
+  application = true,
+}) {
+  if (!Number.isSafeInteger(offset) || offset < 0)
+    throw new RangeError('offset должен быть целым числом от 0')
   const request = query && (materialAsset(query) ?? styleVariant(query))
   const index = (profile, tests = false) => members(root, profile, kind, tests, request)
   const available = index(profile, application && !!query)
   if (!query) {
+    if (offset) throw new RangeError('offset доступен только с поисковым запросом')
     const list = type =>
       [...available.values()]
         .map(({ item }) => item)
@@ -1530,6 +1813,21 @@ export function lookupUi({ root, profile = 'full', query = '', kind, limit, appl
   const term = normalize(query)
   const result = { total: 0, items: [] }
   if (!term) return result
+  const exactRaw = query
+    .trim()
+    .toLowerCase()
+    .replace(/^sloy::/, '')
+    .replace(/^(?:prelude::)?/, '')
+  const leading = exactRaw.includes('::') || exactRaw.endsWith('!') ? undefined : leadingSymbols.get(term)
+  const byRank = (a, b) => {
+    if (leading) {
+      const indexA = leading.indexOf(a.item.symbol)
+      const indexB = leading.indexOf(b.item.symbol)
+      if (indexA >= 0 !== indexB >= 0) return indexA >= 0 ? -1 : 1
+      if (indexA >= 0 && indexA !== indexB) return indexA - indexB
+    }
+    return a.score - b.score || a.item.symbol.localeCompare(b.item.symbol, 'en')
+  }
   // The native toolbar alias names a page command. Stack can build a
   // Page toolbar without ActionItem. Neither is a search placement hint.
   let exact = request?.name
@@ -1541,15 +1839,16 @@ export function lookupUi({ root, profile = 'full', query = '', kind, limit, appl
     const score = scoreFor(name, aliases)
     if (Number.isFinite(score)) matches.push({ score, item })
   }
-  matches.sort((a, b) => a.score - b.score || a.item.symbol.localeCompare(b.item.symbol, 'en'))
+  matches.sort(byRank)
   result.total = matches.length
-  result.items = matches.slice(0, limit ?? 8).map(match => match.item)
+  result.items = matches.slice(offset, offset + (limit ?? 8)).map(match => match.item)
   if (profile !== 'full' && (!matches.length || matches[0].score > 1)) {
-    const missing = [...index('full')].find(
-      ([name, { aliases }]) => !available.has(name) && scoreFor(name, aliases) <= 1,
-    )
+    const missing = [...index('full')]
+      .filter(([name, { aliases }]) => !available.has(name) && scoreFor(name, aliases) <= 1)
+      .map(([name, { aliases, item }]) => ({ name, score: scoreFor(name, aliases), item }))
+      .sort(byRank)[0]
     if (missing) {
-      const [name, { item }] = missing
+      const { name, item } = missing
       const profiles = ['full']
       for (const compact of ['stack', 'stack-images'])
         if (profile !== compact && index(compact).has(name)) profiles.push(compact)

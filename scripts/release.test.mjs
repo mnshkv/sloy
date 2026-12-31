@@ -19,19 +19,20 @@ const tag = 'v' + version
 const commit = 'a'.repeat(40)
 const report = { series: 'current', previous: 'baseline', revision: 'b'.repeat(40) }
 
-function fixture(t, series = report) {
+function fixture(t, series = report, candidate = version) {
   const root = mkdtempSync(join(tmpdir(), 'sloy-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
+  const releaseTag = 'v' + candidate
   function put(name, value) {
     writeFileSync(join(root, name), typeof value === 'string' ? value : JSON.stringify(value))
   }
   for (const folder of ['docs/releases', 'packages/sloy', 'crates/sloy', 'out']) {
     mkdirSync(join(root, folder), { recursive: true })
   }
-  for (const file of ['package.json', 'packages/sloy/package.json']) put(file, { version })
-  for (const file of ['Cargo.toml', 'crates/sloy/Cargo.toml']) put(file, 'version = "' + version + '"')
-  put('docs/releases/' + tag + '.md', 'Release notes')
-  put('docs/releases/' + tag + '.json', { report: series })
+  for (const file of ['package.json', 'packages/sloy/package.json']) put(file, { version: candidate })
+  for (const file of ['Cargo.toml', 'crates/sloy/Cargo.toml']) put(file, 'version = "' + candidate + '"')
+  put('docs/releases/' + releaseTag + '.md', 'Release notes')
+  put('docs/releases/' + releaseTag + '.json', { report: series })
   const meta = releaseMetadata(root, commit)
   const dir = join(root, 'out')
   const names = payloads(meta)
@@ -54,6 +55,59 @@ test('an exact inventory supports an optional Atlas report', t => {
     check()
   }
 })
+test('an RC candidate accepts rc versions, prerelease upload and functional developer kit checks', t => {
+  const rc = '0.2.0-rc.1'
+  const rcTag = 'v' + rc
+  const { root, dir, put } = fixture(t, null, rc)
+  put('docs/releases/' + rcTag + '.json', { developerKit: true, checks: 'functional' })
+  const meta = releaseMetadata(root, commit)
+  assert.deepEqual(meta, {
+    version: rc,
+    tag: rcTag,
+    commit,
+    report: null,
+    developerKit: true,
+    checks: 'functional',
+  })
+  assert.deepEqual(candidateChecks(meta, false), ['scripts/ci.mjs', 'all', '--functional'])
+  assert.deepEqual(candidateChecks(meta, true), ['scripts/ci.mjs', 'all', '--functional', '--offline'])
+  const names = payloads(meta)
+  for (const name of [
+    'LICENSE.txt',
+    'create-sloy-' + rc + '.tgz',
+    'sloy-website.zip',
+    'sloy-sdk-' + rc + '.tgz',
+    'sloy-ui-' + rc + '.tgz',
+  ])
+    assert(names.includes(name), name)
+  for (const name of names) put('out/' + name, 'fixture')
+  put('out/release.json', meta)
+  put('out/SHA256SUMS', checksums(dir, names))
+  const assets = readdirSync(dir).map(name => {
+    const data = readFileSync(join(dir, name))
+    return {
+      name,
+      state: 'uploaded',
+      size: data.length,
+      digest: 'sha256:' + createHash('sha256').update(data).digest('hex'),
+    }
+  })
+  verifyUpload(
+    dir,
+    meta,
+    {
+      tag_name: rcTag,
+      draft: true,
+      prerelease: true,
+      target_commitish: 'main',
+      body: 'Release notes\n',
+      assets,
+    },
+    'Release notes\n',
+    true,
+  )
+})
+
 test('functional candidates keep the full distribution and record the CI selection', t => {
   const { root, put, meta } = fixture(t, null)
   assert.deepEqual(candidateChecks(meta, false), ['scripts/ci.mjs', 'pr', 'sdk'])

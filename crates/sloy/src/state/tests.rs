@@ -335,6 +335,201 @@ fn equal_branch_switch_renews_selector_dependencies_even_under_a_parent() {
     assert_eq!(draws.get(), 2);
 }
 
+fn select_with_badge(
+    source: &State<u32>,
+    revision: impl ToString,
+    reads: &Cell<u32>,
+    builds: &Cell<u32>,
+    payload: u32,
+) -> V {
+    V::select_with(
+        "badge",
+        revision,
+        || {
+            reads.set(reads.get() + 1);
+            *source.get()
+        },
+        |&value| {
+            builds.set(builds.get() + 1);
+            V::button("Go", payload * 100 + value)
+        },
+    )
+}
+
+#[test]
+fn select_with_revision_rereads_live_source_and_rebuilds_payload_on_equal_value() {
+    let mut cache = Observation::default();
+    let mut a = State::new(5u32);
+    let mut b = State::new(4u32);
+    let reads = Cell::new(0);
+    let builds = Cell::new(0);
+    let run = |cache: &mut Observation, source: &State<u32>, payload: u32| {
+        draw(cache, || {
+            select_with_badge(source, payload, &reads, &builds, payload)
+        })
+    };
+    let first = run(&mut cache, &a, 1);
+    assert_eq!(first["key"], "badge");
+    assert_eq!(first["body"]["name"], "@/5:badge");
+    assert_eq!(first["body"]["body"]["on"], 105);
+    assert_eq!((reads.get(), builds.get()), (1, 1));
+    let version = first["body"]["version"].clone();
+
+    let hit = run(&mut cache, &a, 1);
+    assert!(hit["body"].get("body").is_none());
+    assert_eq!(hit["body"]["version"], version);
+    assert_eq!((reads.get(), builds.get()), (1, 1));
+
+    // b holds the same selected value 5 as a. A new revision must still
+    // re-read b and rebuild the action payload.
+    b.set(5);
+    let switched = run(&mut cache, &b, 2);
+    assert_eq!(switched["key"], "badge");
+    assert_eq!(switched["body"]["name"], "@/5:badge");
+    assert_eq!(switched["body"]["body"]["on"], 205);
+    assert_ne!(switched["body"]["version"], version);
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+
+    // The old live source is no longer observed, and the same revision repeats.
+    a.set(9);
+    assert!(run(&mut cache, &b, 2)["body"].get("body").is_none());
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+
+    // Going back to the earlier revision refreshes even with a live source.
+    let back = run(&mut cache, &b, 1);
+    assert_eq!(back["body"]["body"]["on"], 105);
+    assert_eq!((reads.get(), builds.get()), (3, 3));
+
+    // The new source stays tracked under an unchanged revision.
+    b.set(7);
+    assert_eq!(run(&mut cache, &b, 1)["body"]["body"]["on"], 107);
+}
+
+#[test]
+fn select_with_distinguishes_select_and_recovers_without_ack_or_observer() {
+    let mut cache = Observation::default();
+    let source = State::new(5u32);
+    let reads = Cell::new(0);
+    let builds = Cell::new(0);
+    // An untracked render reads and builds directly without a Retained marker.
+    let raw = serde_json::to_value(select_with_badge(&source, "r1", &reads, &builds, 1)).unwrap();
+    assert_eq!(raw["kind"], "keyed");
+    assert_eq!(raw["key"], "badge");
+    assert_eq!(raw["body"]["kind"], "button");
+    assert_eq!(raw["body"]["on"], 105);
+    assert_eq!((reads.get(), builds.get()), (1, 1));
+    assert!(cache.saved.is_empty());
+
+    let plain = |cache: &mut Observation| {
+        draw(cache, || {
+            V::select("badge", || *source.get(), |&v| V::text(v.to_string()))
+        })
+    };
+    let plain_version = plain(&mut cache)["body"]["version"].clone();
+
+    let with = |cache: &mut Observation| {
+        draw(cache, || {
+            select_with_badge(&source, "r1", &reads, &builds, 1)
+        })
+    };
+    // select and select_with are different cache entries even for equal
+    // values and a live source.
+    let converted = with(&mut cache);
+    assert_eq!(converted["body"]["body"]["on"], 105);
+    assert_ne!(converted["body"]["version"], plain_version);
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+    let version = converted["body"]["version"].clone();
+
+    let hit = with(&mut cache);
+    assert!(hit["body"].get("body").is_none());
+    assert_eq!(hit["body"]["version"], version);
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+
+    assert!(plain(&mut cache)["body"].get("body").is_some());
+
+    let missing: Retained = serde_json::from_value(json!({"views": {}})).unwrap();
+    let rebuilt = cache
+        .project(&missing, || {
+            Ok(select_with_badge(&source, "r1", &reads, &builds, 1))
+        })
+        .unwrap();
+    let rebuilt = serde_json::to_value(rebuilt).unwrap();
+    assert!(rebuilt["body"].get("body").is_some());
+    assert_eq!((reads.get(), builds.get()), (3, 3));
+
+    assert!(with(&mut cache)["body"].get("body").is_none());
+    assert_eq!((reads.get(), builds.get()), (3, 3));
+}
+
+#[test]
+fn select_with_under_parent_rereads_when_choice_state_switches() {
+    let mut cache = Observation::default();
+    let mut left = State::new(1u32);
+    let mut right = State::new(1u32);
+    let mut branch = State::new(true);
+    let reads = Cell::new(0);
+    let builds = Cell::new(0);
+    let run =
+        |cache: &mut Observation, left: &State<u32>, right: &State<u32>, branch: &State<bool>| {
+            draw(cache, || {
+                V::component("parent", || {
+                    let (source, revision, payload) = if *branch.get() {
+                        (left, "left", 100u32)
+                    } else {
+                        (right, "right", 200u32)
+                    };
+                    V::select_with(
+                        "choice",
+                        revision,
+                        || {
+                            reads.set(reads.get() + 1);
+                            *source.get()
+                        },
+                        |&n| {
+                            builds.set(builds.get() + 1);
+                            V::button("Go", payload + n)
+                        },
+                    )
+                })
+            })
+        };
+    let first = run(&mut cache, &left, &right, &branch);
+    assert_eq!(first["body"]["body"]["body"]["body"]["on"], 101);
+    let name = first["body"]["body"]["body"]["name"].clone();
+
+    // The parent reads the branch State. The switched source holds the same
+    // value, yet the new revision refreshes the payload and keeps the DOM key.
+    branch.set(false);
+    let switched = run(&mut cache, &left, &right, &branch);
+    assert_eq!(switched["body"]["body"]["key"], "choice");
+    assert_eq!(switched["body"]["body"]["body"]["name"], name);
+    assert_eq!(switched["body"]["body"]["body"]["body"]["on"], 201);
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+
+    // The previous source is no longer a dependency of the parent.
+    left.set(9);
+    assert!(
+        run(&mut cache, &left, &right, &branch)["body"]
+            .get("body")
+            .is_none()
+    );
+    assert_eq!((reads.get(), builds.get()), (2, 2));
+
+    // A change of the active source rebuilds inside the parent.
+    right.set(2);
+    assert_eq!(
+        run(&mut cache, &left, &right, &branch)["body"]["body"]["body"]["body"]["on"],
+        202
+    );
+
+    // Returning to the first branch refreshes its payload from the live source.
+    branch.set(true);
+    assert_eq!(
+        run(&mut cache, &left, &right, &branch)["body"]["body"]["body"]["body"]["on"],
+        109
+    );
+}
+
 #[test]
 fn selector_handles_type_changes_dropped_sources_and_missing_acknowledgements() {
     let mut cache = Observation::default();
@@ -554,4 +749,368 @@ fn an_acknowledged_delta_keeps_dependencies_only_while_the_host_has_the_scene() 
         serde_json::to_value(fresh).unwrap()["body"]["body"]["text"],
         "two"
     );
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
+enum BindingAction {
+    Name,
+    Done,
+    Alerts,
+    Note,
+}
+
+#[derive(Default)]
+struct BindingForm {
+    name: State<String>,
+    done: State<bool>,
+    alerts: State<bool>,
+    note: State<String>,
+}
+
+impl UiApp for BindingForm {
+    type Action = BindingAction;
+
+    fn handle(&mut self, event: UiEvent<BindingAction>) -> Result<(), String> {
+        use BindingAction::*;
+        match event {
+            UiEvent::Input(Name, value) => {
+                self.name.set(value);
+            }
+            UiEvent::Input(Note, value) => {
+                self.note.set(value);
+            }
+            UiEvent::Toggle(Done, value) => {
+                self.done.set(value);
+            }
+            UiEvent::Toggle(Alerts, value) => {
+                self.alerts.set(value);
+            }
+            _ => return Err("Unexpected binding event".into()),
+        }
+        Ok(())
+    }
+
+    fn body(&self) -> Scene<BindingAction> {
+        Page::new(
+            "Bindings",
+            View::column([
+                crate::ui::text_field("Name", self.name.binding(BindingAction::Name)),
+                crate::ui::toggle("Done", self.done.binding(BindingAction::Done)),
+                crate::ui::switch("Alerts", self.alerts.binding(BindingAction::Alerts)),
+                crate::ui::text_editor("Note", self.note.binding(BindingAction::Note)),
+            ]),
+        )
+        .into()
+    }
+}
+
+fn send_binding(bridge: &mut Bridge<BindingForm>, event: Value) -> Value {
+    bridge.input = serde_json::to_vec(&event).unwrap();
+    bridge.send();
+    serde_json::from_slice(&bridge.output).unwrap()
+}
+
+#[test]
+fn public_ui_bindings_dispatch_real_events_and_update_the_model() {
+    let mut bridge = Bridge::<BindingForm>::default();
+    let typed = send_binding(&mut bridge, json!({"input":["Name", "Grace"]}));
+    assert_eq!(typed["ok"]["body"]["children"][0]["value"], "Grace");
+
+    let checked = send_binding(&mut bridge, json!({"toggle":["Done", true]}));
+    assert_eq!(checked["ok"]["body"]["children"][1]["checked"], true);
+
+    let switched = send_binding(&mut bridge, json!({"toggle":["Alerts", true]}));
+    assert_eq!(switched["ok"]["body"]["children"][2]["checked"], true);
+
+    let edited = send_binding(&mut bridge, json!({"input":["Note", "Two lines\n"]}));
+    assert_eq!(edited["ok"]["body"]["children"][3]["value"], "Two lines\n");
+
+    assert_eq!(bridge.app.name.get(), "Grace");
+    assert!(*bridge.app.done.get());
+    assert!(*bridge.app.alerts.get());
+    assert_eq!(bridge.app.note.get(), "Two lines\n");
+}
+
+#[test]
+fn into_parts_supports_non_clone_values_and_actions() {
+    struct Value(String);
+    struct Action;
+
+    let state = State::new(Value(String::from("current")));
+    let (value, action) = state.binding(Action).into_parts();
+    assert_eq!(value.0, "current");
+    let _: Action = action;
+}
+
+#[test]
+fn public_ui_bindings_track_only_the_state_read_by_each_component() {
+    let mut cache = Observation::default();
+    let mut name = State::new(String::from("Ada"));
+    let mut done = State::new(false);
+    let run = |cache: &mut Observation, name: &State<String>, done: &State<bool>| {
+        let name_binding = name.binding(1);
+        let done_binding = done.binding(2);
+        draw(cache, || {
+            V::column([
+                V::component("name", || crate::ui::text_field("Name", name_binding)),
+                V::component("done", || crate::ui::toggle("Done", done_binding)),
+            ])
+        })
+    };
+
+    let first = run(&mut cache, &name, &done);
+    assert_eq!(first["children"][0]["body"]["body"]["value"], "Ada");
+    assert_eq!(first["children"][1]["body"]["body"]["checked"], false);
+
+    let unchanged = run(&mut cache, &name, &done);
+    assert!(unchanged["children"][0]["body"].get("body").is_none());
+    assert!(unchanged["children"][1]["body"].get("body").is_none());
+
+    name.set(String::from("Grace"));
+    let renamed = run(&mut cache, &name, &done);
+    assert_eq!(renamed["children"][0]["body"]["body"]["value"], "Grace");
+    assert!(renamed["children"][1]["body"].get("body").is_none());
+
+    done.set(true);
+    let checked = run(&mut cache, &name, &done);
+    assert!(checked["children"][0]["body"].get("body").is_none());
+    assert_eq!(checked["children"][1]["body"]["body"]["checked"], true);
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+enum AutoUiAction {
+    Name,
+    Enabled,
+    Count,
+}
+
+#[derive(Default)]
+struct AutoUi {
+    name: State<String>,
+    enabled: State<bool>,
+    count: State<i32>,
+}
+
+impl UiApp for AutoUi {
+    type Action = AutoUiAction;
+
+    crate::bindings! {
+        handle;
+        AutoUiAction::Name => name,
+        AutoUiAction::Enabled => enabled,
+        AutoUiAction::Count => count,
+    }
+
+    fn body(&self) -> Scene<AutoUiAction> {
+        Page::new(
+            "Automatic",
+            View::column([
+                crate::ui::text_field("Name", self.name.binding(AutoUiAction::Name)),
+                crate::ui::switch("Enabled", self.enabled.binding(AutoUiAction::Enabled)),
+                crate::ui::stepper("Count", self.count.binding(AutoUiAction::Count), 0..=10),
+            ]),
+        )
+        .into()
+    }
+}
+
+impl LocalState for AutoUi {
+    type Snapshot = bool;
+
+    fn snapshot(&self) -> bool {
+        *self.enabled.get()
+    }
+
+    fn snapshot_version(&self) -> Option<u64> {
+        Some(self.enabled.revision())
+    }
+
+    fn restore(&mut self, value: bool) -> Result<(), String> {
+        self.enabled.set(value);
+        Ok(())
+    }
+}
+
+#[test]
+fn generated_ui_bindings_accept_json_without_a_handler_and_version_snapshots() {
+    let mut bridge = Bridge::<AutoUi>::default();
+    let mut send = |event: Value| {
+        bridge.input = serde_json::to_vec(&event).unwrap();
+        bridge.send();
+        serde_json::from_slice::<Value>(&bridge.output).unwrap()
+    };
+    assert!(send(json!({"input":["Name", "Grace"]}))["ok"].is_object());
+    assert!(send(json!({"toggle":["Enabled", true]}))["ok"].is_object());
+    assert!(send(json!({"input":["Count", "4"]}))["ok"].is_object());
+    assert!(send(json!({"toggle":["Name", true]}))["ok"].is_object());
+    assert!(send(json!({"action":"Name"}))["ok"].is_object());
+    assert!(send(json!({"input":["Count", "2147483648"]}))["error"].is_string());
+
+    assert_eq!(bridge.app.name.get(), "Grace");
+    assert!(*bridge.app.enabled.get());
+    assert_eq!(*bridge.app.count.get(), 4);
+
+    let mut local = Bridge::<Local<AutoUi>>::default();
+    let mut cache = Observation::default();
+    let mut send = |event: Value, snapshot: Value| {
+        local.input = serde_json::to_vec(&json!({
+            "event": event,
+            "retained": {"views":{}, "snapshot":snapshot}
+        }))
+        .unwrap();
+        local.send_reactive(&mut cache);
+        let response: Value = serde_json::from_slice(&local.output).unwrap();
+        assert!(response.get("error").is_none(), "{response}");
+        response["ok"].clone()
+    };
+    let initial = send(json!({"restore":false}), Value::Null);
+    assert_eq!(initial["snapshot"], false);
+    assert!(initial["snapshotVersion"].is_string());
+    let first_version = initial["snapshotVersion"].clone();
+    let changed = send(json!({"toggle":["Enabled", true]}), first_version);
+    assert_eq!(changed["snapshot"], true);
+    assert!(changed["snapshotVersion"].is_string());
+    assert_ne!(changed["snapshotVersion"], initial["snapshotVersion"]);
+    let repeated = send(
+        json!({"toggle":["Enabled", true]}),
+        changed["snapshotVersion"].clone(),
+    );
+    assert!(repeated.get("snapshot").is_none());
+    assert_eq!(repeated["snapshotVersion"], changed["snapshotVersion"]);
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+enum AutoAppAction {
+    Name,
+    Enabled,
+    Count,
+    Custom(String),
+    Save,
+}
+
+#[derive(Default)]
+struct AutoApplication {
+    name: State<String>,
+    enabled: State<bool>,
+    count: State<i32>,
+    body_calls: Cell<u32>,
+    fallbacks: u32,
+    effects: u32,
+    wrong_kind: Option<bool>,
+    custom: Option<String>,
+}
+
+impl crate::Application for AutoApplication {
+    type Action = AutoAppAction;
+    type Record = String;
+    const TRACK_VIEW: bool = true;
+
+    crate::ui::bindings! {
+        update => on_event;
+        AutoAppAction::Name => name,
+        AutoAppAction::Enabled => enabled,
+        AutoAppAction::Count => count,
+    }
+
+    fn view(&self) -> Scene<AutoAppAction> {
+        self.body_calls.set(self.body_calls.get() + 1);
+        Page::new(
+            "Automatic",
+            View::column([
+                self.region("name", |model| {
+                    crate::ui::text_field("Name", model.name.binding(AutoAppAction::Name))
+                }),
+                self.region("enabled", |model| {
+                    crate::ui::switch("Enabled", model.enabled.binding(AutoAppAction::Enabled))
+                }),
+                self.region("count", |model| {
+                    crate::ui::stepper("Count", model.count.binding(AutoAppAction::Count), 0..=10)
+                }),
+            ]),
+        )
+        .into()
+    }
+}
+
+impl AutoApplication {
+    fn on_event(
+        &mut self,
+        event: UiEvent<AutoAppAction>,
+        cx: &mut crate::Context<Self>,
+    ) -> crate::AppResult {
+        self.fallbacks += 1;
+        match event {
+            UiEvent::Toggle(AutoAppAction::Name, value) => self.wrong_kind = Some(value),
+            UiEvent::Action(AutoAppAction::Custom(value)) => {
+                self.custom = Some(value);
+                self.effects += 1;
+                cx.toast("custom");
+            }
+            UiEvent::Action(AutoAppAction::Save) => {
+                self.effects += 1;
+                cx.records.put("name", self.name.get().clone());
+                cx.toast("saved");
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn generated_application_bindings_preserve_regions_fallback_and_effects() -> crate::AppResult {
+    use crate::application::testing::ViewUpdate;
+
+    let mut app = crate::application::testing::TestApp::<AutoApplication>::with_storage(
+        vec![],
+        crate::Environment::default(),
+    )?;
+    app.track_updates()?;
+    let body_calls = app.model().body_calls.get();
+
+    app.input(AutoAppAction::Name, "Grace")?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["name".into()]))
+    );
+    app.toggle(AutoAppAction::Enabled, true)?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["enabled".into()]))
+    );
+    app.input(AutoAppAction::Count, "4")?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["count".into()]))
+    );
+    assert_eq!(app.model().body_calls.get(), body_calls);
+    assert_eq!(app.model().fallbacks, 0);
+    assert!(app.records("")?.is_empty());
+
+    app.input(AutoAppAction::Name, "Grace")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Reconcile));
+    assert_eq!(app.model().body_calls.get(), body_calls);
+    assert_eq!(app.model().fallbacks, 0);
+
+    assert!(app.input(AutoAppAction::Count, "2147483648").is_err());
+    assert_eq!(*app.model().count.get(), 4);
+    assert_eq!(app.model().fallbacks, 0);
+
+    app.toggle(AutoAppAction::Name, true)?;
+    assert_eq!(app.model().wrong_kind, Some(true));
+    assert_eq!(app.model().name.get(), "Grace");
+    assert_eq!(app.model().fallbacks, 1);
+
+    app.action(AutoAppAction::Custom("original".into()))?;
+    assert_eq!(app.model().custom.as_deref(), Some("original"));
+    assert_eq!(app.toasts().collect::<Vec<_>>(), ["custom"]);
+
+    app.action(AutoAppAction::Save)?;
+    assert_eq!(app.toasts().collect::<Vec<_>>(), ["saved"]);
+    assert_eq!(app.frame().changes.writes().len(), 1);
+    assert_eq!(app.records("")?, [("name".into(), "Grace".into())]);
+    assert_eq!(app.model().fallbacks, 3);
+    assert_eq!(app.model().effects, 2);
+    assert!(app.model().enabled.get());
+    Ok(())
 }

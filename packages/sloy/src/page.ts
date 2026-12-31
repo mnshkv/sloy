@@ -40,7 +40,8 @@ export type SceneOptions = Pick<
   | 'onNavigationChange'
   | 'signal'
 >
-export type LocalSceneOptions = SceneOptions & Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError'>
+export type LocalSceneOptions = SceneOptions &
+  Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError' | 'writeLock'>
 
 export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
   return mountView(target, source, initial)

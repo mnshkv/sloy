@@ -1,4 +1,13 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { resolve, join, dirname } from 'node:path'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { failure } from '../templates/app/agent.mjs'
@@ -36,6 +45,72 @@ function json(bytes, path) {
     if (bytes) return JSON.parse(bytes)
   } catch {}
   throw failure('INVALID_MANIFEST', 'Проверьте файл ' + path)
+}
+
+const isVendorFile = path => path.startsWith('vendor/sloy/') || path.startsWith('vendor/ui/')
+
+// Ancestors strictly inside vendor/sloy or vendor/ui. Never include vendor/
+// itself or the package root.
+function vendorAncestors(path) {
+  const parts = path.split('/').slice(0, -1)
+  const ancestors = []
+  for (let length = 3; length <= parts.length; length++) ancestors.push(parts.slice(0, length).join('/'))
+  return ancestors
+}
+
+// Only directories that were absent before an upgrade can be removed on
+// rollback. Existing empty directories must survive.
+function missingDirectories(root, path) {
+  if (!isVendorFile(path)) return []
+  let directory = root
+  for (const part of path.split('/').slice(0, -1)) {
+    directory = join(directory, part)
+    const entry = stat(directory)
+    if (!entry) return vendorAncestors(path).filter(name => !stat(join(root, name)))
+    if (!entry.isDirectory()) return []
+  }
+  return []
+}
+
+function newVendorDirectories(current, base, saved) {
+  const allowed = new Set()
+  for (const path of current.keys()) {
+    if (
+      !isVendorFile(path) ||
+      Object.hasOwn(base?.files ?? {}, path) ||
+      !Object.hasOwn(saved?.files ?? {}, path) ||
+      saved.files[path] !== null
+    )
+      continue
+    for (const directory of vendorAncestors(path)) allowed.add(directory)
+  }
+  return allowed
+}
+
+function plainDirectories(root, path) {
+  let directory = root
+  for (const part of path.split('/')) {
+    directory = join(directory, part)
+    if (!stat(directory)?.isDirectory()) return false
+  }
+  return true
+}
+
+// Best effort and non-throwing: a later foreign file or an error must keep the
+// directory and must never revert the committed operation.
+function removeEmptyDirectories(root, paths) {
+  const sorted = [...new Set(paths)].sort((a, b) => {
+    const depth = path => path.split('/').length
+    return depth(b) - depth(a) || (a < b ? -1 : a > b ? 1 : 0)
+  })
+  for (const path of sorted) {
+    try {
+      if (!plainDirectories(root, path)) continue
+      rmdirSync(join(root, path))
+    } catch {
+      // Foreign files or permissions keep the directory; cleanup is best effort.
+    }
+  }
 }
 
 // The upgrade keeps src/ intact. An Alpha model can return a whole scene for
@@ -141,12 +216,17 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
     (!saved?.files ||
       !base ||
       saved.to !== version ||
+      (saved.schemaVersion !== undefined && saved.schemaVersion !== 1) ||
       (installed !== saved.from && installed !== version) ||
       !isDeepStrictEqual(saved.project, project))
   )
     throw invalid()
   const from = rollback ? version : installed
   const to = rollback ? base.version : version
+  const obsolete = Object.keys(base?.files ?? {})
+    .filter(path => isVendorFile(path) && !current.has(path))
+    .sort()
+  const previous = new Map(obsolete.map(path => [path, read(root, path)]))
   const pristine = (path, bytes) => {
     const allowed = base?.files[path]
     return allowed ? !!bytes && allowed.includes(hash(bytes)) : bytes === null
@@ -159,10 +239,11 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
   const refresh = !!(
     entry &&
     pristine(marker, entry) &&
-    [...current].some(([path, latest]) => {
-      const bytes = read(root, path)
-      return !same(bytes, latest) && pristine(path, bytes)
-    })
+    (obsolete.some(path => previous.get(path) !== null) ||
+      [...current].some(([path, latest]) => {
+        const bytes = read(root, path)
+        return !same(bytes, latest) && pristine(path, bytes)
+      }))
   )
   if (!rollback && (installed !== version || refresh) && journal)
     throw failure(
@@ -206,6 +287,29 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
       preserved.push(path)
     } else conflicts.push(path)
   }
+  for (const path of obsolete) {
+    const bytes = previous.get(path)
+    if (rollback) {
+      if (!Object.hasOwn(saved.files, path)) {
+        if (bytes === null && saved.schemaVersion === 1) throw invalid()
+        if (bytes !== null && !pristine(path, bytes)) conflicts.push(path)
+        continue
+      }
+      const data = saved.files[path]
+      if (data === null) {
+        if (saved.schemaVersion !== 1) throw invalid()
+        continue
+      }
+      if (typeof data !== 'string') throw invalid()
+      const prior = Buffer.from(data, 'base64')
+      if (!pristine(path, prior)) throw invalid()
+      if (bytes !== null && !same(bytes, prior)) conflicts.push(path)
+      else add(path, bytes, prior)
+    } else if (bytes !== null && (installed !== version || refresh)) {
+      if (pristine(path, bytes)) add(path, bytes, null)
+      else conflicts.push(path)
+    }
+  }
   // package.json is committed last. A journal can recover a partially applied
   // upgrade, including the case where no version markers have changed yet.
   for (const path of ['Cargo.lock', 'package-lock.json', 'package.json']) {
@@ -231,6 +335,10 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
     dryRun,
     rollback,
     files: changes.map(({ path }) => path).sort(),
+    removed: changes
+      .filter(({ after }) => after === null)
+      .map(({ path }) => path)
+      .sort(),
     preserved: preserved.sort(),
     conflicts: conflicts.sort(),
     ...(conflicts.length
@@ -242,12 +350,18 @@ function inspect(root, { rollback = false, dryRun = false }, releases) {
         }
       : {}),
   }
-  return { report, changes, journal }
+  let directories = []
+  if (rollback) {
+    const allowed = newVendorDirectories(current, base, saved)
+    const requested = Array.isArray(saved?.createdDirectories) ? saved.createdDirectories : []
+    directories = [...new Set(requested.filter(path => typeof path === 'string' && allowed.has(path)))]
+  }
+  return { report, changes, journal, obsolete, directories }
 }
 
 // Stage a single file at a time on this filesystem, then atomically replace it.
 // Keep a journal until the developer asks to roll back, even after a process exit.
-function commit(root, { report, changes, journal }) {
+function commit(root, { report, changes, journal, obsolete, directories }) {
   const lock = join(root, staging)
   try {
     mkdirSync(lock, { mode: 0o700 })
@@ -255,6 +369,7 @@ function commit(root, { report, changes, journal }) {
     if (error.code === 'EEXIST') throw busy()
     throw error
   }
+  const createdDirectories = new Set()
   const replace = (path, before, after) => {
     if (!same(read(root, path), before))
       throw failure('UPGRADE_CONFLICT', 'Во время обновления изменён файл ' + path)
@@ -266,7 +381,7 @@ function commit(root, { report, changes, journal }) {
     renameSync(stage, dest)
   }
   const applied = []
-  let created = false
+  let createdJournal = false
   try {
     if (!same(read(root, backup), journal))
       throw failure('UPGRADE_CONFLICT', 'Во время обновления изменён ' + backup)
@@ -276,18 +391,50 @@ function commit(root, { report, changes, journal }) {
       for (const { path, before } of changes)
         if (!['package.json', 'Cargo.lock', 'package-lock.json'].includes(path))
           files[path] = before?.toString('base64') ?? null
-      const record = { from: report.fromVersion, to: report.toVersion, project: report.project, files }
+      for (const path of obsolete) if (!Object.hasOwn(files, path)) files[path] = null
+      const planned = [
+        ...new Set(
+          changes.flatMap(({ path, before, after }) =>
+            before === null && after !== null ? missingDirectories(root, path) : [],
+          ),
+        ),
+      ].sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : a > b ? 1 : 0))
+      const record = {
+        schemaVersion: 1,
+        from: report.fromVersion,
+        to: report.toVersion,
+        project: report.project,
+        files,
+        ...(planned.length ? { createdDirectories: planned } : {}),
+      }
       writeFileSync(join(root, backup), JSON.stringify(record) + '\n', { mode: 0o600, flag: 'wx' })
-      created = true
+      createdJournal = true
+      for (const directory of planned) {
+        const parent = directory.split('/').slice(0, -1).join('/')
+        if (!plainDirectories(root, parent))
+          throw failure('UPGRADE_CONFLICT', 'Во время обновления изменён каталог ' + directory)
+        try {
+          mkdirSync(join(root, directory))
+        } catch (error) {
+          if (error.code === 'EEXIST')
+            throw failure('UPGRADE_CONFLICT', 'Во время обновления появился каталог ' + directory)
+          throw error
+        }
+        createdDirectories.add(directory)
+      }
     }
     for (const change of changes) {
       replace(change.path, change.before, change.after)
       applied.push(change)
     }
-    if (report.rollback) replace(backup, journal, null)
+    if (report.rollback) {
+      replace(backup, journal, null)
+      removeEmptyDirectories(root, directories)
+    }
   } catch (error) {
     for (const { path, before, after } of applied.reverse()) replace(path, after, before)
-    if (created) unlinkSync(join(root, backup))
+    if (createdJournal) unlinkSync(join(root, backup))
+    if (!report.rollback) removeEmptyDirectories(root, createdDirectories)
     throw error
   } finally {
     rmSync(lock, { recursive: true, force: true })
@@ -351,7 +498,8 @@ export function upgrade(args) {
   }
   if (report.error) console.log(report.error.message)
   for (const path of report.conflicts) console.log('! ' + path)
-  if (report.ok) for (const path of report.files) console.log('  ' + path)
+  if (report.ok)
+    for (const path of report.files) console.log((report.removed.includes(path) ? '- ' : '  ') + path)
   for (const path of report.preserved) console.log('Сохранён пользовательский файл ' + path)
   if (report.applied && !report.rollback) console.log('Для отката используйте ту же команду с --rollback.')
   if (report.applied)

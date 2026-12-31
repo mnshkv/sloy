@@ -46,6 +46,16 @@ impl<T> State<T> {
         }
     }
 
+    /// Pair this state with the action carried by a control's UiEvent.
+    /// The value is read when the control is built and written while handling
+    /// the event, explicitly or through [bindings!](crate::bindings).
+    pub fn binding<M>(&self, action: M) -> Binding<'_, T, M> {
+        Binding {
+            state: self,
+            action,
+        }
+    }
+
     /// Borrow the value without cloning it and record the dependency, if any.
     pub fn get(&self) -> &T {
         self.revision();
@@ -93,6 +103,57 @@ impl<T> State<T> {
     pub fn update<R>(&mut self, write: impl FnOnce(&mut T) -> R) -> R {
         self.invalidate();
         write(&mut self.value)
+    }
+}
+
+/// A typed, short-lived pairing of a [State] and its control action.
+/// Pass it to a child component instead of separately passing the current
+/// value and an event token. Neither the model nor the action needs `Clone`.
+///
+/// [Binding::into_parts] reads the state when the control is built. The host
+/// sends the same [UiEvent](crate::UiEvent) as before, and the application
+/// writes the new value in `update`/`handle`, either explicitly or with the
+/// opt-in [bindings!](crate::bindings) macro. Projection never mutates state.
+///
+/// ```
+/// use sloy::prelude::*;
+///
+/// enum Action {
+///     Name,
+/// }
+///
+/// fn name_field(name: Binding<'_, String, Action>) -> View<Action> {
+///     let (value, on) = name.into_parts();
+///     View::field("Name", value, on)
+/// }
+///
+/// fn handle(name: &mut State<String>, event: UiEvent<Action>) {
+///     match event {
+///         UiEvent::Input(Action::Name, value) => {
+///             name.set(value);
+///         }
+///         _ => unreachable!(),
+///     }
+/// }
+///
+/// let mut name = State::new(String::from("Ada"));
+/// let field = name_field(name.binding(Action::Name));
+/// handle(
+///     &mut name,
+///     UiEvent::Input(Action::Name, String::from("Grace")),
+/// );
+/// assert_eq!(name.get(), "Grace");
+/// ```
+pub struct Binding<'a, T, M> {
+    state: &'a State<T>,
+    action: M,
+}
+
+impl<'a, T, M> Binding<'a, T, M> {
+    /// Read the current value and return it with the control's action.
+    /// The read happens at this call, including dependency tracking.
+    pub fn into_parts(self) -> (&'a T, M) {
+        (self.state.get(), self.action)
     }
 }
 
@@ -208,6 +269,7 @@ struct Selection {
 enum Inputs {
     Component(Option<String>),
     Selection,
+    SelectionWith(String),
     Region { independent: bool },
 }
 
@@ -496,7 +558,16 @@ impl<M> View<M> {
 
     /// Observe a small projection of one or more State values. Only changes
     /// to the selected value or other State reads in the builder rebuild it.
-    /// Use a stable component id. Read all changing inputs through State.
+    /// Use a stable component id.
+    ///
+    /// A rebuilt parent alone does not refresh captured closures while the
+    /// previously selected sources are still live. If the source depends on
+    /// data chosen outside this closure, either read that choice inside
+    /// `read` (`|| if *app.tab.get() { *app.a.get() } else { *app.b.get() }`)
+    /// or use [Self::select_with] with every changing external prop in its
+    /// revision and rebuild the parent when the revision changes.
+    /// `View::component_with` refreshes only the component it wraps, not a
+    /// nested `select` whose captured inputs changed.
     ///
     /// ```
     /// use sloy::{State, View};
@@ -510,13 +581,51 @@ impl<M> View<M> {
         read: impl FnOnce() -> T,
         build: impl FnOnce(&T) -> Self,
     ) -> Self {
+        Self::selected(id, Inputs::Selection, read, build)
+    }
+
+    /// Like [Self::select], with an explicit revision for ordinary props
+    /// captured by `read` or `build`, such as a label or an action payload.
+    /// Keep the component id stable to preserve the DOM key. A changed
+    /// revision re-reads the source and rebuilds the body even when the
+    /// selected value is equal, so actions carry the current payload. An
+    /// unchanged revision keeps the select cache. The parent still has to
+    /// rebuild when the revision changes, for example because it reads the
+    /// changing State or calls `Context::invalidate_view`.
+    /// `View::component_with` does not refresh captured inputs of a nested
+    /// `select` or `select_with` on its own.
+    ///
+    /// ```
+    /// use sloy::{State, View};
+    /// let tabs = State::new(vec![String::from("Anna")]);
+    /// let index = 0usize;
+    /// let row = View::<usize>::select_with(
+    ///     "row",
+    ///     index,
+    ///     || tabs.get()[index].clone(),
+    ///     |name| View::button(name.as_str(), index),
+    /// );
+    /// ```
+    pub fn select_with<T: PartialEq + 'static>(
+        id: impl ToString,
+        revision: impl ToString,
+        read: impl FnOnce() -> T,
+        build: impl FnOnce(&T) -> Self,
+    ) -> Self {
+        Self::selected(id, Inputs::SelectionWith(revision.to_string()), read, build)
+    }
+
+    fn selected<T: PartialEq + 'static>(
+        id: impl ToString,
+        inputs: Inputs,
+        read: impl FnOnce() -> T,
+        build: impl FnOnce(&T) -> Self,
+    ) -> Self {
         let key = id.to_string();
         let Some(scope) = Scope::enter(&key) else {
             return build(&read()).keyed(key);
         };
-        scope
-            .select(&key, Inputs::Selection, read, build)
-            .keyed(key)
+        scope.select(&key, inputs, read, build).keyed(key)
     }
 }
 

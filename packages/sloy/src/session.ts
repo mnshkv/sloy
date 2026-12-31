@@ -115,7 +115,10 @@ export function session<M>(
   let originalInert = false
   let pageHidden = false
   const visible = () => !pageHidden && !root.ownerDocument.hidden
-  const notices = storageNotice(() => api.retry())
+  const notices = storageNotice(
+    () => (app?.retry ? api.retry() : undefined),
+    () => !!app?.retry,
+  )
   const check = () => signal.throwIfAborted()
   const input = (enabled: boolean) => {
     const interactive = enabled && visible()
@@ -191,6 +194,7 @@ export function session<M>(
         onNavigationChange: notify,
         onStorageError: options.onStorageError ?? notices.report,
       })
+      notices.refresh()
       check()
       const action = context?.route ? mapRoute?.(context.route) : undefined
       check()

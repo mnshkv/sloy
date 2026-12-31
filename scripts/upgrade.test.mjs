@@ -255,20 +255,92 @@ test('preview, apply and rollback preserve app code, storage, custom dependencie
 test('the release chain retains distinct trusted manifests and omits app-owned config', t => {
   const { root, update } = fixture(t)
   const releases = releaseHistory()
+  const prefix = ['alpha.3', 'alpha.4', 'alpha.5', 'alpha.6', 'alpha.7', 'beta.1'].map(
+    name => '0.2.0-' + name,
+  )
   assert.deepEqual(
-    releases.slice(0, 5).map(x => x.version),
-    [3, 4, 5, 6, 7].map(n => '0.2.0-alpha.' + n),
+    releases.slice(0, prefix.length).map(x => x.version),
+    prefix,
   )
   assert.equal(new Set(releases.map(x => x.files['vendor/sloy/Cargo.toml'][0])).size, releases.length)
   for (const { files } of releases) assert(!Object.hasOwn(files, 'vite.config.mjs'))
   update('package.json', s => s.replace(version, releases[0].version))
   const before = tree(root)
   const plan = upgradeProject(root, { dryRun: true })
-  assert.deepEqual(
-    plan.migrationChain.slice(0, 5),
-    releases.slice(0, 5).map(x => x.version),
-  )
+  assert.deepEqual(plan.migrationChain.slice(0, prefix.length), prefix)
   assert(plan.conflicts.includes('vendor/ui/index.js'))
+  assert.deepEqual(tree(root), before)
+})
+
+test('the published Beta 1 release retains anchored trusted manifests', () => {
+  const raw = JSON.parse(readFileSync(resolve('scripts/upgrade-releases.json'), 'utf8'))
+  const versions = raw.map(x => x.version)
+  assert.equal(new Set(versions).size, versions.length)
+  assert(versions.includes('0.2.0-beta.1'))
+  const betaDelta = raw.find(x => x.version === '0.2.0-beta.1')
+  // SHA-256 (base64) of generated runtime files from the verified
+  // artifacts/releases/v0.2.0-beta.1/sloy-sdk.zip archive.
+  const anchors = {
+    'agent.mjs': 'FMdASqUKDu1KWtEaSQ5fM63vS710DYCOgIabfRrMXi0=',
+    'vendor/sloy/Cargo.toml': 'taRyAw6FuWBjBPkzGOHq2CILUNBv5J9/Bvu4XAaEZCw=',
+  }
+  const beta = releaseHistory().find(x => x.version === '0.2.0-beta.1')
+  for (const [path, anchored] of Object.entries(anchors)) {
+    assert(betaDelta.files[path]?.includes(anchored), path)
+    assert(beta.files[path]?.includes(anchored), path)
+  }
+  for (const path of ['vite.config.mjs', 'main.ts', 'theme.css'])
+    assert(!Object.hasOwn(beta.files, path), path)
+  for (const { files } of releaseHistory())
+    for (const [path, hashes] of Object.entries(files)) {
+      assert(Array.isArray(hashes) && hashes.length > 0, path)
+      assert(
+        hashes.every(value => Buffer.from(value, 'base64').length === 32),
+        path,
+      )
+    }
+})
+
+test('the candidate upgrades a published Beta 1 project to its own version and rolls back', t => {
+  const { root, file, update } = fixture(t)
+  const beta = '0.2.0-beta.1'
+  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  for (const name of [
+    'vendor/ui/package.json',
+    'vendor/sloy/Cargo.toml',
+    'Cargo.lock',
+    'package.json',
+    'package-lock.json',
+  ])
+    update(name, s => s.replaceAll(version, beta))
+  const files = {}
+  for (const path of runtimeFiles(createApp, options).keys())
+    if (existsSync(file(path))) files[path] = [hash(readFileSync(file(path)))]
+  const run = flags => upgradeProject(root, flags, { version: beta, files })
+  const before = tree(root)
+  const plan = run({ dryRun: true })
+  assert(plan.ok, plan.conflicts.join(', '))
+  assert.equal(plan.fromVersion, beta)
+  assert.equal(plan.toVersion, version)
+  assert.deepEqual(plan.migrationChain, [beta, version])
+  for (const path of [
+    'Cargo.lock',
+    'package-lock.json',
+    'package.json',
+    'vendor/sloy/Cargo.toml',
+    'vendor/ui/package.json',
+  ])
+    assert(plan.files.includes(path), path)
+  assert.deepEqual(tree(root), before)
+  const done = run()
+  assert(done.applied)
+  assert.equal(JSON.parse(read(root, 'package.json')).sloy.version, version)
+  assert.match(read(root, 'Cargo.lock'), new RegExp('name = "sloy"\\nversion = "' + version + '"'))
+  assert.match(read(root, 'vendor/sloy/Cargo.toml'), new RegExp('version = "' + version + '"'))
+  assert.match(read(root, 'vendor/ui/package.json'), new RegExp('"version": "' + version + '"'))
+  assert.match(read(root, 'package-lock.json'), new RegExp('"version": "' + version + '"'))
+  assert.equal(run().files.length, 0)
+  assert(run({ rollback: true }).applied)
   assert.deepEqual(tree(root), before)
 })
 
@@ -475,4 +547,474 @@ test('an SDK upgrade command returns one JSON record, never running project scri
   assert.equal(cliRun(1).error.code, 'UNSUPPORTED_VERSION')
   update('package.json', () => '{broken')
   assert.equal(cliRun(1).error.code, 'INVALID_MANIFEST')
+})
+
+function obsoleteFixture(t, sameVersion = false) {
+  const context = fixture(t)
+  const { root, file } = context
+  if (!sameVersion) context.older()
+  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  const files = {}
+  for (const path of runtimeFiles(createApp, options).keys()) {
+    if (existsSync(file(path))) files[path] = [hash(readFileSync(file(path)))]
+  }
+  const base = { version: sameVersion ? version : previous, files }
+  return { ...context, base, run: flags => upgradeProject(root, flags, base) }
+}
+
+test('upgrade removes only trusted obsolete vendor files and restores their exact bytes', t => {
+  const { root, file, base, run } = obsoleteFixture(t)
+  const retired = {
+    'vendor/sloy/obsolete.rs': 'pub fn obsolete() {}\n',
+    'vendor/ui/obsolete.js': 'export const obsolete = true\n',
+  }
+  const outside = {
+    'add.mjs': read(root, 'add.mjs'),
+    'custom.mjs': '// application module\n',
+    'data/obsolete.json': '{"private":true}\n',
+    'docs/obsolete.md': '# Application notes\n',
+    'main.ts': read(root, 'main.ts'),
+    'src/obsolete.rs': 'pub fn application_code() {}\n',
+  }
+  for (const [path, bytes] of Object.entries({ ...retired, ...outside })) {
+    mkdirSync(join(file(path), '..'), { recursive: true })
+    writeFileSync(file(path), bytes)
+    base.files[path] = [hash(bytes)]
+  }
+  base.files['vendor/ui/missing.js'] = [hash('absent old file')]
+  writeFileSync(file('vendor/ui/personal.js'), '// not in a release manifest\n')
+  const before = tree(root)
+  const plan = run({ dryRun: true })
+  assert(plan.ok)
+  assert.equal(plan.operation, 'upgrade')
+  assert.deepEqual(plan.removed, Object.keys(retired).sort())
+  assert.deepEqual(tree(root), before)
+  const done = run()
+  assert(done.applied)
+  assert.deepEqual(done.removed, plan.removed)
+  for (const path of [...Object.keys(retired), 'vendor/ui/missing.js']) assert(!existsSync(file(path)))
+  for (const path of Object.keys(outside)) assert.equal(tree(root)[path], before[path], path)
+  assert.equal(tree(root)['vendor/ui/personal.js'], before['vendor/ui/personal.js'])
+  const again = run()
+  assert.equal(again.operation, 'current')
+  assert.deepEqual(again.files, [])
+  assert.deepEqual(again.removed, [])
+  const after = tree(root)
+  const rollback = run({ rollback: true, dryRun: true })
+  assert(rollback.ok)
+  assert.deepEqual(rollback.removed, [...added].sort())
+  assert.deepEqual(tree(root), after)
+  assert(run({ rollback: true }).applied)
+  assert.deepEqual(tree(root), before)
+  for (const [path, bytes] of Object.entries(retired)) assert.equal(read(root, path), bytes)
+  assert(!existsSync(file('vendor/ui/missing.js')))
+})
+
+test('same-version refresh can consist only of a deletion and remains idempotent', t => {
+  const { root, file, base, run } = obsoleteFixture(t, true)
+  const path = 'vendor/ui/obsolete.js'
+  const bytes = 'export const obsolete = true\n'
+  writeFileSync(file(path), bytes)
+  base.files[path] = [hash(bytes)]
+  base.files['vendor/sloy/missing.rs'] = [hash('not present')]
+  const before = tree(root)
+  const plan = run({ dryRun: true })
+  assert(plan.ok)
+  assert.equal(plan.operation, 'refresh')
+  assert.deepEqual(plan.files, [path])
+  assert.deepEqual(plan.removed, [path])
+  assert.deepEqual(tree(root), before)
+  assert(run().applied)
+  assert(!existsSync(file(path)))
+  assert(!existsSync(file('vendor/sloy/missing.rs')))
+  const again = run()
+  assert.equal(again.operation, 'current')
+  assert.deepEqual(again.files, [])
+  assert.deepEqual(again.removed, [])
+  assert(run({ rollback: true }).applied)
+  assert.deepEqual(tree(root), before)
+  assert.equal(read(root, path), bytes)
+})
+
+test('modified or symlinked obsolete files block the first upgrade write', t => {
+  for (const sameVersion of [false, true]) {
+    const { root, file, base, run } = obsoleteFixture(t, sameVersion)
+    const path = 'vendor/ui/obsolete.js'
+    writeFileSync(file(path), 'local replacement\n')
+    base.files[path] = [hash('released bytes\n')]
+    const before = tree(root)
+    const plan = run()
+    assert.equal(plan.ok, false)
+    assert.deepEqual(plan.conflicts, [path])
+    assert.deepEqual(plan.removed, [])
+    assert.deepEqual(tree(root), before)
+    assert(!existsSync(file('upgrade.sloy.json')))
+  }
+  const { root, parent, file, base, run } = obsoleteFixture(t)
+  const path = 'vendor/sloy/obsolete.rs'
+  const bytes = 'pub fn obsolete() {}\n'
+  writeFileSync(file(path), bytes)
+  base.files[path] = [hash(bytes)]
+  const target = join(parent, 'obsolete-target.rs')
+  renameSync(file(path), target)
+  symlinkSync(target, file(path), 'file')
+  assert.throws(() => run(), { code: 'UNSAFE_PROJECT_PATH' })
+  assert.equal(readFileSync(target, 'utf8'), bytes)
+  assert(!existsSync(file('upgrade.sloy.json')))
+})
+
+test('obsolete rollback ignores foreign journal keys and rejects forged or planted files', t => {
+  const { root, file, base, run } = obsoleteFixture(t)
+  const retired = {
+    'vendor/sloy/obsolete.rs': 'pub fn obsolete() {}\n',
+    'vendor/ui/obsolete.js': 'export const obsolete = true\n',
+  }
+  for (const [path, bytes] of Object.entries(retired)) {
+    writeFileSync(file(path), bytes)
+    base.files[path] = [hash(bytes)]
+  }
+  const source = read(root, 'src/lib.rs')
+  const done = run()
+  const original = read(root, done.backup)
+  const forged = JSON.parse(original)
+  forged.files['vendor/ui/obsolete.js'] = Buffer.from('forged bytes').toString('base64')
+  writeFileSync(file(done.backup), JSON.stringify(forged))
+  assert.throws(() => run({ rollback: true }), { code: 'INVALID_BACKUP' })
+  assert(!existsSync(file('vendor/ui/obsolete.js')))
+
+  const journal = JSON.parse(original)
+  journal.files['src/lib.rs'] = Buffer.from('stolen source').toString('base64')
+  journal.files['vendor/ui/invented.js'] = Buffer.from('invented runtime').toString('base64')
+  writeFileSync(file(done.backup), JSON.stringify(journal))
+  writeFileSync(file('vendor/ui/obsolete.js'), 'new local work\n')
+  const planted = tree(root)
+  const conflict = run({ rollback: true })
+  assert.equal(conflict.ok, false)
+  assert.deepEqual(conflict.conflicts, ['vendor/ui/obsolete.js'])
+  assert.deepEqual(tree(root), planted)
+  rmSync(file('vendor/ui/obsolete.js'))
+  assert(run({ rollback: true }).applied)
+  assert.equal(read(root, 'src/lib.rs'), source)
+  assert(!existsSync(file('vendor/ui/invented.js')))
+  for (const [path, bytes] of Object.entries(retired)) assert.equal(read(root, path), bytes)
+})
+
+test('an interrupted write restores an obsolete file already deleted by the transaction', async t => {
+  const { root, file, base, run } = obsoleteFixture(t)
+  const path = 'vendor/ui/obsolete.js'
+  writeFileSync(file(path), 'export const obsolete = true\n')
+  base.files[path] = [hash(readFileSync(file(path)))]
+  const before = tree(root)
+  const { default: fs } = await import('node:fs')
+  const { syncBuiltinESMExports } = await import('node:module')
+  const unlink = fs.unlinkSync
+  const rename = fs.renameSync
+  let deleted = false
+  let interrupted = false
+  const unlinkStub = t.mock.method(fs, 'unlinkSync', (...args) => {
+    const result = unlink(...args)
+    if (args[0] === file(path)) deleted = true
+    return result
+  })
+  const renameStub = t.mock.method(fs, 'renameSync', (...args) => {
+    if (deleted && !interrupted) {
+      interrupted = true
+      throw new Error('Interrupted after deletion')
+    }
+    return rename(...args)
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => run(), /Interrupted after deletion/)
+  } finally {
+    unlinkStub.mock.restore()
+    renameStub.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert.deepEqual(tree(root), before)
+  assert(run().applied)
+})
+
+test('obsolete rollback rejects lost restore keys and accepts an intact partial journal', t => {
+  const { root, file, base, run } = obsoleteFixture(t)
+  const retired = {
+    'vendor/sloy/obsolete.rs': 'pub fn obsolete() {}\n',
+    'vendor/ui/obsolete.js': 'export const obsolete = true\n',
+  }
+  for (const [path, bytes] of Object.entries(retired)) {
+    writeFileSync(file(path), bytes)
+    base.files[path] = [hash(bytes)]
+  }
+  const oldPackage = read(root, 'package.json')
+  const done = run()
+  const original = read(root, done.backup)
+  writeFileSync(file('vendor/ui/obsolete.js'), retired['vendor/ui/obsolete.js'])
+  writeFileSync(file('package.json'), oldPackage)
+  const partial = JSON.parse(original)
+  delete partial.files['vendor/ui/obsolete.js']
+  delete partial.files['vendor/sloy/obsolete.rs']
+  writeFileSync(file(done.backup), JSON.stringify(partial))
+  const damaged = tree(root)
+  assert.throws(() => run({ rollback: true }), { code: 'INVALID_BACKUP' })
+  assert.deepEqual(tree(root), damaged)
+  assert(existsSync(file(done.backup)))
+
+  writeFileSync(file(done.backup), original)
+  const intact = tree(root)
+  const preview = run({ rollback: true, dryRun: true })
+  assert(preview.ok)
+  assert.deepEqual(tree(root), intact)
+  assert(run({ rollback: true }).applied)
+  for (const [path, bytes] of Object.entries(retired)) assert.equal(read(root, path), bytes)
+})
+
+test('obsolete rollback preserves later files and supports journals without explicit absence', t => {
+  const current = obsoleteFixture(t)
+  const path = 'vendor/ui/missing.js'
+  current.base.files[path] = [hash('released bytes')]
+  const done = current.run()
+  const journal = JSON.parse(read(current.root, done.backup))
+  assert.equal(journal.schemaVersion, 1)
+  assert(Object.hasOwn(journal.files, path))
+  assert.equal(journal.files[path], null)
+  writeFileSync(current.file(path), 'created after the upgrade\n')
+  assert(current.run({ rollback: true }).applied)
+  assert.equal(read(current.root, path), 'created after the upgrade\n')
+
+  const legacy = obsoleteFixture(t)
+  legacy.base.files[path] = [hash('released bytes')]
+  const applied = legacy.run()
+  const old = JSON.parse(read(legacy.root, applied.backup))
+  delete old.schemaVersion
+  delete old.files[path]
+  writeFileSync(legacy.file(applied.backup), JSON.stringify(old))
+  assert(legacy.run({ rollback: true }).applied)
+  assert(!existsSync(legacy.file(path)))
+})
+
+function nestedFixture(t, { emptyDirectory = false } = {}) {
+  const context = fixture(t)
+  const { root, file } = context
+  for (const name of [
+    'vendor/ui/package.json',
+    'vendor/sloy/Cargo.toml',
+    'Cargo.lock',
+    'package.json',
+    'package-lock.json',
+    'AGENTS.md',
+    'README.md',
+  ])
+    context.update(name, s => s.replaceAll(version, previous))
+  context.update('agent-ui.mjs', s => '// Previous SDK\n' + s)
+  rmSync(file('vendor/sloy/src/ui.rs'))
+  const uiDirectory = file('vendor/sloy/src/ui')
+  rmSync(uiDirectory, { recursive: true, force: true })
+  if (emptyDirectory) mkdirSync(uiDirectory)
+  const options = { template: 'app', theme: 'material3', target: 'pwa' }
+  const files = {}
+  for (const path of runtimeFiles(createApp, options).keys()) {
+    if (existsSync(file(path))) files[path] = [hash(readFileSync(file(path)))]
+  }
+  const base = { version: previous, files }
+  return { ...context, base, run: flags => upgradeProject(root, flags, base) }
+}
+
+test('nested new SDK vendor files create and roll back only their empty directory', t => {
+  const { root, file, run } = nestedFixture(t)
+  const directory = file('vendor/sloy/src/ui')
+  const binding = 'vendor/sloy/src/ui/bindings.rs'
+  assert(!existsSync(directory))
+  assert(!existsSync(file(binding)))
+  const before = tree(root)
+  const plan = run({ dryRun: true })
+  assert(plan.ok)
+  assert(plan.files.includes('vendor/sloy/src/ui.rs'))
+  assert(plan.files.includes(binding))
+  assert(plan.files.includes('vendor/sloy/src/ui/tests.rs'))
+  assert.deepEqual(tree(root), before)
+  assert(!existsSync(directory))
+  assert(run().applied)
+  assert(existsSync(file('vendor/sloy/src/ui/tests.rs')))
+  assert(existsSync(file(binding)))
+  assert(existsSync(file('vendor/sloy/src/ui.rs')))
+  const journal = JSON.parse(read(root, 'upgrade.sloy.json'))
+  assert.deepEqual(journal.createdDirectories, ['vendor/sloy/src/ui'])
+  const after = tree(root)
+  const preview = run({ rollback: true, dryRun: true })
+  assert(preview.ok)
+  assert.deepEqual(tree(root), after)
+  assert(existsSync(directory))
+  assert(run({ rollback: true }).applied)
+  assert(!existsSync(directory))
+  assert(!existsSync(file(binding)))
+  assert.deepEqual(tree(root), before)
+})
+
+test('rollback preserves an empty vendor directory that existed before the upgrade', t => {
+  const { root, file, run } = nestedFixture(t, { emptyDirectory: true })
+  const directory = file('vendor/sloy/src/ui')
+  assert(existsSync(directory))
+  assert.deepEqual(readdirSync(directory), [])
+  const before = tree(root)
+  assert(run().applied)
+  const journal = JSON.parse(read(root, 'upgrade.sloy.json'))
+  assert(!Object.hasOwn(journal, 'createdDirectories'))
+  assert(existsSync(file('vendor/sloy/src/ui/bindings.rs')))
+  assert(existsSync(file('vendor/sloy/src/ui/tests.rs')))
+  assert(run({ rollback: true }).applied)
+  assert(existsSync(directory))
+  assert.deepEqual(readdirSync(directory), [])
+  assert.deepEqual(tree(root), before)
+})
+
+test('rollback keeps a created nested directory that has a user file inside', t => {
+  const { root, file, run } = nestedFixture(t)
+  assert(run().applied)
+  writeFileSync(file('vendor/sloy/src/ui/personal.txt'), 'personal note\n')
+  const rollback = run({ rollback: true })
+  assert(rollback.ok && rollback.applied)
+  assert(!existsSync(file('vendor/sloy/src/ui/bindings.rs')))
+  assert(!existsSync(file('vendor/sloy/src/ui/tests.rs')))
+  assert(!existsSync(file('vendor/sloy/src/ui.rs')))
+  assert.equal(read(root, 'vendor/sloy/src/ui/personal.txt'), 'personal note\n')
+  assert(existsSync(file('vendor/sloy/src/ui')))
+})
+
+test('rollback ignores untrusted created directories and accepts journals without them', t => {
+  const { root, file, parent, run } = nestedFixture(t)
+  assert(run().applied)
+  const foreign = file('vendor/sloy/src/empty-foreign')
+  const outside = join(parent, 'outside-empty')
+  mkdirSync(foreign)
+  mkdirSync(outside)
+  const journalPath = file('upgrade.sloy.json')
+  const journal = JSON.parse(read(root, 'upgrade.sloy.json'))
+  journal.createdDirectories = [
+    'vendor/sloy/src/ui',
+    'vendor/sloy/src/empty-foreign',
+    'vendor/sloy/src',
+    'vendor/sloy',
+    'vendor',
+    '../outside-empty',
+    outside,
+    'vendor/sloy/src/ui/../ui',
+    'vendor/sloy/src/ui/',
+    42,
+    null,
+  ]
+  writeFileSync(journalPath, JSON.stringify(journal))
+  assert(run({ rollback: true }).applied)
+  assert(!existsSync(file('vendor/sloy/src/ui')))
+  for (const path of [foreign, outside, file('vendor/sloy/src'), file('vendor/sloy'), file('vendor')])
+    assert(existsSync(path), path)
+
+  const legacy = nestedFixture(t)
+  assert(legacy.run().applied)
+  const old = JSON.parse(read(legacy.root, 'upgrade.sloy.json'))
+  assert.deepEqual(old.createdDirectories, ['vendor/sloy/src/ui'])
+  delete old.createdDirectories
+  writeFileSync(legacy.file('upgrade.sloy.json'), JSON.stringify(old))
+  assert(legacy.run({ rollback: true }).applied)
+  assert(!existsSync(legacy.file('vendor/sloy/src/ui/tests.rs')))
+  assert(!existsSync(legacy.file('vendor/sloy/src/ui.rs')))
+  assert(existsSync(legacy.file('vendor/sloy/src/ui')))
+})
+
+test('a failure before the first file write leaves foreign directories and releases the lock', async t => {
+  const { root, file, run } = nestedFixture(t)
+  const foreign = file('vendor/sloy/src/empty-foreign')
+  mkdirSync(foreign)
+  const before = tree(root)
+  const { default: fs } = await import('node:fs')
+  const { syncBuiltinESMExports } = await import('node:module')
+  const write = fs.writeFileSync
+  const stub = t.mock.method(fs, 'writeFileSync', (...args) => {
+    if (String(args[0]).endsWith('upgrade.sloy.json')) throw new Error('Journal write failed')
+    return write(...args)
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => run(), /Journal write failed/)
+  } finally {
+    stub.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert.deepEqual(tree(root), before)
+  assert(existsSync(foreign))
+  assert(!existsSync(file('vendor/sloy/src/ui')))
+  assert(!existsSync(file('upgrade.sloy.json')))
+  assert(!existsSync(file('.sloy-upgrading')))
+})
+
+test('an interrupted upgrade removes only the empty directory it created for a new SDK file', async t => {
+  const { root, file, run } = nestedFixture(t)
+  const foreign = file('vendor/sloy/src/empty-foreign')
+  mkdirSync(foreign)
+  const before = tree(root)
+  const directory = file('vendor/sloy/src/ui')
+  const { default: fs } = await import('node:fs')
+  const { syncBuiltinESMExports } = await import('node:module')
+  const rename = fs.renameSync
+  let written = false
+  let failNext = false
+  const stub = t.mock.method(fs, 'renameSync', (...args) => {
+    if (failNext) {
+      failNext = false
+      throw new Error('Interrupted write')
+    }
+    const result = rename(...args)
+    if (args[1] === file('vendor/sloy/src/ui/tests.rs')) {
+      written = true
+      failNext = true
+    }
+    return result
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => run(), /Interrupted write/)
+  } finally {
+    stub.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert(written)
+  assert(!existsSync(file('vendor/sloy/src/ui/tests.rs')))
+  assert(!existsSync(file('vendor/sloy/src/ui.rs')))
+  assert(!existsSync(directory))
+  assert(existsSync(foreign))
+  assert.deepEqual(tree(root), before)
+  assert(!existsSync(file('upgrade.sloy.json')))
+  assert(!existsSync(file('.sloy-upgrading')))
+})
+
+test('a foreign directory appearing after the journal write blocks with UPGRADE_CONFLICT', async t => {
+  const { root, file, run } = nestedFixture(t)
+  const before = tree(root)
+  const directory = file('vendor/sloy/src/ui')
+  const { default: fs } = await import('node:fs')
+  const { syncBuiltinESMExports } = await import('node:module')
+  const write = fs.writeFileSync
+  let injected = false
+  const stub = t.mock.method(fs, 'writeFileSync', (...args) => {
+    const result = write(...args)
+    if (!injected && String(args[0]).endsWith('upgrade.sloy.json')) {
+      injected = true
+      mkdirSync(directory)
+    }
+    return result
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => run(), { code: 'UPGRADE_CONFLICT' })
+  } finally {
+    stub.mock.restore()
+    syncBuiltinESMExports()
+  }
+  assert(injected)
+  assert(existsSync(directory))
+  assert.deepEqual(readdirSync(directory), [])
+  assert(!existsSync(file('vendor/sloy/src/ui/tests.rs')))
+  assert(!existsSync(file('vendor/sloy/src/ui.rs')))
+  assert(!existsSync(file('upgrade.sloy.json')))
+  assert(!existsSync(file('.sloy-upgrading')))
+  assert.deepEqual(tree(root), before)
 })

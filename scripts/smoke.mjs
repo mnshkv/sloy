@@ -913,7 +913,7 @@ async function exerciseMigration(engine, url, cwd) {
     await fixture.route(url + 'fixture', route =>
       route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
     )
-    for (const file of ['record-db.js', 'dom.js'])
+    for (const file of ['record-db.js', 'dom.js', 'storage-failure.js'])
       await fixture.route(url + file, route => route.fulfill({ path: join(cwd, 'vendor/ui', file) }))
     await fixture.goto(url + 'fixture')
     await fixture.evaluate(async key => {

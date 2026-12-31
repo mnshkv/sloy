@@ -67,7 +67,10 @@ export async function launchApp(
   const appearance = bindAppearance()
   const owner = new AbortController()
   let app: Host | undefined
-  const notices = storageNotice(() => app?.retry?.())
+  const notices = storageNotice(
+    () => app?.retry?.(),
+    () => !!app?.retry,
+  )
   let releases: Awaited<ReturnType<typeof watchReleases>> | undefined
   const clean = () => {
     owner.abort()
@@ -86,6 +89,7 @@ export async function launchApp(
       signal: owner.signal,
       onStorageError: notices.report,
     })
+    notices.refresh()
   }
   const install = async () => {
     root.replaceChildren(
@@ -123,7 +127,19 @@ export async function launchApp(
         installer: !app,
         beforeReload: () => app?.flush?.(),
         onAvailable: apply =>
-          toast('Есть новая версия', { label: 'Обновить', run: apply }, 3400, owner.signal),
+          toast(
+            'Есть новая версия',
+            {
+              label: 'Обновить',
+              run: () =>
+                apply().catch(() => {
+                  if (!owner.signal.aborted && !notices.hasWriteWarning)
+                    toast('Не удалось обновить приложение', undefined, 3400, owner.signal)
+                }),
+            },
+            3400,
+            owner.signal,
+          ),
       })
     }
   } catch (error) {

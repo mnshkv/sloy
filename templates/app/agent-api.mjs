@@ -36,8 +36,17 @@ const extended = new Set([
   'DisplaySettings::allows_mesh_animation',
   'DisplaySettings.mesh_enabled',
   'Changes::keep_files',
+  'ui::date_picker',
+  'ui::time_picker',
 ])
-const stack = new Set(['Stack', 'Navigation::stack', 'ToolbarItem', 'Placement'])
+const stack = new Set([
+  'Stack',
+  'Navigation::stack',
+  'Navigation::stack_indexed',
+  'ToolbarItem',
+  'Placement',
+  'navigation_stack!',
+])
 
 function enabled(lines, i, flags, includeHidden = false) {
   // Follow attributes across derives and Rustdoc. Ignore unknown cfg forms
@@ -69,6 +78,28 @@ function signature(lines, i) {
   return text.replace(/ \{$|[,;]$/, '')
 }
 
+// navigation_stack! has two public rustfmt arms: `(\n path: ..., back: ...,
+// [depth: ...,] $($branches:tt)*\n)`. Helper `(@...)` and diagnostic arms are
+// one-line forms and are intentionally not collected.
+function navigationStackPatterns(lines, start) {
+  const patterns = []
+  for (let j = start; j < lines.length && lines[j] !== '}'; j++) {
+    if (lines[j] !== '    (') continue
+    const body = []
+    let k = j + 1
+    while (k < lines.length && !/^    \)/.test(lines[k])) body.push(lines[k++].trim())
+    if (
+      body.some(part => part.startsWith('path:')) &&
+      body.some(part => part.startsWith('back:')) &&
+      /^\$\(\$\w+:tt\)\*$/.test(body.at(-1) ?? '')
+    ) {
+      patterns.push('navigation_stack!(' + body.join(' ') + ')')
+      j = k
+    }
+  }
+  return patterns
+}
+
 export function scan(root, profile, { variants } = {}) {
   const flags = features.get(profile)
   // An inherent impl may live in a different module from its type.
@@ -86,6 +117,7 @@ export function scan(root, profile, { variants } = {}) {
     'search',
     'colors',
   ]
+  if (existsSync(join(root, 'ui.rs'))) files.push('ui')
   if (flags.includes('stack')) files.push('icon', 'application', 'application/testing', 'store', 'routes')
   if (profile === 'full') files.push('document', 'application/platform')
   // Earlier SDKs may lack these modules. An external CLI must reflect the
@@ -111,7 +143,7 @@ export function scan(root, profile, { variants } = {}) {
   const available = symbol =>
     (profile === 'full' || !extended.has(symbol)) &&
     (profile !== 'page' || !stack.has(symbol)) &&
-    (symbol !== 'ImageFit' || profile === 'full' || profile === 'stack-images')
+    ((symbol !== 'ImageFit' && symbol !== 'ui::image') || profile === 'full' || profile === 'stack-images')
 
   // Read the SDK on every invocation. An edited or upgraded vendor tree must
   // be reflected immediately, without rebuilding an index or invoking Cargo.
@@ -120,7 +152,14 @@ export function scan(root, profile, { variants } = {}) {
   for (const module of files) {
     const file = module + '.rs'
     const lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/)
-    const prefix = module === 'application/testing' ? 'testing::' : module === 'colors' ? 'colors::' : ''
+    const prefix =
+      module === 'application/testing'
+        ? 'testing::'
+        : module === 'colors'
+          ? 'colors::'
+          : module === 'ui'
+            ? 'ui::'
+            : ''
     let scope, wire
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
@@ -154,8 +193,22 @@ export function scan(root, profile, { variants } = {}) {
         if (impl && types.has(prefix + impl[1])) scope = { name: prefix + impl[1], kind: 'impl', indent }
         const macro = /^macro_rules! (\w+)/.exec(text)
         if (macro && lines[i - 1] === '#[macro_export]') {
+          const name = macro[1] + '!'
+          if (name === 'bindings!') {
+            const patterns = []
+            for (let j = i + 1; j < lines.length && lines[j] !== '}'; j++) {
+              if (/^    \((?!@)/.test(lines[j])) patterns.push(lines[j].trim().split(' => {')[0])
+            }
+            if (patterns.length) emit(name, patterns.map(pattern => name + pattern).join(' | '))
+            continue
+          }
+          if (name === 'navigation_stack!') {
+            const patterns = navigationStackPatterns(lines, i + 1)
+            if (patterns.length) emit(name, patterns.join(' | '))
+            continue
+          }
           const pattern = lines.slice(i + 1).find(s => s.startsWith('    ($'))
-          if (pattern) emit(macro[1] + '!', macro[1] + '!' + pattern.trim().split(' => {')[0])
+          if (pattern) emit(name, name + pattern.trim().split(' => {')[0])
         }
         continue
       }
@@ -188,10 +241,12 @@ export function scan(root, profile, { variants } = {}) {
   return items
 }
 
+const uiMacros = new Set(['vstack!', 'hstack!', 'zstack!', 'children!', 'bindings!', 'navigation_stack!'])
 function priority(symbol, query) {
   const path = symbol.toLowerCase()
   const name = path.replace(/^(?:testing|colors)::/, '')
-  if (path === query || name === query) return 0
+  const alias = uiMacros.has(path) ? query.replace(/^ui::/, '') : query
+  if (path === alias || name === alias) return 0
   const member = name.replace('.', '::')
   query = query.replaceAll('.', '::')
   if (path === query || member === query) return 1
@@ -240,10 +295,12 @@ function fieldMethods(items, term) {
  * Page has no Application host. Both Stack hosts support application data
  * and timers but omit platform services.
  */
-export function lookupApi({ root, profile = 'full', query, limit = 8 }) {
+export function lookupApi({ root, profile = 'full', query, limit = 8, offset = 0 }) {
   if (!isAbsolute(root)) throw new TypeError('Укажите абсолютный путь к исходникам Sloy')
   if (!features.has(profile)) throw new RangeError('Неизвестный профиль Sloy: ' + profile)
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('limit должен быть целым числом от 1')
+  if (!Number.isSafeInteger(offset) || offset < 0)
+    throw new RangeError('offset должен быть целым числом от 0')
   if (typeof query !== 'string' || !query.trim()) throw new TypeError('Укажите имя типа или метода')
   const term = query
     .trim()
@@ -269,5 +326,8 @@ export function lookupApi({ root, profile = 'full', query, limit = 8 }) {
     if (rank !== undefined) matches.push({ rank, item })
   }
   matches.sort((a, b) => a.rank - b.rank)
-  return { total: matches.length, items: matches.slice(0, limit).map(match => match.item) }
+  return {
+    total: matches.length,
+    items: matches.slice(offset, offset + limit).map(match => match.item),
+  }
 }

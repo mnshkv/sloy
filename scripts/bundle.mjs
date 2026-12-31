@@ -389,6 +389,9 @@ try {
     'crates/sloy/src/state/root.rs',
     'crates/sloy/src/document.rs',
     'crates/sloy/src/document/order.rs',
+    'crates/sloy/src/ui.rs',
+    'crates/sloy/src/ui/bindings.rs',
+    'crates/sloy/src/ui/tests.rs',
     'packages/sloy/lib/editor.js',
   ])
   const checks = files.map(name => {

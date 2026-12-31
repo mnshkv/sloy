@@ -1,4 +1,5 @@
 import { keyId } from './dom.js'
+import { StorageConflictError, StorageRecoveryError } from './storage-failure.js'
 
 /** The index lives in collection ''. Files have their own object store and
  * never enter the JSON bridge. All keys are [collection, id] pairs. */
@@ -125,7 +126,7 @@ async function scan(db: IDBDatabase, query: RecordQuery, signal?: AbortSignal) {
 }
 
 function conflict() {
-  return new Error('Данные изменены в другом окне. Скопируйте свои изменения и откройте приложение заново.')
+  return new StorageConflictError()
 }
 
 type StoredFile = Omit<FileWrite, 'data'> & { data: Blob | { bytes: ArrayBuffer; type: string } }
@@ -188,36 +189,239 @@ type Handoff<R> = {
   current?: RecordWrite<R>[] | null
   queued: RecordWrite<R>[]
 }
-async function recover<R>(db: IDBDatabase, key: string, writer: string) {
-  let raw
-  try {
-    raw = sessionStorage.getItem(key)
-  } catch {
-    return
+
+const unconfirmedPrefix = 'sloy.unconfirmed.'
+
+function validWrite(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = Object.keys(value)
+  if (keys.length !== 1) return false
+  const op = value as Record<string, unknown>
+  if (keys[0] === 'put') {
+    const pair = op.put
+    return (
+      Array.isArray(pair) && pair.length === 3 && typeof pair[0] === 'string' && typeof pair[1] === 'string'
+    )
   }
-  if (!raw) return
-  const saved: Handoff<R> = JSON.parse(raw)
-  const req = db.transaction('meta').objectStore('meta').get('revision')
-  const latest = await new Promise<Version>((ok, fail) => {
-    req.onsuccess = () => ok(versionOf(req.result))
-    req.onerror = () => fail(req.error)
+  if (keys[0] === 'remove') {
+    const pair = op.remove
+    return (
+      Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string'
+    )
+  }
+  if (keys[0] === 'clear') return typeof op.clear === 'string'
+  if (keys[0] === 'keepFiles') {
+    const pair = op.keepFiles
+    return (
+      Array.isArray(pair) &&
+      pair.length === 2 &&
+      typeof pair[0] === 'string' &&
+      Array.isArray(pair[1]) &&
+      pair[1].every(id => typeof id === 'string')
+    )
+  }
+  return false
+}
+
+function parseHandoffValue<R>(value: unknown): Handoff<R> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const saved = value as Partial<Handoff<R>>
+  if (
+    typeof saved.revision !== 'number' ||
+    !Number.isSafeInteger(saved.revision) ||
+    saved.revision < 0 ||
+    typeof saved.writer !== 'string' ||
+    !saved.writer ||
+    !Array.isArray(saved.queued) ||
+    !saved.queued.every(validWrite) ||
+    (saved.current !== undefined && saved.current !== null && !Array.isArray(saved.current)) ||
+    (Array.isArray(saved.current) && !saved.current.every(validWrite))
+  )
+    return undefined
+  return {
+    revision: saved.revision,
+    writer: saved.writer,
+    ...(saved.current !== undefined ? { current: saved.current } : {}),
+    queued: saved.queued,
+  }
+}
+
+function parseHandoff<R>(text: string): Handoff<R> | undefined {
+  try {
+    return parseHandoffValue<R>(JSON.parse(text))
+  } catch {
+    return undefined
+  }
+}
+
+/** Unconfirmed changes kept for this tab after an ambiguous reload. */
+export type UnconfirmedRecords<R = unknown> = Handoff<R> & {
+  /** Identifies this retained copy for discardUnconfirmedRecords. */
+  token: string
+}
+
+/** Read unconfirmed changes retained after an ambiguous reload for key.
+ * Returns undefined when nothing is retained, storage is unavailable or the
+ * copy is unreadable. */
+export function unconfirmedRecords<R = unknown>(storeKey: string): UnconfirmedRecords<R> | undefined {
+  if (typeof storeKey !== 'string' || !storeKey) return undefined
+  let stored: string | null
+  try {
+    stored = sessionStorage.getItem(unconfirmedPrefix + storeKey)
+  } catch {
+    return undefined
+  }
+  if (!stored) return undefined
+  try {
+    const value: unknown = JSON.parse(stored)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+    const token = (value as { token?: unknown }).token
+    if (typeof token !== 'string' || !token) return undefined
+    const saved = parseHandoffValue<R>(value)
+    if (!saved) return undefined
+    return { ...saved, token }
+  } catch {
+    return undefined
+  }
+}
+
+/** Delete one retained copy for key without touching a newer copy. */
+export function discardUnconfirmedRecords(storeKey: string, token: string): boolean {
+  if (typeof storeKey !== 'string' || !storeKey || typeof token !== 'string' || !token) return false
+  const storageKey = unconfirmedPrefix + storeKey
+  try {
+    const stored = sessionStorage.getItem(storageKey)
+    if (!stored) return false
+    const value: unknown = JSON.parse(stored)
+    if (!value || typeof value !== 'object' || (value as { token?: unknown }).token !== token) return false
+    if (sessionStorage.getItem(storageKey) !== stored) return false
+    sessionStorage.removeItem(storageKey)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function stillStored(slot: string, raw: string): boolean {
+  try {
+    return sessionStorage.getItem(slot) === raw
+  } catch {
+    return false
+  }
+}
+
+function removeStored(slot: string, raw: string): boolean {
+  try {
+    if (sessionStorage.getItem(slot) !== raw) return false
+    sessionStorage.removeItem(slot)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const recovering = new Map<string, Promise<void>>()
+function serializedRecovery(storeKey: string, task: () => Promise<void>): Promise<void> {
+  const previous = recovering.get(storeKey) ?? Promise.resolve()
+  const current = previous.catch(() => {}).then(task)
+  const settled = current.catch(() => {})
+  recovering.set(storeKey, settled)
+  void settled.then(() => {
+    if (recovering.get(storeKey) === settled) recovering.delete(storeKey)
   })
-  let ops: RecordWrite<R>[] = []
-  if (latest.revision === saved.revision && saved.current !== null) {
-    ops = (saved.current ?? []).concat(saved.queued)
-  } else if (
-    saved.current !== undefined &&
-    latest.revision === saved.revision + 1 &&
-    latest.writer === saved.writer
-  ) {
-    ops = saved.queued
+  return current
+}
+
+type RecoveryPlan<R> = { kind: 'clean' } | { kind: 'replay'; ops: RecordWrite<R>[] } | { kind: 'ambiguous' }
+
+function planRecovery<R>(saved: Handoff<R>, latest: Version): RecoveryPlan<R> {
+  const current = saved.current,
+    queued = saved.queued
+  const currentOps = Array.isArray(current) ? current : []
+  const pending = currentOps.length > 0 || queued.length > 0
+  const delta = latest.revision - saved.revision
+  const own = latest.writer === saved.writer
+  if (delta === 0) {
+    if (current === null) return queued.length ? { kind: 'ambiguous' } : { kind: 'clean' }
+    const ops = currentOps.concat(queued)
+    return ops.length ? { kind: 'replay', ops } : { kind: 'clean' }
   }
-  if (ops.length) await commit(db, latest.revision, ops, [], writer)
+  if (delta > 0 && own) {
+    if (current === null || Array.isArray(current)) {
+      if (delta === 1 && queued.length) return { kind: 'replay', ops: queued }
+      return { kind: 'clean' }
+    }
+    // Old markers without `current` kept only the queued tail, which its own
+    // writer commits in the first revision after the handoff.
+    return { kind: 'clean' }
+  }
+  return pending ? { kind: 'ambiguous' } : { kind: 'clean' }
+}
+
+function reportAmbiguous(onError?: (error: unknown) => void) {
   try {
-    sessionStorage.removeItem(key)
+    onError?.(new StorageRecoveryError())
   } catch {
-    /* version check prevents duplicate replay */
+    // A failing reporter must not block opening the newest state.
   }
+}
+
+async function recover<R>(
+  db: IDBDatabase,
+  storeKey: string,
+  slot: string,
+  writer: string,
+  onError?: (error: unknown) => void,
+) {
+  const retainedKey = unconfirmedPrefix + storeKey
+  const retain = (saved: Handoff<R>) => {
+    try {
+      sessionStorage.setItem(retainedKey, JSON.stringify({ token: keyId(), ...saved }))
+      return true
+    } catch {
+      return false
+    }
+  }
+  await serializedRecovery(storeKey, async () => {
+    let raw: string | null
+    try {
+      raw = sessionStorage.getItem(slot)
+    } catch {
+      return
+    }
+    if (!raw) return
+    const saved = parseHandoff<R>(raw)
+    if (!saved) {
+      reportAmbiguous(onError)
+      return
+    }
+    const req = db.transaction('meta').objectStore('meta').get('revision')
+    const latest = await new Promise<Version>((ok, fail) => {
+      req.onsuccess = () => ok(versionOf(req.result))
+      req.onerror = () => fail(req.error)
+    })
+    const plan = planRecovery(saved, latest)
+    if (plan.kind === 'clean') {
+      removeStored(slot, raw)
+      return
+    }
+    if (!stillStored(slot, raw)) return
+    if (plan.kind === 'replay') {
+      try {
+        await commit(db, latest.revision, plan.ops, [], writer)
+      } catch (reason) {
+        if (!(reason instanceof StorageConflictError)) throw reason
+        if (!stillStored(slot, raw)) return
+        if (retain(saved)) removeStored(slot, raw)
+        reportAmbiguous(onError)
+        return
+      }
+      removeStored(slot, raw)
+      return
+    }
+    if (retain(saved)) removeStored(slot, raw)
+    reportAmbiguous(onError)
+  })
 }
 
 /** A single owner serializes transactions. Writes received in the same turn
@@ -235,7 +439,7 @@ export async function openRecordStore<R>(
   const writer = options.recoverOnReload ? keyId() : undefined
   let initial: { revision: number; rows: Records<R> }
   try {
-    if (writer) await recover<R>(db, reloadKey, writer)
+    if (writer) await recover<R>(db, key, reloadKey, writer, onError)
     const { revision, rows } = await read<R>(db, '')
     options.signal?.throwIfAborted()
     initial = { revision, rows }
@@ -257,6 +461,14 @@ export async function openRecordStore<R>(
     if (!current?.length && !queued.length) return
     const pending: Handoff<R> = { revision, writer, current, queued }
     try {
+      const existing = sessionStorage.getItem(reloadKey)
+      if (existing !== null) {
+        const previous = parseHandoff<R>(existing)
+        if (!previous || previous.writer !== writer) {
+          reportAmbiguous(onError)
+          return
+        }
+      }
       sessionStorage.setItem(reloadKey, JSON.stringify(pending))
     } catch (reason) {
       onError?.(reason)
@@ -359,6 +571,7 @@ export async function openRecordStore<R>(
     },
     retry() {
       assertOpen()
+      if (error instanceof StorageConflictError) return Promise.reject(error)
       error = undefined
       pump()
       return flush()

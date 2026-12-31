@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sloy::ui::submit_field;
 use sloy::{LocalState, Page, Placement, Scene, Stack, State, ToolbarItem, UiApp, UiEvent, View};
 
 #[derive(Default)]
@@ -24,12 +25,68 @@ impl UiApp for List {
     type Action = Action;
     const TRACK_VIEW: bool = true;
 
-    fn handle(&mut self, event: UiEvent<Action>) -> Result<(), String> {
+    sloy::ui::bindings! {
+        handle => on_event;
+        Action::Draft => draft,
+    }
+
+    fn body(&self) -> Scene<Action> {
+        let list = self.region("items", |app| {
+            let mut rows = app
+                .items
+                .get()
+                .iter()
+                .enumerate()
+                .map(|(id, (text, done))| View::toggle(text, *done, Action::Check(id)).key(id))
+                .collect::<Vec<_>>();
+            if rows.is_empty() {
+                rows.push(View::text("Добавьте первый пункт"));
+            }
+            View::list(rows)
+        });
+        let body = View::column([
+            self.region("draft", |app| {
+                submit_field("Новый пункт", app.draft.binding(Action::Draft), Action::Add)
+            }),
+            list,
+        ]);
+        let root = Page::new("Мой проект", body).toolbar([
+            ToolbarItem::new(Placement::Secondary, "Изменить список", "✎", Action::Edit)
+                .disabled(self.select_value(|app| app.items.get().is_empty())),
+            ToolbarItem::new(Placement::Compose, "Добавить", "+", Action::Add)
+                .disabled(self.select_value(|app| app.draft.get().trim().is_empty())),
+        ]);
+        let mut stack = Stack::new("list", root, Action::Back);
+        if self.select_value(|app| app.editing.get().is_some()) {
+            let page = Page::new(
+                "Изменить список",
+                View::column([
+                    View::text("Очистите название, чтобы убрать пункт из списка."),
+                    self.region("names", |app| {
+                        let names = app.editing.get().as_deref().unwrap_or_default();
+                        View::list(names.iter().enumerate().map(|(id, name)| {
+                            View::field(format!("Пункт {}", id + 1), name, Action::Rename(id))
+                                .key(id)
+                        }))
+                    }),
+                ]),
+            )
+            .toolbar([ToolbarItem::new(
+                Placement::Confirmation,
+                "Готово",
+                "✓",
+                Action::Save,
+            )]);
+            stack = stack.push("edit", page);
+        }
+        stack.into()
+    }
+}
+
+impl List {
+    fn on_event(&mut self, event: UiEvent<Action>) -> Result<(), String> {
         match event {
             UiEvent::Action(Action::Start) => {}
-            UiEvent::Input(Action::Draft, text) => {
-                self.draft.set(text);
-            }
             UiEvent::Action(Action::Add) => {
                 let title = self.draft.get().trim();
                 if !title.is_empty() {
@@ -77,58 +134,6 @@ impl UiApp for List {
         }
         Ok(())
     }
-
-    fn body(&self) -> Scene<Action> {
-        let list = self.region("items", |app| {
-            let mut rows = app
-                .items
-                .get()
-                .iter()
-                .enumerate()
-                .map(|(id, (text, done))| View::toggle(text, *done, Action::Check(id)).key(id))
-                .collect::<Vec<_>>();
-            if rows.is_empty() {
-                rows.push(View::text("Добавьте первый пункт"));
-            }
-            View::list(rows)
-        });
-        let body = View::column([
-            self.region("draft", |app| {
-                View::submit_field("Новый пункт", app.draft.get(), Action::Draft, Action::Add)
-            }),
-            list,
-        ]);
-        let root = Page::new("Мой проект", body).toolbar([
-            ToolbarItem::new(Placement::Secondary, "Изменить список", "✎", Action::Edit)
-                .disabled(self.select_value(|app| app.items.get().is_empty())),
-            ToolbarItem::new(Placement::Compose, "Добавить", "+", Action::Add)
-                .disabled(self.select_value(|app| app.draft.get().trim().is_empty())),
-        ]);
-        let mut stack = Stack::new("list", root, Action::Back);
-        if self.select_value(|app| app.editing.get().is_some()) {
-            let page = Page::new(
-                "Изменить список",
-                View::column([
-                    View::text("Очистите название, чтобы убрать пункт из списка."),
-                    self.region("names", |app| {
-                        let names = app.editing.get().as_deref().unwrap_or_default();
-                        View::list(names.iter().enumerate().map(|(id, name)| {
-                            View::field(format!("Пункт {}", id + 1), name, Action::Rename(id))
-                                .key(id)
-                        }))
-                    }),
-                ]),
-            )
-            .toolbar([ToolbarItem::new(
-                Placement::Confirmation,
-                "Готово",
-                "✓",
-                Action::Save,
-            )]);
-            stack = stack.push("edit", page);
-        }
-        stack.into()
-    }
 }
 
 impl LocalState for List {
@@ -161,5 +166,35 @@ mod tests {
             list.handle(UiEvent::Action(action)).unwrap();
             assert_eq!(list.snapshot(), vec![(expected.into(), true)]);
         }
+    }
+
+    #[test]
+    fn draft_input_add_and_saved_state_stay_consistent() {
+        let mut list = List::default();
+        list.handle(UiEvent::Input(Action::Draft, " Молоко ".into()))
+            .unwrap();
+        assert_eq!(*list.draft.get(), " Молоко ");
+        list.handle(UiEvent::Action(Action::Add)).unwrap();
+        assert_eq!(list.items.get().len(), 1);
+        assert_eq!(list.items.get()[0], ("Молоко".into(), false));
+        assert_eq!(*list.draft.get(), "");
+        assert_eq!(
+            list.handle(UiEvent::Toggle(Action::Draft, true))
+                .unwrap_err(),
+            "Неизвестное действие"
+        );
+        assert_eq!(*list.draft.get(), "");
+        let saved = list.snapshot();
+        let mut restored = List::default();
+        restored.restore(saved).unwrap();
+        assert_eq!(*restored.draft.get(), "");
+        assert_eq!(restored.items.get()[0], ("Молоко".into(), false));
+        restored
+            .handle(UiEvent::Input(Action::Draft, "Хлеб".into()))
+            .unwrap();
+        restored.handle(UiEvent::Action(Action::Add)).unwrap();
+        assert_eq!(restored.items.get().len(), 2);
+        assert_eq!(restored.items.get()[1], ("Хлеб".into(), false));
+        assert_eq!(*restored.draft.get(), "");
     }
 }

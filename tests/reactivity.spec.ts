@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, openRuntime, phone, test } from './ui-fixtures'
 
 test.use({ ...phone, reducedMotion: 'reduce' })
@@ -277,13 +278,16 @@ test('an empty region patch undoes native edits without disturbing the other fie
   })
 })
 
-test('scene and local hosts acknowledge regions separately from snapshot writes', async ({ page }) => {
-  await page.route('**/runtime/bridge.js', route =>
+const routeRetainedBridge = (page: Page) =>
+  page.route('**/runtime/bridge.js', route =>
     route.fulfill({
       contentType: 'text/javascript',
       body: 'export const connect=()=>{throw Error("unexpected connect")}, openBridge=()=>({retained:true,send:(event,ack)=>event.action(ack)})',
     }),
   )
+
+test('scene and local hosts acknowledge regions separately from snapshot writes', async ({ page }) => {
+  await routeRetainedBridge(page)
   const result = await page.evaluate(async entry => {
     const { mountScene, mountLocal }: typeof import('@sloy/ui') = await import(entry)
     const root = document.querySelector('main')!
@@ -309,6 +313,7 @@ test('scene and local hosts acknowledge regions separately from snapshot writes'
     const text = root.querySelector('.sl-page')!.textContent
     first.dispose()
 
+    let stored: string | null = null
     let attempts = 0
     const local = await mountLocal<Reply, number>(
       root,
@@ -317,16 +322,19 @@ test('scene and local hosts acknowledge regions separately from snapshot writes'
       {
         key: 'test',
         storage: {
-          getItem: () => null,
-          setItem: () => {
+          getItem: () => stored,
+          setItem: (_key, value) => {
             if (++attempts === 2) throw Error('quota')
+            stored = value
           },
         },
         onStorageError: () => {},
       },
     )
+    const mounted = stored
     local.dispatch({ action: ack => ({ ...patch(ack), snapshotVersion: 'y', snapshot: 2 }) })
     const dirty = local.dirty
+    const rejected = stored
     for (let i = 0; i < 2; i++) {
       local.dispatch({
         action: ack => {
@@ -336,9 +344,10 @@ test('scene and local hosts acknowledge regions separately from snapshot writes'
       })
     }
     const after = local.dirty
+    const committed = stored
     const saved = root.querySelector('.sl-page')!.textContent
     local.dispose()
-    return { acks, text, saved, dirty, after, attempts }
+    return { acks, text, saved, stored: [mounted, rejected, committed], dirty, after, attempts }
   }, './scene.js')
   expect(result.acks).toEqual([
     ['', undefined, undefined],
@@ -348,9 +357,94 @@ test('scene and local hosts acknowledge regions separately from snapshot writes'
     ['b', '2', 'x'],
     ['b', '2', 'y'],
   ])
-  expect(result).toMatchObject({ dirty: true, after: false, attempts: 3 })
+  expect(result).toMatchObject({
+    stored: ['1', '1', '2'],
+    dirty: true,
+    after: false,
+    attempts: 3,
+  })
   expect(result.text).toContain('Two')
   expect(result.saved).toContain('Two')
+})
+
+test('a retained model returning to its acknowledged snapshot clears dirty and beforeunload', async ({
+  page,
+}) => {
+  await routeRetainedBridge(page)
+  const result = await page.evaluate(async entry => {
+    const { mountLocal }: typeof import('@sloy/ui') = await import(entry)
+    const guarded = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    type Ack = { snapshot?: string }
+    type Reply = (ack: Ack) => unknown
+    let stored: string | null = null
+    let attempts = 0
+    let fail = false
+    const acks: unknown[] = []
+    const errors: string[] = []
+    const app = await mountLocal<Reply, number>(
+      document.querySelector('main')!,
+      'mock',
+      (ack: Ack) => {
+        acks.push(ack.snapshot)
+        return {
+          root: 'a',
+          scene: { kind: 'page', title: '', body: { kind: 'text', text: 'One' } },
+          snapshot: 1,
+          snapshotVersion: 'x',
+        }
+      },
+      {
+        key: 'return',
+        storage: {
+          getItem: () => stored,
+          setItem: (_key, value) => {
+            attempts++
+            if (fail) throw Error('quota')
+            stored = value
+          },
+        },
+        onStorageError: error => errors.push(error instanceof Error ? error.message : String(error)),
+      },
+    )
+    const mounted = stored
+    fail = true
+    app.dispatch({
+      action: (ack: Ack) => {
+        acks.push(ack.snapshot)
+        return { unchanged: true, snapshot: 2, snapshotVersion: 'y' }
+      },
+    })
+    const failed = { stored, dirty: app.dirty, guard: guarded(), attempts, errors: [...errors] }
+    app.dispatch({
+      action: (ack: Ack) => {
+        acks.push(ack.snapshot)
+        return { unchanged: true, snapshotVersion: 'x' }
+      },
+    })
+    const returned = {
+      stored,
+      dirty: app.dirty,
+      guard: guarded(),
+      attempts,
+      flush: await app.flush().then(
+        () => 'ok',
+        () => 'failed',
+      ),
+    }
+    app.dispose()
+    return { mounted, acks, failed, returned, afterDispose: guarded() }
+  }, './scene.js')
+  expect(result).toEqual({
+    mounted: '1',
+    acks: [undefined, 'x', 'x'],
+    failed: { stored: '1', dirty: true, guard: true, attempts: 2, errors: ['quota'] },
+    returned: { stored: '1', dirty: false, guard: false, attempts: 2, flush: 'ok' },
+    afterDispose: false,
+  })
 })
 
 test('editing across an emoji boundary never sends an older Wasm draft', async ({ page }) => {

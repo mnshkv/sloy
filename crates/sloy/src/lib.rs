@@ -88,11 +88,11 @@ pub mod prelude {
         TitleDisplayMode, Weekday, WindowSide,
     };
     pub use crate::{
-        Alert, AlertAction, Align, Anchor, Announcement, AppResult, Application, Axis, Border,
-        ButtonRole, ButtonStyle, CardStyle, ColorRole, Column, Context, ControlSize, DateMode,
-        DisplaySettings, Environment, FilterChip, FontWeight, HttpError, Icon, ImageFit, Insets,
-        Justify, Layout, Length, ListRange, ListStyle, LiteralFilter, MenuAction, Navigation,
-        Opacity, Page, PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError,
+        Alert, AlertAction, Align, Anchor, Announcement, AppResult, Application, Axis, Binding,
+        Border, ButtonRole, ButtonStyle, CardStyle, ColorRole, Column, Context, ControlSize,
+        DateMode, DisplaySettings, Environment, FilterChip, FontWeight, HttpError, Icon, ImageFit,
+        Insets, Justify, Layout, Length, ListRange, ListStyle, LiteralFilter, MenuAction,
+        Navigation, Opacity, Page, PhotoResult, PhotoSource, PickedPhoto, Placement, PlatformError,
         PlatformRequest, PlatformResult, Records, Request, Retained, RowHeight, Scene, Search,
         Shadow, ShareContent, Sheet, SheetDetent, Split, Stack, State, Surface, Symbol, Tab,
         TabBarMinimizeBehavior, TabRole, Tabs, TextAlign, TextStyle, Theme, ToolbarItem,
@@ -182,6 +182,7 @@ mod style;
 mod tab_bar;
 #[cfg(feature = "extended-ui")]
 pub use tab_bar::TabBar;
+pub mod ui;
 mod view;
 #[cfg(not(feature = "serde-json-input"))]
 mod wire;
@@ -240,7 +241,7 @@ pub use retained::Retained;
 pub use row::{ControlLabel, FormSection, RowLabel, SectionHeaderStyle, SidebarRow};
 #[cfg(feature = "extended-ui")]
 pub use sidebar_split::SidebarSplit;
-pub use state::{Observation, State};
+pub use state::{Binding, Observation, State};
 pub use store::{Changes, RecordFrame, RecordMessage, RecordState, Records, Stored};
 #[cfg(feature = "extended-ui")]
 pub use style::EmptyStateStyle;

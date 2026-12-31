@@ -137,6 +137,80 @@ test('runtime-only specs need no example on a fresh checkout and accept explicit
   ])
 })
 
+test('storage modules select their profile specs and explicit lines narrow with deduplication', () => {
+  const spec = 'tests/storage-failure.spec.ts'
+  const recovery = 'tests/record-recovery.spec.ts'
+  const notices = 'tests/notices.spec.ts'
+  const recordDb = 'packages/sloy/src/record-db.ts'
+  const recordHost = 'packages/sloy/src/record-host.ts'
+  const storageNotice = 'packages/sloy/src/storage-notice.ts'
+  const storageFailure = 'packages/sloy/src/storage-failure.ts'
+  const localLock = 'packages/sloy/src/local-lock.ts'
+  const modules = new Map([
+    [recordDb, [spec, recovery]],
+    [recordHost, [spec]],
+    [storageNotice, [spec, notices]],
+    [storageFailure, [spec]],
+    [localLock, [spec]],
+  ])
+  for (const [module, specs] of modules)
+    assert.deepEqual(
+      changedChecks([module], () => true),
+      {
+        commands: [ui, browser(...specs)],
+        unmatched: [],
+      },
+    )
+  const storageModules = [...modules.keys()]
+  assert.deepEqual(
+    changedChecks(storageModules, () => true),
+    {
+      commands: [ui, browser(spec, recovery, notices)],
+      unmatched: [],
+    },
+  )
+  assert.deepEqual(
+    changedChecks([...storageModules, spec + ':432', spec + ':432', spec + ':538'], () => true),
+    {
+      commands: [ui, browser(recovery, notices, spec + ':432', spec + ':538')],
+      unmatched: [],
+    },
+  )
+  assert.deepEqual(
+    changedChecks([recordDb, recovery + ':24', recovery + ':24', spec + ':0'], () => true),
+    {
+      commands: [ui, browser(spec, recovery + ':24')],
+      unmatched: [spec + ':0'],
+    },
+  )
+  assert.deepEqual(
+    changedChecks([recordDb, storageNotice], path => path !== recovery && path !== notices),
+    { commands: [ui, browser(spec)], unmatched: [] },
+  )
+  assert.deepEqual(
+    changedChecks([recordHost, spec + ':0'], () => true),
+    {
+      commands: [ui, browser(spec)],
+      unmatched: [spec + ':0'],
+    },
+  )
+  assert.deepEqual(changedChecks([spec], path => !path.includes('/dist/')).commands, [
+    ...fixtures('packing'),
+    browser(spec),
+  ])
+  assert.deepEqual(browserServers([spec]), [])
+})
+
+test('notices uses packing Wasm without a served example', () => {
+  const spec = 'tests/notices.spec.ts'
+  assert.deepEqual(changedChecks([spec], path => !path.includes('/dist/')).commands, [
+    ...fixtures('packing'),
+    browser(spec),
+  ])
+  assert.deepEqual(changedChecks([spec], () => true).commands, [browser(spec)])
+  assert.deepEqual(browserServers([spec]), [])
+})
+
 test('keyboard checks use the built tabs application and launch their own origin', () => {
   const script = 'scripts/check-keyboard.mjs'
   const verify = ['node', script]

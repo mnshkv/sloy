@@ -32,7 +32,7 @@ export const launchModes = {
   pwa: 'Установка из браузера, запуск с главного экрана, офлайн-обновления.',
 }
 const usage =
-  'agent context | agent ui [поиск] [--kind view|modifier] | agent api <символ> [--limit 8] | agent check | agent test [фильтр] | agent verify | agent replay <сценарий.json> [--public]. Добавьте --json для автоматизации.'
+  'agent context | agent ui [поиск] [--kind view|modifier] [--limit 8] [--offset 0] | agent api <символ> [--limit 8] [--offset 0] | agent check | agent test [фильтр] | agent verify | agent replay <сценарий.json> [--public]. Добавьте --json для автоматизации.'
 
 export const failure = (code, message, hint) => Object.assign(new Error(message), { code, hint })
 export function printFailure(command, error, json) {
@@ -214,25 +214,37 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
   let command = 'context'
   try {
     if (args.length === 1 && ['--help', '-h', 'help'].includes(args[0])) return console.log(usage)
-    const { values, positionals } = parseArgs({
-      args,
-      allowPositionals: true,
-      options: {
-        json: { type: 'boolean' },
-        public: { type: 'boolean' },
-        profile: { type: 'string' },
-        kind: { type: 'string' },
-        limit: { type: 'string' },
-      },
-    })
+    let parsed
+    try {
+      parsed = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+          json: { type: 'boolean' },
+          public: { type: 'boolean' },
+          profile: { type: 'string' },
+          kind: { type: 'string' },
+          limit: { type: 'string' },
+          offset: { type: 'string' },
+        },
+      })
+    } catch {
+      command =
+        args.find(arg => ['context', 'api', 'ui', 'check', 'test', 'verify', 'replay'].includes(arg)) ??
+        command
+      throw failure('INVALID_ARGUMENTS', usage)
+    }
+    const { values, positionals } = parsed
     command = positionals[0] ?? 'context'
     if (
       !['context', 'api', 'ui', 'check', 'test', 'verify', 'replay'].includes(command) ||
       (values.public !== undefined && command !== 'replay') ||
       (values.kind !== undefined && (command !== 'ui' || !['view', 'modifier'].includes(values.kind))) ||
+      (values.offset !== undefined && !['api', 'ui'].includes(command)) ||
       (command === 'api' || command === 'ui'
         ? positionals.length > 2 ||
-          (positionals.length < 2 && (command === 'api' || values.limit !== undefined))
+          (positionals.length < 2 &&
+            (command === 'api' || values.limit !== undefined || values.offset !== undefined))
         : (command === 'replay'
             ? positionals.length !== 2 || !positionals[1].trim()
             : positionals.length > (command === 'test' ? 2 : 1)) ||
@@ -264,11 +276,15 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         query.length > 100 ||
         /[\x00-\x1f]/.test(query) ||
         !/^(?:[1-9]|1\d|20)$/.test(values.limit ?? '8') ||
+        (values.offset !== undefined &&
+          (!/^(?:0|[1-9]\d*)$/.test(values.offset) || !Number.isSafeInteger(Number(values.offset)))) ||
         !profiles.includes(profile)
       )
         throw failure(
           'INVALID_ARGUMENTS',
-          'Укажите символ, --limit от 1 до 20 и допустимый профиль ' + profiles.join('|') + '.',
+          'Укажите символ, --limit от 1 до 20, --offset от 0 и допустимый профиль ' +
+            profiles.join('|') +
+            '.',
         )
       if (config && values.profile && values.profile !== context.project.profile)
         throw failure(
@@ -281,6 +297,7 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (!existsSync(join(root, 'lib.rs')))
         throw failure('API_SOURCE_MISSING', 'Нет исходников ' + base + '.')
       const limit = Number(values.limit ?? 8)
+      const offset = values.offset === undefined ? 0 : Number(values.offset)
       const locate = item => ({ ...item, file: base + '/' + item.file })
       if (command === 'ui') {
         const { lookupUi } = await import('./agent-ui.mjs')
@@ -289,12 +306,14 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           profile,
           query,
           limit,
+          offset,
           kind: values.kind,
           application: !config || context.project.mount === 'mountApplication',
         })
         result = { ...result, profile, query, kind: values.kind, ...matches }
         if (matches.items) {
           result.items = matches.items.map(locate)
+          if (offset + result.items.length < matches.total) result.nextOffset = offset + result.items.length
           if (profile === 'full' && result.items.length === 1) {
             const symbol = result.items[0].symbol
             if (symbol === 'View::refreshable' && context.files?.['docs/refresh.md'])
@@ -313,7 +332,8 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
           }
           if (matches.alternative) result.alternative = locate(matches.alternative)
           if (result.items.length || matches.alternative) {
-            const type = result.items.length === 1 && result.items[0].exampleType
+            const types = new Set(result.items.map(item => item.exampleType ?? 'View<String>'))
+            const type = types.size === 1 ? [...types][0] : undefined
             result.exampleContext = { imports: 'use sloy::prelude::*;', type: type || 'View<String>' }
             if (result.items.some(item => item.test) || matches.alternative?.test)
               result.exampleContext.test = 'let mut app = sloy::testing::TestApp::<Model>::start()?;'
@@ -329,8 +349,23 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
         }
       } else {
         const { lookupApi } = await import('./agent-api.mjs')
-        const { total, items } = lookupApi({ root, query, profile, limit })
+        const { total, items } = lookupApi({ root, query, profile, limit, offset })
         result = { ...result, profile, query, total, items: items.map(locate) }
+        if (offset + items.length < total) result.nextOffset = offset + items.length
+        if (total === 1 && items[0]?.symbol === 'bindings!') {
+          const application = context.project?.mount === 'mountApplication'
+          const both = !context.project?.mount && profile === 'full'
+          const kind = application || both ? 'update' : 'handle'
+          result.hint = both
+            ? 'Для impl Application используйте update, для impl UiApp — handle. Пример bindings! { update; Action::Name => name, }. Формы update => on_event; и handle => on_event; передают остальные события. Метод on_event объявите в отдельном impl модели.'
+            : 'Для impl ' +
+              (application ? 'Application' : 'UiApp') +
+              ' используйте bindings! { ' +
+              kind +
+              '; Action::Name => name, } или форму ' +
+              kind +
+              ' => on_event; для необработанных событий. Метод on_event объявите в отдельном impl модели.'
+        }
         if (
           context.files?.['docs/records.md'] &&
           /records|changes|application::start|restart|with_storage/i.test(query)
@@ -387,14 +422,14 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (
         profile === 'full' &&
         context.files?.['docs/reactivity.md'] &&
-        /^(?:(?:State|Announcement)(?:$|::)|View::(?:component|component_with|select)$|Application::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|Context::(?:invalidate_view|announce|announce_urgent)$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update|announcements))$)/.test(
+        /^(?:bindings!|(?:State|Binding|Announcement)(?:$|::)|View::(?:component|component_with|select(?:_with)?)$|Application::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|Context::(?:invalidate_view|announce|announce_urgent)$|testing::(?:ViewUpdate|TestApp::(?:track_updates|view_update|announcements))$)/.test(
           result.items?.[0]?.symbol,
         )
       )
         result.example = 'docs/reactivity.md'
       if (
         context.files?.['docs/local-state.md'] &&
-        /^(?:UiApp::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|State(?:$|::)|LocalState::snapshot(?:_version)?$|View::(?:component|component_with|select)$)/.test(
+        /^(?:bindings!|UiApp::(?:TRACK_VIEW|region|search_region|select_region|select_value)$|State(?:$|::)|Binding(?:$|::)|LocalState::snapshot(?:_version)?$|View::(?:component|component_with|select(?:_with)?)$)/.test(
           result.items?.[0]?.symbol,
         )
       )
@@ -463,10 +498,12 @@ export async function runAgent(args, sdk, directory = process.cwd()) {
       if (result.exampleContext) console.log(result.exampleContext.imports)
       if (result.alternative) show(result.alternative)
       for (const item of result.items ?? []) show(item)
+      if (result.nextOffset !== undefined) console.log('Продолжение · --offset ' + result.nextOffset)
       if (result.example) console.log('Пример проекта · ' + result.example)
     } else if (command === 'api') {
       for (const item of result.items)
         console.log(item.symbol + ' · ' + item.file + ':' + item.line + '\n' + item.signature)
+      if (result.nextOffset !== undefined) console.log('Продолжение · --offset ' + result.nextOffset)
       if (result.example) console.log('Пример проекта · ' + result.example)
       if (result.hint) console.log(result.hint)
     } else if (projectCheck) {

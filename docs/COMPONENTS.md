@@ -2,6 +2,325 @@
 
 В приложении выполните `node agent.mjs ui --json`, а в SDK или исходниках фреймворка — `node scripts/sloy.mjs agent ui --json`. Список строится по локальному Rust API с учётом профиля проекта. Запрос `node agent.mjs ui HStack --json` найдёт `View::row`. Для поиска по назначению подходят запросы `карточка` и `цвет текста`. Уточните область через `--kind view` или `--kind modifier`.
 
+## Экраны в стиле SwiftUI
+
+Подключите `sloy::ui::*` рядом с `sloy::prelude::*`, чтобы описывать экраны в привычной записи. Функции и три стека `vstack!`, `hstack!` и `zstack!` возвращают обычные `View`, а `children!` возвращает `Vec<View<M>>`, поэтому с представлениями работают модификаторы, `region`, `View::select` и собственные функции.
+
+```rust
+use sloy::prelude::*;
+use sloy::ui::*;
+
+#[derive(Deserialize, Serialize)]
+enum Action {
+    Name,
+    Notify,
+    Greet,
+}
+
+fn profile(name: &State<String>, notify: &State<bool>) -> View<Action> {
+    vstack! {
+        spacing: 12;
+        hstack! {
+            alignment: Align::Center, spacing: 12;
+            text("Профиль").font_weight(FontWeight::Semibold),
+            spacer(),
+            switch("Уведомления", notify.binding(Action::Notify)),
+        },
+        text_field("Имя", name.binding(Action::Name)),
+        if !name.get().trim().is_empty() {
+            button("Поприветствовать", Action::Greet),
+        },
+    }
+    .padding(16)
+}
+
+#[derive(Default)]
+struct Model {
+    name: State<String>,
+    notify: State<bool>,
+}
+
+impl Model {
+    fn on_event(&mut self, event: UiEvent<Action>, cx: &mut Context<Self>) -> AppResult {
+        if let UiEvent::Action(Action::Greet) = event {
+            cx.toast(format!("Привет, {}!", self.name.get().trim()));
+        }
+        Ok(())
+    }
+}
+
+impl Application for Model {
+    type Action = Action;
+    type Record = ();
+    const TRACK_VIEW: bool = true;
+
+    bindings! {
+        update => on_event;
+        Action::Name => name,
+        Action::Notify => notify,
+    }
+
+    fn view(&self) -> Scene<Action> {
+        let body = self.region("profile", |app| profile(&app.name, &app.notify));
+        Page::new("Профиль", body).into()
+    }
+}
+
+#[test]
+fn profile_scenario() -> AppResult {
+    use sloy::testing::{TestApp, ViewUpdate};
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    app.input(Action::Name, "Ада")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Regions(vec!["profile".into()])));
+    app.set_checked("Уведомления", true)?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Regions(vec!["profile".into()])));
+    app.tap("Поприветствовать")?;
+    assert_eq!(app.toasts().collect::<Vec<_>>(), ["Привет, Ада!"]);
+    Ok(())
+}
+```
+
+Параметры `alignment` и `spacing` у `vstack!` и `hstack!`, а также `alignment` у `zstack!` необязательны, модификаторы `.gap(...)` и `.align(...)` остаются доступны. `vstack!`, `hstack!` и `zstack!` возвращают `View<M>`, а `children!` возвращает `Vec<View<M>>`.
+
+`State::binding(action)` только объединяет `State` с действием. Зависимость читается при построении контрола, например внутри `text_field` или `switch`, а для собственного контрола вызовите `Binding::into_parts`. Без `bindings!` контрол с `.binding` по-прежнему отправляет обычный `UiEvent::Input` или `UiEvent::Toggle`, и значение записывает ручной `update` или `handle`.
+
+Макрос `bindings!` доступен как `sloy::bindings!`, `sloy::ui::bindings!` и `bindings!` через `use sloy::ui::*;` во всех профилях. Он генерирует обязательный `update` у `Application` или `handle` у `UiApp`, поэтому второй такой метод в том же `impl` объявлять не нужно.
+
+В `bindings! { update; Action::Name => name, Action::Notify => notify, }` каждое перечисленное действие один раз вызывает `State::set`. Подходят `Input` для `State<String>` и `State<i32>` и `Toggle` для `State<bool>`.
+
+Строка `update => on_event;` или `handle => on_event;` передаёт остальные события вашему обработчику той же сигнатуры целиком. Без неё необработанные события возвращают `Ok(())`. Свой метод объявляйте в отдельном `impl Model`, а не внутри `impl Application` или `impl UiApp`.
+
+Свои проверки, ограничения диапазона, преобразования и эффекты оставляйте в этом обработчике, не перечисляя действие в `bindings!`. Повторный ввод с равным значением остаётся в автоматической ветке, и свой обработчик не вызывается. Невалидный или переполняющий `i32` возвращает `Err` без изменения `State` и без вызова обработчика. Автосохранения на диск или в БД нет. Справку в созданном проекте покажет `node agent.mjs api 'bindings!' --json`.
+
+| SwiftUI | Sloy |
+| --- | --- |
+| `VStack(spacing: 12) { … }.padding(16)` | `vstack! { spacing: 12; … }.padding(16)` |
+| `HStack(alignment: .center, spacing: 12) { … }` | `hstack! { alignment: Align::Center, spacing: 12; … }` |
+| `ZStack { … }` и `ZStack(alignment: .bottomTrailing) { … }` | `zstack! { … }` и `zstack! { alignment: Anchor::BottomEnd; … }` |
+| `Spacer()`, `Text("…")`, `Button("…") { … }` | `spacer()`, `text("…")`, `button("…", Action::…)` |
+| `TextField("Имя", text: $name)` | `text_field("Имя", self.name.binding(Action::Name))` |
+| `TextField("Имя", text: $name).onSubmit { … }` | `submit_field("Имя", self.name.binding(Action::Name), Action::Greet)` |
+| `TextEditor(text: $bio)` | `text_editor("О себе", self.bio.binding(Action::Bio))` |
+| `Toggle("…", isOn: $flag)` | `toggle("…", self.flag.binding(Action::…))` для флажка и `switch("…", self.flag.binding(Action::…))` для выключателя |
+| `if`, `ForEach` | `if cond { … } else { … }` и `for row in rows { … }` внутри стека или `children! { … }` для `View::list` |
+| `ForEach(rows, id: \.id) { row in … }` | `for row in rows { … .key(row.id) }` |
+| `NavigationStack { … }` | `navigation_stack! { path: self.path.get(), back: Action::Back, Route::Home => ("home", body.navigation_title("Домой")), Route::Detail(id) => (format!("detail-{id}"), body.navigation_title("Детали")) }` в полном профиле, `stack` и `stack-images`, в `page` один `Page` |
+| `NavigationLink("Открыть", value: route)` | `sloy::ui::navigation_link("Открыть", Action::Open(route))` во всех профилях, для выделенной строки есть `View::navigation_link(…, selected, …)` |
+| `.navigationTitle("Профиль")` | `.navigation_title("Профиль")` у `View` создаёт `Page`, у `Page` меняет заголовок |
+| `.sheet(item: $editing) { id in … }` и `.sheet(isPresented: $open) { … }` | `stack.sheet_if(open, build)` и `stack.sheet_item(editing, build)` в полном профиле, замыкание строит `Sheet` только при показе. `scene.sheet(Sheet::new(…))` остаётся |
+
+Обычный `text_field` при вводе шлёт `UiEvent::Input(Action::Name, text)`, а `submit_field` дополнительно по Enter шлёт `UiEvent::Action(Action::Greet)` без текста. Ввод и подтверждение можно обрабатывать разными действиями.
+
+В `sloy::ui::*` есть также привязанные контролы.
+
+- `search_field` и `picker` принимают `Binding` для `State<String>`, например `search_field("Поиск", self.query.binding(Action::Search))` и `picker("Раздел", self.section.binding(Action::Section), [("program", "Программа"), ("settings", "Настройки")])`, и доступны во всех профилях.
+- `stepper` и `slider` принимают `Binding` для `State<i32>`, например `stepper("Гости", self.guests.binding(Action::Guests), 1..=8)` и `slider("Громкость", self.volume.binding(Action::Volume), 0..=10)`, и доступны во всех профилях.
+- `date_picker("Дата", self.day.binding(Action::Day))` и `time_picker("Время", self.time.binding(Action::Time))` принимают `Binding` для `State<String>` и доступны только в полном профиле.
+
+Числовой `Input` от `stepper` и `slider` приходит десятичной строкой. С `bindings!` для `State<i32>` макрос разбирает её сам. `View::stepper` и `View::slider` ограничивают показываемое значение, но диапазон модели из `view` макросу неизвестен. Поэтому формально допустимый `i32`, например `-7` для `0..=10`, из прямого `UiEvent::Input` будет записан. Для проверки диапазона оставьте это действие в своём обработчике и не перечисляйте его в `bindings!`. В своём обработчике строку нужно разобрать явно и записать `i32` в `State`. Обычные `View::…` и свои функции можно писать внутри макросов наравне с `text`, `button` и `text_field`. Модификаторы применяются по порядку слева направо к представлению. Учитывайте границы, `.padding(16).surface(Surface::Panel)` включает отступ в фон, тогда как `.surface(Surface::Panel).padding(16)` рисует фон внутри. Повтор одного свойства на одной границе заменяет предыдущее значение. Примеры синтаксиса покажут команды `node agent.mjs ui 'vstack!' --json` и `node agent.mjs ui Binding --json`.
+
+### Навигация и лист
+
+Списки, стек и формы удобно собирать по маршруту из `State<Navigation<Route>>`. Шаблон `navigation_stack!` сопоставляет `&Route` с ветками `Route::… => (ключ, Page)`, а `navigation_link` отправляет переход в модель. Заголовок задаёт `.navigation_title` у `View` или `Page`.
+
+`navigation_link` и `.navigation_title` работают во всех профилях. Стек доступен в полном профиле, `stack` и `stack-images`, а в `page` остаётся один `Page`. Листы `.sheet_if` и `.sheet_item` доступны только в полном профиле, `scene.sheet(Sheet::new(…))` остаётся для готового листа.
+
+У `Page`, `Stack` и `Scene` есть `.when`, `.when_some` и `.modifier` с замыканиями `FnOnce`. `.when` и `.when_some` пропускают замыкание при `false` или `None`, а `.modifier` вызывает переданное замыкание всегда. Повторяемую настройку стека удобно передавать в `.modifier` готовой функцией вида `stack -> stack`, новый тип для этого не нужен.
+
+```rust
+use sloy::prelude::*;
+use sloy::ui::*;
+
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
+enum Route {
+    List,
+    Order(u32),
+}
+
+#[derive(Deserialize, Serialize)]
+enum Action {
+    Open(Route),
+    Back,
+    Edit(u32),
+    Draft,
+    Cancel,
+    Save,
+}
+
+#[derive(Clone, PartialEq)]
+struct Order {
+    id: u32,
+    title: String,
+}
+
+struct Model {
+    orders: State<Vec<Order>>,
+    path: State<Navigation<Route>>,
+    editing: State<Option<u32>>,
+    draft: State<String>,
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            orders: State::new(vec![
+                Order { id: 7, title: "Самокат".into() },
+                Order { id: 9, title: "Рюкзак".into() },
+            ]),
+            path: State::new(Navigation::new(Route::List)),
+            editing: State::new(None),
+            draft: State::new(String::new()),
+        }
+    }
+}
+
+fn list(orders: &State<Vec<Order>>) -> Page<Action> {
+    View::list(children! {
+        for order in orders.get() {
+            navigation_link(order.title.as_str(), Action::Open(Route::Order(order.id)))
+                .key(order.id),
+        }
+    })
+    .navigation_title("Заказы")
+}
+
+fn detail(orders: &State<Vec<Order>>, id: u32) -> Page<Action> {
+    let order = orders.get().iter().find(|order| order.id == id);
+    let title = order.map(|order| order.title.as_str()).unwrap_or("Заказ не найден");
+    let body = vstack! {
+        spacing: 12;
+        text(title),
+        if order.is_some() {
+            button("Изменить", Action::Edit(id)),
+        },
+    }
+    .padding(16);
+    Page::new("Заказ", body)
+        .when_some(order, |page, order| page.navigation_title(format!("Заказ № {}", order.id)))
+}
+
+impl Model {
+    fn on_event(&mut self, event: UiEvent<Action>, _cx: &mut Context<Self>) -> AppResult {
+        match event {
+            UiEvent::Action(Action::Open(route)) if self.path.get().current() != &route => {
+                self.path.update(|path| path.push(route));
+            }
+            UiEvent::Action(Action::Back) if self.path.get().can_go_back() => {
+                self.path.update(|path| path.back());
+            }
+            UiEvent::Action(Action::Edit(id)) => {
+                let title = self.orders.get().iter().find(|order| order.id == id)
+                    .map(|order| order.title.clone()).unwrap_or_default();
+                self.draft.set(title);
+                self.editing.set(Some(id));
+            }
+            UiEvent::Action(Action::Cancel) => {
+                self.editing.set(None);
+            }
+            UiEvent::Action(Action::Save) => {
+                let Some(id) = *self.editing.get() else { return Ok(()) };
+                let title = self.draft.get().trim().to_string();
+                if !title.is_empty() {
+                    let mut orders = self.orders.get().clone();
+                    if let Some(order) = orders.iter_mut().find(|order| order.id == id) {
+                        order.title = title;
+                    }
+                    self.orders.set(orders);
+                }
+                self.editing.set(None);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl Application for Model {
+    type Action = Action;
+    type Record = ();
+    const TRACK_VIEW: bool = true;
+
+    bindings! {
+        update => on_event;
+        Action::Draft => draft,
+    }
+
+    fn view(&self) -> Scene<Action> {
+        let editing = *self.editing.get();
+        navigation_stack! {
+            path: self.path.get(),
+            back: Action::Back,
+            Route::List => ("list", list(&self.orders)),
+            Route::Order(id) => (format!("order-{id}"), detail(&self.orders, *id)),
+        }
+        .when(self.path.get().can_go_back(), |stack| stack.back_label("К заказам"))
+        .sheet_item(editing, |id| {
+            Sheet::new(
+                format!("edit-{id}"),
+                "Правка заказа",
+                self.region("order-draft", |app| {
+                    text_field("Название", app.draft.binding(Action::Draft))
+                }),
+                Action::Cancel,
+                Action::Save,
+            )
+            .labels("Отмена", "Сохранить")
+        })
+    }
+}
+
+#[test]
+fn order_scenario() -> AppResult {
+    use sloy::testing::{TestApp, ViewUpdate};
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    app.tap("Самокат")?;
+    assert_eq!(app.model().path.get().current(), &Route::Order(7));
+    app.tap("Изменить")?;
+    app.input(Action::Draft, "Велосипед")?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["order-draft".into()])),
+    );
+    app.tap("Отмена")?;
+    assert_eq!(app.model().orders.get()[0].title, "Самокат");
+    assert!(app.control("Название").is_err());
+    app.input(Action::Draft, "Черновик")?;
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Reconcile));
+    assert_eq!(app.model().draft.get().as_str(), "Черновик");
+    app.tap("Изменить")?;
+    assert_eq!(app.model().draft.get().as_str(), "Самокат");
+    app.input(Action::Draft, "Велосипед")?;
+    assert_eq!(
+        app.view_update(),
+        Some(&ViewUpdate::Regions(vec!["order-draft".into()])),
+    );
+    app.tap("Сохранить")?;
+    assert_eq!(app.model().orders.get()[0].title, "Велосипед");
+    app.tap("К заказам")?;
+    assert_eq!(app.model().path.get().current(), &Route::List);
+    app.action(Action::Back)?;
+    assert_eq!(app.model().path.get().current(), &Route::List);
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
+    app.tap("Велосипед")?;
+    assert_eq!(app.model().path.get().current(), &Route::Order(7));
+    assert_eq!(app.model().orders.get()[0].title, "Велосипед");
+    app.action(Action::Open(Route::Order(7)))?;
+    assert_eq!(app.model().path.get().path().len(), 2);
+    assert_eq!(app.view_update(), Some(&ViewUpdate::Unchanged));
+    Ok(())
+}
+```
+
+В модели `editing` хранит только идентификатор открытой записи, а `.sheet_item(editing, …)` строит лист лениво. Замыкание листа получает только `id`, а `.sheet_if(open, …)` не получает ничего. Отмена и подтверждение передаются в `Sheet::new` отдельными действиями `Action::Cancel` и `Action::Save`.
+
+Пока лист скрыт, замыкание не вызывается и черновик из `State<String>` не читается. Поле в открытом листе вынесено в `self.region("order-draft", …)`, поэтому ввод в черновик обновляет только эту область и приходит как `ViewUpdate::Regions(vec!["order-draft".into()])`. После отмены регион снимается вместе с листом, и ввод в скрытый черновик приходит как `ViewUpdate::Reconcile` без пересборки сцены. Показ листа задан `State<Option<u32>>` явно, а для `bool` подойдёт `.sheet_if(open, || …)`.
+
+Ключ в паре `(ключ, Page)` задаёт узел страницы в стеке и должен быть стабильным. Повторное открытие текущего маршрута не меняет путь. `Navigation::push` пропускает маршрут, равный текущему. В обработчике путь обновляется только при реальном изменении, а возврат только при `can_go_back()`. Цепочка `.when(self.path.get().can_go_back(), …)` меняет подпись возврата только когда возврат возможен, на корне замыкание не вызывается. Если один маршрут встречается на разной глубине, укажите после `back` строку `depth: depth,` и используйте `depth` в ключе и странице.
+
+`bindings!` записывает в черновик только `Action::Draft`, остальные события получает `on_event` в отдельном `impl Model`. Отмена только убирает идентификатор правки. Запись меняет лишь сохранение, а при следующем открытии черновик снова берётся из записи.
+
 ## События
 
 `View<M>` описывает интерфейс. Тип `M` задаёт допустимые действия. События `UiEvent<M>` принимает `Application::update` или `UiApp::handle`. Из поля ввода приходит строка, из переключателя приходит логическое значение. Модель проверяет полученные данные и возвращает актуальное состояние через `view` или `body`.
@@ -54,7 +373,7 @@
 | Code | `View::code(text)` или `View::copyable_code(text, [copy, done, selected])` | Выделяемый текст с переносами. Во втором варианте у кнопки копирования три подписи для разных состояний |
 | Motion | `view.transition(Transition::Slide, value)` | Мягкое появление при изменении значения. Также доступны `Fade` и `Scale` |
 | Destination | `View::destination(title, detail, symbol, selected, on)` | `Action(on)`. На широком экране отмечает выбранную строку |
-| NavigationLink | `View::navigation_link(title, selected, on)` | `Action(on)` для перехода без подписи и значка |
+| NavigationLink | `ui::navigation_link(label, on)` и `View::navigation_link(title, selected, on)` | `Action(on)` для перехода без подписи и значка. Короткая форма передаёт `selected = false`, а `View::navigation_link` сохраняет выбранным `selected` |
 | Tabs | `Tabs::new(selected, items, content)` | `Action(on)` от одной из видимых вкладок. Внутри можно разместить `Page` или `Stack` |
 | Modal | `scene.sheet(Sheet::new(id, title, body, cancel, confirm))` | Действия подтверждения и отмены, отдельные события полей формы |
 | Sheet – iPhone, iPad, Duo | `sheet.presentation_detent(SheetDetent::Medium)` | `Small`, `Medium`, `Large`, `FullScreen`. Для высоты по содержимому передайте `None` |
@@ -754,7 +1073,7 @@ let content = View::zstack(Anchor::TopStart, [items, card]);
 
 ## Состояние и идентичность
 
-`State<T>` принадлежит модели и живёт между событиями. Создайте его один раз при инициализации, затем изменяйте из `handle` или `update`. Для компонента границу задаёт `View::component`, `View::component_with` или `View::select`. В `Application` с `TRACK_VIEW` чтения из `view` также отслеживаются.
+`State<T>` принадлежит модели и живёт между событиями. Создайте его один раз при инициализации, затем изменяйте из `handle` или `update`. Для компонента границу задаёт `View::component`, `View::component_with`, `View::select` или `View::select_with`. В `Application` с `TRACK_VIEW` чтения из `view` также отслеживаются.
 
 ```rust
 let value = View::component("amount", || {
@@ -792,7 +1111,13 @@ let badge = View::select(
 
 При изменении источника Sloy повторит выбор, когда дойдёт до компонента. Если результат прежний и остальные зависимости актуальны, второе замыкание пропускается. При условном чтении сохраняются источники последней выполненной ветки, даже если результат равен предыдущему. Дополнительные чтения `State` во втором замыкании влияют на построение напрямую. Например, изменение темы обновит оформление значка даже при прежнем числе сообщений.
 
-Внутри селектора читайте все меняющиеся входы из `State`. Sloy может пропустить сам выбор при неизменных источниках. Для строки динамической коллекции захватывайте устойчивый ключ и находите запись по нему. В [примере с переключателями](../templates/app/reactivity.md) порядок фиксирован, а в [шаблоне переписки](../templates/conversation/src/screens.rs) каждое сообщение выбирает реакцию и закладку по своему идентификатору.
+Внутри селектора читайте все меняющиеся входы из `State`. `read` и `build` — `FnOnce`: Sloy не хранит замыкания между вызовами, а переиспользует выбранное значение и построенное тело. При актуальных зависимостях Sloy может пропустить `read` и `build`. Если от внешних данных зависят действие или другие параметры `build`, используйте один из вариантов:
+
+1. Идентификатор читается из `State` внутри `read`: верните пару `(id, value)`, тогда сравниваются оба значения и `build` получает актуальный идентификатор.
+2. Идентификатор нужен только для действия и не меняет источник: прочитайте его `State` внутри `build`. Дополнительный `get()` в `build` создаёт зависимость и перестраивает тело при смене идентификатора даже при равном значении.
+3. Идентификатор приходит от родителя: родитель отслеживает его (читает `State` в `view` или области) и передаёт как `revision` в `View::select_with("row", revision, read, build)`. `read` возвращает только значение, а `build` захватывает внешний идентификатор. Новая ревизия перечитывает источник и перестраивает тело даже при равном значении; прежний первый аргумент сохраняет ключ DOM, а та же ревизия — кэш выбора и тела.
+
+`View::component_with` обновляет только собственный компонент и сам по себе не обновляет захват вложенного `View::select` или `View::select_with`. Для строки динамической коллекции захватывайте устойчивый ключ и находите запись по нему. В [примере с переключателями](../templates/app/reactivity.md) порядок фиксирован, а в [шаблоне переписки](../templates/conversation/src/screens.rs) каждое сообщение выбирает реакцию и закладку по своему идентификатору.
 
 ### Внешние аргументы
 
@@ -805,7 +1130,7 @@ let panel = View::component_with("detail", id, || {
 });
 ```
 
-Изменение второго аргумента приводит к новому построению при сохранении ключа. Если внутри замыкания нет ни `State`, ни меняющейся версии, Sloy считает его результат постоянным, пока он присутствует и подтверждён. Родитель, который можно пропустить, тоже должен зависеть от меняющихся внешних аргументов. Побочные эффекты выполняйте в обработчике события.
+Изменение второго аргумента приводит к новому построению при сохранении ключа. Если внутри замыкания нет ни `State`, ни меняющейся версии, Sloy считает его результат постоянным, пока он присутствует и подтверждён. Родитель, который можно пропустить, тоже должен зависеть от меняющихся внешних аргументов. Для селектора с меняющимися внешними аргументами используйте один из трёх вариантов выше. `component_with` на границе не обновляет захват вложенного `select`/`select_with` самостоятельно. Побочные эффекты выполняйте в обработчике события.
 
 ### Переиспользуемые представления
 

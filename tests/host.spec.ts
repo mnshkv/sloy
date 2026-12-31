@@ -711,7 +711,7 @@ test('A08 · a write failing between flush and close keeps the actual model avai
           const app = await mountLocal<string | { Pack: number }>(root, source, initial, {
             ...options,
             storage: {
-              getItem: () => null,
+              getItem: () => saved || null,
               setItem: (_key, text) => {
                 if (fail) throw Error('quota')
                 saved = text

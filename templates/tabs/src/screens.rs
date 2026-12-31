@@ -1,4 +1,5 @@
 use super::*;
+use sloy::ui::*;
 
 pub fn view(model: &Model) -> Scene<Action> {
     use Section::*;
@@ -36,9 +37,17 @@ pub fn view(model: &Model) -> Scene<Action> {
             return Tabs::new("settings", tabs, page).into();
         }
     };
-    let stack = path.stack(Action::Back, |route| match route {
+    let stack = path.stack_indexed(Action::Back, |depth, route| match route {
         Route::List => (id.to_owned(), list(model, *model.section.get() == Saved)),
-        Route::Session(id) => (id.to_string(), detail(model, *id)),
+        Route::Session(id) => {
+            let key = if depth == 1 {
+                id.to_string()
+            } else {
+                format!("{id}-{depth}")
+            };
+            let page = detail(model, *id, &key);
+            (key, page)
+        }
     });
     Tabs::new(id, tabs, stack).into()
 }
@@ -155,28 +164,28 @@ pub(super) fn rows(model: &Model, saved: bool) -> View<Action> {
     }
 }
 
-fn detail(model: &Model, id: u32) -> Page<Action> {
+fn detail(model: &Model, id: u32, key: &str) -> Page<Action> {
     let Some(item) = model.sessions.get().iter().find(|item| item.id == id) else {
         return Page::new(
             "Программа",
-            View::text("Этого выступления больше нет в программе."),
+            text("Этого выступления больше нет в программе."),
         );
     };
     let saved = model.favorites.get().contains(&id);
     Page::new(
         &item.title,
-        View::column([
-            View::column([
-                View::text(format!("{} · {}", item.time, item.room))
-                    .text_style(TextStyle::Headline),
-                View::text(&item.speaker),
-            ])
-            .gap(4)
+        vstack! {
+            spacing: 18;
+            vstack! {
+                spacing: 4;
+                text(format!("{} · {}", item.time, item.room)).text_style(TextStyle::Headline),
+                text(&item.speaker),
+            }
             .padding(16)
             .surface(Surface::Panel)
             .corner_radius(18),
-            View::text(&item.description),
-            View::button(
+            text(&item.description),
+            button(
                 if saved {
                     "Убрать из плана"
                 } else {
@@ -189,11 +198,10 @@ fn detail(model: &Model, id: u32) -> Page<Action> {
             } else {
                 ButtonStyle::Prominent
             }),
-            model.region(format!("awake-{id}"), |app| {
-                View::switch("Не гасить экран", *app.keep_awake.get(), Action::KeepAwake)
+            model.region(format!("awake-{key}"), |app| {
+                switch("Не гасить экран", app.keep_awake.binding(Action::KeepAwake))
             }),
-        ])
-        .gap(18),
+        },
     )
     .toolbar([ToolbarItem::new(
         Placement::Primary,

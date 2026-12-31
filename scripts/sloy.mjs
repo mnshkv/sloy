@@ -20,8 +20,8 @@ const usage = `Sloy ${version}
   sloy doctor [--json]
   sloy upgrade <каталог> [--dry-run] [--rollback] [--json]
   sloy agent context [--json]
-  sloy agent ui [поиск] [--kind view|modifier] [--profile full|page|stack|stack-images] [--limit 8] [--json]
-  sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--json]
+  sloy agent ui [поиск] [--kind view|modifier] [--profile full|page|stack|stack-images] [--limit 8] [--offset 0] [--json]
+  sloy agent api <символ> [--profile full|page|stack|stack-images] [--limit 8] [--offset 0] [--json]
   sloy agent check [--json]
   sloy agent test [фильтр] [--json]
   sloy agent verify [--json]
@@ -38,6 +38,7 @@ new создаёт чистый проект app. create по умолчанию
 --compact --stack создаёт проект с навигацией на @sloy/ui/stack.
 Оба варианта --compact работают без --shaders.
 --shaders подключает анимацию MeshGradient. Без него остаётся статичный фон.
+--offset N продолжает поиск agent ui или agent api с позиции N.
 Для new, create, add и upgrade доступны --dry-run без записи в проект и --json.
 upgrade обновляет библиотеки и инструменты проекта. --rollback возвращает предыдущий комплект.
 В созданном проекте начните с node agent.mjs context --json, затем выполните npm ci.`

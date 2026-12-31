@@ -4,7 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { responseChanges } from './check-agent-contract.mjs'
+import { lookupApi } from '../templates/app/agent-api.mjs'
+import { lookupUi } from '../templates/app/agent-ui.mjs'
+import { compareAgent, compareUiPair, responseChanges } from './check-agent-contract.mjs'
 import { targets, templates, themes, version } from './new.mjs'
 
 const cli = resolve('scripts/sloy.mjs')
@@ -76,6 +78,165 @@ test('agent contract identifies changed fields, bad counts and machine-readable 
   )
 })
 
+test('agent contract accepts a previous UI item on a later page and rejects loss or changes', () => {
+  const item = (symbol, extra = {}) => ({
+    symbol,
+    signature: 'pub fn ' + symbol,
+    file: 'view.rs',
+    line: 1,
+    kind: 'view',
+    example: symbol,
+    ...extra,
+  })
+  const old = item('View::previous')
+  const before1 = item('View::before1')
+  const before2 = item('View::before2')
+  const previousItems = [old, before1, before2]
+  const newer = item('View::newer')
+  const another = item('View::another')
+  const more = item('View::more')
+  const last = item('View::last')
+  const previousCalls = []
+  const previousLookup = options => {
+    previousCalls.push(options)
+    return { total: previousItems.length, items: previousItems.slice(0, options.limit) }
+  }
+  const candidate =
+    (all, calls = []) =>
+    ({ limit = 8, offset = 0 }) => {
+      calls.push(offset)
+      return { total: all.length, items: all.slice(offset, offset + limit) }
+    }
+  const scenario = 'sdk agent ui stack --profile full'
+  const pair = (candidateLookup, extra = {}) => ({
+    scenario,
+    previousLookup,
+    candidateLookup,
+    previousRoot: 'old',
+    candidateRoot: 'new',
+    query: 'stack',
+    pageSize: 2,
+    ...extra,
+  })
+  // Moving an item off the first page keeps it valid when a later page has it.
+  const pages = []
+  const moves = candidate([newer, another, old, before1, before2, more, last], pages)
+  assert.deepEqual(compareUiPair(pair(moves)), [])
+  assert.deepEqual(pages, [0, 2, 4, 6])
+  assert.deepEqual(
+    previousCalls.map(x => x.limit),
+    [2, 3],
+  )
+  assert(previousCalls.every(x => !Object.hasOwn(x, 'offset')))
+
+  // A complete set of pages that no longer contains the old item is an error.
+  const gone = candidate([newer, another, before1, before2, more, last])
+  assert.deepEqual(compareUiPair(pair(gone)), [
+    { scenario, path: 'items[View::previous]', expected: 'object', actual: 'undefined' },
+  ])
+
+  // The same symbol must keep its old kind and fields.
+  const incompatible = candidate([
+    newer,
+    another,
+    { ...old, kind: 'modifier' },
+    before1,
+    before2,
+    more,
+    last,
+  ])
+  assert.deepEqual(compareUiPair(pair(incompatible)), [
+    { scenario, path: 'items[View::previous].kind', expected: 'view', actual: 'modifier' },
+  ])
+  const withoutSignature = { ...old }
+  delete withoutSignature.signature
+  const removed = candidate([newer, another, withoutSignature, before1, before2, more, last])
+  assert.deepEqual(compareUiPair(pair(removed)), [
+    { scenario, path: 'items[View::previous].signature', expected: 'string', actual: 'undefined' },
+  ])
+
+  // An old candidate without --offset keeps the old first-page comparison.
+  const legacyCalls = []
+  function oldCandidate({ limit = 8 } = {}) {
+    legacyCalls.push(limit)
+    return { total: 3, items: [old, before1, newer].slice(0, limit) }
+  }
+  assert.deepEqual(compareUiPair(pair(oldCandidate, { paged: false })), [])
+  assert.deepEqual(legacyCalls, [2])
+  assert.equal(previousCalls.at(-1).limit, 2)
+  function oldCandidateMissing({ limit = 8 } = {}) {
+    legacyCalls.push(limit)
+    return { total: 3, items: [newer, another, before2].slice(0, limit) }
+  }
+  assert.deepEqual(compareUiPair(pair(oldCandidateMissing, { paged: false })), [
+    { scenario, path: 'items[View::previous]', expected: 'object', actual: 'undefined' },
+    { scenario, path: 'items[View::before1]', expected: 'object', actual: 'undefined' },
+  ])
+  assert.deepEqual(legacyCalls, [2, 2])
+})
+
+test('agent contract UI paging reports skipped, duplicated and looping pages', () => {
+  const item = symbol => ({ symbol, kind: 'view', file: 'view.rs', line: 1, example: symbol })
+  const previousLookup = () => ({ total: 0, items: [] })
+  const base = {
+    scenario: 'ui paging',
+    previousLookup,
+    previousRoot: 'old',
+    candidateRoot: 'new',
+    query: 'stack',
+    pageSize: 2,
+  }
+  const repeated = []
+  function duplicates({ limit = 2, offset = 0 } = {}) {
+    repeated.push(offset)
+    return { total: 4, items: [item('A'), item('B')].slice(0, limit) }
+  }
+  assert.deepEqual(compareUiPair({ ...base, candidateLookup: duplicates }), [
+    { scenario: 'ui paging', path: 'items[A]', expected: 'unique item', actual: 'duplicate' },
+    { scenario: 'ui paging', path: 'items[B]', expected: 'unique item', actual: 'duplicate' },
+  ])
+  assert.deepEqual(repeated, [0, 2])
+
+  const blank = []
+  function skips({ limit = 2, offset = 0 } = {}) {
+    blank.push(offset)
+    return { total: 4, items: offset === 0 ? [item('A'), item('B')].slice(0, limit) : [] }
+  }
+  assert.deepEqual(compareUiPair({ ...base, candidateLookup: skips }), [
+    { scenario: 'ui paging', path: 'total', expected: 4, actual: 2 },
+  ])
+  assert.deepEqual(blank, [0, 2])
+
+  const growing = []
+  function unstable({ limit = 2, offset = 0 } = {}) {
+    growing.push(offset)
+    return { total: offset ? 5 : 4, items: [item('A'), item('B')].slice(offset, offset + limit) }
+  }
+  assert.deepEqual(compareUiPair({ ...base, candidateLookup: unstable }), [
+    { scenario: 'ui paging', path: 'total', expected: 4, actual: 5 },
+  ])
+  assert.deepEqual(growing, [0, 2])
+
+  let endlessCalls = 0
+  function endless({ limit = 2, offset = 0 } = {}) {
+    endlessCalls++
+    return {
+      total: 1000000000,
+      items: [item('S' + offset), item('S' + (offset + 1))].slice(0, limit),
+    }
+  }
+  assert.deepEqual(compareUiPair({ ...base, candidateLookup: endless, pageSize: 1 }), [
+    { scenario: 'ui paging', path: 'pages', expected: '<= 1000', actual: 'more pages' },
+  ])
+  assert.equal(endlessCalls, 1000)
+})
+
+test('agent contract loads UI lookup only from a verified SDK', async t => {
+  const dir = folder(t)
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'untrusted', version: '1.0.0' }))
+  await assert.rejects(compareAgent(dir), /Expected an unpacked SDK/)
+})
+
 test('SDK discovery and CLI dry runs work without installing a project', t => {
   const dir = folder(t)
   const sdk = run(dir, [cli, 'agent'])
@@ -117,6 +278,163 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
   assert.equal(api.items.length, 1)
   assert.match(api.items[0].file, /^crates\/sloy\/src\//)
   assert.equal(run(dir, [cli, 'agent', 'api', 'View::image', '--profile', 'page']).total, 0)
+  for (const [command, query, symbol] of [
+    ['api', 'vstack!', 'vstack!'],
+    ['api', 'ui::vstack!', 'vstack!'],
+    ['api', 'sloy::ui::vstack!', 'vstack!'],
+    ['api', 'children!', 'children!'],
+    ['api', 'bindings!', 'bindings!'],
+    ['api', 'ui::bindings!', 'bindings!'],
+    ['api', 'sloy::ui::bindings!', 'bindings!'],
+    ['api', 'ui::text', 'ui::text'],
+    ['api', 'ui::button', 'ui::button'],
+    ['api', 'ui::text_field', 'ui::text_field'],
+    ['api', 'ui::submit_field', 'ui::submit_field'],
+    ['ui', 'ui::submit_field', 'ui::submit_field'],
+    ['api', 'ui::text_editor', 'ui::text_editor'],
+    ['api', 'ui::toggle', 'ui::toggle'],
+    ['api', 'ui::switch', 'ui::switch'],
+    ['api', 'ui::search_field', 'ui::search_field'],
+    ['api', 'ui::picker', 'ui::picker'],
+    ['api', 'ui::stepper', 'ui::stepper'],
+    ['api', 'ui::slider', 'ui::slider'],
+    ['api', 'ui::date_picker', 'ui::date_picker'],
+    ['api', 'ui::time_picker', 'ui::time_picker'],
+    ['ui', 'ui::search_field', 'ui::search_field'],
+    ['ui', 'ui::picker', 'ui::picker'],
+    ['ui', 'ui::stepper', 'ui::stepper'],
+    ['ui', 'ui::slider', 'ui::slider'],
+    ['ui', 'ui::date_picker', 'ui::date_picker'],
+    ['ui', 'ui::time_picker', 'ui::time_picker'],
+    ['ui', 'Picker', 'View::picker'],
+    ['ui', 'Slider', 'View::slider'],
+    ['ui', 'Stepper', 'View::stepper'],
+    ['ui', 'SearchField', 'View::search_field'],
+    ['api', 'State::binding', 'State::binding'],
+    ['api', 'Binding::into_parts', 'Binding::into_parts'],
+    ['api', 'navigation_stack!', 'navigation_stack!'],
+    ['api', 'ui::navigation_stack!', 'navigation_stack!'],
+    ['api', 'sloy::ui::navigation_stack!', 'navigation_stack!'],
+    ['api', 'ui::navigation_link', 'ui::navigation_link'],
+    ['api', 'View::navigation_link', 'View::navigation_link'],
+    ['api', 'View::navigation_title', 'View::navigation_title'],
+    ['api', 'Page::navigation_title', 'Page::navigation_title'],
+    ['api', 'Page::when', 'Page::when'],
+    ['api', 'Scene::when', 'Scene::when'],
+    ['api', 'Page::sheet_if', 'Page::sheet_if'],
+    ['ui', 'ui::navigation_stack!', 'navigation_stack!'],
+    ['ui', 'sloy::ui::navigation_stack!', 'navigation_stack!'],
+    ['ui', 'sloy::ui::navigation_link', 'ui::navigation_link'],
+    ['ui', 'View::navigation_link', 'View::navigation_link'],
+    ['ui', 'NavigationLink', 'ui::navigation_link'],
+    ['ui', 'Navigation::stack', 'Navigation::stack'],
+    ['ui', 'Page::when', 'Page::when'],
+    ['ui', 'Scene::when', 'Scene::when'],
+    ['ui', 'Scene::sheet', 'Scene::sheet'],
+    ['ui', 'Page::new', 'Page::new'],
+    ['ui', 'hstack!', 'hstack!'],
+    ['ui', 'zstack!', 'zstack!'],
+    ['ui', 'Binding', 'Binding'],
+    ['ui', 'ui::spacer', 'ui::spacer'],
+    ['ui', 'ui::image', 'ui::image'],
+    ['ui', 'HStack', 'View::row'],
+    ['ui', 'VStack', 'View::column'],
+    ['ui', 'ZStack', 'View::zstack'],
+    ['ui', 'TextField', 'FormField::new'],
+    ['ui', 'Toggle', 'View::toggle'],
+  ]) {
+    const result = run(dir, [cli, 'agent', command, query, '--limit', '1'])
+    assert.equal(result.items[0].symbol, symbol, command + ' ' + query)
+    assert.match(result.items[0].file, /^crates\/sloy\/src\//)
+    if (query === 'Binding') assert.match(result.items[0].example, /UiEvent::Input/)
+    if (query.endsWith('bindings!')) {
+      assert.match(result.hint, /bindings! \{ update; Action::Name => name, \}/)
+      assert.match(result.hint, /impl UiApp/)
+      assert.match(result.hint, /handle => on_event;/)
+      assert.match(result.hint, /on_event.*отдельном impl модели/)
+    }
+    if (command === 'ui' && query === 'ui::submit_field')
+      assert.deepEqual(result.items[0].events, ['Input', 'Action'])
+  }
+  assert.equal(run(dir, [cli, 'agent', 'ui', 'bindings!']).total, 0)
+  for (const [query, type] of [
+    ['SwiftUI.NavigationStack', 'Stack<String>'],
+    ['navigationTitle', 'Page<String>'],
+    ['sheet(isPresented:)', 'Scene<String>'],
+  ]) {
+    const result = run(dir, [cli, 'agent', 'ui', query])
+    assert.equal(result.exampleContext.type, type, query)
+    assert(result.items.length > 1, query)
+    assert(
+      result.items.every(item => (item.exampleType ?? 'View<String>') === type),
+      query,
+    )
+  }
+  assert.equal(run(dir, [cli, 'agent', 'ui', 'when']).exampleContext.type, 'View<String>')
+  const stackUi = run(dir, [cli, 'agent', 'ui', 'navigation_stack!', '--limit', '1'])
+  assert.equal(stackUi.items[0].symbol, 'navigation_stack!')
+  assert.equal(stackUi.items[0].kind, 'view')
+  assert.equal(stackUi.items[0].exampleType, 'Stack<String>')
+  assert.equal(stackUi.exampleContext.type, 'Stack<String>')
+  assert.deepEqual(stackUi.items[0].events, ['Action'])
+  assert.match(stackUi.items[0].example, /navigation\.push\(Route::Detail\(7\)\); navigation_stack! \{/)
+  assert.match(stackUi.items[0].example, /text\("Список"\)\.navigation_title\("Домой"\)/)
+  const titled = run(dir, [cli, 'agent', 'ui', 'View::navigation_title', '--limit', '1'])
+  assert.equal(titled.items[0].symbol, 'View::navigation_title')
+  assert.equal(titled.items[0].kind, 'modifier')
+  assert.equal(titled.items[0].exampleType, 'Page<String>')
+  assert.equal(titled.exampleContext.type, 'Page<String>')
+  assert.equal(
+    titled.items[0].signature,
+    'pub fn navigation_title(self, title: impl Into<String>) -> Page<M>',
+  )
+  const pageTitle = run(dir, [cli, 'agent', 'ui', 'Page::navigation_title', '--limit', '1'])
+  assert.equal(pageTitle.items[0].kind, 'modifier')
+  assert.equal(pageTitle.exampleContext.type, 'Page<String>')
+  assert.equal(
+    pageTitle.items[0].example,
+    'Page::new("Документы", View::text("Содержимое")).navigation_title("Архив")',
+  )
+  const sheetIf = run(dir, [cli, 'agent', 'ui', 'Page::sheet_if', '--limit', '1'])
+  assert.equal(sheetIf.items[0].symbol, 'Page::sheet_if')
+  assert.equal(sheetIf.items[0].kind, 'modifier')
+  assert.equal(sheetIf.items[0].exampleType, 'Scene<String>')
+  assert.equal(sheetIf.exampleContext.type, 'Scene<String>')
+  assert.deepEqual(sheetIf.items[0].events, ['Action'])
+  const uiLink = run(dir, [cli, 'agent', 'ui', 'ui::navigation_link', '--limit', '1'])
+  assert.equal(uiLink.items[0].symbol, 'ui::navigation_link')
+  assert.equal(uiLink.items[0].kind, 'view')
+  assert.equal(uiLink.items[0].example, 'sloy::ui::navigation_link("Настройки", "settings".into())')
+  assert.equal(uiLink.exampleContext.type, 'View<String>')
+  assert.deepEqual(uiLink.items[0].events, ['Action'])
+  const compactStack = run(dir, [cli, 'agent', 'ui', 'navigation_stack!', '--profile', 'page'])
+  assert.equal(compactStack.total, 0)
+  assert.deepEqual(compactStack.unavailable, {
+    symbol: 'navigation_stack!',
+    profiles: ['full', 'stack', 'stack-images'],
+  })
+  assert.match(compactStack.hint, /navigation_stack! доступен в профилях full, stack, stack-images\./)
+  const compactSheet = run(dir, [cli, 'agent', 'ui', 'Page::sheet_if', '--profile', 'stack'])
+  assert.equal(compactSheet.total, 0)
+  assert.deepEqual(compactSheet.unavailable, { symbol: 'Page::sheet_if', profiles: ['full'] })
+  assert.equal(run(dir, [cli, 'agent', 'api', 'navigation_stack!', '--profile', 'page']).total, 0)
+  assert.equal(run(dir, [cli, 'agent', 'api', 'Page::sheet_if', '--profile', 'stack']).total, 0)
+  assert.equal(
+    run(dir, [cli, 'agent', 'api', 'Scene::when', '--profile', 'page', '--limit', '1']).items[0].symbol,
+    'Scene::when',
+  )
+  const compactBindings = run(dir, [cli, 'agent', 'api', 'bindings!', '--profile', 'page'])
+  assert.match(compactBindings.hint, /bindings! \{ handle; Action::Name => name, \}/)
+  assert.match(compactBindings.hint, /handle => on_event;/)
+  for (const query of ['vstack!', 'hstack!']) {
+    const result = run(dir, [cli, 'agent', 'ui', query, '--limit', '1'])
+    assert.deepEqual(result.items[0].events, ['Action'])
+    assert.equal(result.exampleContext.type, 'View<String>')
+    assert.match(
+      result.items[0].example,
+      /vstack! \{ spacing: 12;|hstack! \{ alignment: Align::Center, spacing: 8;/,
+    )
+  }
   const ui = run(dir, [cli, 'agent', 'ui', 'ScrollView', '--profile', 'page', '--limit', '1'])
   assert.equal(ui.items[0].symbol, 'View::scroll')
   assert.match(ui.items[0].file, /^crates\/sloy\/src\//)
@@ -129,6 +447,16 @@ test('SDK discovery and CLI dry runs work without installing a project', t => {
     ['ui', '--limit', '2'],
     ['ui', 'a', '--limit', '0'],
     ['ui', 'a', '--profile', 'missing'],
+    ['ui', '--offset', '0'],
+    ['api', '--offset', '0'],
+    ['ui', 'a', '--offset', '-1'],
+    ['ui', 'a', '--offset=-1'],
+    ['ui', 'a', '--offset', '1.5'],
+    ['ui', 'a', '--offset', 'x'],
+    ['ui', 'a', '--offset', '9007199254740992'],
+    ['api', 'View', '--offset', '01'],
+    ['context', '--offset', '0'],
+    ['check', '--offset', '0'],
     ['verify', 'filter'],
     ['verify', '--profile', 'page'],
   ])
@@ -192,13 +520,22 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
     if (local) {
       for (const term of [
         'State::invalidate',
+        'State::binding',
+        'Binding',
+        'bindings!',
+        'Binding::into_parts',
         'UiApp::region',
         'UiApp::search_region',
         'UiApp::TRACK_VIEW',
         'UiApp::select_region',
         'UiApp::select_value',
       ]) {
-        assert.equal(run(app, ['agent.mjs', 'api', term]).example, 'docs/local-state.md', term)
+        const result = run(app, ['agent.mjs', 'api', term])
+        assert.equal(result.example, 'docs/local-state.md', term)
+        if (term === 'bindings!') {
+          assert.match(result.hint, /bindings! \{ handle; Action::Name => name, \}/)
+          assert.match(result.hint, /handle => on_event;/)
+        }
       }
     }
     for (const name of [
@@ -239,8 +576,14 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
       for (const [command, term] of [
         ['ui', 'точечное обновление'],
         ['ui', 'View::select'],
+        ['ui', 'selectWith'],
         ['ui', 'View::component'],
         ['api', 'View::select'],
+        ['api', 'State::binding'],
+        ['api', 'Binding'],
+        ['api', 'bindings!'],
+        ['api', 'Binding::into_parts'],
+        ['api', 'View::select_with'],
         ['api', 'State::update'],
         ['api', 'State::invalidate'],
         ['api', 'Application::TRACK_VIEW'],
@@ -257,7 +600,12 @@ test('agent bootstrap and API reflect the actual project, not SDK defaults', t =
         ['api', 'Announcement::Polite'],
         ['api', 'app.announcements'],
       ]) {
-        assert.equal(run(app, ['agent.mjs', command, term]).example, 'docs/reactivity.md', term)
+        const result = run(app, ['agent.mjs', command, term])
+        assert.equal(result.example, 'docs/reactivity.md', term)
+        if (term === 'bindings!') {
+          assert.match(result.hint, /bindings! \{ update; Action::Name => name, \}/)
+          assert.match(result.hint, /update => on_event;/)
+        }
       }
       for (const [command, term] of [
         ['ui', 'место чтения'],
@@ -500,4 +848,127 @@ test('the SDK can guide an existing app without writing tools into the project',
   assert(run(root, commands.screen.slice(1, -1)).dryRun)
   assert(!existsSync(join(root, 'src/screens/profile.rs')))
   assert(!existsSync(join(root, 'agent.mjs')))
+})
+
+test('agent ui and api paginate with --offset in the SDK and generated project', t => {
+  const dir = folder(t)
+  const sdkRoot = resolve('crates/sloy/src')
+  const paged = (cwd, args, lookup, limit) => {
+    const symbols = []
+    const expectedPages = Math.ceil(lookup.total / limit)
+    let offset = 0
+    let pages = 0
+    for (;;) {
+      const result = run(cwd, [
+        ...args,
+        '--limit',
+        String(limit),
+        ...(offset ? ['--offset', String(offset)] : []),
+      ])
+      assert.equal(result.total, lookup.total)
+      assert.equal(result.items.length, Math.min(limit, lookup.total - offset))
+      assert(result.items.length > 0, 'empty page at ' + offset)
+      const next = offset + result.items.length
+      if (next < lookup.total) {
+        assert(Number.isSafeInteger(result.nextOffset))
+        assert.equal(result.nextOffset, next)
+        assert(result.nextOffset > offset)
+        offset = result.nextOffset
+      } else {
+        assert.equal(next, lookup.total)
+        assert.equal(Object.hasOwn(result, 'nextOffset'), false)
+      }
+      symbols.push(...result.items.map(item => item.symbol))
+      pages++
+      if (result.nextOffset === undefined) break
+    }
+    assert.equal(pages, expectedPages)
+    assert(pages > 1)
+    assert.deepEqual(
+      symbols,
+      lookup.items.map(item => item.symbol),
+    )
+    assert.equal(new Set(symbols).size, symbols.length)
+    return symbols
+  }
+  const api = lookupApi({ root: sdkRoot, query: 'button', limit: 1000 })
+  paged(dir, [cli, 'agent', 'api', 'button'], api, 20)
+  const first = run(dir, [cli, 'agent', 'api', 'button', '--limit', '20'])
+  assert.equal(first.schemaVersion, 1)
+  assert.equal(first.command, 'api')
+  assert.equal(first.query, 'button')
+  assert.equal(first.profile, 'full')
+  assert.equal(first.nextOffset, 20)
+  assert.deepEqual(run(dir, [cli, 'agent', 'api', 'button', '--limit', '20', '--offset', '0']), first)
+  const beyond = run(dir, [cli, 'agent', 'api', 'View', '--limit', '20', '--offset', '1000'])
+  assert.equal(beyond.total, lookupApi({ root: sdkRoot, query: 'View', limit: 1 }).total)
+  assert.deepEqual(beyond.items, [])
+  assert.equal(Object.hasOwn(beyond, 'nextOffset'), false)
+  assert.equal(beyond.hint, undefined)
+  const human = spawnSync(process.execPath, [cli, 'agent', 'api', 'button', '--limit', '20'], {
+    cwd: dir,
+    encoding: 'utf8',
+  })
+  assert.equal(human.status, 0)
+  assert.match(human.stdout, /^Продолжение · --offset 20$/m)
+  const humanEnd = spawnSync(
+    process.execPath,
+    [
+      cli,
+      'agent',
+      'api',
+      'button',
+      '--limit',
+      '20',
+      '--offset',
+      String(Math.floor((api.total - 1) / 20) * 20),
+    ],
+    { cwd: dir, encoding: 'utf8' },
+  )
+  assert.equal(humanEnd.status, 0)
+  assert.doesNotMatch(humanEnd.stdout, /Продолжение/)
+  const text = lookupUi({ root: sdkRoot, query: 'text', limit: 1000 })
+  paged(dir, [cli, 'agent', 'ui', 'text'], text, 20)
+  const compact = lookupUi({ root: sdkRoot, profile: 'page', query: 'stack', limit: 1000 })
+  paged(dir, [cli, 'agent', 'ui', 'stack', '--profile', 'page'], compact, 4)
+  const uiBeyond = run(dir, [
+    cli,
+    'agent',
+    'ui',
+    'stack',
+    '--profile',
+    'page',
+    '--limit',
+    '4',
+    '--offset',
+    '1000',
+  ])
+  assert.equal(uiBeyond.total, compact.total)
+  assert.deepEqual(uiBeyond.items, [])
+  assert.equal(Object.hasOwn(uiBeyond, 'nextOffset'), false)
+  assert.equal(uiBeyond.hint, undefined)
+  assert.equal(uiBeyond.alternative, undefined)
+  const uiHuman = spawnSync(process.execPath, [cli, 'agent', 'ui', 'text', '--limit', '20'], {
+    cwd: dir,
+    encoding: 'utf8',
+  })
+  assert.equal(uiHuman.status, 0)
+  assert.match(uiHuman.stdout, /^Продолжение · --offset 20$/m)
+  run(dir, [cli, 'new', 'Paged'])
+  const app = join(dir, 'Paged')
+  const vendor = join(app, 'vendor/sloy/src')
+  run(app, ['agent.mjs', 'ui', '--offset', '0'], 'INVALID_ARGUMENTS')
+  run(app, ['agent.mjs', 'api', 'View', '--offset=-1'], 'INVALID_ARGUMENTS')
+  const page = lookupApi({ root: vendor, query: 'Page', limit: 1000 })
+  paged(app, ['agent.mjs', 'api', 'Page'], page, 20)
+  const navigation = lookupUi({ root: vendor, query: 'navigation', limit: 1000 })
+  const navigationSymbols = paged(app, ['agent.mjs', 'ui', 'navigation'], navigation, 8)
+  for (const symbol of [
+    'Page::subtitle',
+    'SidebarSplit::new',
+    'TabBar::new',
+    'AccessoryBar::form',
+    'Sheet::navigation',
+  ])
+    assert(navigationSymbols.includes(symbol), symbol)
 })

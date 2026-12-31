@@ -37,7 +37,7 @@ if (Object.keys(values).length) {
   console.log('verified', api.fromVersion, 'API', JSON.stringify(api.profiles), JSON.stringify(api.web))
   // Alpha 7 is the first baseline for the complete SDK and project CLI contract.
   if (!/^0\.2\.0-alpha\.[1-6]$/.test(from)) {
-    const agent = compareAgent(previous, candidate)
+    const agent = await compareAgent(previous, candidate)
     assert.deepEqual(agent.errors, [], 'Incompatible CLI responses: ' + JSON.stringify(agent.errors))
     console.log('verified', from, 'agent responses', agent.checked, 'including errors', agent.errorCases)
   }

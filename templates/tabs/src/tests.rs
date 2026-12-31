@@ -184,6 +184,62 @@ fn screen_lock_only_lives_on_the_selected_detail() -> AppResult {
 }
 
 #[test]
+fn repeated_details_keep_unique_tracked_regions() -> AppResult {
+    fn awake(app: &TestApp<Model>) -> BTreeSet<String> {
+        let Some(ViewUpdate::Regions(names)) = app.view_update() else {
+            panic!("expected region updates")
+        };
+        let names: Vec<_> = names
+            .iter()
+            .filter(|name| name.starts_with("awake-"))
+            .collect();
+        let count = names.len();
+        let unique = names.into_iter().cloned().collect::<BTreeSet<_>>();
+        assert_eq!(unique.len(), count, "{unique:?}");
+        unique
+    }
+
+    let mut app = TestApp::<Model>::start()?;
+    app.track_updates()?;
+    app.reply_text("schedule", SESSIONS)?;
+
+    app.action(Action::Open(2))?;
+    app.set_checked("Не гасить экран", true)?;
+    assert_eq!(awake(&app), BTreeSet::from(["awake-2".into()]));
+    app.action(Action::Open(3))?;
+    app.set_checked("Не гасить экран", true)?;
+    let stable = awake(&app);
+    assert_eq!(stable.len(), 2);
+    app.action(Action::Open(2))?;
+    app.set_checked("Не гасить экран", true)?;
+    let repeated = awake(&app);
+    assert_eq!(repeated.len(), 3);
+    assert!(stable.is_subset(&repeated));
+
+    app.action(Action::Back)?;
+    assert!(matches!(
+        app.model().agenda.get().current(),
+        Route::Session(3)
+    ));
+    assert_eq!(app.model().agenda.get().path().len(), 3);
+    app.set_checked("Не гасить экран", true)?;
+    assert_eq!(awake(&app), stable);
+    app.action(Action::Back)?;
+    assert!(matches!(
+        app.model().agenda.get().current(),
+        Route::Session(2)
+    ));
+    assert_eq!(app.model().agenda.get().path().len(), 2);
+    app.action(Action::Open(2))?;
+    assert_eq!(app.model().agenda.get().path().len(), 2);
+    app.action(Action::Open(3))?;
+    assert_eq!(app.model().agenda.get().path().len(), 3);
+    app.set_checked("Не гасить экран", true)?;
+    assert_eq!(awake(&app), stable);
+    Ok(())
+}
+
+#[test]
 fn track_tabs_during_refresh() -> AppResult {
     let mut app = TestApp::<Model>::start()?;
     app.track_updates()?;

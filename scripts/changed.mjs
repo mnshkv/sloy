@@ -47,6 +47,11 @@ const related = new Map([
   ['packages/sloy/src/themes.css', 'tests/page-themes.spec.ts'],
   ['packages/sloy/src/bridge.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/view.ts', 'tests/runtime.spec.ts'],
+  ['packages/sloy/src/record-db.ts', ['tests/storage-failure.spec.ts', 'tests/record-recovery.spec.ts']],
+  ['packages/sloy/src/record-host.ts', 'tests/storage-failure.spec.ts'],
+  ['packages/sloy/src/storage-notice.ts', ['tests/storage-failure.spec.ts', 'tests/notices.spec.ts']],
+  ['packages/sloy/src/storage-failure.ts', 'tests/storage-failure.spec.ts'],
+  ['packages/sloy/src/local-lock.ts', 'tests/storage-failure.spec.ts'],
   ['packages/sloy/src/menu-content.ts', 'tests/material-surfaces.spec.ts'],
   ['packages/sloy/src/search.ts', 'tests/accessory.spec.ts'],
   ['packages/sloy/src/scene.ts', 'tests/sidebar-split.spec.ts'],
@@ -68,8 +73,10 @@ const served = new Map([
 const imported = new Map([
   ['tests/host-back.spec.ts', ['packing']],
   ['tests/host.spec.ts', ['packing', 'tabs']],
+  ['tests/notices.spec.ts', ['packing']],
   ['tests/reactivity.spec.ts', ['conversation']],
   ['tests/runtime.spec.ts', ['counter', 'notebook', 'packing']],
+  ['tests/storage-failure.spec.ts', ['packing']],
   ['scripts/check-application.mjs', ['tabs']],
   ['scripts/check-reactivity.mjs', ['catalog', 'conversation']],
 ])
@@ -172,12 +179,24 @@ export function changedChecks(files, exists = existsSync) {
       continue
     }
     const source = /^packages\/sloy\/src\/([\w-]+)\.(ts|css)$/.exec(file)
-    const test =
-      related.get(file) ??
-      (source ? 'tests/' + source[1] + '.spec.ts' : file.replace(/(?:\.test)?\.mjs$/, '.test.mjs'))
-    if (/^tests\/[\w-]+\.spec\.ts(?::[1-9]\d*){0,2}$/.test(test) && exists(specPath(test))) specs.add(test)
-    else if (/^scripts\/(?!bench)[\w-]+\.test\.mjs$/.test(test) && exists(test)) node.add(test)
-    else unmatched.push(file)
+    const mapped = related.get(file)
+    const tests =
+      mapped === undefined
+        ? [source ? 'tests/' + source[1] + '.spec.ts' : file.replace(/(?:\.test)?\.mjs$/, '.test.mjs')]
+        : Array.isArray(mapped)
+          ? mapped
+          : [mapped]
+    let matched = false
+    for (const test of tests) {
+      if (/^tests\/[\w-]+\.spec\.ts(?::[1-9]\d*){0,2}$/.test(test) && exists(specPath(test))) {
+        specs.add(test)
+        matched = true
+      } else if (/^scripts\/(?!bench)[\w-]+\.test\.mjs$/.test(test) && exists(test)) {
+        node.add(test)
+        matched = true
+      }
+    }
+    if (!matched) unmatched.push(file)
   }
 
   if (docs.length) commands.push(['node', 'scripts/check-links.mjs', ...docs])
