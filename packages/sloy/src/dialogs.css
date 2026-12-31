@@ -439,6 +439,7 @@
   touch-action: auto;
   cursor: auto;
 }
-.sl-sheet[data-detent='fullScreen'] .sl-grabber {
+.sl-sheet[data-detent='fullScreen'] .sl-grabber,
+.sl-sheet[data-under-sheet] .sl-grabber {
   visibility: hidden;
 }

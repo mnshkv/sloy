@@ -1,6 +1,16 @@
-import { test, expect, openRuntime } from './ui-fixtures'
+import {
+  cssRgb,
+  expect,
+  forcedColorPalettes,
+  mix,
+  near,
+  openRuntime,
+  pageBackground,
+  samplePagePixels,
+  test,
+} from './ui-fixtures'
 import type { Page } from '@playwright/test'
-import type { ActionItem, Alert, View } from '@sloy/ui'
+import type { ActionItem, Alert, Sheet, View } from '@sloy/ui'
 
 type UI = typeof import('@sloy/ui')
 
@@ -8,34 +18,6 @@ async function boot(page: Page) {
   await openRuntime({ page })
   await page.addStyleTag({ url: './themes.css' })
 }
-
-// Page screenshots at device scale 1 keep CSS points and pixels aligned.
-// samplePixels() from ui-fixtures needs a visible element; html/body have no
-// visible box in this harness once every scene surface is fixed.
-async function sample(page: Page, points: [number, number][]) {
-  const data = (await page.screenshot({ animations: 'disabled' })).toString('base64')
-  return page.evaluate(
-    async ({ data, points }) => {
-      const image = new Image()
-      image.src = 'data:image/png;base64,' + data
-      await image.decode()
-      const ctx = document.createElement('canvas').getContext('2d')!
-      ctx.canvas.width = image.width
-      ctx.canvas.height = image.height
-      ctx.drawImage(image, 0, 0)
-      return points.map(([x, y]) => [
-        ...ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3),
-      ])
-    },
-    { data, points },
-  )
-}
-
-const cssRgb = (rgb: number[]) => `rgb(${rgb.join(', ')})`
-const mix = (base: number[], ink: number[], alpha: number) =>
-  base.map((c, i) => Math.round(c * (1 - alpha) + ink[i] * alpha))
-const near = (actual: number[], expected: number[]) =>
-  actual.every((v, i) => Math.abs(v - expected[i]) <= 1)
 
 test.describe('HIG backdrop colors and safe modes', () => {
   const phone = { width: 402, height: 874 }
@@ -99,7 +81,7 @@ test.describe('HIG backdrop colors and safe modes', () => {
           },
         },
       })
-      const sheet = async (backgroundDimmed?: boolean) => {
+      const sheet = async (backgroundDimmed?: boolean, changes: Partial<Sheet<string>> = {}) => {
         fresh()
         document.documentElement.style.setProperty('--sl-safe', '62px')
         host.update({
@@ -116,6 +98,7 @@ test.describe('HIG backdrop colors and safe modes', () => {
               cancel: 'close',
               confirm: 'ok',
               backgroundDimmed,
+              ...changes,
             },
           },
         })
@@ -206,39 +189,17 @@ test.describe('HIG backdrop colors and safe modes', () => {
         if (d?.open) d.close()
         await wait()
       }
-      const background = () => {
-        const page = document.querySelector('.sl-page') as HTMLElement | null
-        const value = page ? getComputedStyle(page).backgroundColor : 'rgb(255, 255, 255)'
-        const srgb = value.startsWith('color(srgb')
-        const numbers = (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number)
-        return srgb ? numbers.map(v => Math.round(v * 255)) : numbers
-      }
-      const palette = () => {
-        const p = document.createElement('div')
-        p.style.cssText =
-          'position:fixed;left:-4px;top:0;width:2px;height:2px;background:Canvas;color:CanvasText'
-        document.body.append(p)
-        const s = getComputedStyle(p),
-          result = {
-            canvas: (s.backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number),
-            text: (s.color.match(/[\d.]+/g) || []).slice(0, 3).map(Number),
-          }
-        p.remove()
-        return result
-      }
       const hide = async (hidden: boolean) => {
         ;(document.querySelector('.sl-grabber') as HTMLElement).style.visibility = hidden ? 'hidden' : ''
         await wait()
       }
       return {
         paint,
-        background,
         sheet,
         alert,
         menu,
         menuInfo,
         closeMenu,
-        palette,
         hide,
         dispose: () => host.dispose(),
       }
@@ -251,13 +212,13 @@ test.describe('HIG backdrop colors and safe modes', () => {
     const sheet = await modal.evaluate(m => m.sheet())
     expect(sheet.backdrop).toBe('rgba(0, 0, 0, 0.2)')
     await modal.evaluate(m => m.paint('rgb(255, 255, 255)'))
-    expect(await sample(page, [[4, 4]])).toEqual([[204, 204, 204]])
+    expect(await samplePagePixels(page, [[4, 4]])).toEqual([[204, 204, 204]])
     expect(await modal.evaluate(m => m.alert())).toEqual({
       backdrop: 'rgba(41, 41, 58, 0.23)',
       radius: '0px',
     })
     await modal.evaluate(m => m.paint('rgb(255, 255, 255)'))
-    expect(await sample(page, [[4, 4]])).toEqual([[205, 205, 209]])
+    expect(await samplePagePixels(page, [[4, 4]])).toEqual([[205, 205, 209]])
     await modal.evaluate(m => m.menu())
     await modal.evaluate(m => m.paint('rgb(255, 255, 255)'))
     await page.locator('main .sl-action-more').first().tap()
@@ -266,43 +227,46 @@ test.describe('HIG backdrop colors and safe modes', () => {
       backdrop: 'rgba(0, 0, 0, 0.23)',
       radius: '0px',
     })
-    expect(await sample(page, [[2, 869]])).toEqual([[196, 196, 196]])
+    expect(await samplePagePixels(page, [[2, 869]])).toEqual([[196, 196, 196]])
     await modal.evaluate(m => m.closeMenu())
-    const light = await (async () => {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' })
-      return modal.evaluate(m => m.palette())
-    })()
-    for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme })
-      expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true)
-      const palette = await modal.evaluate(m => m.palette())
-      // WebKit keeps its light forced palette for prefers-color-scheme: dark;
-      // only assert a second palette when the engine actually provides one.
-      if (
-        scheme === 'dark' &&
-        palette.canvas.join() === light.canvas.join() &&
-        palette.text.join() === light.text.join()
-      )
-        continue
+    for await (const palette of forcedColorPalettes(page)) {
       const forced = await modal.evaluate(m => m.sheet())
-      const pageBg = await modal.evaluate(m => m.background())
+      const pageBg = await pageBackground(page)
       // Only the scrim and handle opt out; the dialog stays on system Canvas.
       expect(forced.sheetStyle.background).toBe(cssRgb(palette.canvas))
       expect(forced.handleBackground).toBe(cssRgb(palette.text))
-      expect(near((await sample(page, [[4, 4]]))[0], mix(pageBg, palette.text, 0.2))).toBe(true)
+      expect(near((await samplePagePixels(page, [[4, 4]]))[0], mix(pageBg, palette.text, 0.2))).toBe(true)
       const [hx, hy, hw, hh] = forced.handle
-      expect(near((await sample(page, [[hx + hw / 2, hy + hh / 2]]))[0], palette.text)).toBe(true)
+      expect(await samplePagePixels(page, [[hx + hw / 2, hy + hh / 2]])).toEqual([palette.text])
       const undimmed = await modal.evaluate(m => m.sheet(false))
       expect([undimmed.undimmed, undimmed.backdrop]).toEqual([true, 'rgba(0, 0, 0, 0)'])
-      expect(near((await sample(page, [[4, 4]]))[0], await modal.evaluate(m => m.background()))).toBe(true)
+      expect(await samplePagePixels(page, [[4, 4]])).toEqual([await pageBackground(page)])
       await modal.evaluate(m => m.alert())
-      expect(near((await sample(page, [[4, 4]]))[0], mix(pageBg, palette.text, 0.23))).toBe(true)
+      expect(near((await samplePagePixels(page, [[4, 4]]))[0], mix(pageBg, palette.text, 0.23))).toBe(true)
       await modal.evaluate(m => m.menu())
       await page.locator('main .sl-action-more').first().tap()
       await expect(page.locator('.sl-menu')).toBeVisible()
-      const menuBg = await modal.evaluate(m => m.background())
-      expect(near((await sample(page, [[2, 869]]))[0], mix(menuBg, palette.text, 0.23))).toBe(true)
+      const menuBg = await pageBackground(page)
+      expect(near((await samplePagePixels(page, [[2, 869]]))[0], mix(menuBg, palette.text, 0.23))).toBe(
+        true,
+      )
       await modal.evaluate(m => m.closeMenu())
+
+      // A sheet without an explicit detent shares its handle with sheetForm().
+      const plain = await modal.evaluate(m => m.sheet(undefined, { detent: undefined }))
+      await expect(page.locator('.sl-sheet:not([data-detent])')).toBeVisible()
+      await expect(page.locator('.sl-sheet:not([data-detent]) .sl-grabber')).toBeVisible()
+      expect(plain.handleBackground).toBe(cssRgb(palette.text))
+      const [px, py, pw, ph] = plain.handle
+      expect(await samplePagePixels(page, [[px + pw / 2, py + ph / 2]])).toEqual([palette.text])
+      const full = await modal.evaluate(m => m.sheet(undefined, { detent: 'fullScreen' }))
+      await expect(page.locator(".sl-sheet[data-detent='fullScreen']")).toBeVisible()
+      await expect(page.locator(".sl-sheet[data-detent='fullScreen'] .sl-grabber")).toBeHidden()
+      const [fx, fy, fw, fh] = full.handle
+      expect(await samplePagePixels(page, [[fx + fw / 2, fy + fh / 2]])).not.toEqual([palette.text])
+      await modal.evaluate(m => m.sheet(undefined, { detent: undefined, interactiveDismissDisabled: true }))
+      await expect(page.locator('.sl-sheet[data-dismiss-disabled]:not([data-detent])')).toBeVisible()
+      await expect(page.locator('.sl-sheet:not([data-detent]) .sl-grabber')).toBeHidden()
     }
     await page.emulateMedia({ forcedColors: 'none' })
     await modal.evaluate(m => m.dispose())
@@ -321,9 +285,9 @@ test.describe('HIG backdrop colors and safe modes', () => {
     expect(data.sheetStyle).toEqual({ background: 'rgba(255, 255, 255, 0.7)', filter: 'blur(16px)' })
     expect(data.handleBackground).toBe('rgba(0, 0, 0, 0.23)')
     const point: [number, number] = [201, 417]
-    const [live] = await sample(page, [point])
+    const [live] = await samplePagePixels(page, [point])
     await modal.evaluate(m => m.hide(true))
-    const [under] = await sample(page, [point])
+    const [under] = await samplePagePixels(page, [point])
     await modal.evaluate(m => m.hide(false))
     // Asset 24-0 is #ccc in linear burn, which subtracts 51 per channel from
     // the sheet material. The CSS 23% black approximation must stay within
@@ -336,7 +300,7 @@ test.describe('HIG backdrop colors and safe modes', () => {
     // Opaque white: 23% black renders 196, darker than #ccc (204), so the
     // approximation is kept instead of weakening contrast.
     expect(contrast.handleBackground).toBe('rgba(0, 0, 0, 0.23)')
-    expect(await sample(page, [point])).toEqual([[196, 196, 196]])
+    expect(await samplePagePixels(page, [point])).toEqual([[196, 196, 196]])
     await page.emulateMedia({ contrast: 'no-preference' })
     if (browserName === 'chromium') {
       const session = await page.context().newCDPSession(page)
@@ -349,7 +313,7 @@ test.describe('HIG backdrop colors and safe modes', () => {
       const reduced = await modal.evaluate(m => m.sheet())
       expect(reduced.sheetStyle).toEqual({ background: 'rgb(255, 255, 255)', filter: 'none' })
       expect(reduced.handleBackground).toBe('rgba(0, 0, 0, 0.23)')
-      expect(await sample(page, [point])).toEqual([[196, 196, 196]])
+      expect(await samplePagePixels(page, [point])).toEqual([[196, 196, 196]])
       await session.detach()
     }
     await modal.evaluate(m => m.dispose())

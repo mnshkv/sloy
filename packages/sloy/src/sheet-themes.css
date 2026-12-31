@@ -25,6 +25,17 @@
           background: var(--sl-outline);
         }
       }
+      /* Forced colors erase the handle and resolve the scrim to Canvas. */
+      @media (forced-colors: active) {
+        &::backdrop {
+          background: color-mix(in srgb, CanvasText 32%, transparent);
+          forced-color-adjust: none;
+        }
+        &:not([data-dismiss-disabled]) .sl-grabber::before {
+          background: CanvasText;
+          forced-color-adjust: none;
+        }
+      }
     }
     /* The vertical layout flattens the header into the form grid.
        Reserve the handle there and keep both rail commands in the peek. */
@@ -293,9 +304,6 @@
           border-radius: 100px;
         }
       }
-    }
-    &[data-under-sheet] .sl-grabber {
-      visibility: hidden;
     }
   }
 
@@ -716,7 +724,7 @@
       forced-color-adjust: none;
     }
     :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-sheet[data-detent='medium'] .sl-grabber::before,
-    .sl-sheet[data-detent] .sl-grabber::before {
+    .sl-sheet .sl-grabber::before {
       background: CanvasText;
       forced-color-adjust: none;
     }

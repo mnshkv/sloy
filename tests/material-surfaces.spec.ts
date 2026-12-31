@@ -1,6 +1,18 @@
 import type { Locator, Page } from '@playwright/test'
 import type { Alert, Scene, Sheet, UiEvent, View } from '@sloy/ui'
-import { action, expect, openRuntime, samplePixels, test } from './ui-fixtures'
+import {
+  action,
+  cssRgb,
+  expect,
+  forcedColorPalettes,
+  mix,
+  near,
+  openRuntime,
+  pageBackground,
+  samplePagePixels,
+  samplePixels,
+  test,
+} from './ui-fixtures'
 
 test.use({ viewport: { width: 412, height: 916 }, reducedMotion: 'reduce' })
 test.beforeEach(openRuntime)
@@ -607,6 +619,51 @@ test('Basic dialog and Menu Standard mirror their pressed layers in RTL in both 
       const contrast = luminance(pressedSide) - luminance(baseSide)
       if (theme === 'light') expect(contrast).toBeLessThan(-8)
       else expect(contrast).toBeGreaterThan(8)
+    }
+  }
+})
+
+test('Material 3 mobile sheets keep the handle and scrim in forced colors', async ({ page }) => {
+  const app = await mount(page)
+  for await (const palette of forcedColorPalettes(page)) {
+    for (const detent of ['medium', 'none'] as const) {
+      await app.evaluate((m, detent) => m.sheet(detent === 'medium' ? {} : { detent: undefined }), detent)
+      const dialog = page.getByRole('dialog')
+      const grip = dialog.locator('.sl-grabber')
+      await expect(grip).toBeVisible()
+      const info = await dialog.evaluate(el => {
+        const grabber = el.querySelector('.sl-grabber')!
+        const grip = getComputedStyle(grabber, '::before')
+        const head = getComputedStyle(el.querySelector('.sl-sheet-head')!)
+        const box = grabber.getBoundingClientRect()
+        return {
+          detent: el.dataset.detent ?? null,
+          headPaddingTop: head.paddingTop,
+          handleBackground: grip.backgroundColor,
+          center: [box.x + box.width / 2, box.y + box.height / 2] as [number, number],
+        }
+      })
+      expect(info.detent).toBe(detent === 'medium' ? 'medium' : null)
+      expect(info.headPaddingTop).toBe('36px')
+      expect(info.handleBackground).toBe(cssRgb(palette.text))
+      const background = await pageBackground(page)
+      const [corner, handle] = await samplePagePixels(page, [[4, 4], info.center])
+      expect(handle).toEqual(palette.text)
+      expect(near(corner, mix(background, palette.text, 0.32))).toBe(true)
+      expect(corner).not.toEqual(palette.canvas)
+    }
+    for (const [changes, attribute, value] of [
+      [{ detent: 'medium', interactiveDismissDisabled: true } as const, 'data-dismiss-disabled', ''],
+      [{ detent: 'fullScreen' } as const, 'data-detent', 'fullScreen'],
+    ] as const) {
+      await app.evaluate((m, changes) => m.sheet(changes), changes)
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toBeVisible()
+      await expect(dialog).toHaveAttribute(attribute, value)
+      await expect(dialog.locator('.sl-grabber')).toBeHidden()
+      expect(await dialog.locator('.sl-sheet-head').evaluate(el => getComputedStyle(el).paddingTop)).toBe(
+        '8px',
+      )
     }
   }
 })

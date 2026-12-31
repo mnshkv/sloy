@@ -500,3 +500,43 @@ test('small sheet expands on a pull without dismissing, and a full screen editor
   expect(await model.evaluate(m => m.events)).toEqual([{ action: 'close' }])
   await model.evaluate(m => m.host.dispose())
 })
+
+test('a short sheet above a content-sized parent hides the blocked handle and restores it on close', async ({
+  page,
+}) => {
+  const model = await present(page, { detent: undefined })
+  const dialogs = page.locator('dialog.sl-sheet')
+  const parent = dialogs.first()
+  await expect(dialogs).toHaveCount(1)
+  await expect(parent).not.toHaveAttribute('data-detent', /.+/)
+  const handle = await parent.elementHandle()
+  const initial = await box(parent)
+  await expect(parent.locator('.sl-grabber')).toBeVisible()
+  const child: Sheet<string> = {
+    id: 'picker',
+    title: 'City',
+    body: { kind: 'text', text: 'Choose a city' },
+    cancel: 'back',
+    confirm: 'apply',
+    confirmLabel: 'Apply',
+  }
+  await model.evaluate((m, sheet) => m.draw({ sheet }), child)
+  await expect(dialogs).toHaveCount(2)
+  await expect(parent).toHaveAttribute('data-under-sheet', '')
+  const top = dialogs.last()
+  const [parentBox, childBox] = [await box(parent), await box(top)]
+  // The child is shorter, so the parent's top edge and its handle remain exposed.
+  expect(parentBox[1]).toBeLessThan(childBox[1])
+  expect(parentBox[3]).toBeGreaterThan(childBox[3])
+  const handleBottom = await parent.locator('.sl-grabber').evaluate(el => el.getBoundingClientRect().bottom)
+  expect(Math.round(handleBottom)).toBeLessThanOrEqual(childBox[1])
+  await expect(parent.locator('.sl-grabber')).toBeHidden()
+  await expect(top.locator('.sl-grabber')).toBeVisible()
+  await model.evaluate(m => m.draw())
+  await expect(dialogs).toHaveCount(1)
+  await expect(parent).not.toHaveAttribute('data-under-sheet', /.+/)
+  expect(await handle!.evaluate(el => el.isConnected)).toBe(true)
+  expect(await box(parent)).toEqual(initial)
+  await expect(parent.locator('.sl-grabber')).toBeVisible()
+  await model.evaluate(m => m.host.dispose())
+})

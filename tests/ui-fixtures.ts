@@ -56,6 +56,81 @@ export async function samplePixels(item: Locator, ...points: [number, number][])
   )
 }
 
+export async function samplePagePixels(page: Page, points: [number, number][]) {
+  const frame = await page.screenshot({ scale: 'css', animations: 'disabled' })
+  return page.evaluate(
+    async ({ data, points }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.canvas.width = image.width
+      ctx.canvas.height = image.height
+      ctx.drawImage(image, 0, 0)
+      return points.map(([x, y]) =>
+        Array.from(ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data).slice(0, 3),
+      )
+    },
+    { data: frame.toString('base64'), points },
+  )
+}
+
+type SystemPalette = { canvas: number[]; text: number[] }
+type ForcedPalette = SystemPalette & { scheme: 'light' | 'dark' }
+
+async function systemPalette(page: Page): Promise<SystemPalette> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.style.cssText =
+      'position:fixed;left:-4px;top:0;width:2px;height:2px;background:Canvas;color:CanvasText'
+    document.body.append(probe)
+    const style = getComputedStyle(probe)
+    const palette = {
+      canvas: (style.backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number),
+      text: (style.color.match(/[\d.]+/g) || []).slice(0, 3).map(Number),
+    }
+    probe.remove()
+    return palette
+  })
+}
+
+// WebKit keeps its light forced palette for prefers-color-scheme: dark;
+// only yield a second palette when the engine actually provides one.
+export async function* forcedColorPalettes(page: Page): AsyncGenerator<ForcedPalette> {
+  let light: SystemPalette | undefined
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme })
+    expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true)
+    const palette = await systemPalette(page)
+    if (
+      scheme === 'dark' &&
+      light &&
+      palette.canvas.join() === light.canvas.join() &&
+      palette.text.join() === light.text.join()
+    )
+      continue
+    if (scheme === 'light') light = palette
+    yield { scheme, ...palette }
+  }
+}
+
+export async function pageBackground(page: Page) {
+  return page.evaluate(() => {
+    const element = document.querySelector('.sl-page')
+    if (!element) throw new Error('Missing .sl-page background')
+    const value = getComputedStyle(element).backgroundColor
+    const srgb = value.startsWith('color(srgb')
+    const numbers = (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number)
+    return srgb ? numbers.map(v => Math.round(v * 255)) : numbers
+  })
+}
+
+export const cssRgb = (rgb: number[]) => `rgb(${rgb.join(', ')})`
+export const mix = (base: number[], ink: number[], alpha: number) =>
+  base.map((c, i) => Math.round(c * (1 - alpha) + ink[i] * alpha))
+export const near = (actual: number[], expected: number[]) =>
+  actual.every((v, i) => Math.abs(v - expected[i]) <= 1)
+
 export async function gesture(
   where: Locator,
   dx: number,
