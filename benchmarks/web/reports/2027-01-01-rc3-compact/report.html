@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sloy · Сравнение веб-приложений</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#14211f, #ecf3f1));
+        --dim: var(--muted-foreground, light-dark(#56645f, #a6b5b0));
+        --stroke: var(--border, light-dark(#d5deda, #38413e));
+        --track: var(--muted, light-dark(#eaf0ed, #252e2b));
+        --fill: var(--card, light-dark(#fff, #1c2422));
+        --hot: var(--chart-1, light-dark(#04735d, #4ed3a2));
+        --secondary-bar: var(--chart-2, light-dark(#5168a8, #92aaf1));
+        --mono: var(--font-mono, ui-monospace, monospace);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      button,
+      select {
+        appearance: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        touch-action: manipulation;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--ring, var(--hot));
+        outline-offset: 2px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+      }
+      .switch {
+        display: flex;
+        align-items: stretch;
+        background: var(--track);
+        padding: 3px;
+        border-radius: 10px;
+        gap: 2px;
+      }
+      .switch button {
+        font-size: 13px;
+        min-height: 36px;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--dim);
+        padding: 4px 11px;
+        border-radius: 8px;
+        flex: auto;
+      }
+      .switch button[aria-pressed='true'] {
+        background: var(--fill);
+        color: var(--ink);
+        box-shadow: 0 1px 4px #101e281c;
+      }
+      header {
+        margin-bottom: 17px;
+      }
+      #filters {
+        justify-content: flex-start;
+        gap: 6px;
+        margin-bottom: 15px;
+      }
+      .select {
+        position: relative;
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+      }
+      .select:after {
+        content: '';
+        position: absolute;
+        top: calc(50% - 5px);
+        right: 13px;
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid currentColor;
+        border-bottom: 1.5px solid currentColor;
+        transform: rotate(45deg);
+        pointer-events: none;
+      }
+      select {
+        padding: 7px 30px 7px 10px;
+        border: 1px solid var(--stroke);
+        border-radius: 9px;
+        min-height: 35px;
+        width: 100%;
+        font-size: 13px;
+      }
+      option {
+        color: var(--ink);
+        background: var(--fill);
+      }
+      .metric {
+        font-size: 16px;
+        font-weight: 650;
+        line-height: 1.25;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .small {
+        font-size: 12px;
+        color: var(--dim);
+        line-height: 1.5;
+      }
+      #hint {
+        margin: 4px 0 7px;
+      }
+      .metricRow {
+        padding-top: 3px;
+        border-top: 1px solid var(--stroke);
+        margin-top: 6px;
+      }
+      #bars {
+        display: grid;
+        gap: 0;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        align-items: baseline;
+        width: 100%;
+        text-align: left;
+        gap: 7px 8px;
+        padding: 9px 0 10px;
+      }
+      .bar .name {
+        font-weight: 540;
+        line-height: 1.35;
+      }
+      .bar .number {
+        font-family: var(--mono);
+        font-weight: 560;
+        font-size: 14px;
+      }
+      .bar .track {
+        grid-column: 1/-1;
+        background: var(--track);
+        border-radius: 4px;
+        height: 10px;
+        display: block;
+        overflow: hidden;
+      }
+      .bar .value {
+        background: var(--secondary-bar);
+        height: 100%;
+        display: block;
+        border-radius: 4px;
+      }
+      .bar[data-app^='sloy'] .value {
+        background: var(--hot);
+      }
+      .bar[aria-pressed='true'] .name {
+        font-weight: 720;
+      }
+      .bar[aria-pressed='true'] .name:after {
+        content: ' •';
+        color: var(--dim);
+      }
+      .bar:hover .name {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .bar[aria-pressed='false'] .value {
+        opacity: 0.7;
+      }
+      .bar[data-app^='sloy'] .value {
+        opacity: 1;
+      }
+      #detail {
+        margin: 9px 0;
+        padding: 14px 16px;
+        background: var(--track);
+        border-radius: var(--radius, 13px);
+        font-size: 13px;
+      }
+      #detail strong {
+        line-height: 1.5;
+      }
+      #detail p {
+        margin: 4px 0 0;
+        line-height: 1.5;
+      }
+      #detail .dist {
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+      }
+      #caveat {
+        margin: 11px 0 0;
+      }
+      footer {
+        margin: 8px 0 0;
+        border-top: 1px solid var(--stroke);
+        padding-top: 9px;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 655px) {
+        .switch {
+          width: 100%;
+        }
+        .switch button {
+          min-height: 38px;
+          padding: 4px 6px;
+        }
+        .row {
+          gap: 6px;
+        }
+        .select {
+          flex-grow: 1;
+        }
+        .bar .number {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 355px) {
+        .switch {
+          flex-wrap: wrap;
+        }
+        .switch button {
+          font-size: 12px;
+          padding: 4px;
+        }
+        .bar .name {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="row">
+        <nav class="switch" id="areas" aria-label="Сравнение"></nav>
+        <div class="switch" role="group" aria-label="Браузер" id="engines"></div>
+      </header>
+      <div class="row" id="filters"></div>
+      <section aria-live="polite">
+        <h1 id="metric" class="metric"></h1>
+        <p class="small" id="hint"></p>
+        <div id="bars" aria-label="Значения на общей линейной шкале"></div>
+        <div id="detail"></div>
+        <p class="small" id="caveat"></p>
+      </section>
+      <footer class="small" id="environment"></footer>
+    </main>
+    <script type="application/json" id="results">
+      {"schema":1,"host":{"cpu":"Apple M3","arch":"arm64","os":"macOS 27.0.1"},"versions":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0","runner":"v22.18.0","playwright":"1.64.1"},"source":{"revision":"0d19326e7c69b5c87d049db7fb83a538c0f4669b","clean":true},"builds":{"sloy-page":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0"},"sloy-stack":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0"},"react":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0"},"expo":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0"},"flutter":{"revision":"01dc3c514a7110d00e950d2615679b315bfc49b7","clean":true,"node":"v22.18.0","vite":"8.4.6","typescript":"6.0.3","sloy":"0.2.0-rc.3","rust":"rustc 1.101.0 (4fe83d837 2026-12-22)","@expo-google-fonts/roboto":"0.4.3","@expo/metro-runtime":"58.0.19","expo":"58.1.5","react":"19.3.0","react-dom":"19.3.0","react-native":"0.88.2","react-native-web":"0.21.4","flutter":"3.50.4","dart":"3.14.4","material_ui":"1.14.0"}},"plan":{"apps":["sloy-page","sloy-stack","react","expo","flutter"],"engines":["webkit","chromium","chromium-gpu"],"isolated":true,"effects":true,"rounds":5,"cold":4,"warmup":12,"samples":24,"steps":144},"startedAt":"2027-01-01T20:46:02.438Z","completedAt":"2027-01-01T21:23:27.506Z","rows":[{"engine":"webkit","version":"27.2","id":"sloy-page","backend":"sloy-page","bytes":{"gzip":175976,"raw":367925,"js":24393,"wasm":49440,"css":6959,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":217.34,"p95":251.52,"max":318.82,"byRound":[[202.12,318.82],[159.04,168.62],[199.1,217.34],[227.94,238.44],[225.98,251.52]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":243.62,"p95":326.62,"max":339.96,"byRound":[[195.14,218.72],[176,189.64],[295.68,339.96],[251,319.98],[243.62,247.74]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":6.12,"p95":14.76,"max":15.72,"byRound":[[5.64,14.18],[6.68,14.76],[7.06,14.48],[5.46,14.64],[5.14,14.84]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.6,"p95":0.78,"max":1.06,"byRound":[[0.56,0.64],[0.56,0.68],[0.5,0.62],[0.68,0.9],[0.64,0.8]],"over25":0,"over25Pct":0},"firstRafP50":5.16},"preview":{"n":120,"p50":5.58,"p95":15,"max":16.02,"byRound":[[5.58,14.04],[5.78,15],[5.38,14.8],[5.16,15.36],[4,15]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.62,"p95":0.8,"max":0.88,"byRound":[[0.58,0.72],[0.56,0.68],[0.54,0.62],[0.7,0.8],[0.72,0.84]],"over25":0,"over25Pct":0},"firstRafP50":4.58},"rail":{"n":120,"p50":4.5,"p95":13.68,"max":15.66,"byRound":[[2.92,13.34],[4.5,14.72],[4.46,13.8],[4.32,11.86],[4.48,13.02]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.52,"p95":0.68,"max":0.9,"byRound":[[0.48,0.6],[0.48,0.56],[0.48,0.56],[0.62,0.72],[0.64,0.68]],"over25":0,"over25Pct":0},"firstRafP50":3.52}},"eager":{"toggle":{"n":120,"p50":5.96,"p95":14.74,"max":17.66,"byRound":[[5.96,14.38],[7.44,14.96],[4.84,14.12],[5.24,14.76],[6.68,13.66]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.76,"p95":0.94,"max":1.54,"byRound":[[0.7,1.1],[0.64,0.74],[0.76,1.3],[0.82,0.92],[0.8,0.94]],"over25":0,"over25Pct":0},"firstRafP50":4.92},"preview":{"n":120,"p50":5.46,"p95":15.18,"max":15.72,"byRound":[[5.34,15.18],[5.7,15.48],[5.12,15.36],[5.02,14.36],[5.76,14.28]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.62,"p95":0.76,"max":1.1,"byRound":[[0.56,0.76],[0.54,0.7],[0.64,1.1],[0.66,0.7],[0.66,0.74]],"over25":0,"over25Pct":0},"firstRafP50":4.52},"rail":{"n":120,"p50":4.34,"p95":13.18,"max":16.04,"byRound":[[4.6,11.54],[4.3,13.4],[3.48,11],[4,13.18],[4.7,12.36]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":0.7,"max":1.12,"byRound":[[0.5,0.66],[0.5,0.64],[0.58,0.74],[0.58,0.74],[0.58,0.7]],"over25":0,"over25Pct":0},"firstRafP50":3.32}},"editor":{"editor":{"n":120,"p50":4.98,"p95":15,"max":16.48,"byRound":[[3.94,15],[6.54,15.22],[4.44,14.96],[4.44,13.66],[4.5,14.5]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.64,"p95":0.98,"max":1.06,"byRound":[[0.66,0.88],[0.54,0.8],[0.56,0.76],[0.72,1.04],[0.68,1]],"over25":0,"over25Pct":0},"firstRafP50":3.88}},"search":{"search":{"n":120,"p50":9.56,"p95":16,"max":17.56,"byRound":[[9.46,16],[9.16,16],[9.8,15.58],[10.72,16.72],[8.1,15.58]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.9,"p95":1.22,"max":1.4,"byRound":[[0.88,1.14],[0.68,1],[0.84,1.14],[0.96,1.16],[1.04,1.34]],"over25":0,"over25Pct":0},"firstRafP50":8.9}}},"scroll":{"lazy":{"n":720,"p50":16.66,"p95":17.58,"max":18.22,"byRound":[[16.66,17.56],[16.66,17.62],[16.66,17.58],[16.66,17.58],[16.66,17.56]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":59.996},"eager":{"n":720,"p50":16.66,"p95":17.6,"max":17.72,"byRound":[[16.66,17.64],[16.66,17.66],[16.68,17.58],[16.66,17.52],[16.66,17.46]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.007}},"effects":{"static":{"n":720,"p50":16.66,"p95":17.6,"max":25.06,"byRound":[[16.68,17.6],[16.66,17.62],[16.66,17.62],[16.66,17.54],[16.68,17.54]],"over25":1,"over25Pct":0.139,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.006},"default":{"n":720,"p50":16.66,"p95":17.6,"max":17.74,"byRound":[[16.68,17.6],[16.66,17.64],[16.66,17.6],[16.66,17.38],[16.66,17.64]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30,"mpixPerSecond":2.867,"callbacksPerSecond":60.001},"low":{"n":720,"p50":16.66,"p95":17.6,"max":18.54,"byRound":[[16.66,17.64],[16.66,17.56],[16.66,17.58],[16.66,17.4],[16.66,17.54]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.66,"p95":17.58,"max":48.68,"byRound":[[16.66,17.58],[16.66,17.52],[16.66,17.62],[16.68,17.5],[16.66,17.54]],"over25":2,"over25Pct":0.278,"pixels":329160,"draws":718,"drawsPerSecond":59.664,"mpixPerSecond":19.639,"callbacksPerSecond":59.831}},"graphics":["Apple GPU"]},{"engine":"webkit","version":"27.2","id":"sloy-stack","backend":"sloy-stack","bytes":{"gzip":189091,"raw":411743,"js":34437,"wasm":50296,"css":9174,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":198.3,"p95":240.96,"max":260.2,"byRound":[[165.7,186.16],[161.58,173.78],[198.3,203.88],[209.82,219.34],[239.08,260.2]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":206.2,"p95":262.78,"max":290.2,"byRound":[[185.3,197.58],[176.04,213.7],[200.02,207.02],[252.94,290.2],[244.7,254.28]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":7.2,"p95":14.8,"max":15.56,"byRound":[[6.14,14.54],[6.58,14.88],[7.2,14.26],[7.62,14.76],[6.22,15]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.58,"p95":0.74,"max":0.84,"byRound":[[0.62,0.78],[0.54,0.74],[0.52,0.62],[0.64,0.76],[0.64,0.72]],"over25":0,"over25Pct":0},"firstRafP50":6.2},"preview":{"n":120,"p50":5.72,"p95":14.6,"max":15.62,"byRound":[[5.68,14.1],[5.82,14.6],[5.3,15.14],[5.04,14.54],[4.98,14.62]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.64,"p95":0.76,"max":0.82,"byRound":[[0.66,0.74],[0.6,0.7],[0.58,0.66],[0.64,0.76],[0.7,0.78]],"over25":0,"over25Pct":0},"firstRafP50":4.52},"rail":{"n":120,"p50":4.48,"p95":13.66,"max":15.82,"byRound":[[3.94,13.66],[4.54,13.84],[5.06,12.88],[3.48,13.36],[3.94,13.56]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":0.7,"max":0.92,"byRound":[[0.58,0.7],[0.48,0.68],[0.52,0.64],[0.6,0.68],[0.62,0.7]],"over25":0,"over25Pct":0},"firstRafP50":3.62}},"eager":{"toggle":{"n":120,"p50":6.96,"p95":14.62,"max":15.66,"byRound":[[5.24,14.66],[6.66,14.62],[5.94,15.1],[7.38,14.04],[6.34,14.16]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.76,"p95":0.92,"max":1.16,"byRound":[[0.78,1.04],[0.72,0.88],[0.64,0.76],[0.78,0.88],[0.82,0.92]],"over25":0,"over25Pct":0},"firstRafP50":5.94},"preview":{"n":120,"p50":5.78,"p95":14.5,"max":15.52,"byRound":[[5.62,14.26],[5.94,14.2],[5.72,15.06],[5.54,14.64],[5.46,14.28]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.62,"p95":0.76,"max":0.96,"byRound":[[0.66,0.82],[0.52,0.7],[0.52,0.62],[0.66,0.76],[0.64,0.74]],"over25":0,"over25Pct":0},"firstRafP50":4.62},"rail":{"n":120,"p50":4.58,"p95":13.36,"max":15.48,"byRound":[[4.44,11.62],[4.74,13.84],[4.72,12.92],[4.08,13.36],[4.08,11.62]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":0.68,"max":0.76,"byRound":[[0.6,0.7],[0.52,0.66],[0.5,0.58],[0.62,0.68],[0.6,0.74]],"over25":0,"over25Pct":0},"firstRafP50":3.32}},"editor":{"editor":{"n":120,"p50":5.5,"p95":14.58,"max":15.8,"byRound":[[5.16,13.96],[5.58,14.84],[5.18,14.6],[5.5,15.08],[4.82,13.96]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.64,"p95":0.92,"max":1.14,"byRound":[[0.66,0.88],[0.56,0.94],[0.54,0.74],[0.68,0.88],[0.72,1]],"over25":0,"over25Pct":0},"firstRafP50":4.4}},"search":{"search":{"n":120,"p50":10.1,"p95":17.1,"max":17.94,"byRound":[[11.94,17.64],[8.44,14.96],[9.84,16.54],[9.28,16.98],[10.5,17.58]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.9,"p95":1.16,"max":1.54,"byRound":[[0.98,1.26],[0.82,1.08],[0.74,0.94],[0.9,1.14],[0.98,1.18]],"over25":0,"over25Pct":0},"firstRafP50":8.82}}},"scroll":{"lazy":{"n":720,"p50":16.66,"p95":17.58,"max":18.28,"byRound":[[16.66,17.58],[16.66,17.58],[16.66,17.58],[16.66,17.54],[16.66,17.54]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":59.997},"eager":{"n":720,"p50":16.66,"p95":17.62,"max":18.1,"byRound":[[16.66,17.58],[16.64,17.66],[16.66,17.6],[16.66,17.58],[16.66,17.6]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60}},"effects":{"static":{"n":720,"p50":16.66,"p95":17.58,"max":17.76,"byRound":[[16.66,17.62],[16.66,17.54],[16.68,17.56],[16.66,17.46],[16.66,17.5]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":59.995},"default":{"n":720,"p50":16.66,"p95":17.58,"max":17.88,"byRound":[[16.68,17.58],[16.66,17.6],[16.66,17.58],[16.66,17.56],[16.66,17.54]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":29.999,"mpixPerSecond":2.866,"callbacksPerSecond":59.998},"low":{"n":720,"p50":16.66,"p95":17.6,"max":27.54,"byRound":[[16.68,17.64],[16.66,17.64],[16.66,17.6],[16.68,17.56],[16.68,17.6]],"over25":1,"over25Pct":0.139,"pixels":47656,"draws":285,"drawsPerSecond":23.749,"mpixPerSecond":1.132,"callbacksPerSecond":59.997},"full":{"n":720,"p50":16.66,"p95":17.6,"max":17.72,"byRound":[[16.68,17.64],[16.66,17.58],[16.66,17.6],[16.66,17.54],[16.66,17.54]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":59.998,"mpixPerSecond":19.749,"callbacksPerSecond":59.998}},"graphics":["Apple GPU"]},{"engine":"webkit","version":"27.2","id":"react","backend":"react","bytes":{"gzip":164835,"raw":383338,"js":68713,"wasm":0,"css":959,"fonts":94727,"other":436},"startup":{"lazy":{"n":20,"p50":171.46,"p95":259.28,"max":287.84,"byRound":[[166.6,197.18],[159.04,173.62],[157.84,171.46],[228.54,287.84],[221.5,259.28]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":182.52,"p95":259.86,"max":262.74,"byRound":[[181.26,188.52],[170.78,195.22],[171.82,174.36],[238.44,262.74],[228.08,259.86]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":6.86,"p95":14.92,"max":15.9,"byRound":[[6.56,15.28],[6.1,14.76],[6.86,14.8],[7,14.92],[6.02,14.74]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.52,"p95":0.68,"max":0.74,"byRound":[[0.5,0.66],[0.5,0.66],[0.46,0.66],[0.6,0.68],[0.58,0.68]],"over25":0,"over25Pct":0},"firstRafP50":5.82},"preview":{"n":120,"p50":5.66,"p95":14.92,"max":16.32,"byRound":[[5.54,14.72],[5.66,15.58],[5.94,14.74],[5.64,14.92],[5.58,14.66]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":0.72,"max":0.8,"byRound":[[0.54,0.72],[0.46,0.64],[0.5,0.62],[0.64,0.7],[0.62,0.74]],"over25":0,"over25Pct":0},"firstRafP50":4.62},"rail":{"n":120,"p50":4.56,"p95":14.18,"max":16.06,"byRound":[[3.78,14.18],[4.48,14.66],[5.16,14.08],[3.36,12.7],[4.26,15.46]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.48,"p95":0.64,"max":0.72,"byRound":[[0.48,0.58],[0.4,0.52],[0.4,0.62],[0.58,0.66],[0.5,0.66]],"over25":0,"over25Pct":0},"firstRafP50":3.56}},"eager":{"toggle":{"n":120,"p50":6.28,"p95":14.7,"max":16.98,"byRound":[[6.02,14.7],[7,14.84],[6.08,14.64],[4.82,13.88],[5.06,14.44]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.88,"p95":1.12,"max":1.2,"byRound":[[0.84,1.1],[0.78,0.9],[0.8,1],[0.96,1.14],[0.96,1.14]],"over25":0,"over25Pct":0},"firstRafP50":4.56},"preview":{"n":120,"p50":4.9,"p95":14.2,"max":15.46,"byRound":[[4.88,13.46],[4.76,15.32],[5.38,14.2],[4.9,14.46],[4.32,13.18]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":0.7,"max":0.9,"byRound":[[0.54,0.7],[0.44,0.6],[0.44,0.58],[0.6,0.72],[0.62,0.78]],"over25":0,"over25Pct":0},"firstRafP50":4.28},"rail":{"n":120,"p50":4.68,"p95":13.1,"max":14.86,"byRound":[[4.08,12.32],[3.98,13.3],[4.52,13.56],[3.72,12.46],[4.68,12.32]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.46,"p95":0.62,"max":0.68,"byRound":[[0.46,0.58],[0.4,0.46],[0.38,0.48],[0.52,0.64],[0.52,0.66]],"over25":0,"over25Pct":0},"firstRafP50":2.62}},"editor":{"editor":{"n":120,"p50":5.82,"p95":14.78,"max":18.02,"byRound":[[6.92,14.88],[5.34,14.7],[6.76,14.72],[5.4,14.78],[4.92,15.7]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.68,"p95":0.96,"max":1.08,"byRound":[[0.66,0.92],[0.58,0.8],[0.64,0.78],[0.76,1],[0.8,1.08]],"over25":0,"over25Pct":0},"firstRafP50":4.86}},"search":{"search":{"n":120,"p50":8.88,"p95":17.06,"max":17.86,"byRound":[[8.56,16.84],[8.2,15.9],[8.38,15.86],[10.38,17.42],[8.44,17.4]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.06,"p95":1.32,"max":1.78,"byRound":[[1.08,1.32],[0.96,1.22],[0.92,1.14],[1.1,1.32],[1.12,1.36]],"over25":0,"over25Pct":0},"firstRafP50":8.32}}},"scroll":{"lazy":{"n":720,"p50":16.66,"p95":17.58,"max":17.76,"byRound":[[16.66,17.6],[16.68,17.56],[16.66,17.62],[16.66,17.5],[16.66,17.58]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.008},"eager":{"n":720,"p50":16.66,"p95":17.58,"max":17.74,"byRound":[[16.68,17.6],[16.66,17.54],[16.66,17.44],[16.66,17.58],[16.66,17.6]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60}},"effects":{"static":{"n":720,"p50":16.66,"p95":17.58,"max":18.08,"byRound":[[16.66,17.58],[16.66,17.54],[16.66,17.48],[16.66,17.56],[16.66,17.64]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.66,"p95":17.6,"max":18.44,"byRound":[[16.66,17.64],[16.66,17.56],[16.66,17.66],[16.66,17.52],[16.66,17.6]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.002,"mpixPerSecond":2.867,"callbacksPerSecond":60.004},"low":{"n":720,"p50":16.66,"p95":17.6,"max":17.72,"byRound":[[16.66,17.6],[16.66,17.58],[16.64,17.66],[16.66,17.48],[16.66,17.58]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.752,"mpixPerSecond":1.132,"callbacksPerSecond":60.005},"full":{"n":720,"p50":16.66,"p95":17.6,"max":42.28,"byRound":[[16.66,17.62],[16.66,17.58],[16.66,17.62],[16.66,17.56],[16.66,17.62]],"over25":1,"over25Pct":0.139,"pixels":329160,"draws":719,"drawsPerSecond":59.84,"mpixPerSecond":19.697,"callbacksPerSecond":59.924}},"graphics":["Apple GPU"]},{"engine":"webkit","version":"27.2","id":"expo","backend":"expo","bytes":{"gzip":229392,"raw":615349,"js":133875,"wasm":0,"css":0,"fonts":94727,"other":790},"startup":{"lazy":{"n":20,"p50":185.66,"p95":261.54,"max":268.18,"byRound":[[184.68,211.56],[175.06,178.62],[175.52,185.66],[228.84,242.38],[245.84,268.18]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":222.14,"p95":333.66,"max":379.88,"byRound":[[219.52,254.88],[206.42,222.14],[208.72,217],[315.96,379.88],[311.78,333.66]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":6.46,"p95":15.1,"max":16.14,"byRound":[[5.76,15.1],[7.24,15.14],[5.96,14.96],[6.46,14.62],[6.1,14.76]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.5,"p95":1.92,"max":2.2,"byRound":[[1.58,1.86],[1.32,1.68],[1.34,1.72],[1.64,2.12],[1.64,1.98]],"over25":0,"over25Pct":0},"firstRafP50":4.94},"preview":{"n":120,"p50":5.28,"p95":14.82,"max":16.54,"byRound":[[5.34,14.82],[5.34,15.06],[5.32,14.58],[4.12,16.34],[4.8,14.08]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1,"p95":1.26,"max":1.42,"byRound":[[1.02,1.26],[0.92,1.16],[0.92,1.18],[1.1,1.3],[1.04,1.26]],"over25":0,"over25Pct":0},"firstRafP50":3.74},"rail":{"n":120,"p50":4.22,"p95":13.74,"max":16.22,"byRound":[[3.24,13.04],[4.42,13.6],[4.22,15.18],[3.46,13.62],[3.94,13.74]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.92,"p95":1.2,"max":1.34,"byRound":[[0.98,1.24],[0.74,1.1],[0.76,1],[1,1.14],[1,1.32]],"over25":0,"over25Pct":0},"firstRafP50":3.14}},"eager":{"toggle":{"n":120,"p50":9.34,"p95":16.62,"max":17.54,"byRound":[[7.76,14.84],[7.84,16.18],[7.62,16.06],[10,16.62],[9.48,16.86]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":5.24,"p95":6.54,"max":6.86,"byRound":[[4.96,5.4],[4.94,5.56],[4.68,5.42],[6.22,6.76],[5.82,6.42]],"over25":0,"over25Pct":0},"firstRafP50":6.7},"preview":{"n":120,"p50":7.4,"p95":14.82,"max":19.26,"byRound":[[6.88,14.62],[7.6,14.86],[7.18,14.76],[6.32,15.34],[7.8,13.76]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.08,"p95":1.68,"max":1.9,"byRound":[[0.88,1.28],[0.84,1.3],[0.9,1.32],[1.4,1.74],[1.2,1.7]],"over25":0,"over25Pct":0},"firstRafP50":6.88},"rail":{"n":120,"p50":3.9,"p95":13.5,"max":15.7,"byRound":[[3.86,14.24],[4.04,14.66],[3.9,13.08],[3.72,12.28],[3.52,11.32]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.84,"p95":1.26,"max":1.44,"byRound":[[0.8,1.1],[0.74,0.86],[0.64,0.96],[1.1,1.38],[1.04,1.22]],"over25":0,"over25Pct":0},"firstRafP50":3.48}},"editor":{"editor":{"n":120,"p50":7.28,"p95":15.9,"max":16.94,"byRound":[[7.98,14.48],[7.7,15.34],[6.02,15.38],[6.34,16.42],[6.88,15.92]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.1,"p95":1.46,"max":1.72,"byRound":[[1.2,1.42],[0.92,1.36],[0.96,1.44],[1.12,1.6],[1.22,1.64]],"over25":0,"over25Pct":0},"firstRafP50":6.84}},"search":{"search":{"n":120,"p50":9.84,"p95":16.98,"max":18.08,"byRound":[[8.3,16.02],[9.7,16.98],[11.44,17.72],[9.9,16.94],[8.84,16.96]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.96,"p95":2.44,"max":2.66,"byRound":[[1.9,2.24],[1.82,2.1],[1.76,2.16],[2.22,2.42],[2.2,2.6]],"over25":0,"over25Pct":0},"firstRafP50":9.14}}},"scroll":{"lazy":{"n":720,"p50":16.66,"p95":17.62,"max":23.36,"byRound":[[16.68,17.64],[16.66,17.58],[16.66,17.64],[16.66,17.56],[16.66,17.58]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":59.999},"eager":{"n":720,"p50":16.66,"p95":17.56,"max":17.78,"byRound":[[16.66,17.58],[16.66,17.6],[16.66,17.56],[16.66,17.56],[16.66,17.44]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.003}},"effects":{"static":{"n":720,"p50":16.66,"p95":17.62,"max":18.84,"byRound":[[16.66,17.64],[16.66,17.58],[16.66,17.6],[16.66,17.56],[16.66,17.62]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.003},"default":{"n":720,"p50":16.66,"p95":17.6,"max":18.34,"byRound":[[16.66,17.6],[16.68,17.64],[16.66,17.6],[16.66,17.58],[16.66,17.42]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":29.997,"mpixPerSecond":2.866,"callbacksPerSecond":59.994},"low":{"n":720,"p50":16.66,"p95":17.62,"max":17.78,"byRound":[[16.66,17.64],[16.66,17.58],[16.66,17.56],[16.66,17.56],[16.66,17.62]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.66,"p95":17.62,"max":17.94,"byRound":[[16.66,17.64],[16.66,17.58],[16.66,17.6],[16.66,17.54],[16.66,17.62]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":59.999,"mpixPerSecond":19.749,"callbacksPerSecond":59.999}},"graphics":["Apple GPU"]},{"engine":"webkit","version":"27.2","id":"flutter","backend":"JS / CanvasKit","bytes":{"gzip":3808230,"raw":10019233,"js":756815,"wasm":2955725,"css":0,"fonts":95369,"other":321},"startup":{"lazy":{"n":20,"p50":386.4,"p95":537.96,"max":548.62,"byRound":[[364.3,419.04],[359.5,376.1],[386.06,400.14],[518.02,548.62],[503.5,537.96]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":515.34,"p95":695.84,"max":728.22,"byRound":[[500.08,520.4],[475.1,515.34],[474.78,509.58],[680.24,728.22],[675.96,695.84]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":6.1,"p95":14.72,"max":19.12,"byRound":[[6.54,15.06],[6.46,14.36],[6.18,14.88],[5.84,12.16],[5.3,13.92]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":4.66,"p95":13.86,"max":18.38,"byRound":[[5.72,14.16],[5.48,13.48],[5.32,13.94],[4.24,10.88],[3.98,12.62]],"over25":0,"over25Pct":0},"firstRafP50":2.5},"preview":{"n":120,"p50":5.66,"p95":14.86,"max":15.52,"byRound":[[5.48,15.28],[5.82,15.12],[5.72,15.12],[5.5,10.74],[5.16,13.16]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":4.2,"p95":13.66,"max":14.42,"byRound":[[4.24,14.3],[4.58,13.84],[4.84,13.98],[3.88,9.26],[3.46,11.88]],"over25":0,"over25Pct":0},"firstRafP50":1.34},"rail":{"n":120,"p50":4.74,"p95":12.2,"max":15.88,"byRound":[[3.8,11.28],[4.06,12.1],[3.66,13.16],[5.12,13.86],[4.56,10.24]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":3.3,"p95":11.06,"max":14.72,"byRound":[[2.86,10.26],[2.72,11.02],[2.58,12.24],[3.54,12.54],[3.34,9.08]],"over25":0,"over25Pct":0},"firstRafP50":0.94}},"eager":{"toggle":{"n":120,"p50":10.66,"p95":19.8,"max":21.92,"byRound":[[9.08,18.04],[9.88,20.68],[8.98,19.06],[12.14,20.12],[10.7,20.5]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":9.36,"p95":18.94,"max":21.12,"byRound":[[8.08,17.12],[8.7,19.7],[7.98,18.14],[10.68,18.94],[9.44,19.26]],"over25":0,"over25Pct":0},"firstRafP50":1.72},"preview":{"n":120,"p50":4.4,"p95":12.1,"max":17.92,"byRound":[[3.76,10.24],[3.64,11.2],[3.78,11.02],[5.04,14.8],[4.84,11.98]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":3.12,"p95":10.9,"max":16.94,"byRound":[[2.66,9.36],[2.6,10.26],[2.64,10.26],[3.62,13.32],[3.46,10.9]],"over25":0,"over25Pct":0},"firstRafP50":0.9},"rail":{"n":120,"p50":4.34,"p95":11.2,"max":14.88,"byRound":[[3.62,11.2],[4.38,10.02],[3.38,11.74],[4.64,8.84],[4.34,11.54]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":3.14,"p95":10.32,"max":14.18,"byRound":[[2.56,10.32],[3.46,9.46],[2.36,10.88],[3.16,7.62],[3.08,10.48]],"over25":0,"over25Pct":0},"firstRafP50":0.92}},"editor":{"editor":{"n":120,"p50":11.56,"p95":20.42,"max":33.66,"byRound":[[10.92,17.76],[11.86,18.38],[11.24,17.96],[13.8,24.5],[9.44,21.08]],"over25":1,"over25Pct":0.833,"firstCheckPct":100,"signal":{"n":120,"p50":9.62,"p95":17.36,"max":20.72,"byRound":[[9.64,16.44],[10.58,17.1],[9.86,16.64],[8.8,17.64],[7.32,19.52]],"over25":0,"over25Pct":0},"firstRafP50":7.68}},"search":{"search":{"n":120,"p50":12.26,"p95":21.76,"max":28.96,"byRound":[[10.26,19.8],[11.1,18.9],[10.5,18.46],[15.86,25.94],[12.28,22.8]],"over25":2,"over25Pct":1.667,"firstCheckPct":100,"signal":{"n":120,"p50":10.24,"p95":19.92,"max":22.64,"byRound":[[8.04,18.44],[9.92,17.76],[9.16,17.14],[13.3,22.1],[9.32,20.92]],"over25":0,"over25Pct":0},"firstRafP50":6.56}}},"scroll":{"lazy":{"n":720,"p50":16.66,"p95":17.6,"max":18.6,"byRound":[[16.66,17.64],[16.66,17.64],[16.66,17.46],[16.66,17.58],[16.66,17.52]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.006},"eager":{"n":720,"p50":16.66,"p95":17.58,"max":18.24,"byRound":[[16.66,17.54],[16.66,17.52],[16.66,17.6],[16.66,17.56],[16.66,17.54]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.66,"p95":17.56,"max":17.7,"byRound":[[16.66,17.6],[16.66,17.56],[16.66,17.56],[16.66,17.48],[16.66,17.52]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":59.995},"default":{"n":720,"p50":16.66,"p95":17.6,"max":17.74,"byRound":[[16.66,17.58],[16.66,17.6],[16.66,17.6],[16.66,17.62],[16.66,17.58]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.004,"mpixPerSecond":2.867,"callbacksPerSecond":60.008},"low":{"n":720,"p50":16.66,"p95":17.6,"max":25.88,"byRound":[[16.68,17.62],[16.66,17.66],[16.66,17.6],[16.68,17.52],[16.66,17.58]],"over25":1,"over25Pct":0.139,"pixels":47656,"draws":285,"drawsPerSecond":23.753,"mpixPerSecond":1.132,"callbacksPerSecond":60.007},"full":{"n":720,"p50":16.66,"p95":17.6,"max":20.72,"byRound":[[16.64,17.62],[16.66,17.56],[16.68,17.6],[16.66,17.6],[16.66,17.56]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":59.998,"mpixPerSecond":19.749,"callbacksPerSecond":59.998}},"graphics":["Apple GPU"]},{"engine":"chromium","version":"156.0.8078.4","id":"sloy-page","backend":"sloy-page","bytes":{"gzip":175976,"raw":367925,"js":24393,"wasm":49440,"css":6959,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":67.625,"p95":86.435,"max":95.44,"byRound":[[47.675,86.435],[45.3,67.625],[74.58,83.835],[48.035,72.965],[79.05,95.44]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":66.83,"p95":75.785,"max":76.58,"byRound":[[64.93,66.83],[63.25,76.58],[67.91,73.665],[65.305,67.11],[73.29,75.785]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.645,"p95":17.315,"max":30.42,"byRound":[[16.59,17.385],[16.365,17.26],[16.65,17.4],[16.66,17.245],[16.595,17.27]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.335,"p95":0.49,"max":14.055,"byRound":[[0.28,0.355],[0.33,0.42],[0.34,0.425],[0.285,0.365],[0.435,0.525]],"over25":0,"over25Pct":0},"firstRafP50":16.4},"preview":{"n":120,"p50":16.685,"p95":17.53,"max":33.435,"byRound":[[16.625,17.53],[16.57,17.375],[16.705,17.23],[16.69,17.535],[16.61,17.445]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.34,"p95":0.55,"max":16.905,"byRound":[[0.295,0.35],[0.335,0.525],[0.325,0.48],[0.305,0.765],[0.46,0.595]],"over25":0,"over25Pct":0},"firstRafP50":16.34},"rail":{"n":120,"p50":16.715,"p95":17.77,"max":32.875,"byRound":[[16.68,17.665],[16.725,17.725],[16.715,31.505],[16.685,17.325],[16.73,29.83]],"over25":6,"over25Pct":5,"firstCheckPct":95,"signal":{"n":120,"p50":0.3,"p95":0.765,"max":17.22,"byRound":[[0.25,0.315],[0.3,0.445],[0.32,15.245],[0.27,0.32],[0.385,13.445]],"over25":0,"over25Pct":0},"firstRafP50":16.41}},"eager":{"toggle":{"n":120,"p50":16.875,"p95":17.735,"max":32.72,"byRound":[[16.84,17.735],[16.94,17.845],[16.665,17.56],[16.89,17.815],[16.87,17.015]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.35,"p95":0.495,"max":16.92,"byRound":[[0.32,0.36],[0.415,0.615],[0.33,0.425],[0.295,0.395],[0.41,0.495]],"over25":0,"over25Pct":0},"firstRafP50":16.315},"preview":{"n":120,"p50":16.83,"p95":17.84,"max":33.645,"byRound":[[16.83,17.83],[16.81,17.815],[16.805,17.88],[16.845,32.84],[16.825,16.99]],"over25":5,"over25Pct":4.167,"firstCheckPct":95.833,"signal":{"n":120,"p50":0.345,"p95":0.55,"max":17.085,"byRound":[[0.295,0.405],[0.375,0.55],[0.325,0.465],[0.315,16.84],[0.4,0.485]],"over25":0,"over25Pct":0},"firstRafP50":16.385},"rail":{"n":120,"p50":16.81,"p95":17.62,"max":17.825,"byRound":[[16.805,17.65],[16.845,17.62],[16.76,17.43],[16.81,17.615],[16.785,16.915]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.31,"p95":0.52,"max":0.685,"byRound":[[0.28,0.38],[0.37,0.675],[0.285,0.37],[0.28,0.32],[0.365,0.48]],"over25":0,"over25Pct":0},"firstRafP50":16.43}},"editor":{"editor":{"n":120,"p50":6.01,"p95":14.675,"max":15.825,"byRound":[[5.695,14.68],[5.95,14.675],[5.64,13.68],[6.885,14.825],[5.345,14.665]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.35,"p95":0.51,"max":0.575,"byRound":[[0.34,0.425],[0.325,0.485],[0.385,0.475],[0.31,0.38],[0.44,0.54]],"over25":0,"over25Pct":0},"firstRafP50":5.62}},"search":{"search":{"n":120,"p50":6.1,"p95":14.615,"max":15.215,"byRound":[[5.895,14.3],[6.1,14.615],[4.875,14.31],[6.36,14.67],[5.385,14.12]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.53,"p95":0.715,"max":0.82,"byRound":[[0.5,0.675],[0.46,0.64],[0.585,0.715],[0.46,0.53],[0.595,0.73]],"over25":0,"over25Pct":0},"firstRafP50":5.485}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":288,"drawsPerSecond":24.001,"mpixPerSecond":1.144,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":33.335,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":2,"over25Pct":0.278,"pixels":329160,"draws":720,"drawsPerSecond":59.836,"mpixPerSecond":19.696,"callbacksPerSecond":59.836}},"graphics":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"]},{"engine":"chromium","version":"156.0.8078.4","id":"sloy-stack","backend":"sloy-stack","bytes":{"gzip":189091,"raw":411743,"js":34437,"wasm":50296,"css":9174,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":64.12,"p95":75.33,"max":75.555,"byRound":[[66.925,72.115],[46.28,65.67],[62.91,66.625],[47.32,64.43],[73.75,75.555]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":65.785,"p95":72.14,"max":97.68,"byRound":[[65.785,68.62],[64.285,66.05],[64.54,66.85],[65.385,66.28],[70.68,97.68]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.7,"p95":17.54,"max":17.75,"byRound":[[16.67,17.055],[16.71,17.075],[16.78,17.65],[16.7,16.81],[16.65,16.815]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.365,"p95":0.5,"max":0.585,"byRound":[[0.455,0.555],[0.42,0.455],[0.315,0.39],[0.335,0.425],[0.375,0.5]],"over25":0,"over25Pct":0},"firstRafP50":16.42},"preview":{"n":120,"p50":16.74,"p95":17.605,"max":33.62,"byRound":[[16.78,31.215],[16.695,16.86],[16.74,17.63],[16.72,16.82],[16.805,17.565]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.38,"p95":0.55,"max":17.25,"byRound":[[0.455,14.73],[0.41,0.49],[0.315,0.395],[0.355,0.47],[0.4,0.485]],"over25":0,"over25Pct":0},"firstRafP50":16.39},"rail":{"n":120,"p50":16.725,"p95":17.605,"max":32.96,"byRound":[[16.685,17.605],[16.7,16.855],[16.865,17.61],[16.725,16.905],[16.735,17.725]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.335,"p95":0.51,"max":16.535,"byRound":[[0.395,0.605],[0.385,0.51],[0.26,0.335],[0.315,0.405],[0.355,0.46]],"over25":0,"over25Pct":0},"firstRafP50":16.4}},"eager":{"toggle":{"n":120,"p50":16.905,"p95":17.785,"max":30.36,"byRound":[[16.965,17.12],[16.98,17.885],[16.86,17.735],[16.85,17.785],[16.835,17.585]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.385,"p95":0.54,"max":13.785,"byRound":[[0.46,0.67],[0.425,0.515],[0.29,0.43],[0.295,0.36],[0.39,0.54]],"over25":0,"over25Pct":0},"firstRafP50":16.31},"preview":{"n":120,"p50":16.885,"p95":17.795,"max":33.45,"byRound":[[16.915,17.105],[16.88,17.64],[16.82,17.645],[16.95,17.835],[16.485,17.84]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.37,"p95":0.57,"max":16.98,"byRound":[[0.45,0.575],[0.39,0.5],[0.3,0.455],[0.295,0.39],[0.385,0.61]],"over25":0,"over25Pct":0},"firstRafP50":16.365},"rail":{"n":120,"p50":16.82,"p95":17.77,"max":32.965,"byRound":[[16.83,16.96],[16.785,17.54],[16.765,17.57],[16.83,32.735],[16.82,32.11]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":0.35,"p95":0.515,"max":16.82,"byRound":[[0.41,0.495],[0.385,0.515],[0.275,0.41],[0.27,16.55],[0.355,15.09]],"over25":0,"over25Pct":0},"firstRafP50":16.385}},"editor":{"editor":{"n":120,"p50":6.16,"p95":14.865,"max":16.51,"byRound":[[6.05,14.27],[5.97,14.83],[6.91,15.08],[6.485,15.13],[5.59,14.595]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.37,"p95":0.54,"max":0.795,"byRound":[[0.44,0.705],[0.305,0.48],[0.285,0.405],[0.37,0.46],[0.45,0.57]],"over25":0,"over25Pct":0},"firstRafP50":5.755}},"search":{"search":{"n":120,"p50":5.2,"p95":14.71,"max":16.735,"byRound":[[5.2,14.68],[6.17,14.325],[6.235,14.855],[3.065,15.58],[4.595,14.545]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.56,"p95":1.025,"max":1.805,"byRound":[[0.6,0.795],[0.445,0.6],[0.445,0.54],[0.77,1.64],[0.62,0.79]],"over25":0,"over25Pct":0},"firstRafP50":4.695}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":49.995,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":1,"over25Pct":0.139,"pixels":47656,"draws":289,"drawsPerSecond":24.018,"mpixPerSecond":1.145,"callbacksPerSecond":59.836},"full":{"n":720,"p50":16.665,"p95":16.67,"max":83.325,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":3,"over25Pct":0.417,"pixels":329160,"draws":720,"drawsPerSecond":59.343,"mpixPerSecond":19.533,"callbacksPerSecond":59.343}},"graphics":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"]},{"engine":"chromium","version":"156.0.8078.4","id":"react","backend":"react","bytes":{"gzip":164835,"raw":383338,"js":68713,"wasm":0,"css":959,"fonts":94727,"other":436},"startup":{"lazy":{"n":20,"p50":72.68,"p95":77.79,"max":92.63,"byRound":[[66.435,73.035],[64.895,68.565],[67.035,92.63],[74.38,75.765],[74.82,77.79]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":77.105,"p95":109.35,"max":132.9,"byRound":[[63.455,66.51],[62.71,74.15],[88.235,132.9],[95.42,109.35],[79.22,90.3]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.555,"p95":17.425,"max":17.56,"byRound":[[16.57,17.435],[16.555,17.325],[16.65,17.535],[16.38,17.165],[16.515,17.305]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.365,"p95":0.515,"max":0.705,"byRound":[[0.465,0.7],[0.34,0.47],[0.32,0.4],[0.375,0.475],[0.345,0.46]],"over25":0,"over25Pct":0},"firstRafP50":16.33},"preview":{"n":120,"p50":16.63,"p95":17.495,"max":33.21,"byRound":[[16.635,31.61],[16.695,17.37],[16.63,17.415],[16.52,17.45],[16.6,17.22]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.375,"p95":0.56,"max":16.975,"byRound":[[0.43,15.6],[0.39,0.48],[0.315,0.37],[0.375,0.45],[0.355,0.435]],"over25":0,"over25Pct":0},"firstRafP50":16.32},"rail":{"n":120,"p50":16.55,"p95":17.335,"max":33.655,"byRound":[[16.56,17.43],[15.915,17.32],[16.625,17.16],[16.595,17.4],[16.255,17.145]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.335,"p95":0.475,"max":17.425,"byRound":[[0.405,0.59],[0.335,0.465],[0.28,0.36],[0.345,0.43],[0.325,0.39]],"over25":0,"over25Pct":0},"firstRafP50":16.23}},"eager":{"toggle":{"n":120,"p50":16.84,"p95":17.625,"max":32.945,"byRound":[[16.84,17.045],[16.29,17.43],[16.85,31.21],[16.84,17.625],[16.845,16.995]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.625,"p95":0.845,"max":16.485,"byRound":[[0.655,0.83],[0.625,0.845],[0.54,15.985],[0.64,0.765],[0.615,0.705]],"over25":0,"over25Pct":0},"firstRafP50":16.225},"preview":{"n":120,"p50":16.725,"p95":17.56,"max":32.485,"byRound":[[16.705,16.88],[16.115,17.375],[16.785,17.605],[16.515,17.605],[16.755,16.955]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.41,"p95":0.595,"max":16.165,"byRound":[[0.435,0.595],[0.395,0.52],[0.34,0.625],[0.43,0.56],[0.4,0.625]],"over25":0,"over25Pct":0},"firstRafP50":16.25},"rail":{"n":120,"p50":16.935,"p95":30.47,"max":33.505,"byRound":[[17.035,17.275],[16.58,17.345],[16.94,30.47],[16.93,32.95],[16.955,32.605]],"over25":7,"over25Pct":5.833,"firstCheckPct":94.167,"signal":{"n":120,"p50":0.38,"p95":13.985,"max":17.4,"byRound":[[0.405,0.505],[0.38,0.535],[0.325,13.985],[0.415,16.425],[0.365,15.995]],"over25":0,"over25Pct":0},"firstRafP50":16.3}},"editor":{"editor":{"n":120,"p50":5.95,"p95":14.745,"max":15.545,"byRound":[[5.595,15.445],[5.865,14.46],[6.525,14.62],[5.95,14.435],[5.83,14.485]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.395,"p95":0.555,"max":0.64,"byRound":[[0.395,0.57],[0.46,0.61],[0.31,0.385],[0.385,0.58],[0.4,0.485]],"over25":0,"over25Pct":0},"firstRafP50":5.605}},"search":{"search":{"n":120,"p50":5.435,"p95":14.69,"max":15.5,"byRound":[[5.25,14.275],[5.435,14.775],[5.815,15.325],[5.09,14.56],[5.065,14.095]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.695,"p95":0.885,"max":1.155,"byRound":[[0.73,0.9],[0.705,0.93],[0.535,0.615],[0.775,0.9],[0.705,0.785]],"over25":0,"over25Pct":0},"firstRafP50":5.045}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":289,"drawsPerSecond":24.084,"mpixPerSecond":1.148,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"]},{"engine":"chromium","version":"156.0.8078.4","id":"expo","backend":"expo","bytes":{"gzip":229392,"raw":615349,"js":133875,"wasm":0,"css":0,"fonts":94727,"other":790},"startup":{"lazy":{"n":20,"p50":83.24,"p95":92.745,"max":93.195,"byRound":[[81.75,90.52],[79.03,81.92],[88.27,92.745],[81.22,92.07],[91.53,93.195]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":100.42,"p95":125.925,"max":126.155,"byRound":[[100.42,104.815],[95.01,96.82],[101.62,126.155],[99.82,100.685],[120.745,125.925]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.57,"p95":17.38,"max":17.815,"byRound":[[16.555,16.76],[16.57,17.725],[16.46,17.35],[16.56,17.285],[16.575,17.36]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.12,"p95":1.385,"max":1.98,"byRound":[[1.245,1.385],[1.115,1.43],[1.1,1.255],[0.905,1.195],[1.15,1.675]],"over25":0,"over25Pct":0},"firstRafP50":16.24},"preview":{"n":120,"p50":16.57,"p95":17.6,"max":33.01,"byRound":[[16.565,16.73],[16.63,17.395],[16.48,17.6],[16.625,32.865],[16.325,17.66]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.75,"p95":1.045,"max":17.195,"byRound":[[0.915,1.075],[0.675,0.99],[0.71,0.885],[0.605,16.675],[0.75,1.25]],"over25":0,"over25Pct":0},"firstRafP50":16.205},"rail":{"n":120,"p50":16.665,"p95":17.59,"max":32.78,"byRound":[[16.64,16.79],[16.67,17.675],[16.655,17.715],[16.57,17.21],[16.73,17.51]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.645,"p95":0.985,"max":16.625,"byRound":[[0.845,1.015],[0.595,0.985],[0.645,0.775],[0.52,0.655],[0.705,0.86]],"over25":0,"over25Pct":0},"firstRafP50":16.325}},"eager":{"toggle":{"n":120,"p50":16.195,"p95":17.05,"max":17.255,"byRound":[[16.135,16.525],[16.145,16.405],[16.25,17.065],[16.29,17.085],[16.12,16.91]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.49,"p95":2.37,"max":2.675,"byRound":[[1.815,2.41],[1.49,2.39],[1.18,1.71],[1.195,1.69],[1.36,1.95]],"over25":0,"over25Pct":0},"firstRafP50":15.59},"preview":{"n":120,"p50":16.665,"p95":17.55,"max":31.485,"byRound":[[16.645,17.285],[16.705,17.66],[16.62,17.685],[16.595,16.94],[16.665,17.53]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.705,"p95":1.095,"max":15.3,"byRound":[[0.795,1.155],[0.69,1.045],[0.635,0.875],[0.575,0.86],[0.715,1.09]],"over25":0,"over25Pct":0},"firstRafP50":16.345},"rail":{"n":120,"p50":16.685,"p95":17.575,"max":34,"byRound":[[16.575,17.625],[16.655,17.175],[16.72,17.545],[16.755,17.525],[16.52,33.72]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.61,"p95":1.01,"max":17.99,"byRound":[[0.655,1.085],[0.625,1.01],[0.52,0.61],[0.54,0.7],[0.695,17.575]],"over25":0,"over25Pct":0},"firstRafP50":16.335}},"editor":{"editor":{"n":120,"p50":6.345,"p95":14.81,"max":16.15,"byRound":[[5.72,14.26],[6.735,14.81],[5.46,14.78],[6.01,14.9],[6.39,14.545]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.59,"p95":0.82,"max":1.07,"byRound":[[0.73,0.925],[0.585,0.71],[0.575,0.815],[0.5,0.615],[0.67,0.82]],"over25":0,"over25Pct":0},"firstRafP50":5.88}},"search":{"search":{"n":120,"p50":4.855,"p95":14.65,"max":15.62,"byRound":[[4.215,14.65],[5.325,15.14],[4.855,14.48],[3.975,14.255],[4.5,14.01]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.55,"p95":1.9,"max":2.135,"byRound":[[1.555,1.825],[1.545,1.77],[1.485,1.755],[1.48,1.68],[1.81,2.03]],"over25":0,"over25Pct":0},"firstRafP50":4.31}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":288,"drawsPerSecond":24.001,"mpixPerSecond":1.144,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"]},{"engine":"chromium","version":"156.0.8078.4","id":"flutter","backend":"JS / CanvasKit","bytes":{"gzip":2947741,"raw":8166559,"js":756610,"wasm":2095441,"css":0,"fonts":95369,"other":321},"startup":{"lazy":{"n":20,"p50":367.36,"p95":484.205,"max":566,"byRound":[[332.23,398.95],[311.245,332.915],[388.77,456.445],[364.895,380.46],[473.14,566]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":481.455,"p95":631.57,"max":645.72,"byRound":[[428.05,429.14],[411.62,448.885],[524.14,557.625],[481.455,499.91],[622.48,645.72]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":20.32,"p95":21.885,"max":36.525,"byRound":[[20.05,21.83],[20.59,21.885],[20.365,23.055],[19.855,21.345],[20.53,21.8]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":17.8,"p95":18.665,"max":34.135,"byRound":[[17.88,18.665],[17.86,18.755],[17.595,18.385],[17.62,18.875],[17.655,18.645]],"over25":3,"over25Pct":2.5},"firstRafP50":16.19},"preview":{"n":120,"p50":20.35,"p95":22.13,"max":34.88,"byRound":[[19.88,21.28],[20.35,21.74],[20.72,22.785],[20.335,33.17],[21.185,22.13]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":17.875,"p95":18.935,"max":32.285,"byRound":[[17.79,18.93],[17.9,18.75],[17.855,18.8],[17.885,30.92],[18.015,18.935]],"over25":3,"over25Pct":2.5},"firstRafP50":16.245},"rail":{"n":120,"p50":19.945,"p95":32.685,"max":37.895,"byRound":[[19.59,20.485],[20.025,21.355],[20.13,30.625],[19.945,34.865],[20.97,21.78]],"over25":9,"over25Pct":7.5,"firstCheckPct":94.167,"signal":{"n":120,"p50":17.66,"p95":29.81,"max":35.52,"byRound":[[17.32,18.315],[17.52,18.52],[17.515,18.655],[17.715,32.265],[17.925,18.915]],"over25":7,"over25Pct":5.833},"firstRafP50":15.94}},"eager":{"toggle":{"n":120,"p50":24.885,"p95":28.4,"max":42.005,"byRound":[[24.405,26.53],[24.935,27.005],[25.595,39.735],[24.415,25.545],[26.245,28.46]],"over25":56,"over25Pct":46.667,"firstCheckPct":97.5,"signal":{"n":120,"p50":22.565,"p95":25,"max":39.085,"byRound":[[22.18,24.075],[22.565,24.36],[23.215,37.02],[22.17,23.295],[23.235,25.07]],"over25":6,"over25Pct":5},"firstRafP50":16.045},"preview":{"n":120,"p50":19.69,"p95":22.015,"max":38.62,"byRound":[[19.465,21.015],[19.4,21.055],[17.71,36.31],[19.69,21.055],[20.57,23.93]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":17.305,"p95":18.765,"max":35.745,"byRound":[[17.535,18.355],[17.005,18.245],[15.275,31.4],[16.885,18.415],[17.43,18.765]],"over25":4,"over25Pct":3.333},"firstRafP50":15.355},"rail":{"n":120,"p50":19.985,"p95":33.37,"max":36.81,"byRound":[[19.86,20.305],[20.17,20.865],[20.75,35.96],[19.4,31.71],[20.305,35.715]],"over25":8,"over25Pct":6.667,"firstCheckPct":93.333,"signal":{"n":120,"p50":17.65,"p95":30.035,"max":34.425,"byRound":[[17.69,18.02],[17.735,18.525],[17.84,33.205],[17.185,29.675],[17.79,33.08]],"over25":8,"over25Pct":6.667},"firstRafP50":16.025}},"editor":{"editor":{"n":120,"p50":12.035,"p95":18.215,"max":22.9,"byRound":[[11.9,18.345],[12.255,17.43],[10.99,17.89],[12.185,17.66],[12.445,21.285]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":8.17,"p95":15.24,"max":16.295,"byRound":[[8.97,15.62],[9.295,15.35],[7.93,15.055],[8.895,14.95],[7.355,14.155]],"over25":0,"over25Pct":0},"firstRafP50":7.925}},"search":{"search":{"n":120,"p50":12.24,"p95":21.24,"max":22.845,"byRound":[[11.13,18.4],[11.635,18.905],[11.775,20.86],[15.13,21.59],[13.295,22.085]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":8.155,"p95":16.82,"max":18.825,"byRound":[[8.96,16.225],[9.28,16.76],[7.28,18.03],[7.685,17.245],[6.895,16.305]],"over25":0,"over25Pct":0},"firstRafP50":6.75}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":33.33,"max":33.335,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,33.335],[16.665,16.67],[16.665,33.335]],"over25":68,"over25Pct":9.444,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":54.825},"default":{"n":720,"p50":16.665,"p95":33.335,"max":33.34,"byRound":[[16.665,16.67],[16.665,16.67],[16.67,33.335],[16.665,16.67],[16.67,33.335]],"over25":101,"over25Pct":14.028,"pixels":95550,"draws":411,"drawsPerSecond":30.038,"mpixPerSecond":2.87,"callbacksPerSecond":52.621},"low":{"n":720,"p50":16.665,"p95":33.335,"max":33.34,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,33.335],[16.665,16.67],[16.67,33.335]],"over25":102,"over25Pct":14.167,"pixels":47656,"draws":327,"drawsPerSecond":23.87,"mpixPerSecond":1.138,"callbacksPerSecond":52.557},"full":{"n":720,"p50":16.665,"p95":33.335,"max":49.995,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,33.335],[16.665,33.335],[33.325,33.335]],"over25":142,"over25Pct":19.722,"pixels":329160,"draws":720,"drawsPerSecond":50.06,"mpixPerSecond":16.478,"callbacksPerSecond":50.06}},"graphics":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"]},{"engine":"chromium-gpu","version":"156.0.8078.4","id":"sloy-page","backend":"sloy-page","bytes":{"gzip":175976,"raw":367925,"js":24393,"wasm":49440,"css":6959,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":74.355,"p95":80.995,"max":82.225,"byRound":[[74.22,82.225],[72.57,74.99],[76.87,78.165],[72.46,74.72],[78.425,80.995]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":73.21,"p95":76.69,"max":78.89,"byRound":[[71.615,78.89],[73.21,75.55],[73.935,76.06],[70.245,71.87],[73.335,75.285]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.675,"p95":17.6,"max":33.405,"byRound":[[16.615,17.33],[16.77,17.71],[16.535,17.51],[16.69,17.355],[16.7,17.315]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.395,"p95":0.51,"max":17.19,"byRound":[[0.39,0.47],[0.395,0.51],[0.395,0.56],[0.395,0.485],[0.38,0.485]],"over25":0,"over25Pct":0},"firstRafP50":16.38},"preview":{"n":120,"p50":16.69,"p95":17.675,"max":17.87,"byRound":[[16.585,17.83],[16.845,17.83],[16.255,17.11],[16.75,17.495],[16.695,17.26]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.395,"p95":0.48,"max":0.515,"byRound":[[0.395,0.47],[0.38,0.475],[0.39,0.455],[0.41,0.5],[0.385,0.48]],"over25":0,"over25Pct":0},"firstRafP50":16.325},"rail":{"n":120,"p50":16.7,"p95":17.68,"max":33.665,"byRound":[[16.695,17.54],[16.685,17.75],[16.56,17.17],[16.725,33.57],[16.71,17.465]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":0.355,"p95":0.45,"max":17.985,"byRound":[[0.34,0.45],[0.355,0.415],[0.36,0.43],[0.37,16.6],[0.355,0.44]],"over25":0,"over25Pct":0},"firstRafP50":16.35}},"eager":{"toggle":{"n":120,"p50":16.88,"p95":17.725,"max":32.715,"byRound":[[16.86,17.64],[16.84,17.89],[16.82,17.58],[16.88,17.645],[16.935,17.655]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.395,"p95":0.54,"max":16.86,"byRound":[[0.395,0.61],[0.385,0.475],[0.39,0.565],[0.36,0.48],[0.385,0.48]],"over25":0,"over25Pct":0},"firstRafP50":16.29},"preview":{"n":120,"p50":16.845,"p95":17.755,"max":32.58,"byRound":[[16.82,17.815],[16.985,30.695],[16.845,17.5],[16.8,17.475],[16.795,16.95]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":0.405,"p95":0.555,"max":16.07,"byRound":[[0.39,0.555],[0.385,13.985],[0.415,0.535],[0.39,0.49],[0.42,0.585]],"over25":0,"over25Pct":0},"firstRafP50":16.355},"rail":{"n":120,"p50":16.79,"p95":17.72,"max":32.99,"byRound":[[16.745,17.725],[16.815,17.43],[16.775,17.46],[16.75,17.83],[16.81,17.405]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.365,"p95":0.475,"max":16.505,"byRound":[[0.36,0.455],[0.335,0.45],[0.365,0.485],[0.38,0.43],[0.365,0.475]],"over25":0,"over25Pct":0},"firstRafP50":16.355}},"editor":{"editor":{"n":120,"p50":5.57,"p95":14.48,"max":15.69,"byRound":[[3.82,14.465],[5.395,14.705],[5.755,14.645],[6.42,14.475],[5.495,14.3]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.44,"p95":0.56,"max":0.68,"byRound":[[0.47,0.6],[0.43,0.55],[0.43,0.535],[0.44,0.53],[0.44,0.52]],"over25":0,"over25Pct":0},"firstRafP50":5.27}},"search":{"search":{"n":120,"p50":5.055,"p95":14.395,"max":15.575,"byRound":[[4.525,13.87],[5.055,13.9],[4.74,14.765],[5.235,14.39],[4.875,15.315]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.615,"p95":0.76,"max":1.045,"byRound":[[0.665,0.805],[0.59,0.7],[0.6,0.735],[0.6,0.785],[0.615,0.82]],"over25":0,"over25Pct":0},"firstRafP50":4.55}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"]},{"engine":"chromium-gpu","version":"156.0.8078.4","id":"sloy-stack","backend":"sloy-stack","bytes":{"gzip":189091,"raw":411743,"js":34437,"wasm":50296,"css":9174,"fonts":94727,"other":457},"startup":{"lazy":{"n":20,"p50":75.185,"p95":83.31,"max":88.815,"byRound":[[72.545,79.125],[74.96,88.815],[68.875,74.495],[75.4,76.63],[79.04,83.31]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":74.55,"p95":106.12,"max":108.14,"byRound":[[71.245,72.625],[103.895,108.14],[69.345,74.565],[74.55,80.12],[92.89,100.455]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.69,"p95":17.54,"max":32.805,"byRound":[[16.67,17.48],[16.72,17.355],[16.76,17.71],[16.725,17.54],[16.665,16.845]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.39,"p95":0.525,"max":16.525,"byRound":[[0.41,0.535],[0.4,0.515],[0.335,0.5],[0.365,0.46],[0.41,0.535]],"over25":0,"over25Pct":0},"firstRafP50":16.405},"preview":{"n":120,"p50":16.69,"p95":17.525,"max":32.665,"byRound":[[16.64,17.525],[16.73,17.67],[16.485,17.525],[16.725,17.45],[16.75,17.16]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.4,"p95":0.56,"max":16.43,"byRound":[[0.42,0.605],[0.42,0.515],[0.33,0.445],[0.39,0.475],[0.43,0.56]],"over25":0,"over25Pct":0},"firstRafP50":16.31},"rail":{"n":120,"p50":16.71,"p95":17.68,"max":32.925,"byRound":[[16.46,17.415],[16.75,31.82],[16.675,17.4],[16.625,17.535],[16.72,17.295]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":0.35,"p95":0.52,"max":16.77,"byRound":[[0.35,0.44],[0.38,15.43],[0.305,0.425],[0.36,0.445],[0.355,0.52]],"over25":0,"over25Pct":0},"firstRafP50":16.37}},"eager":{"toggle":{"n":120,"p50":16.875,"p95":17.085,"max":17.52,"byRound":[[16.765,17.425],[16.91,17.15],[16.825,16.935],[16.905,17.005],[16.91,17.085]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.39,"p95":0.525,"max":0.695,"byRound":[[0.38,0.49],[0.475,0.625],[0.33,0.375],[0.41,0.525],[0.41,0.5]],"over25":0,"over25Pct":0},"firstRafP50":16.295},"preview":{"n":120,"p50":16.87,"p95":17.875,"max":33.455,"byRound":[[16.91,17.875],[16.865,17.755],[16.84,32.655],[16.865,17.005],[16.875,31.415]],"over25":6,"over25Pct":5,"firstCheckPct":95,"signal":{"n":120,"p50":0.395,"p95":0.59,"max":16.785,"byRound":[[0.37,0.59],[0.435,0.59],[0.325,16.165],[0.425,0.545],[0.425,14.915]],"over25":0,"over25Pct":0},"firstRafP50":16.38},"rail":{"n":120,"p50":16.81,"p95":17.485,"max":33.97,"byRound":[[16.81,17.715],[16.835,17.285],[16.79,16.87],[16.84,17.705],[16.775,17.13]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.35,"p95":0.515,"max":16.835,"byRound":[[0.34,0.44],[0.415,0.535],[0.275,0.365],[0.375,0.515],[0.35,0.45]],"over25":0,"over25Pct":0},"firstRafP50":16.38}},"editor":{"editor":{"n":120,"p50":5.83,"p95":14.69,"max":15.87,"byRound":[[5.895,14.26],[5.615,13.905],[6.17,14.115],[5.38,14.69],[5.59,15.525]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.43,"p95":0.555,"max":0.625,"byRound":[[0.45,0.56],[0.41,0.56],[0.415,0.475],[0.42,0.515],[0.43,0.565]],"over25":0,"over25Pct":0},"firstRafP50":5.435}},"search":{"search":{"n":120,"p50":4.945,"p95":14.4,"max":14.91,"byRound":[[3.67,14.385],[4.045,13.555],[5.685,14.235],[5.245,14.445],[4.755,14.44]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.625,"p95":0.815,"max":0.975,"byRound":[[0.675,0.825],[0.675,0.845],[0.55,0.655],[0.62,0.74],[0.625,0.76]],"over25":0,"over25Pct":0},"firstRafP50":4.39}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"]},{"engine":"chromium-gpu","version":"156.0.8078.4","id":"react","backend":"react","bytes":{"gzip":164835,"raw":383338,"js":68713,"wasm":0,"css":959,"fonts":94727,"other":436},"startup":{"lazy":{"n":20,"p50":74.865,"p95":83.73,"max":87.915,"byRound":[[74.415,83.73],[72.985,74.96],[75.035,79.47],[73.28,76.51],[78.675,87.915]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":81.825,"p95":97.15,"max":99.58,"byRound":[[71.81,90.27],[77.74,88.45],[72.65,74.74],[90.775,93.98],[94.7,99.58]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.625,"p95":17.48,"max":31.15,"byRound":[[16.635,17.26],[16.6,17.6],[16.625,17.315],[16.64,17.48],[16.54,17.155]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.365,"p95":0.48,"max":15.355,"byRound":[[0.365,0.47],[0.355,0.47],[0.35,0.48],[0.365,0.465],[0.43,0.605]],"over25":0,"over25Pct":0},"firstRafP50":16.36},"preview":{"n":120,"p50":16.6,"p95":17.505,"max":33.335,"byRound":[[16.42,16.89],[16.625,17.57],[16.665,17.38],[16.61,17.545],[16.12,16.655]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.38,"p95":0.52,"max":17.085,"byRound":[[0.37,0.48],[0.35,0.415],[0.365,0.43],[0.395,0.57],[0.4,0.555]],"over25":0,"over25Pct":0},"firstRafP50":16.295},"rail":{"n":120,"p50":16.645,"p95":17.505,"max":33.555,"byRound":[[16.7,17.42],[16.61,17.505],[16.655,17.505],[16.665,17.61],[16.455,17.625]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.345,"p95":0.45,"max":16.665,"byRound":[[0.365,0.425],[0.32,0.45],[0.32,0.415],[0.325,0.41],[0.365,0.48]],"over25":0,"over25Pct":0},"firstRafP50":16.365}},"eager":{"toggle":{"n":120,"p50":16.8,"p95":17.58,"max":33.535,"byRound":[[16.785,17.245],[16.51,17.555],[16.825,17.715],[16.745,17.31],[16.875,30.955]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":0.585,"p95":0.745,"max":17.285,"byRound":[[0.555,0.62],[0.63,0.695],[0.545,0.65],[0.595,0.73],[0.61,14.605]],"over25":0,"over25Pct":0},"firstRafP50":16.22},"preview":{"n":120,"p50":16.77,"p95":17.56,"max":31.38,"byRound":[[16.795,17.65],[16.245,17.15],[16.765,17.435],[16.8,17.645],[16.81,17.315]],"over25":1,"over25Pct":0.833,"firstCheckPct":99.167,"signal":{"n":120,"p50":0.39,"p95":0.51,"max":14.985,"byRound":[[0.36,0.435],[0.39,0.55],[0.355,0.48],[0.41,0.5],[0.415,0.555]],"over25":0,"over25Pct":0},"firstRafP50":16.32},"rail":{"n":120,"p50":16.885,"p95":17.64,"max":17.865,"byRound":[[16.93,17.64],[16.555,17.835],[16.795,17.8],[16.915,17.52],[16.965,17.155]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.35,"p95":0.465,"max":0.525,"byRound":[[0.325,0.38],[0.36,0.465],[0.325,0.41],[0.36,0.495],[0.365,0.475]],"over25":0,"over25Pct":0},"firstRafP50":16.3}},"editor":{"editor":{"n":120,"p50":5.88,"p95":14.5,"max":15.525,"byRound":[[5.215,14.765],[6.785,14.43],[6.02,14.54],[5.48,13.95],[5.175,14.02]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.41,"p95":0.535,"max":0.74,"byRound":[[0.4,0.485],[0.395,0.52],[0.425,0.545],[0.395,0.535],[0.415,0.525]],"over25":0,"over25Pct":0},"firstRafP50":5.545}},"search":{"search":{"n":120,"p50":5.255,"p95":14.2,"max":16.595,"byRound":[[4.955,14.2],[5.17,13.635],[5.96,14.655],[4.71,12.9],[5.435,14.5]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.725,"p95":0.925,"max":1.195,"byRound":[[0.695,0.795],[0.695,0.81],[0.68,0.8],[0.86,1.06],[0.71,0.885]],"over25":0,"over25Pct":0},"firstRafP50":4.73}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"]},{"engine":"chromium-gpu","version":"156.0.8078.4","id":"expo","backend":"expo","bytes":{"gzip":229392,"raw":615349,"js":133875,"wasm":0,"css":0,"fonts":94727,"other":790},"startup":{"lazy":{"n":20,"p50":89.25,"p95":111.965,"max":112.185,"byRound":[[87.73,88.7],[89.57,92.575],[88.135,94.05],[86.66,90.52],[93.245,112.185]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":122.025,"p95":143.585,"max":148.105,"byRound":[[115.08,120.315],[121.785,124.575],[124.255,134.605],[121.92,122.025],[131.63,148.105]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":16.6,"p95":17.53,"max":33.575,"byRound":[[16.62,17.57],[16.53,17.405],[16.59,17.095],[16.63,16.705],[16.59,17.55]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":1.04,"p95":1.385,"max":18.165,"byRound":[[1.02,1.1],[1.075,1.25],[1.04,1.17],[0.965,1.645],[1.25,1.445]],"over25":0,"over25Pct":0},"firstRafP50":16.32},"preview":{"n":120,"p50":16.645,"p95":17.425,"max":17.69,"byRound":[[16.635,17.45],[16.68,17.515],[16.47,17.18],[16.65,16.755],[16.62,17.545]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.66,"p95":0.86,"max":1.055,"byRound":[[0.605,0.855],[0.64,0.83],[0.635,0.86],[0.565,0.765],[0.76,1.01]],"over25":0,"over25Pct":0},"firstRafP50":16.335},"rail":{"n":120,"p50":16.675,"p95":17.49,"max":32.965,"byRound":[[16.665,17.265],[16.54,17.195],[16.74,17.205],[16.665,17.145],[16.74,17.58]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.61,"p95":0.845,"max":17.005,"byRound":[[0.575,0.805],[0.61,0.74],[0.61,0.825],[0.56,0.67],[0.7,0.905]],"over25":0,"over25Pct":0},"firstRafP50":16.375}},"eager":{"toggle":{"n":120,"p50":16.255,"p95":17.19,"max":30.755,"byRound":[[16.205,16.96],[16.18,17.385],[16.405,17.185],[16.365,17.27],[16.2,16.88]],"over25":2,"over25Pct":1.667,"firstCheckPct":98.333,"signal":{"n":120,"p50":1.545,"p95":2.19,"max":14,"byRound":[[1.48,1.885],[1.455,2.07],[1.83,2.805],[1.515,1.805],[1.65,2.365]],"over25":0,"over25Pct":0},"firstRafP50":15.615},"preview":{"n":120,"p50":16.675,"p95":17.56,"max":32.695,"byRound":[[16.64,17.655],[16.515,17.215],[16.59,17.485],[16.69,31.11],[16.745,17.56]],"over25":5,"over25Pct":4.167,"firstCheckPct":95.833,"signal":{"n":120,"p50":0.8,"p95":1.235,"max":16.11,"byRound":[[0.67,1.03],[0.78,1.065],[0.85,1.27],[0.725,14.55],[0.935,1.235]],"over25":0,"over25Pct":0},"firstRafP50":16.285},"rail":{"n":120,"p50":16.68,"p95":17.5,"max":33.14,"byRound":[[16.68,17.6],[16.445,17.67],[16.68,17.27],[16.68,17.185],[16.74,17.46]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":0.655,"p95":0.87,"max":17.105,"byRound":[[0.61,0.775],[0.655,0.86],[0.745,1.23],[0.54,0.695],[0.755,0.87]],"over25":0,"over25Pct":0},"firstRafP50":16.305}},"editor":{"editor":{"n":120,"p50":5.465,"p95":14.585,"max":15.895,"byRound":[[5.365,14.585],[5.075,13.93],[5.11,14.485],[5,14.78],[5.465,15.065]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":0.685,"p95":0.875,"max":1.045,"byRound":[[0.67,0.83],[0.685,0.895],[0.705,0.87],[0.625,0.765],[0.715,0.875]],"over25":0,"over25Pct":0},"firstRafP50":5.06}},"search":{"search":{"n":120,"p50":4.645,"p95":14.54,"max":15.105,"byRound":[[4.645,14.515],[4.6,14.855],[4.495,14.145],[4.99,14.89],[3.86,14.42]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":1.625,"p95":1.84,"max":2.175,"byRound":[[1.59,1.75],[1.655,1.8],[1.62,1.875],[1.54,1.7],[1.71,2.045]],"over25":0,"over25Pct":0},"firstRafP50":4.14}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"]},{"engine":"chromium-gpu","version":"156.0.8078.4","id":"flutter","backend":"JS / CanvasKit","bytes":{"gzip":2947741,"raw":8166559,"js":756610,"wasm":2095441,"css":0,"fonts":95369,"other":321},"startup":{"lazy":{"n":20,"p50":377.01,"p95":428.7,"max":511.69,"byRound":[[373.205,391.685],[373.53,381.145],[427.99,511.69],[375.37,392.85],[378.035,424.175]],"over25":20,"over25Pct":100},"eager":{"n":20,"p50":523.67,"p95":562.58,"max":574.15,"byRound":[[511.33,527.93],[520.715,529.44],[542.005,545.37],[490.325,491.355],[560.96,574.15]],"over25":20,"over25Pct":100}},"input":{"lazy":{"toggle":{"n":120,"p50":18.805,"p95":20.32,"max":34.75,"byRound":[[18.73,19.33],[18.89,19.615],[18.88,19.65],[18.69,20.625],[18.825,19.82]],"over25":5,"over25Pct":4.167,"firstCheckPct":95,"signal":{"n":120,"p50":18.205,"p95":19.42,"max":34.19,"byRound":[[18.205,18.695],[18.245,18.995],[18.265,19.02],[18.05,20.025],[18.21,19.2]],"over25":5,"over25Pct":4.167},"firstRafP50":16.345},"preview":{"n":120,"p50":18.73,"p95":19.985,"max":33.01,"byRound":[[18.51,20.1],[18.9,19.825],[18.73,19.72],[18.58,19.985],[18.78,20.34]],"over25":3,"over25Pct":2.5,"firstCheckPct":97.5,"signal":{"n":120,"p50":18.105,"p95":19.26,"max":32.46,"byRound":[[17.92,19.525],[18.27,19.135],[18.15,19.105],[17.96,19.26],[18.105,19.595]],"over25":3,"over25Pct":2.5},"firstRafP50":16.13},"rail":{"n":120,"p50":18.45,"p95":19.58,"max":36.235,"byRound":[[18.18,19.325],[18.59,19.55],[18.535,36.095],[18.165,19.565],[18.45,19.49]],"over25":4,"over25Pct":3.333,"firstCheckPct":96.667,"signal":{"n":120,"p50":17.86,"p95":18.94,"max":35.55,"byRound":[[17.695,18.765],[18.025,18.94],[17.87,35.13],[17.58,18.9],[17.86,18.79]],"over25":4,"over25Pct":3.333},"firstRafP50":16.32}},"eager":{"toggle":{"n":120,"p50":24.485,"p95":36.36,"max":41.585,"byRound":[[24.22,35.915],[24.57,40.435],[24.735,26.47],[23.3,37.405],[24.525,36.36]],"over25":40,"over25Pct":33.333,"firstCheckPct":91.667,"signal":{"n":120,"p50":23.865,"p95":35.65,"max":40.74,"byRound":[[23.635,35.3],[23.965,39.825],[23.955,25.695],[22.785,36.525],[23.92,35.65]],"over25":16,"over25Pct":13.333},"firstRafP50":16.07},"preview":{"n":120,"p50":18.085,"p95":30.02,"max":35.6,"byRound":[[18.505,31.275],[18.085,19.44],[18.005,20.01],[17.98,33.92],[17.985,19.82]],"over25":8,"over25Pct":6.667,"firstCheckPct":93.333,"signal":{"n":120,"p50":17.545,"p95":29.405,"max":34.97,"byRound":[[17.87,30.695],[17.405,18.88],[17.36,19.3],[17.53,33.25],[17.37,19.21]],"over25":8,"over25Pct":6.667},"firstRafP50":15.625},"rail":{"n":120,"p50":18.36,"p95":19.77,"max":35.365,"byRound":[[18.445,19.605],[18.06,18.865],[18.395,19.85],[18.39,34.27],[18.265,19.22]],"over25":5,"over25Pct":4.167,"firstCheckPct":95.833,"signal":{"n":120,"p50":17.775,"p95":19.165,"max":34.775,"byRound":[[17.925,18.885],[17.44,18.275],[17.775,19.2],[17.88,33.7],[17.71,18.625]],"over25":5,"over25Pct":4.167},"firstRafP50":16.2}},"editor":{"editor":{"n":120,"p50":11.54,"p95":17.475,"max":18.315,"byRound":[[11.52,17.42],[11.895,17.615],[11.66,16.81],[10.815,17.875],[11.115,17.265]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":10.28,"p95":16.63,"max":17.36,"byRound":[[10.415,16.63],[10.125,16.715],[10.76,16.03],[9.575,17.07],[9.485,16.475]],"over25":0,"over25Pct":0},"firstRafP50":8.515}},"search":{"search":{"n":120,"p50":11.345,"p95":20.71,"max":21.945,"byRound":[[10.475,18.195],[11.855,20.97],[12.61,19.99],[10.395,21.18],[11.265,19]],"over25":0,"over25Pct":0,"firstCheckPct":100,"signal":{"n":120,"p50":9.935,"p95":19.64,"max":20.83,"byRound":[[9.62,17.3],[10.515,20.06],[9.935,19.09],[7.6,19.955],[10.465,18.185]],"over25":0,"over25Pct":0},"firstRafP50":6.77}}},"scroll":{"lazy":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"eager":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002}},"effects":{"static":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":0,"draws":0,"drawsPerSecond":0,"mpixPerSecond":0,"callbacksPerSecond":60.002},"default":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":95550,"draws":360,"drawsPerSecond":30.001,"mpixPerSecond":2.867,"callbacksPerSecond":60.002},"low":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":47656,"draws":285,"drawsPerSecond":23.751,"mpixPerSecond":1.132,"callbacksPerSecond":60.002},"full":{"n":720,"p50":16.665,"p95":16.67,"max":16.67,"byRound":[[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67],[16.665,16.67]],"over25":0,"over25Pct":0,"pixels":329160,"draws":720,"drawsPerSecond":60.002,"mpixPerSecond":19.75,"callbacksPerSecond":60.002}},"graphics":["ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"]}],"sources":[{"revision":"0d19326e7c69b5c87d049db7fb83a538c0f4669b","clean":true},{"revision":"0d19326e7c69b5c87d049db7fb83a538c0f4669b","clean":true}]}
+    </script>
+    <script>
+      const s = JSON.parse(document.getElementById('results').textContent)
+      const $ = id => document.getElementById(id)
+      const el = (tag, className = '', text = '') => {
+        const element = document.createElement(tag)
+        element.className = className
+        element.textContent = text
+        return element
+      }
+      const fmt = (v, decimals = 1) =>
+        v.toLocaleString('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+      const names = {
+        sloy: 'Sloy',
+        'sloy-base': 'Sloy · база',
+        'sloy-page-base': 'Page · база',
+        'sloy-page': 'Sloy · Page',
+        'sloy-stack': 'Sloy · Stack',
+        react: 'React + TS',
+        'react-base': 'React · база',
+        expo: 'Expo · RN Web',
+        flutter: 'Flutter JS',
+        'flutter-wasm': 'Flutter Wasm',
+      }
+      const browser = { webkit: 'WebKit', chromium: 'Chromium', 'chromium-gpu': 'Chromium GPU' }
+      if (
+        s.plan.engines.includes('chromium-gpu') &&
+        s.rows.find(r => r.engine === 'chromium')?.graphics.some(x => x.includes('SwiftShader'))
+      )
+        browser.chromium = 'SwiftShader'
+      const fallback = r => r.id === 'flutter-wasm' && r.backend.startsWith('JS')
+      const title = r => (fallback(r) ? 'Flutter --wasm → JS' : names[r.id])
+      const hasFlutter = s.plan.apps.some(id => id.startsWith('flutter'))
+      const compareSloy = s.plan.apps.some(id => id.startsWith('sloy-'))
+      const release = id =>
+        id.startsWith('sloy')
+          ? (s.builds?.[id]?.sloy ?? s.versions[id])
+          : id === 'react-base'
+            ? s.builds[id].react
+            : s.versions[id.startsWith('flutter') ? 'flutter' : id]
+      const versionedTitle = row => [title(row), release(row.id)].filter(Boolean).join(' ')
+      const state = {
+        area: 'start',
+        engine: s.plan.engines[0],
+        app: s.plan.apps[0],
+        start: 'gzip',
+        mode: 'lazy',
+        action: 'preview',
+        profile: 'default',
+        interval: 'p95',
+        pct: 'p95',
+        cold: 'p50',
+      }
+      const areas = { start: 'Старт', input: 'Отклик' }
+      if (s.inputSeries?.plan.fromDown) areas.down = 'От нажатия'
+      if (s.inputSeries) areas.dom = 'До DOM'
+      if (s.inputSeries?.plan.layout) areas.layout = 'Положение списка'
+      const diagnostic = area => ['dom', 'down', 'layout'].includes(area)
+      areas.list = 'Прокрутка'
+      if (s.plan.effects) areas.effect = 'WebGL'
+      const listModes = { lazy: 'Окно строк', eager: 'Все 1 000' }
+      const times = { p50: 'Медиана', p95: 'p95' }
+      const inputNames = {
+        toggle: 'Выбор строки',
+        preview: 'Карточка',
+        rail: 'Панель Duo',
+        editor: 'Набор текста',
+        search: 'Поиск',
+      }
+      const profiles = {
+        static: 'Статичный слой',
+        low: '48 тыс. · 24 Гц',
+        default: '96 тыс. · 30 Гц',
+        full: '390 × 844 · 60 Гц',
+      }
+      function choose(key, value) {
+        state[key] = value
+        if (key === 'area') state.interval = 'p95'
+        draw()
+      }
+      function tabs(host, key, choices) {
+        const node = $(host)
+        node.replaceChildren()
+        for (const [id, label] of Object.entries(choices)) {
+          const button = el('button', '', label)
+          button.dataset[key] = id
+          button.setAttribute('aria-pressed', String(state[key] === id))
+          button.onclick = () => {
+            choose(key, id)
+            $(host).querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+          }
+          node.append(button)
+        }
+      }
+      function filter(key, label, choices) {
+        const wrap = el('div', 'select')
+        const input = el('select')
+        input.setAttribute('aria-label', label)
+        input.id = 'select-' + key
+        for (const [id, text] of Object.entries(choices)) input.add(new Option(text, id))
+        input.value = state[key]
+        input.onchange = () => {
+          choose(key, input.value)
+          $(input.id)?.focus({ preventScroll: true })
+        }
+        wrap.append(input)
+        $('filters').append(wrap)
+      }
+      function config() {
+        const { start, area, mode, action, pct, cold, profile, interval } = state
+        $('filters').replaceChildren()
+        if (area === 'start') {
+          filter('start', 'Показатель', {
+            gzip: 'Загрузка gzip',
+            ready: 'Первый экран',
+            js: 'JavaScript + Wasm',
+          })
+          if (start === 'ready') {
+            filter('mode', 'Вариант списка', listModes)
+            filter('cold', 'Перцентиль', times)
+            return {
+              heading: 'Холодное открытие',
+              unit: 'мс',
+              stats: r => r.startup[mode],
+              field: cold,
+              note:
+                'Новый контекст, локальный сервер. Таймер идёт от навигации до контрольной точки после готовности состояния и шрифта.' +
+                (hasFlutter ? ' Flutter также ждёт первого сигнала отрисовки движка.' : ''),
+            }
+          }
+          return {
+            heading: start === 'gzip' ? 'Объём при первом открытии' : 'Только файлы JS и Wasm',
+            unit: 'КБ',
+            value: r => (start === 'gzip' ? r.bytes.gzip : r.bytes.js + r.bytes.wasm) / 1000,
+            note: 'Фактически запрошенные тела ответов, gzip уровня 6. Включены движки. 1 КБ = 1 000 байт. Нажмите на строку для разбивки.',
+          }
+        }
+        if (area === 'input' || diagnostic(area)) {
+          filter('action', 'Действие', inputNames)
+          const separate = action === 'editor' || action === 'search'
+          if (!separate) filter('mode', 'Вариант списка', listModes)
+          filter('pct', 'Перцентиль', times)
+          const heading = {
+            toggle: 'Выделение и снятие выделения',
+            preview: 'Показ и закрытие карточки',
+            rail: 'Перенос панели Duo',
+            editor: 'Ввод в первый блок из 1 000',
+            search: 'Поиск по 10 000 записям',
+          }[action]
+          if (diagnostic(area))
+            return {
+              heading,
+              unit: 'мс',
+              digits: 3,
+              field: pct,
+              stats: r => {
+                const timing = r.dom[separate ? action : mode][action]
+                return area === 'dom' ? timing : timing[area]
+              },
+              note:
+                'Отдельный замер от ' +
+                (area === 'down' ? (separate ? 'keydown' : 'pointerdown') : separate ? 'input' : 'click') +
+                (area === 'layout'
+                  ? ' до синхронного чтения координат списка после изменения DOM. Включает принудительный расчёт расположения элементов.'
+                  : ' до изменения строки состояния. Во всех сборках используется одинаковый MutationObserver.') +
+                ' Время до появления кадра сюда не входит.',
+            }
+          return {
+            heading,
+            unit: 'мс',
+            digits: 2,
+            field: pct,
+            stats: r => r.input[separate ? action : mode][action],
+            note: 'От доставки касания или клавиши до контрольной задачи после rAF с подтверждённым состоянием. Физический показ пикселей и INP здесь не измеряются.',
+          }
+        }
+        const fx = area === 'effect'
+        if (fx) filter('profile', 'Фон', profiles)
+        else filter('mode', 'Вариант списка', listModes)
+        const samples = { p95: 'p95 интервала', p50: 'Медиана', over25Pct: 'Дольше 25 мс' }
+        if (fx && profile !== 'static') samples.drawsPerSecond = 'Отрисовок / с'
+        if (!samples[interval]) state.interval = 'p95'
+        filter('interval', 'Метрика', samples)
+        const field = state.interval
+        const rate = field === 'drawsPerSecond'
+        const slow = field === 'over25Pct'
+        const heading = rate
+          ? 'Частота вызовов WebGL2'
+          : slow
+            ? 'Доля интервалов rAF свыше 25 мс'
+            : 'Интервалы при прокрутке'
+        return {
+          heading,
+          field,
+          unit: rate ? 'Гц' : slow ? '%' : 'мс',
+          digits: rate ? 1 : 2,
+          stats: r => (fx ? r.effects[profile] : r.scroll[mode]),
+          note: fx
+            ? 'Один и тот же слой Sloy поверх списка, 390 × 844 CSS-пикселя, DPR 3. Тест измеряет влияние общей нагрузки. Вызов WebGL не гарантирует показ кадра.'
+            : 'Список сдвигается на 56 CSS-пикселей за rAF. Измеряется ритм вызовов браузера. Промежуточные пропуски строк не определяются.',
+        }
+      }
+      function draw() {
+        tabs('areas', 'area', areas)
+        tabs('engines', 'engine', Object.fromEntries(s.plan.engines.map(k => [k, browser[k]])))
+        const c = config()
+        const rows = s.rows.filter(r => r.engine === state.engine)
+        const selected = rows.find(r => r.id === state.app)
+        const val = r => (c.value ? c.value(r) : c.stats(r)[c.field])
+        const maximum = Math.max(...rows.map(val), 0.00001)
+        const stat = c.stats?.(selected)
+        const rate = c.field === 'drawsPerSecond'
+        const n = stat?.n
+        const engine = state.engine === 'webkit' ? 'WebKit' : 'Chromium'
+        const parts = [engine + ' ' + selected.version.split('.').slice(0, 2).join('.')]
+        if (selected.graphics.some(x => x.includes('SwiftShader'))) parts.push('SwiftShader')
+        else if (selected.graphics.some(x => x.includes('Metal Renderer'))) parts.push('Metal')
+        if (n)
+          parts.push(
+            (state.area === 'start'
+              ? 'открытий '
+              : state.area === 'input' || diagnostic(state.area)
+                ? 'событий '
+                : 'интервалов ') + n.toLocaleString('ru-RU'),
+          )
+        if (c.field === 'p50' || c.field === 'p95') parts.push(c.field)
+        if (!rate) parts.push('меньше — лучше')
+        $('metric').textContent = c.heading
+        $('hint').textContent = parts.join(' · ')
+        $('bars').replaceChildren()
+        for (const row of rows) {
+          const b = el('button', 'bar')
+          const v = val(row)
+          b.dataset.app = row.id
+          b.setAttribute('aria-pressed', String(row.id === state.app))
+          b.append(
+            el('span', 'name', compareSloy ? versionedTitle(row) : title(row)),
+            el('span', 'number', fmt(v, c.digits ?? 1) + ' ' + c.unit),
+          )
+          const track = el('span', 'track')
+          const bar = el('span', 'value')
+          bar.style.width = (100 * v) / maximum + '%'
+          track.append(bar)
+          b.append(track)
+          b.onclick = () => {
+            state.app = row.id
+            draw()
+            $('bars').querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+          }
+          $('bars').append(b)
+        }
+        const detail = $('detail')
+        detail.replaceChildren()
+        const backend = selected.id.startsWith('flutter')
+          ? selected.backend
+          : selected.id.startsWith('sloy')
+            ? 'Rust → Wasm + DOM'
+            : selected.id.startsWith('react')
+              ? 'React DOM + TypeScript'
+              : 'React Native Web + Metro'
+        detail.append(el('strong', '', versionedTitle(selected) + ' · ' + backend))
+        if (!stat) {
+          const b = selected.bytes
+          const breakdown = [
+            ['JS', b.js],
+            ['Wasm', b.wasm],
+            ['CSS', b.css],
+            ['шрифты', b.fonts],
+            ['прочее', b.other],
+          ]
+          detail.append(
+            el(
+              'p',
+              'dist',
+              breakdown
+                .filter(([, v]) => v)
+                .map(([k, v]) => k + ' ' + fmt(v / 1000) + ' КБ')
+                .join(' · '),
+            ),
+          )
+          detail.append(el('p', 'small', fmt(b.gzip, 0) + ' байт после gzip из ' + fmt(b.raw, 0) + ' байт'))
+        } else {
+          const percent = c.field === 'p50' ? 0 : 1
+          const digits = c.digits ?? 2
+          const series = stat.byRound.map(t => fmt(t[percent], digits))
+          let line =
+            'p50 ' +
+            fmt(stat.p50, digits) +
+            ' мс · p95 ' +
+            fmt(stat.p95, digits) +
+            ' мс · максимум ' +
+            fmt(stat.max, digits) +
+            ' мс'
+          if (state.area === 'effect' || state.area === 'list')
+            line += ' · свыше 25 мс ' + stat.over25 + ' из ' + stat.n
+          detail.append(el('p', 'dist', line))
+          if (diagnostic(state.area))
+            detail.append(
+              el(
+                'p',
+                'small',
+                'Совпавших меток времени ' +
+                  stat.zeros +
+                  ' из ' +
+                  stat.n +
+                  '. Значения около шага таймера могут меняться между прогонами.',
+              ),
+            )
+          if (state.area === 'input')
+            detail.append(
+              el(
+                'p',
+                'small',
+                'До первого rAF, медиана ' +
+                  fmt(stat.firstRafP50, 2) +
+                  ' мс · на первой проверке подтверждено ' +
+                  fmt(stat.firstCheckPct) +
+                  ' % событий',
+              ),
+            )
+          if (state.area === 'input' && compareSloy && selected.id.startsWith('sloy') && stat.signal)
+            detail.append(
+              el(
+                'p',
+                'small signal',
+                'До изменения строки состояния в DOM, ' +
+                  c.field +
+                  ' · ' +
+                  fmt(stat.signal[c.field], 2) +
+                  ' мс. Измерено через MutationObserver до проверки кадра.',
+              ),
+            )
+          if (state.area === 'effect' && stat.pixels)
+            detail.append(
+              el(
+                'p',
+                'small',
+                fmt(stat.pixels, 0) +
+                  ' пикселей · ' +
+                  fmt(stat.drawsPerSecond) +
+                  ' вызова/с · ' +
+                  fmt(stat.mpixPerSecond, 2) +
+                  ' Мпикс/с',
+              ),
+            )
+          detail.append(
+            el('p', 'small', (percent ? 'p95' : 'p50') + ' по раундам в мс · ' + series.join(' / ')),
+          )
+        }
+        const note = rows.some(fallback) ? ' Flutter --wasm в этом браузере загрузил JS и CanvasKit.' : ''
+        const sw = rows.some(r => r.graphics.some(x => x.includes('SwiftShader')))
+        $('caveat').textContent =
+          c.note + note + (sw ? ' Chromium использовал программный SwiftShader.' : '')
+        const measurement = diagnostic(state.area) ? s.inputSeries : s
+        const run = 'раундов ' + measurement.plan.rounds + ' · сборок ' + s.plan.apps.length
+        const size = state.area === 'effect' ? '390 × 844, DPR 3' : '469 × 669, DPR 1'
+        $('environment').textContent = [
+          s.host.cpu,
+          s.host.os,
+          size,
+          run,
+          measurement.startedAt.slice(0, 10),
+        ].join(' · ')
+      }
+      draw()
+    </script>
+  </body>
+</html>
