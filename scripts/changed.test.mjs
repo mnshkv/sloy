@@ -145,7 +145,7 @@ test('theme sources select their nearest component regressions once across real 
     ],
     ['sheet-themes.css', ['native-sheets', 'material-surfaces', 'native-prompts', 'hig-geometry']],
     ['stack-themes.css', ['material-surfaces', 'compact-themes', 'hig-type']],
-    ['themes.css', ['page-themes', 'native-buttons', 'material-surfaces', 'hig-type']],
+    ['themes.css', ['page-themes', 'native-buttons', 'material-surfaces', 'adaptive-tabs', 'hig-type']],
   ]
   const source = file => 'packages/sloy/src/' + file
   const spec = name => 'tests/' + name + '.spec.ts'
@@ -170,6 +170,7 @@ test('theme sources select their nearest component regressions once across real 
           'native-buttons',
           'hig-type',
           'material-surfaces',
+          'adaptive-tabs',
         ].map(spec),
       ),
     ],
@@ -208,6 +209,7 @@ test('theme sources select their nearest component regressions once across real 
           spec('hig-geometry'),
           spec('page-themes'),
           spec('native-buttons'),
+          spec('adaptive-tabs'),
           spec('hig-type') + ':9',
         ),
       ],

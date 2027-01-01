@@ -53,6 +53,7 @@ const related = new Map([
       'tests/page-themes.spec.ts',
       'tests/native-buttons.spec.ts',
       'tests/material-surfaces.spec.ts',
+      'tests/adaptive-tabs.spec.ts',
       'tests/hig-type.spec.ts',
     ],
   ],
