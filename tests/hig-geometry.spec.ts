@@ -43,10 +43,10 @@ test.describe('HIG backdrop colors and safe modes', () => {
         document.body.style.background = bg
         document.documentElement.style.background = bg
       }
-      const settings = () => ({
+      const settings = (panel = true) => ({
         kind: 'page' as const,
         title: '',
-        background: 'panel' as const,
+        ...(panel ? { background: 'panel' as const } : {}),
         body: {
           kind: 'styled' as const,
           style: { layout: { height: 800, gap: 20, justify: 'end' as const } },
@@ -81,7 +81,11 @@ test.describe('HIG backdrop colors and safe modes', () => {
           },
         },
       })
-      const sheet = async (backgroundDimmed?: boolean, changes: Partial<Sheet<string>> = {}) => {
+      const sheet = async (
+        backgroundDimmed?: boolean,
+        changes: Partial<Sheet<string>> = {},
+        panel = true,
+      ) => {
         fresh()
         document.documentElement.style.setProperty('--sl-safe', '62px')
         host.update({
@@ -89,7 +93,7 @@ test.describe('HIG backdrop colors and safe modes', () => {
           theme: { name: 'hig', kitColors: true },
           base: {
             kind: 'presented',
-            base: settings(),
+            base: settings(panel),
             sheet: {
               id: 'sheet',
               title: 'Title',
@@ -316,6 +320,23 @@ test.describe('HIG backdrop colors and safe modes', () => {
       expect(await samplePagePixels(page, [point])).toEqual([[196, 196, 196]])
       await session.detach()
     }
+    await modal.evaluate(m => m.dispose())
+  })
+
+  test('medium sheet handle matches the kit swatch over the default page background', async ({ page }) => {
+    await boot(page)
+    const modal = await app(page)
+    const data = await modal.evaluate(m => m.sheet(undefined, {}, false))
+    expect(data.box).toEqual([6, 409, 390, 459])
+    expect(data.handle).toEqual([171, 415, 60, 4])
+    const point: [number, number] = [201, 417]
+    const [live] = await samplePagePixels(page, [point])
+    await modal.evaluate(m => m.hide(true))
+    const [under] = await samplePagePixels(page, [point])
+    // The kit backdrop under the handle is neutral 221; the 23% black
+    // approximation must read 170,170,170 in both engines.
+    expect(under).toEqual([221, 221, 221])
+    expect(live).toEqual([170, 170, 170])
     await modal.evaluate(m => m.dispose())
   })
 })

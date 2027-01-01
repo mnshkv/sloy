@@ -668,10 +668,13 @@
       :scope:not([data-sl-duo], [data-sl-keyboard]) .sl-sheet[data-detent='medium'] {
         /* The floating sheet has a light rim and a neutral tint over the
            translucent panel. Keep the same material with either backdrop. */
-        /* Regular Medium uses #bfbfbf to darken the glass. This veil
-           includes the refraction missing from a plain CSS backdrop
-           blur and still lets the underlying page show through. */
-        --sl-sheet-tint: light-dark(rgb(191 191 191 / 40%), transparent);
+        /* Regular Medium darkens the glass and includes the refraction
+           missing from a plain CSS backdrop blur while still letting the
+           underlying page show through. The slight warm lift lands the live
+           light material at neutral 221 under the handle, so the 23% black
+           approximation of the kit burn reads 170,170,170 in both engines;
+           #bfbfbf left WebKit at 169,169,170 over the 220,220,221 material. */
+        --sl-sheet-tint: light-dark(rgb(76% 76% 75% / 40%), transparent);
         --sl-sheet-fill: var(
           --sl-sheet-opaque,
           linear-gradient(

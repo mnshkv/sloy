@@ -359,7 +359,9 @@
     box-shadow: none;
     transition:
       translate 0.26s var(--sl-ease),
-      scale 0.2s var(--sl-ease);
+      width 0.2s var(--sl-ease),
+      height 0.2s var(--sl-ease),
+      margin 0.2s var(--sl-ease);
   }
   :where(:scope, :scope *).sl-switch input:checked {
     background: var(--sl-green);
@@ -372,10 +374,14 @@
     transform: none;
     translate: calc(-1 * var(--sl-switch-travel));
   }
-  /* The pressed 58 by 38 face grows around the same centre. Keep the
-     checked translation independent of the scale, including in RTL. */
+  /* The pressed 58 by 38 face grows around the same centre. Use exact box
+     geometry instead of a scale factor: a six-digit serialized matrix reads
+     back as 58.000008 by 37.999992. The -10 and -7 margins offset the added
+     20 and 14 around the centre, and the travel translation stays put. */
   :where(:scope, :scope *).sl-switch input:enabled:active::before {
-    scale: calc(58 / 38) calc(38 / 24);
+    width: 58px;
+    height: 38px;
+    margin: -7px 0 0 -10px;
     background: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
     box-shadow: var(--sl-pressed-knob);
   }

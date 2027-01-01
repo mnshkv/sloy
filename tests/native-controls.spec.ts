@@ -129,20 +129,49 @@ test('toggle and slider faces enlarge under the finger and keep their native inp
   const knob = () =>
     toggle.evaluate(el => {
       const css = getComputedStyle(el, '::before')
-      const [x, y] = css.scale.split(' ').map(Number)
+      const [x = 1, y = x] = css.scale === 'none' ? [] : css.scale.split(' ').map(Number)
       return [
         parseFloat(css.width) * (x || 1),
         parseFloat(css.height) * (y || x || 1),
         parseFloat(css.translate) || 0,
       ].map(Math.round)
     })
+  const knobFace = () =>
+    toggle.evaluate(el => {
+      const face = getComputedStyle(el, '::before'),
+        box = el.getBoundingClientRect(),
+        control = getComputedStyle(el)
+      const originX = box.left + parseFloat(control.borderLeftWidth) + parseFloat(control.paddingLeft)
+      const originY = box.top + parseFloat(control.borderTopWidth) + parseFloat(control.paddingTop)
+      const [tx = 0, ty = 0] = face.translate === 'none' ? [] : face.translate.split(' ').map(parseFloat)
+      return {
+        size: [face.width, face.height],
+        scale: face.scale,
+        margins: [face.marginLeft, face.marginTop],
+        center: [
+          originX + tx + parseFloat(face.marginLeft) + parseFloat(face.width) / 2,
+          originY + ty + parseFloat(face.marginTop) + parseFloat(face.height) / 2,
+        ],
+      }
+    })
   await expect(toggle).toHaveCSS('width', '64px')
   await expect(toggle).toHaveCSS('height', '28px')
   expect(await knob()).toEqual([38, 24, 22])
+  const rest = await knobFace()
+  expect(rest.size).toEqual(['38px', '24px'])
   const box = (await toggle.boundingBox())!
   await page.mouse.move(box.x + 40, box.y + 14)
   await page.mouse.down()
   expect(await knob()).toEqual([58, 38, 22])
+  // Exact box geometry instead of a six-digit serialized scale matrix.
+  const pressed = await knobFace()
+  expect(pressed).toMatchObject({
+    size: ['58px', '38px'],
+    scale: 'none',
+    margins: ['-10px', '-7px'],
+  })
+  expect(pressed.center[0]).toBeCloseTo(rest.center[0], 6)
+  expect(pressed.center[1]).toBeCloseTo(rest.center[1], 6)
   expect(await toggle.evaluate(el => getComputedStyle(el, '::before').backgroundColor)).toBe(
     'rgba(255, 255, 255, 0.09)',
   )
