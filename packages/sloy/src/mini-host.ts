@@ -134,7 +134,7 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
       }
       return
     }
-    if (data.sid !== sid) return
+    if (!initialized || data.sid !== sid) return
     if (data.type === 'ready') {
       if (typeof data.canGoBack !== 'boolean' || started) return
       started = true

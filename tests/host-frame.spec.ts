@@ -201,15 +201,6 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
     capture(() => api.iframeOrigin('not a URL'))
     capture(() => api.iframeTransport({ parentOrigin: 'https://host.example' }))
     capture(() =>
-      api.startIframe(async () => ({ dispatch() {}, refresh() {}, dispose() {} }), {
-        root: document.querySelector('main')!,
-        source: 'unused',
-        initial: 0,
-        key: 'k',
-        parentOrigin: 'https://host.example',
-      }),
-    )
-    capture(() =>
       api.createMiniAppHost({
         iframe: document.createElement('iframe'),
         origin: 'https://host.example',
@@ -217,8 +208,20 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
         scope: 'bad scope!',
       }),
     )
+    const iframeSession = api.startIframe(async () => ({ dispatch() {}, refresh() {}, dispose() {} }), {
+      root: document.querySelector('main')!,
+      source: 'unused',
+      initial: 0,
+      key: 'k',
+      parentOrigin: 'https://host.example',
+    })
+    const iframeCode = await iframeSession.ready.then(
+      () => 'ok',
+      error => error.code,
+    )
     return {
       codes,
+      iframeCode,
       origin: api.iframeOrigin('https://host.example/path?q=1'),
     }
   }, './host.js')
@@ -229,6 +232,6 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
     'invalid_message',
     'invalid_message',
     'invalid_message',
-    'invalid_message',
   ])
+  expect(result.iframeCode).toBe('invalid_message')
 })

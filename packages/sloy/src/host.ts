@@ -47,12 +47,20 @@ export function startIframe<M>(
       mapRoute?: (route: Route) => M | undefined
     },
 ): AppSession {
-  return session(
-    mount,
-    options,
-    nativeChannel(iframeTransport({ parentOrigin: options.parentOrigin }), { frames: true }),
-    options.mapRoute,
-  )
+  let transport: Transport
+  try {
+    transport = iframeTransport({ parentOrigin: options.parentOrigin })
+  } catch (error) {
+    transport = {
+      send() {
+        throw error
+      },
+      subscribe() {
+        throw error
+      },
+    }
+  }
+  return session(mount, options, nativeChannel(transport, { frames: true }), options.mapRoute)
 }
 
 export type MiniAppTarget = 'auto' | 'webview' | 'telegram' | 'iframe' | 'web'
