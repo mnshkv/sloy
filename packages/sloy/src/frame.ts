@@ -14,7 +14,11 @@ export function iframeOrigin(value: string): string {
   } catch {
     throw failure('invalid_message')
   }
-  if (url.origin === 'null' || (url.protocol !== 'https:' && url.protocol !== 'http:'))
+  if (
+    url.origin === 'null' ||
+    (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+  )
     throw failure('invalid_message')
   return url.origin
 }

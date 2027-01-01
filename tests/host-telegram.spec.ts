@@ -435,3 +435,144 @@ test('Telegram · parses initData without initDataUnsafe and keeps guest scopes 
   expect(result.guest).not.toBe(result.scope)
   expect(result.missingLaunch).toBeUndefined()
 })
+
+test('Telegram · dispose hides BackButton, keeps swipe state and cancels a pending scope', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async entry => {
+    const api: typeof import('@sloy/ui/host') = await import(entry)
+    const root = document.documentElement
+    const main = document.querySelector('main')!
+    const counts = { show: 0, hide: 0, off: 0, close: 0, disable: 0, enable: 0 }
+    let backVisible = false
+    let onBackClick: (() => void) | undefined
+    const WebApp: import('@sloy/ui/host').TelegramWebAppLike = {
+      initDataUnsafe: { user: { id: 9 } },
+      colorScheme: 'light',
+      isVerticalSwipesEnabled: false,
+      BackButton: {
+        get isVisible() {
+          return backVisible
+        },
+        show() {
+          backVisible = true
+          counts.show++
+        },
+        hide() {
+          backVisible = false
+          counts.hide++
+        },
+        onClick(handler) {
+          onBackClick = handler
+        },
+        offClick(handler) {
+          if (onBackClick === handler) {
+            onBackClick = undefined
+            counts.off++
+          }
+        },
+      },
+      close() {
+        counts.close++
+      },
+      disableVerticalSwipes() {
+        counts.disable++
+      },
+      enableVerticalSwipes() {
+        counts.enable++
+      },
+    }
+    ;(window as unknown as { Telegram?: unknown }).Telegram = { WebApp }
+    root.style.setProperty('--sl-host-safe-top', '7px')
+    const mount = async () => ({
+      get canGoBack() {
+        return true
+      },
+      dispatch() {},
+      refresh() {},
+      handleBack() {
+        return 'handled' as const
+      },
+      flush() {
+        return Promise.resolve()
+      },
+      dispose() {},
+    })
+    const first = api.startTelegram(mount, {
+      root: main,
+      source: 'unused',
+      initial: 0,
+      key: 'k',
+      appId: 'app',
+      verticalSwipes: false,
+    })
+    await first.ready
+    const shown = { backVisible, show: counts.show, disable: counts.disable }
+    await first.dispose()
+    const afterDispose = {
+      backVisible,
+      onBackClick: onBackClick === undefined,
+      hide: counts.hide,
+      off: counts.off,
+      enable: counts.enable,
+      close: counts.close,
+      top: root.style.getPropertyValue('--sl-host-safe-top'),
+    }
+    root.style.removeProperty('--sl-host-safe-top')
+    let release!: (value: string) => void
+    const pendingScope = new Promise<string>(resolve => {
+      release = resolve
+    })
+    const stuck = api.startTelegram(mount, {
+      root: main,
+      source: 'unused',
+      initial: 0,
+      key: 'k',
+      appId: 'app',
+      scope: () => pendingScope,
+    })
+    const ready = stuck.ready.then(
+      () => 'ok',
+      error => error.name,
+    )
+    const disposing = stuck.dispose().then(() => 'done')
+    const readyResult = await Promise.race([
+      ready,
+      new Promise(resolve => setTimeout(() => resolve('pending'), 200)),
+    ])
+    const disposeResult = await Promise.race([
+      disposing,
+      new Promise(resolve => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    const next = api.startTelegram(mount, {
+      root: main,
+      source: 'unused',
+      initial: 0,
+      key: 'k',
+      appId: 'app',
+    })
+    const nextReady = await Promise.race([
+      next.ready.then(
+        () => 'ready',
+        error => error.code ?? error.name,
+      ),
+      new Promise(resolve => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    await next.dispose()
+    release('late')
+    return { shown, afterDispose, readyResult, disposeResult, nextReady }
+  }, './host.js')
+  expect(result.shown).toEqual({ backVisible: true, show: 1, disable: 1 })
+  expect(result.afterDispose).toEqual({
+    backVisible: false,
+    onBackClick: true,
+    hide: 2,
+    off: 1,
+    enable: 0,
+    close: 0,
+    top: '7px',
+  })
+  expect(result.readyResult).toBe('AbortError')
+  expect(result.disposeResult).toBe('done')
+  expect(result.nextReady).toBe('ready')
+})

@@ -35,6 +35,7 @@ export type TelegramWebAppLike = {
   platform?: string
   version?: string
   isExpanded?: boolean
+  isVerticalSwipesEnabled?: boolean
   BackButton?: TelegramButton
   safeAreaInset?: TelegramInsets
   contentSafeAreaInset?: TelegramInsets
@@ -127,7 +128,8 @@ export function telegramLaunch(webApp = telegramWebApp()): TelegramLaunch | unde
   }
 }
 
-/** Opaque per-user storage scope derived from Telegram's signed init data. */
+/** Opaque per-user storage scope derived from Telegram launch data. The data is
+ * not signature-checked here; validate initData on the server for access. */
 export function telegramScope(appId: string, webApp: TelegramWebAppLike): string {
   const data = parseInitData(webApp)
   const account = data.user?.id ?? data.receiver?.id ?? 'guest'
@@ -136,6 +138,27 @@ export function telegramScope(appId: string, webApp: TelegramWebAppLike): string
 
 function appearanceOf(webApp: TelegramWebAppLike): Appearance {
   return webApp.colorScheme === 'dark' ? 'dark' : webApp.colorScheme === 'light' ? 'light' : 'system'
+}
+
+function withAbort<T>(value: T | Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      signal.removeEventListener('abort', abort)
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    Promise.resolve(value).then(
+      result => {
+        signal.removeEventListener('abort', abort)
+        resolve(result)
+      },
+      error => {
+        signal.removeEventListener('abort', abort)
+        reject(error)
+      },
+    )
+  })
 }
 
 function safeAreaOf(webApp: TelegramWebAppLike) {
@@ -170,7 +193,7 @@ export function telegramChannel(options: TelegramOptions): Channel {
       const data = parseInitData(webApp)
       const scope =
         typeof options.scope === 'function'
-          ? await options.scope(webApp)
+          ? await withAbort(options.scope(webApp), signal)
           : (options.scope ?? telegramScope(options.appId, webApp))
       if (!identifier.test(scope)) throw failure('invalid_message')
       const route = options.route?.(data.start_param, webApp)
@@ -197,13 +220,22 @@ export function telegramChannel(options: TelegramOptions): Channel {
       const onBack = () => {
         if (api.handleBack() === 'unhandled') void api.close().catch(() => {})
       }
+      const button = webApp.BackButton
+      const initialBackVisible = button?.isVisible === true
+      const initialSwipes = webApp.isVerticalSwipesEnabled
       const restore = () => {
         if (cleanup !== restore) return
         cleanup = undefined
         active = undefined
         for (const [name, handler] of events.splice(0)) webApp.offEvent?.(name, handler)
-        webApp.BackButton?.offClick?.(onBack)
-        if (options.verticalSwipes === false) webApp.enableVerticalSwipes?.()
+        button?.offClick?.(onBack)
+        if (button) {
+          if (initialBackVisible) {
+            if (backVisible !== true) button.show?.()
+          } else if (backVisible !== false) button.hide?.()
+        }
+        backVisible = undefined
+        if (options.verticalSwipes === false && initialSwipes !== false) webApp.enableVerticalSwipes?.()
         if (previous.top) root.style.setProperty('--sl-host-safe-top', previous.top)
         else root.style.removeProperty('--sl-host-safe-top')
         if (previous.bottom) root.style.setProperty('--sl-host-safe-bottom', previous.bottom)
@@ -221,8 +253,9 @@ export function telegramChannel(options: TelegramOptions): Channel {
       listen('viewportChanged', applySafeArea)
       listen('deactivated', () => void api.suspend().catch(() => {}))
       listen('activated', () => void api.resume().catch(() => {}))
-      webApp.BackButton?.onClick?.(onBack)
-      webApp.BackButton?.hide?.()
+      button?.onClick?.(onBack)
+      button?.hide?.()
+      backVisible = button ? false : undefined
       if (options.verticalSwipes === false) webApp.disableVerticalSwipes?.()
       if (options.expand !== false) webApp.expand?.()
       applySafeArea()

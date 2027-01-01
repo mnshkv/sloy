@@ -34,7 +34,7 @@ test('iframe · protocol v1 runs through the parent postMessage host', async ({ 
     let allowed = true
     let outcome: 'handled' | 'blocked' | 'unhandled' = 'handled'
     let notify = () => {}
-    const session = api.startIframe(
+    const session = api.startMiniApp(
       async (_root, _source, initial, options) => {
         log.push(['mount', initial, options.key, options.externalBack])
         notify = options.onNavigationChange
@@ -72,6 +72,7 @@ test('iframe · protocol v1 runs through the parent postMessage host', async ({ 
         source: 'unused',
         initial: 'Start',
         key: 'agenda.v1',
+        appId: 'agenda',
         parentOrigin: location.origin,
         mapRoute: route => `${route.name}:${route.id ?? ''}`,
       },
@@ -199,6 +200,17 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
     capture(() => api.iframeOrigin('*'))
     capture(() => api.iframeOrigin('null'))
     capture(() => api.iframeOrigin('not a URL'))
+    capture(() => api.iframeOrigin('http://example.com'))
+    capture(() => api.iframeOrigin('https://host.example'))
+    capture(() =>
+      api.createMiniAppHost({
+        iframe: document.createElement('iframe'),
+        origin: 'https://host.example',
+        appId: 'agenda',
+        scope: 'A',
+        route: { name: 'product', extra: '1' } as never,
+      }),
+    )
     capture(() => api.iframeTransport({ parentOrigin: 'https://host.example' }))
     capture(() =>
       api.createMiniAppHost({
@@ -223,6 +235,7 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
       codes,
       iframeCode,
       origin: api.iframeOrigin('https://host.example/path?q=1'),
+      loopback: api.iframeOrigin('http://127.0.0.1:4173/path'),
     }
   }, './host.js')
   expect(result.origin).toBe('https://host.example')
@@ -231,7 +244,88 @@ test('iframe · invalid origins fail before any channel starts', async ({ page }
     'invalid_message',
     'invalid_message',
     'invalid_message',
+    'ok',
+    'invalid_message',
+    'invalid_message',
     'invalid_message',
   ])
   expect(result.iframeCode).toBe('invalid_message')
+  expect(result.loopback).toBe('http://127.0.0.1:4173')
+})
+
+test('iframe · fatal startup error rejects ready with timeout 0 and ignores late traffic', async ({
+  page,
+}) => {
+  await page.evaluate(async entry => {
+    const api: typeof import('@sloy/ui/host') = await import(entry)
+    const state = { errors: [] as string[], navigation: 0 }
+    ;(window as unknown as { hostErrorState: typeof state }).hostErrorState = state
+    const iframe = document.createElement('iframe')
+    document.body.append(iframe)
+    const host = api.createMiniAppHost({
+      iframe,
+      origin: location.origin,
+      appId: 'agenda',
+      scope: 'account_A',
+      timeout: 0,
+      onError: code => state.errors.push(code),
+      onNavigation: () => state.navigation++,
+    })
+    ;(window as unknown as { hostError: typeof host }).hostError = host
+    ;(window as unknown as { hostErrorReady: Promise<string> }).hostErrorReady = host.ready.then(
+      () => 'ok',
+      error => error.code,
+    )
+    iframe.src = './?child=error'
+  }, './host.js')
+  await expect(page.frameLocator('iframe').locator('main')).toBeAttached()
+  const frame = page.frames().find(item => item !== page.mainFrame())!
+  await frame.evaluate(() => {
+    const sid = 'broken'
+    parent.postMessage(JSON.stringify({ v: 1, sid, type: 'hello' }), '*')
+    window.addEventListener('message', (event: MessageEvent) => {
+      let message: { type?: string; sid?: string }
+      try {
+        message = JSON.parse(String(event.data))
+      } catch {
+        return
+      }
+      if (message.type !== 'init') return
+      parent.postMessage(JSON.stringify({ v: 1, sid, type: 'error', code: 'mount_failed' }), '*')
+      setTimeout(() => {
+        parent.postMessage(JSON.stringify({ v: 1, sid, type: 'ready', canGoBack: true }), '*')
+        parent.postMessage(JSON.stringify({ v: 1, sid, type: 'navigation', canGoBack: true }), '*')
+      }, 30)
+    })
+  })
+  const result = await page.evaluate(async () => {
+    const host = (window as unknown as { hostError: import('@sloy/ui/host').MiniAppHost }).hostError
+    const state = (window as unknown as { hostErrorState: { errors: string[]; navigation: number } })
+      .hostErrorState
+    const code = await Promise.race([
+      (window as unknown as { hostErrorReady: Promise<string> }).hostErrorReady,
+      new Promise(resolve => setTimeout(() => resolve('timeout'), 300)),
+    ])
+    await new Promise(resolve => setTimeout(resolve, 80))
+    const command = await host.back().then(
+      () => 'ok',
+      error => error.code,
+    )
+    const snapshot = {
+      code,
+      errors: [...state.errors],
+      navigation: state.navigation,
+      canGoBack: host.canGoBack,
+      command,
+    }
+    host.dispose()
+    return snapshot
+  })
+  expect(result).toEqual({
+    code: 'mount_failed',
+    errors: ['mount_failed'],
+    navigation: 0,
+    canGoBack: false,
+    command: 'busy',
+  })
 })

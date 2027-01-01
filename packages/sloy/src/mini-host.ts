@@ -39,6 +39,7 @@ function route(value: unknown): value is Route {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const entry = value as Route
   return (
+    Object.keys(entry).every(key => key === 'name' || key === 'id') &&
     typeof entry.name === 'string' &&
     identifier.test(entry.name) &&
     (entry.id === undefined || (typeof entry.id === 'string' && identifier.test(entry.id)))
@@ -58,6 +59,7 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
   let initialized = false
   let started = false
   let disposed = false
+  let failed = false
   let nextId = 0
   let back = false
   let pending:
@@ -85,6 +87,7 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
     readyTimer = window.setTimeout(() => {
       if (settled || disposed) return
       settled = true
+      failed = true
       clearReadyTimer()
       const error = failure('host_timeout')
       options.onError?.('host_timeout')
@@ -113,6 +116,7 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
       return
     }
     if (data.v !== 1) return
+    if (failed) return
     if (data.type === 'hello') {
       if (initialized || typeof data.sid !== 'string' || !identifier.test(data.sid)) return
       sid = data.sid
@@ -126,6 +130,8 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
           ...(options.route ? { route: options.route } : {}),
         })
       } catch (error) {
+        failed = true
+        options.onError?.((error as { code?: string }).code ?? 'invalid_message')
         if (!settled) {
           settled = true
           clearReadyTimer()
@@ -158,12 +164,21 @@ export function createMiniAppHost(options: MiniAppHostOptions): MiniAppHost {
       const id = typeof data.id === 'number' ? data.id : undefined
       if (data.type === 'error') {
         const code = typeof data.code === 'string' ? data.code : 'invalid_message'
-        options.onError?.(code)
-        if (!pending || pending.id !== id) return
-        const ticket = pending
-        pending = undefined
-        if (ticket.timer !== undefined) clearTimeout(ticket.timer)
-        ticket.reject(failure(code))
+        if (pending && pending.id === id) {
+          const ticket = pending
+          pending = undefined
+          if (ticket.timer !== undefined) clearTimeout(ticket.timer)
+          options.onError?.(code)
+          ticket.reject(failure(code))
+          return
+        }
+        if (!started && !settled) {
+          failed = true
+          settled = true
+          clearReadyTimer()
+          options.onError?.(code)
+          rejectReady(failure(code))
+        }
         return
       }
       if (!pending || pending.id !== id) return
