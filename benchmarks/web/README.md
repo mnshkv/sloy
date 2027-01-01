@@ -1,10 +1,26 @@
 # Сравнение веб-интерфейсов Sloy, React, Expo и Flutter
 
-Здесь четыре реализации одного экрана Atlas. Отдельные сборки показывают, как выбор конфигурации влияет на скорость и размер приложения. Сравниваем конкретный сценарий браузерного приложения. Из этих чисел нельзя вывести универсальный рейтинг фреймворков, скорость нативных приложений или расход батареи телефона.
+Здесь четыре реализации одного экрана Atlas: Sloy, React с TypeScript, Expo Web на React Native Web и Flutter Web в вариантах JavaScript и Wasm. Отдельные сборки показывают, как выбор конфигурации влияет на скорость и размер приложения. Сравниваем конкретный сценарий браузерного приложения. Из этих чисел нельзя вывести универсальный рейтинг фреймворков, скорость нативных приложений или расход батареи телефона.
 
-## Скорость и размер приложения
+## Сравнение 0.2.0-rc.3 с React, Expo и Flutter
 
-В [новой серии Atlas](reports/alpha-2-runtime/RESULTS.md) приложение с **Page весит 147,6 КБ после gzip**, со Stack — 158,1 КБ. Сборка на React с TypeScript занимает 164,8 КБ, с полным Sloy — 174,1 КБ. В эти размеры входит одинаковый шрифт. Сравнивались [версия 5f427fa](https://github.com/mnshkv/sloy/tree/5f427fa7522032df9efe005feac8225c5e78501a/benchmarks/web) и [версия 22fb83f](https://github.com/mnshkv/sloy/tree/22fb83f7b98987fd9a7bc5effec9c7a0797765ec/benchmarks/web) на одном Mac с Apple M3.
+[Все измерения](reports/2027-01-01-rc3/README.md) · [Автономный HTML](https://github.com/mnshkv/sloy/raw/refs/heads/next/benchmarks/web/reports/2027-01-01-rc3/report.html) · [CSV](reports/2027-01-01-rc3/summary.csv) · [События в JSON](reports/2027-01-01-rc3/raw.json.gz) · [Скриншоты](reports/2027-01-01-rc3/screens)
+
+Серия от 1 января 2027 года на Apple M3, macOS 27.0.1, WebKit 27.2 и Chromium 156 с Playwright 1.64.1. Ревизия приложений — [01dc3c5](https://github.com/mnshkv/sloy/tree/01dc3c514a7110d00e950d2615679b315bfc49b7/benchmarks/web): Sloy 0.2.0-rc.3, React 19.3.0 с TypeScript 6.0.3, Expo 58.1.5 с React Native Web 0.21.4, Flutter 3.50.4 и Dart 3.14.4. Во время прогона на машине работала фоновая виртуальная машина (load average около 7,5–9,7), поэтому абсолютные значения первого экрана выше, чем в серии 2026-12-27 на свободной машине. Внутри одной серии порядок сборок и движков сбалансирован, сравнивать сборки нужно внутри неё.
+
+**Размер.** Полная сборка Sloy загружает **240,9 КБ** после gzip: JS 70,7, Wasm 48,5, CSS 26,5, шрифт 94,7, остальное 0,5 КБ. React занимает 164,8 КБ, Expo — 229,4 КБ, Flutter — от 2 433,8 КБ (Wasm в Chromium) до 3 808,2 КБ (CanvasKit). Полный Sloy тяжелее React на 46%: в него входят все компоненты и темы `scenes.css` с `extended-ui` и `opt-level = "s"`. Компактные профили легче: [Page](reports/alpha-2-runtime/README.md) — 176,0 КБ, Stack — 189,1 КБ по детерминированной сумме файлов `prepare` (gzip 6, включая шрифт), но при `opt-level = 2` они всё ещё тяжелее React.
+
+**Первый экран (окно строк, p50 / p95, мс).** WebKit: Sloy 328,2 / 368,8, React 323,3 / 353,7, Expo 356,8 / 443,3, Flutter JS 725,0 / 815,8. Chromium с Metal: Sloy 108,6 / 150,8, React 107,8 / 120,0, Expo 124,8 / 143,1, Flutter Wasm 309,8 / 350,4, Flutter JS 524,5 / 583,1. Медиана Sloy близка к React и лучше Expo и Flutter; p95 в Chromium выше, чем у React.
+
+**Отклик (p95 от события до проверки после кадра).** В WebKit Sloy ниже React в 5 сравнениях из восьми, ниже Expo также в 5 и ниже Flutter JS в 3. Сильные стороны Sloy — ввод и поиск: 14,90 мс против 16,06 у React, 15,16 у Expo и 21,16 у Flutter, поиск — 17,30 против 17,44, 18,12 и 25,50. На полном списке из 1 000 строк переключение Sloy занимает 13,42 мс против 17,94 у React, 18,86 у Expo и 20,36 у Flutter; перенос панели — 13,72 против 17,12, 13,46 и 11,92. В окне строк React, Expo и Flutter немного быстрее. В Chromium с Metal Sloy ниже React в 4 сравнениях из восьми и ниже Flutter в 7; медиана ввода и поиска у Sloy 2,58 и 2,42 мс против 3,90 и 3,46 у React, 2,83 и 3,60 у Expo, 11,01 и 13,98 у Flutter. В обычном Chromium без Metal Sloy ниже React в 6 сравнениях из восьми и ниже Flutter в 8 из 8; самый быстрый p95 поиска у Expo — 11,58 мс против 13,20 у Sloy и 13,53 у React. В [отдельной серии до изменения DOM](reports/alpha-2-runtime/response-details.md) показано, почему время до DOM и время до проверки после кадра нельзя складывать или подменять друг другом.
+
+**Прокрутка и эффекты.** Интервалы rAF при программной прокрутке у всех сборок укладываются в кадр: 16,67 мс в Chromium и 17,6–18,5 мс в WebKit. На программном WebGL (SwiftShader) у Flutter JS интервалы достигали 33–50 мс. С аппаратным Metal все пять сборок держат 16,67 мс, включая общий эффект Sloy на 96 000 пикселей при 30 Гц.
+
+Подробные таблицы по трём движкам, значения по раундам и исходные события — в [отчёте](reports/2027-01-01-rc3/README.md). Скриншоты первого экрана в Chromium с Metal: [Sloy](reports/2027-01-01-rc3/screens/sloy.png), [React](reports/2027-01-01-rc3/screens/react.png), [Expo](reports/2027-01-01-rc3/screens/expo.png), [Flutter JS](reports/2027-01-01-rc3/screens/flutter.png), [Flutter Wasm](reports/2027-01-01-rc3/screens/flutter-wasm.png).
+
+## Серия Alpha 2 · Sloy Page, Stack и React
+
+[Серия Alpha 2](reports/alpha-2-runtime/RESULTS.md) сравнивает версии SDK [5f427fa](https://github.com/mnshkv/sloy/tree/5f427fa7522032df9efe005feac8225c5e78501a/benchmarks/web) и [22fb83f](https://github.com/mnshkv/sloy/tree/22fb83f7b98987fd9a7bc5effec9c7a0797765ec/benchmarks/web) на одном Mac с Apple M3. В той серии приложение с **Page весило 147,6 КБ после gzip**, со Stack — 158,1 КБ. Сборка на React с TypeScript занимала 164,8 КБ, с полным Sloy — 174,1 КБ. В эти размеры входит одинаковый шрифт.
 
 От нажатия до чтения геометрии списка Page опередил React по медиане в 12 из 16 сравнений. Те же 12 результатов повторились во втором замере с одинаковыми файлами Page и React. Только в двух из них Page был впереди минимум в 10 из 12 парных раундов каждого прогона. До проверки состояния после кадра у Page и React по восемь выигрышей в последнем прогоне.
 
@@ -468,6 +484,8 @@ npm run --silent test:budget -- --json
 
 ## Первый прогон с Expo и Flutter
 
+> Историческая серия на Sloy 0.2.0-alpha.1. Актуальные измерения для 0.2.0-rc.3 — в [сравнении выше](#сравнение-0200-rc3-с-react-expo-и-flutter).
+
 [Таблицы результатов за 27 декабря 2026 года](reports/2026-12-27/README.md) · [Сводный CSV](reports/2026-12-27/summary.csv) · [Исходные наблюдения](reports/2026-12-27/raw.json.gz) · [Скачать автономный HTML](https://github.com/mnshkv/sloy/raw/refs/tags/v0.2.0-alpha.1/benchmarks/web/reports/2026-12-27/report.html)
 
 В WebKit 27.2 экран на Sloy загрузил **202,2 КБ** после gzip. У React получилось 164,8 КБ, у Expo 229,4 КБ, у Flutter с CanvasKit 3 808,2 КБ. Медиана первого открытия у Sloy и React была близкой — 286,6 и 283,5 мс соответственно. У Flutter JS она составила 632,3 мс. Зато при открытии и закрытии карточки после прогрева p95 отклика у Flutter JS был ниже — 11,5 мс против 17,2 мс у Sloy. В WebKit обе сборки Flutter запустили JavaScript.
@@ -488,40 +506,45 @@ npm run --silent test:budget -- --json
 
 | Реализация | Сборка | Окно видимых строк |
 | --- | --- | --- |
-| [Sloy](sloy/src/lib.rs) | Rust в Wasm, `mountScene`, Vite, базовые стили SDK | `Retained::selection` с `lazy_list`, фильтрация через `LiteralFilter` |
+| [Sloy](sloy/src/lib.rs) | Rust в Wasm, `mountScene`, Vite, полный профиль `scenes.css` с `extended-ui`, `opt-level = "s"`, `recycleRowButtons: true` | `Retained::selection` с `lazy_list`, фильтрация через `LiteralFilter` |
 | [React с TypeScript](react/main.tsx) | React DOM, Vite | Собственный расчёт окна с двумя отступами, `memo` |
 | [Expo Web](expo/index.tsx) | React Native Web, `expo export --platform web`, Metro | `FlatList`, `getItemLayout`, 16 начальных строк, `windowSize=3` |
-| [Flutter Web](flutter/lib/main.dart) | `flutter build web --release` и [вариант `--wasm`](https://docs.flutter.dev/platform-integration/web/wasm) | `ListView.builder`, `itemExtent`, кеш по шесть строк |
+| [Flutter Web](flutter/lib/main.dart) | Flutter 3.50.4 и Dart 3.14.4: `flutter pub get --enforce-lockfile`, `flutter build web --release --no-pub --no-web-resources-cdn --no-wasm-dry-run` и [вариант `--wasm`](https://docs.flutter.dev/platform-integration/web/wasm) | `ListView.builder`, `itemExtent`, кеш по шесть строк |
 
 React и Expo делят [модель данных](shared/model.ts). Sloy, Flutter и React формируют эквивалентные записи в своих средах. У всех одинаковые шрифт Roboto Regular из npm, геометрия, интервал строки 56 CSS-пикселей и поведение. Размер окна у каждой реализации зависит от её алгоритма. Для режима без виртуализации используем все 1 000 элементов, в том числе `ScrollView` в Expo и `SingleChildScrollView` с `Column` во Flutter.
 
 ## Запуск из корня репозитория
 
-Понадобятся Node.js с npm, rustup с целью `wasm32-unknown-unknown` и Flutter в `PATH`. Референсная среда использует Node.js 22.18, Rust из [rust-toolchain.toml](../../rust-toolchain.toml) и Flutter 3.50.4. Зависимости сравнения устанавливаются отдельно от SDK. Сети для загрузки пакетов и инструментов достаточно на этапе подготовки.
+Понадобятся Node.js с npm, rustup с целью `wasm32-unknown-unknown` и Flutter 3.50.4 с Dart 3.14.4 в `PATH`: проект Flutter требует Dart `^3.14.0` и использует `scrollCacheExtent`, поэтому более старые SDK не соберут его. Референсная среда использует Node.js 22.18, Rust из [rust-toolchain.toml](../../rust-toolchain.toml) и Flutter 3.50.4. Зависимости сравнения устанавливаются отдельно от SDK. Сети для загрузки пакетов и инструментов достаточно на этапе подготовки.
 
 ```sh
+export PATH="$PWD/.tools/webcompare/flutter/bin:$PATH" # или другой Flutter 3.50.4
 npm ci
 npx playwright install chromium webkit
 cd benchmarks/web
 npm ci
 npm run check
-npm run build
+npm run build -- sloy sloy-page sloy-stack react expo flutter flutter-wasm
 npm test
-npm run bench -- --smoke
-npm run bench
-npm run report
-npm run test:report
+npm test -- --gpu
+npm run bench -- --smoke --out=results/smoke
+caffeinate -i node tools/bench.mjs --engines=webkit,chromium --out=results/run
+caffeinate -i node tools/bench.mjs --engines=chromium-gpu --out=results/gpu
+node tools/report.mjs results/run/raw.json results/gpu/raw.json --out=reports/<имя>
+npm run test:report -- reports/<имя>
 ```
+
+Серия `2027-01-01-rc3` выполнена этой последовательностью; `sloy-page` и `sloy-stack` собирались для `test:budget` и профильных замеров, а основной бенч запускал пять сборок по умолчанию. Детерминированный `npm run test:budget` на 0.2.0-rc.3 не проходит: при `opt-level = 2` gzip-размер Page (`sloy-page`) стал больше полного `sloy`, а Page и Stack тяжелее React (176,0 и 189,1 КБ против 164,8 КБ). Проверка оставлена без ослабления и фиксирует реальное превышение.
 
 Для быстрой проверки без Flutter можно выбрать две сборки.
 
 ```sh
 npm run build -- sloy react
 npm test -- sloy react
-npm run bench -- --smoke --apps=sloy,react --engines=webkit
+npm run bench -- --smoke --apps=sloy,react --engines=webkit --out=results/smoke
 ```
 
-`--smoke` проверяет работоспособность. Для публикации используйте полную серию. Доступны `--rounds=5`, `--out=results/run`, `--no-effects` и `--no-isolation`. При повторном запуске в тот же каталог предыдущий `raw.json` заменяется. Не смешивайте замеры разных профилей и версий. Выполняйте замеры без параллельной компиляции, в одном режиме питания и при стабильной частоте экрана.
+`--smoke` проверяет работоспособность. Для публикации используйте полную серию. Доступны `--rounds=5`, `--out=results/run`, `--no-effects` и `--no-isolation`. При повторном запуске в тот же каталог предыдущий `raw.json` заменяется. Не смешивайте замеры разных профилей и версий. Выполняйте замеры без параллельной компиляции, в одном режиме питания и при стабильной частоте экрана; фоновую нагрузку машины (например, работающую VM) фиксируйте вместе с серией, потому что абсолютные значения первого экрана от неё зависят.
 
 ## Сравнить версии Sloy
 
