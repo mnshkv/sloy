@@ -1308,6 +1308,14 @@
       }
     }
   }
+  /* Center the vertical pill at the nearest 1/64px step instead of letting
+     flex cross-axis placement floor a half-unit step to the lower one. */
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab-symbol {
+    align-self: start;
+    position: relative;
+    inset-inline-start: calc(50% - min(100%, 56px) / 2);
+    inset-inline-start: round(nearest, calc(50% - min(100%, 56px) / 2), 0.015625px);
+  }
   /* Navigation Bar / Horizontal items. At 741px each additional item
      reclaims 40px on both sides. In smaller windows, spend the gutters
      before shrinking below the six-item variant's 110px target. */
@@ -1351,6 +1359,9 @@
         }
         & > .sl-tab-symbol {
           grid-area: 1 / 1;
+          align-self: auto;
+          position: static;
+          inset-inline-start: auto;
           width: 24px;
           min-height: 24px;
           background: none;

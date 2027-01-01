@@ -999,3 +999,43 @@ test('vertical indicators stay centered by the tab width across counts, directio
   expect(current[1].selected).toBe(true)
   expect(Math.abs(current[1].centering)).toBeLessThanOrEqual(1 / 64)
 })
+
+test('fractional tab shares center the indicator within half a layout unit instead of flooring down', async ({
+  page,
+}) => {
+  const host = await navigation(page)
+  const measure = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('.sl-tab-bar')!
+      const barRect = bar.getBoundingClientRect()
+      return {
+        barWidth: barRect.width,
+        count: bar.querySelectorAll('.sl-tab').length,
+        rtl: document.documentElement.dir === 'rtl',
+        items: Array.from(bar.querySelectorAll('.sl-tab'), tab => {
+          const t = tab.getBoundingClientRect()
+          const s = tab.querySelector('.sl-tab-symbol')!.getBoundingClientRect()
+          return { left: t.x, right: t.right, symbolLeft: s.x, symbolRight: s.right, width: s.width }
+        }),
+      }
+    })
+  for (const count of [3]) {
+    for (const rtl of [false, true]) {
+      await host.evaluate((m, data) => m.draw(data), { count, rtl })
+      await page.evaluate(
+        () =>
+          new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
+      const m = await measure()
+      expect(m.count).toBe(count)
+      expect(m.rtl).toBe(rtl)
+      const ideal = (m.barWidth / m.count - m.items[0].width) / 2
+      for (const item of m.items) {
+        const offset = rtl ? item.right - item.symbolRight : item.symbolLeft - item.left
+        // Engine layout units are 1/64 px; centering must not systematically floor by half a unit.
+        expect(Math.abs(offset - ideal)).toBeLessThanOrEqual(0.5 / 64 + 1e-9)
+        expect(Math.round(offset * 100) / 100).toBe(Math.round(ideal * 100) / 100)
+      }
+    }
+  }
+})
