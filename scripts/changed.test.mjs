@@ -121,11 +121,11 @@ test('runtime-only specs need no example on a fresh checkout and accept explicit
   }
   assert.deepEqual(changedChecks(['packages/sloy/src/viewport.ts'], () => true).commands, [
     ui,
-    browser('tests/scene-lifetime.spec.ts'),
+    browser('tests/scene-lifetime.spec.ts', 'tests/host-frame.spec.ts', 'tests/host-telegram.spec.ts'),
   ])
   assert.deepEqual(changedChecks(['packages/sloy/src/foundation.css']).commands, [
     ui,
-    browser('tests/page-themes.spec.ts'),
+    browser('tests/page-themes.spec.ts', 'tests/host-frame.spec.ts', 'tests/host-telegram.spec.ts'),
   ])
   assert.deepEqual(changedChecks(['packages/sloy/src/scene.ts'], () => true).commands, [
     ui,

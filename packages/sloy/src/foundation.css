@@ -28,8 +28,8 @@
   --sl-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
   --sl-height: 100dvh;
   --sl-top: 0px;
-  --sl-bottom: env(safe-area-inset-bottom, 0px);
-  --sl-safe: env(safe-area-inset-top, 0px);
+  --sl-bottom: var(--sl-host-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --sl-safe: var(--sl-host-safe-top, env(safe-area-inset-top, 0px));
   font-size: var(--sl-font-size, 16px);
   line-height: 1.35;
   font-family: var(

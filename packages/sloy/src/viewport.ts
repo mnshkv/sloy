@@ -363,7 +363,7 @@ export function observeViewport(
     set('--sl-width', w + 'px')
     set('--sl-top', top + 'px')
     set('--sl-covered', Math.max(0, fixedHeight - visible - top) + 'px')
-    set('--sl-bottom', keyboard ? '0px' : 'env(safe-area-inset-bottom, 0px)')
+    set('--sl-bottom', keyboard ? '0px' : 'var(--sl-host-safe-bottom, env(safe-area-inset-bottom, 0px))')
     const next: SceneTraits = {
       width: w,
       height: visible,

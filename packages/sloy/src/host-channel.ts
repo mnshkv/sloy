@@ -102,7 +102,7 @@ type Ticket = { id: number; key: string; reply?: Response }
 
 /** v1 has one in-flight command and a single-entry replay cache. There is no
  * native traffic for a model update unless it changes Back ownership. */
-export function nativeChannel(transport: Transport): Channel {
+export function nativeChannel(transport: Transport, options: { frames?: boolean } = {}): Channel {
   const sid = keyId()
   let subscribed = false,
     started = false,
@@ -128,7 +128,7 @@ export function nativeChannel(transport: Transport): Channel {
   return {
     connect(api: AppSession, setMode, signal) {
       return new Promise<Context>((resolve, reject) => {
-        if (window.top !== window) return reject(failure('invalid_message'))
+        if (!options.frames && window.top !== window) return reject(failure('invalid_message'))
         const abort = () => reject(signal.reason)
         let timer: number | undefined
         signal.addEventListener('abort', abort, { once: true })

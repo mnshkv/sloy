@@ -43,7 +43,10 @@ const related = new Map([
   ['packages/sloy/src/model-json.ts', 'tests/reactivity.spec.ts'],
   ['packages/sloy/src/tabs.ts', 'tests/adaptive-tabs.spec.ts'],
   ['packages/sloy/src/tabs.css', 'tests/adaptive-tabs.spec.ts'],
-  ['packages/sloy/src/foundation.css', 'tests/page-themes.spec.ts'],
+  [
+    'packages/sloy/src/foundation.css',
+    ['tests/page-themes.spec.ts', 'tests/host-frame.spec.ts', 'tests/host-telegram.spec.ts'],
+  ],
   [
     'packages/sloy/src/themes.css',
     [
@@ -96,7 +99,23 @@ const related = new Map([
   ['packages/sloy/src/scene.ts', 'tests/sidebar-split.spec.ts'],
   ['packages/sloy/src/visible-viewport.ts', 'tests/popover.spec.ts'],
   ['packages/sloy/src/surfaces.ts', 'tests/popover.spec.ts'],
-  ['packages/sloy/src/viewport.ts', 'tests/scene-lifetime.spec.ts'],
+  [
+    'packages/sloy/src/viewport.ts',
+    ['tests/scene-lifetime.spec.ts', 'tests/host-frame.spec.ts', 'tests/host-telegram.spec.ts'],
+  ],
+  [
+    'packages/sloy/src/host.ts',
+    [
+      'tests/host.spec.ts',
+      'tests/host-back.spec.ts',
+      'tests/host-frame.spec.ts',
+      'tests/host-telegram.spec.ts',
+    ],
+  ],
+  ['packages/sloy/src/host-channel.ts', ['tests/host.spec.ts', 'tests/host-back.spec.ts']],
+  ['packages/sloy/src/telegram.ts', ['tests/host-telegram.spec.ts']],
+  ['packages/sloy/src/frame.ts', ['tests/host-frame.spec.ts', 'tests/host.spec.ts']],
+  ['packages/sloy/src/mini-host.ts', ['tests/host-frame.spec.ts']],
 ])
 
 // Most specs intercept /runtime/ and read the UI library directly. Only a

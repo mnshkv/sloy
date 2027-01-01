@@ -94,7 +94,7 @@ await launchApp(mountLocal, { key: 'trips.v1', development: import.meta.env.DEV 
 
 ## Миниаппы
 
-В `@sloy/ui/host` доступны `startWeb`, `startEmbedded` и `webViewTransport`. Первый аргумент начальной функции — `mountLocal`, `mountRecords` или `mountApplication` из нужного профиля. Владелец ждёт `session.ready`, передаёт системный Back в `session.handleBack()` и дожидается `closed` от `session.close()` перед выходом. Встроенное приложение читает данные только после получения контекста контейнера. См. `docs/MINIAPPS.md` в SDK.
+В `@sloy/ui/host` доступны `startWeb`, `startEmbedded`, `startTelegram`, `startIframe`, `startMiniApp`, `createMiniAppHost`, `webViewTransport` и `iframeTransport`. Первый аргумент начальной функции — `mountLocal`, `mountRecords` или `mountApplication` из нужного профиля. Владелец ждёт `session.ready`, передаёт системный Back в `session.handleBack()` и дожидается `closed` от `session.close()` перед выходом. Встроенное приложение читает данные только после получения контекста контейнера. См. `docs/MINIAPPS.md` в SDK.
 
 ## Лицензия
 

@@ -45,6 +45,102 @@ npm run dev:mock
 
 [Примеры для обеих платформ](../examples/mini-host/README.md) показывают весь путь от размещения `dist` под `/apps/agenda/v3/` до смены аккаунта. В production задайте собственный доверенный HTTPS-origin. Локальные адреса предназначены для Debug. Установка PWA внутри WebView не требуется.
 
+### Telegram Mini Apps
+
+В Telegram-клиенте приложение открывается через `window.Telegram.WebApp`. Подключите `telegram-web-app.js` до входного модуля (или разрешите контейнеру предоставить этот объект) и вызовите `startTelegram`.
+
+```html
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="module" src="./main.ts"></script>
+```
+
+```ts
+import '@sloy/ui/base.css'
+import '@sloy/ui/themes.css'
+import { mountLocal } from '@sloy/ui'
+import { startTelegram } from '@sloy/ui/host'
+
+const session = startTelegram<string>(mountLocal, {
+  root: document.getElementById('app')!,
+  source: './app.wasm',
+  initial: 'Start',
+  key: 'agenda.v1',
+  appId: 'agenda',
+  route: startParam => (startParam === 'product_7' ? { name: 'product', id: '7' } : undefined),
+  mapRoute: route => `${route.name}:${route.id ?? ''}`,
+})
+await session.ready
+```
+
+`telegramLaunch()` возвращает `initData`, `user`, `receiver`, `chat`, `startParam`, `platform`, `version` и `colorScheme` из запуска. `initData` подписан Telegram, но проверять его нужно на сервере приложения: клиентские поля можно использовать только для интерфейса. Не передавайте токены и пароли в хранилище миниаппа.
+
+Адаптер синхронизирует `colorScheme` и событие `themeChanged` с темой Sloy, а `safeAreaInset` и `contentSafeAreaInset` — с `--sl-host-safe-top`/`--sl-host-safe-bottom`, откуда их читают `--sl-safe` и `--sl-bottom`. `BackButton` показывается только при `canGoBack`; на корне нажатие обрабатывает `session.close()` и затем вызывает `WebApp.close()`. События `deactivated`/`activated` приостанавливают ввод и обновляют сцену. По умолчанию вызывается `expand()`, а `verticalSwipes: false` отключает вертикальные свайпы Telegram на время сессии. `telegramScope()` по умолчанию строит непрозрачный ключ из `appId` и идентификатора пользователя Telegram; можно передать собственный непрозрачный `scope`. Вне Telegram или при неверном `scope` сессия завершается кодами `host_timeout`/`invalid_message`.
+
+### Веб-хост и iframe
+
+Для встраивания на веб-странице миниапп и родитель используют один и тот же протокол v1 поверх `postMessage`. Миниапп указывает точный origin родителя:
+
+```ts
+import { mountLocal } from '@sloy/ui'
+import { startIframe } from '@sloy/ui/host'
+
+const session = startIframe<string>(mountLocal, {
+  root: document.getElementById('app')!,
+  source: './app.wasm',
+  initial: 'Start',
+  key: 'agenda.v1',
+  parentOrigin: 'https://host.example',
+})
+await session.ready
+```
+
+Родитель создаёт хост до установки `iframe.src`, передаёт контекст и управляет миниаппом:
+
+```ts
+import { createMiniAppHost } from '@sloy/ui/host'
+
+const iframe = document.querySelector('iframe')!
+const host = createMiniAppHost({
+  iframe,
+  origin: 'https://apps.example',
+  appId: 'agenda',
+  scope: 'account_A',
+  appearance: 'light',
+  route: { name: 'product', id: '7' },
+  timeout: 5000,
+  onNavigation: canGoBack => console.log('Back available:', canGoBack),
+  onError: code => console.error('Mini app:', code),
+})
+iframe.src = 'https://apps.example/apps/agenda/v3/'
+await host.ready
+await host.setAppearance('dark')
+await host.back()
+await host.close()
+host.dispose()
+```
+
+Обе стороны проверяют `event.source === iframe.contentWindow`/`window.parent` и точный origin; сообщения с чужим источником или origin игнорируются. `iframeOrigin` не принимает `*`, `null` и не-HTTP(S) схемы. Вложенный iframe не может пользоваться нативным `webViewTransport`, а `startEmbedded` по-прежнему отклоняет запуск не в главном фрейме. Для кросс-доменного iframe нужны HTTPS, заголовок `Content-Security-Policy: frame-ancestors` на стороне миниаппа и при необходимости `sandbox="allow-scripts allow-same-origin"`. Ответы и команды ограничены 8192 байтами UTF-8, как в протоколе v1. `timeout` ограничивает ожидание `init`/`ready` и команд (по умолчанию 15000 мс); `0` отключает тайм-аут.
+
+### Один вход для всех контейнеров
+
+`startMiniApp` выбирает транспорт автоматически: Telegram WebApp, затем нативный мост Sloy (`window.sloyHost`/WKWebView), затем iframe с указанным `parentOrigin`, иначе обычная веб-страница. Явный `host: 'telegram' | 'webview' | 'iframe' | 'web'` фиксирует режим. Для Telegram и iframe укажите стабильный `appId`; для iframe — `parentOrigin`. `mapRoute`, `scope`, `route`, `expand`, `safeArea` и `verticalSwipes` передаются выбранному адаптеру.
+
+```ts
+import { mountLocal } from '@sloy/ui'
+import { startMiniApp } from '@sloy/ui/host'
+
+const session = startMiniApp<string>(mountLocal, {
+  root: document.getElementById('app')!,
+  source: './app.wasm',
+  initial: 'Start',
+  key: 'agenda.v1',
+  appId: 'agenda',
+  parentOrigin: 'https://host.example',
+  mapRoute: route => `${route.name}:${route.id ?? ''}`,
+})
+await session.ready
+```
+
 ## Вход и жизненный цикл
 
 `@sloy/ui/host` принимает функцию монтажа нужного профиля. Можно передать `mountLocal` для маленького снимка, `mountRecords` для документов или `mountApplication` для `Application` с HTTP и таймерами. В проекте с компактным Stack основа `main.ts` выглядит так.
@@ -135,7 +231,7 @@ await session.ready
 
 ## Протокол v1
 
-`Transport` передаёт JSON-строку через `send(json)`. Метод `subscribe(receive)` возвращает функцию отписки. Максимум 8192 байта UTF-8 на сообщение, на `init` отведено 3000 мс. Идентификаторы приложения, области и полей маршрута занимают 1–96 символов из `A–Z a–z 0–9 _ . : -`. Пример диалога с сокращённым `sid` приведён в порядке обмена.
+`Transport` передаёт JSON-строку через `send(json)`. Метод `subscribe(receive)` возвращает функцию отписки. Транспорт выбирает миниапп: `webViewTransport` для WKWebView и Android, `iframeTransport` для веб-родителя, `telegramChannel`/`startTelegram` для Telegram WebApp (там вместо сообщений используется API `window.Telegram.WebApp`). Максимум 8192 байта UTF-8 на сообщение, на `init` отведено 3000 мс. Идентификаторы приложения, области и полей маршрута занимают 1–96 символов из `A–Z a–z 0–9 _ . : -`. Пример диалога с сокращённым `sid` приведён в порядке обмена.
 
 ```ts
 const exchange = [
