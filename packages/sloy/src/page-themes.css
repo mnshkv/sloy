@@ -548,11 +548,7 @@
       --sl-list-left: max(0px, 12px - env(safe-area-inset-left));
       --sl-list-right: max(0px, 12px - env(safe-area-inset-right));
       /* Duo owns a physical edge even in RTL. Other side bars follow text direction. */
-      &[data-bar='vertical']:is(
-          [data-sl-side-bar] *,
-          .sl-tabs[data-dock='side'] *,
-          :has(> .sl-toolbar:not([hidden]))
-        ) {
+      &[data-bar='vertical']:is([data-sl-side-bar] *, :has(> .sl-toolbar:not([hidden]))) {
         :scope[data-sl-window-side='left'] &,
         :scope:not([data-sl-side-bar]) &:dir(rtl) {
           --sl-list-left: 0px;

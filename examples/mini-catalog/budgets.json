@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "publication": {
+    "codeGzip": {
+      "full": 280000,
+      "stack": 198000
+    },
+    "embeddedOverhead": 2000,
+    "photosOverhead": 1500,
+    "stackRatioOfFull": 0.95
+  },
+  "ordinary": {
+    "page": { "jsGzip": 34000, "cssGzip": 14500 },
+    "stack": { "jsGzip": 44000, "cssGzip": 19500 }
+  },
+  "runtime": {
+    "minLaunches": 6,
+    "p50": {
+      "ready": 150,
+      "contentReady": 180,
+      "initialCommit": 200,
+      "sync": 8,
+      "frame": 25,
+      "commit": 12
+    },
+    "p95": {
+      "ready": 300,
+      "contentReady": 350,
+      "initialCommit": 400,
+      "sync": 20,
+      "frame": 35,
+      "commit": 30
+    }
+  },
+  "baseline": {
+    "p50": 0.25,
+    "p95": 0.5
+  }
+}

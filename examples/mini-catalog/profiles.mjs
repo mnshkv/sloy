@@ -59,7 +59,7 @@ export async function plainProfile(name, dir = root) {
 export function checkProfiles(publication) {
   for (const variant of publication) {
     if (!variant.id.startsWith('stack')) continue
-    const images = variant.id.endsWith('-photos')
+    const images = variant.id.includes('-photos')
     const has = name => variant.dependencies.includes('packages/sloy/src/' + name + '.ts')
     for (const name of ['effects', 'record-db', 'record-host']) assert(has(name), 'missing ' + name)
     assert.equal(has('picture'), images)

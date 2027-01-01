@@ -104,6 +104,7 @@ function copySource() {
     'palettes.json',
     'sessions.json',
     'replays.json',
+    'budgets.json',
     '.gitignore',
   ])
   const exclude = new Set([

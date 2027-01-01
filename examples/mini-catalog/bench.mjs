@@ -13,6 +13,7 @@ import { serve } from './api.mjs'
 import { diagnoseEmbedded, diagnoseWeb } from './diagnostics.mjs'
 import { phone, runCold } from './measure.mjs'
 import { plainProfile, checkProfiles } from './profiles.mjs'
+import { loadBudgets, budgetViolations, assertBudgets, formatReport } from './budgets.mjs'
 
 const root = import.meta.dirname
 const repo = resolve(root, '../..')
@@ -192,9 +193,18 @@ export async function main() {
       built: { type: 'boolean' },
       out: { type: 'string', default: 'artifacts/miniapps/results.json' },
       json: { type: 'boolean' },
+      budget: { type: 'boolean' },
+      baseline: { type: 'string' },
+      report: { type: 'string' },
     },
   })
+  assert(
+    !(values.checks && (values.budget || values.report || values.baseline)),
+    'Choose --checks without --budget, --baseline or --report',
+  )
   assert(!(values.quick && values.checks), 'Choose --checks or --quick')
+  assert(!(values.baseline && !values.budget), 'Use --baseline with --budget')
+  const baseline = values.baseline ? toJSON(resolve(values.baseline)) : undefined
   const settings = values.checks
     ? { launches: 0, cycles: 20 }
     : values.quick
@@ -229,8 +239,12 @@ export async function main() {
     publication: [],
     browsers: [],
   }
-  for (const config of variants) report.publication.push(await publication(config))
+  for (const config of variants)
+    for (const embedded of [false, true])
+      report.publication.push(await publication({ ...config, embedded }))
   checkProfiles(report.publication)
+  const budgets = loadBudgets()
+  assertBudgets(report, budgets)
   for (const engine of [chromium, webkit]) report.browsers.push(await runEngine(engine, variants, settings))
   if (values.checks) return
   const output = JSON.stringify(report, null, 2) + '\n'
@@ -242,6 +256,17 @@ export async function main() {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file + '.tmp', output)
   renameSync(file + '.tmp', file)
+  if (values.budget) {
+    const problems = budgetViolations(report, budgets, baseline)
+    if (problems.length) throw new assert.AssertionError({ message: problems.join('\n') })
+  }
+  if (values.report) {
+    const target = resolve(values.report)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target + '.tmp', formatReport(report, budgets))
+    renameSync(target + '.tmp', target)
+    console.error('Sloy · report · ' + target)
+  }
   if (values.json) process.stdout.write(output)
   else console.log('Sloy · JSON · ' + file)
 }
