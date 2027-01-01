@@ -135,6 +135,23 @@
   flex: 0 1 44px;
   text-align: center;
 }
+@supports (width: round(nearest, 1px, 1px)) {
+  /* WebKit floors every space-between gap to 1/64px and accumulates the
+     error across the week. Distribute the rounded gap explicitly and split
+     the small rounding residue symmetrically between the two halves. */
+  .sl-calendar-week:not([hidden]) {
+    --sl-calendar-week-free: max(0px, 100% - 7 * 44px);
+    --sl-calendar-week-gap: round(nearest, var(--sl-calendar-week-free) / 6, 0.015625px);
+    --sl-calendar-week-residual: calc(var(--sl-calendar-week-free) / 2 - 3 * var(--sl-calendar-week-gap));
+    column-gap: var(--sl-calendar-week-gap);
+  }
+  .sl-calendar-week:not([hidden]) > :nth-child(3) {
+    margin-inline-start: var(--sl-calendar-week-residual);
+  }
+  .sl-calendar-week:not([hidden]) > :nth-last-child(3) {
+    margin-inline-end: var(--sl-calendar-week-residual);
+  }
+}
 .sl-calendar-weekdays > span {
   white-space: nowrap;
   overflow: hidden;

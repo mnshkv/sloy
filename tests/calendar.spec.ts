@@ -80,6 +80,12 @@ test('April uses the measured inline and compact layouts and an independent time
   await trigger.tap()
   await expect(panel).toHaveCSS('width', '370px')
   await expect(panel).toHaveCSS('height', '377px')
+  const panelBox = (await panel.boundingBox())!
+  const todayBox = (await day(page, april.today!).locator('span').boundingBox())!
+  // Rounded gaps keep the middle cell on the exact 166px column in WebKit too.
+  expect([todayBox.x - panelBox.x, todayBox.y - panelBox.y, todayBox.width, todayBox.height]).toEqual([
+    166, 75, 38, 38,
+  ])
   await day(page, '2026-04-09').tap()
   const time = page.getByLabel('Time', { exact: true })
   await expect(time).toHaveValue('09:41')
