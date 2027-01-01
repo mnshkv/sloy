@@ -1316,6 +1316,15 @@
     inset-inline-start: calc(50% - min(100%, 56px) / 2);
     inset-inline-start: round(nearest, calc(50% - min(100%, 56px) / 2), 0.015625px);
   }
+  /* Keep the count and dot at the kit offset from the rounded indicator.
+     Rounding the tab centre to the same 1/64px grid moves them with the
+     pill instead of leaving them on the unrounded layout step. */
+  .sl-tabs[data-dock='bottom']:not([data-sl-custom-tabs]) .sl-tab-badge {
+    inset-inline-start: round(nearest, 50%, 0.015625px);
+    &[data-dot] {
+      inset-inline-start: calc(round(nearest, 50%, 0.015625px) + 6px);
+    }
+  }
   /* Navigation Bar / Horizontal items. At 741px each additional item
      reclaims 40px on both sides. In smaller windows, spend the gutters
      before shrinking below the six-item variant's 110px target. */

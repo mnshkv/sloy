@@ -117,6 +117,20 @@ test('vertical items keep a 56 × 32 indicator, a separate label and spoken badg
     [206, 836, 16, 16],
     [349, 838, 6, 6],
   ])
+  // The count and dot keep the kit offset from the rounded indicator.
+  const badgeOffsets = await tabs.evaluateAll(nodes =>
+    [1, 2].map(index => {
+      const tab = nodes[index]
+      const symbol = tab.querySelector('.sl-tab-symbol')!.getBoundingClientRect()
+      const badge = tab.querySelector('.sl-tab-badge')!.getBoundingClientRect()
+      const round = (value: number) => Math.round(value * 100) / 100
+      return [round(badge.left - symbol.left), round(badge.top - symbol.top)]
+    }),
+  )
+  expect(badgeOffsets).toEqual([
+    [28, 2],
+    [34, 4],
+  ])
   await tabs.nth(1).click({ position: { x: 3, y: 61 } })
   await expect(page.getByRole('tabpanel')).toHaveAccessibleName('Profile, 2')
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
