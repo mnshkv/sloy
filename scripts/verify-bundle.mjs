@@ -240,6 +240,9 @@ function checkSource(dir) {
     'examples/mini-catalog/build.mjs',
     'examples/mini-catalog/src/lib.rs',
     'examples/mini-catalog/bench.mjs',
+    'examples/mini-catalog/bench.test.mjs',
+    'examples/mini-catalog/budgets.json',
+    'examples/mini-catalog/budgets.mjs',
     'examples/mini-catalog/profiles.mjs',
     'examples/mini-catalog/api.mjs',
   ])

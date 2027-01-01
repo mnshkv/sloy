@@ -199,10 +199,12 @@ export async function main() {
     },
   })
   assert(
-    !(values.checks && (values.budget || values.report)),
-    'Choose --checks without --budget or --report',
+    !(values.checks && (values.budget || values.report || values.baseline)),
+    'Choose --checks without --budget, --baseline or --report',
   )
   assert(!(values.quick && values.checks), 'Choose --checks or --quick')
+  assert(!(values.baseline && !values.budget), 'Use --baseline with --budget')
+  const baseline = values.baseline ? toJSON(resolve(values.baseline)) : undefined
   const settings = values.checks
     ? { launches: 0, cycles: 20 }
     : values.quick
@@ -238,7 +240,8 @@ export async function main() {
     browsers: [],
   }
   for (const config of variants)
-    for (const embedded of [false, true]) report.publication.push(await publication({ ...config, embedded }))
+    for (const embedded of [false, true])
+      report.publication.push(await publication({ ...config, embedded }))
   checkProfiles(report.publication)
   const budgets = loadBudgets()
   assertBudgets(report, budgets)
@@ -254,7 +257,6 @@ export async function main() {
   writeFileSync(file + '.tmp', output)
   renameSync(file + '.tmp', file)
   if (values.budget) {
-    const baseline = values.baseline ? toJSON(resolve(values.baseline)) : undefined
     const problems = budgetViolations(report, budgets, baseline)
     if (problems.length) throw new assert.AssertionError({ message: problems.join('\n') })
   }
@@ -263,7 +265,7 @@ export async function main() {
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target + '.tmp', formatReport(report, budgets))
     renameSync(target + '.tmp', target)
-    console.log('Sloy · report · ' + target)
+    console.error('Sloy · report · ' + target)
   }
   if (values.json) process.stdout.write(output)
   else console.log('Sloy · JSON · ' + file)
