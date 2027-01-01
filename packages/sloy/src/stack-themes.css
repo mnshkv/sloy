@@ -536,11 +536,9 @@
            shared HIG gate disables it for connected scripts and unknown
            RTL containers. */
         font-size: 1.0625rem;
-        @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-          letter-spacing: if(
-            style(--sl-hig-type-tracking: 0): normal; style(--sl-font: var(--sl-hig-font)): 0.43px;
-              else: normal
-          );
+        letter-spacing: normal;
+        @container style(--sl-font: var(--sl-hig-font)) {
+          letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.43px);
         }
       }
       &.sl-icon-button {

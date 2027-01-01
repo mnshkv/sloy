@@ -28,6 +28,24 @@ export const duo = {
 export const action = (where: Page | Locator, name: string) =>
   where.getByRole('button', { name, exact: true })
 
+// HIG tracking and tab ink use container style queries, which also work in
+// Safari 27.2 where the if() function is unavailable. Evaluate this in the
+// page to take the same branch as the stylesheet.
+export function styleQueriesSupported() {
+  const host = document.createElement('div')
+  host.style.setProperty('--sl-probe', '1')
+  const probe = document.createElement('span')
+  probe.id = 'sl-style-probe'
+  host.append(probe)
+  const style = document.createElement('style')
+  style.textContent = '@container style(--sl-probe: 1) { #sl-style-probe { color: rgb(1, 2, 3) } }'
+  document.head.append(style, host)
+  const supported = getComputedStyle(probe).color === 'rgb(1, 2, 3)'
+  style.remove()
+  host.remove()
+  return supported
+}
+
 // Two 54pt controls, two 4pt edges and five text tabs. Some system fonts
 // need more than the 75pt minimum once the 18pt side insets are included.
 export async function topStripWidth(strip: Locator) {

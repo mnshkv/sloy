@@ -291,17 +291,16 @@
     /* The system font already applies SF Pro optical tracking at the
        chosen size. Restoring half of that offset keeps the Content Area
        title proportional to its own glyphs; the shared gate limits it to
-       directions and languages where that compensation is safe. */
+       directions and languages where that compensation is safe. The
+       style query checks the inherited font and the tracking flag scales
+       the length, including in Safari 27.2 where if() is unavailable. */
     :where(&) {
       letter-spacing: normal;
     }
-    @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-      :where(&:not(.sl-glass-content > *)) {
-        --sl-title-tracking: calc(0.43em / 17 / 2);
-        letter-spacing: if(
-          style(--sl-hig-type-tracking: 0): normal;
-            style(--sl-font: var(--sl-hig-font)): var(--sl-title-tracking) ; else: normal
-        );
+    :where(&:not(.sl-glass-content > *)) {
+      --sl-title-tracking: calc(0.43em / 17 / 2);
+      @container style(--sl-font: var(--sl-hig-font)) {
+        letter-spacing: calc(var(--sl-hig-type-tracking, 0) * var(--sl-title-tracking));
       }
     }
   }
@@ -455,13 +454,9 @@
             opacity: 1;
             /* Popup Button / Label uses zero tracking in SF Pro. The
                shared gate restores the untracked advance where safe. */
-            @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-              :where(&) {
-                letter-spacing: if(
-                  style(--sl-hig-type-tracking: 0): normal; style(--sl-font: var(--sl-hig-font)): 0.025em;
-                    else: normal
-                );
-              }
+            letter-spacing: normal;
+            @container style(--sl-font: var(--sl-hig-font)) {
+              letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.025em);
             }
           }
           &::before,

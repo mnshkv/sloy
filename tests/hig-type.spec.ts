@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { Scene } from '@sloy/ui'
-import { expect, openRuntime, phone, test } from './ui-fixtures'
+import { expect, openRuntime, phone, styleQueriesSupported, test } from './ui-fixtures'
 
 type UI = typeof import('@sloy/ui')
 test.use({ ...phone, reducedMotion: 'reduce' })
@@ -29,7 +30,7 @@ const boot = (page: Page) =>
 
 test('HIG type tracking follows known languages, direction and unknown RTL fallback', async ({ page }) => {
   await boot(page)
-  const supported = await page.evaluate(async entry => {
+  await page.evaluate(async entry => {
     const ui: UI = await import(entry)
     const main = document.querySelector('main')!
     main.style.cssText = 'width:fit-content;margin:24px'
@@ -68,8 +69,8 @@ test('HIG type tracking follows known languages, direction and unknown RTL fallb
       ],
     })
     await new Promise(requestAnimationFrame)
-    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
   }, './index.js')
+  const supported = await page.evaluate(styleQueriesSupported)
   const read = () =>
     page.evaluate(() =>
       Array.from(document.querySelectorAll('main .sl-button'), el => ({
@@ -135,7 +136,7 @@ test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page })
   // Create the picker in the same task that switches the document to RTL,
   // reproducing the initial RTL style update, then switch direction back
   // and forth after mount below.
-  const supported = await page.evaluate(async entry => {
+  await page.evaluate(async entry => {
     const root = document.documentElement
     root.lang = 'fr'
     root.dir = 'rtl'
@@ -148,8 +149,8 @@ test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page })
       body: { kind: 'picker', label: 'Choice', value: 'one', options: [['one', 'Label']], on: 'select' },
     })
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
   }, './index.js')
+  const supported = await page.evaluate(styleQueriesSupported)
   const read = () =>
     page.evaluate(() => {
       const picker = document.querySelector('.sl-picker')!
@@ -228,7 +229,7 @@ test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page })
 
 test('HIG accessory title and bottom toolbar follow the same language gate', async ({ page }) => {
   await boot(page)
-  const supported = await page.evaluate(async entry => {
+  await page.evaluate(async entry => {
     const ui: UI = await import(entry)
     const root = document.documentElement
     root.style.setProperty('--sl-safe', '62px')
@@ -274,8 +275,8 @@ test('HIG accessory title and bottom toolbar follow the same language gate', asy
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
     document.querySelectorAll('input')[1].focus()
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
   }, './index.js')
+  const supported = await page.evaluate(styleQueriesSupported)
   const read = () =>
     page.evaluate(() => {
       const title = document.querySelector<HTMLElement>('.sl-accessory-title')!
@@ -381,9 +382,9 @@ test('HIG buttons keep natural width, wrapping, focus and hit target with locali
       focused,
       large,
       largeGlass,
-      supported: CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)'),
     }
   }, './index.js')
+  const supported = await page.evaluate(styleQueriesSupported)
   for (const part of [result.content, result.glass]) {
     expect(part.width).toBeLessThanOrEqual(280)
     expect(part.scrollWidth).toBeLessThanOrEqual(Math.ceil(part.clientWidth))
@@ -391,18 +392,28 @@ test('HIG buttons keep natural width, wrapping, focus and hit target with locali
     expect(part.height).toBeGreaterThanOrEqual(44)
     expect(part.overflowWrap).toBe('anywhere')
   }
-  expect(result.content.letterSpacing).toBe(expected(result.supported, '0.215px'))
-  expect(result.glass.letterSpacing).toBe(expected(result.supported, '0.23px'))
-  expect(result.short.letterSpacing).toBe(expected(result.supported, '0.215px'))
+  expect(result.content.letterSpacing).toBe(expected(supported, '0.215px'))
+  expect(result.glass.letterSpacing).toBe(expected(supported, '0.23px'))
+  expect(result.short.letterSpacing).toBe(expected(supported, '0.215px'))
   expect(Math.abs(result.short.width - (result.short.label + 40))).toBeLessThan(1)
   expect(result.focused).toBe(true)
-  expect(result.large.letterSpacing).toBe(expected(result.supported, '0.43px'))
+  expect(result.large.letterSpacing).toBe(expected(supported, '0.43px'))
   expect(result.large.width).toBeLessThanOrEqual(280)
   expect(result.large.scrollWidth).toBeLessThanOrEqual(Math.ceil(result.large.clientWidth))
   expect(result.large.height).toBeGreaterThanOrEqual(result.content.height)
-  expect(result.largeGlass.letterSpacing).toBe(expected(result.supported, '0.46px'))
+  expect(result.largeGlass.letterSpacing).toBe(expected(supported, '0.46px'))
   expect(result.largeGlass.width).toBeLessThanOrEqual(280)
   expect(result.largeGlass.scrollWidth).toBeLessThanOrEqual(Math.ceil(result.largeGlass.clientWidth))
+})
+
+// Safari 27.2 parses if() in @supports but does not apply the function, so
+// the HIG cascade uses container style queries and scaled lengths that it
+// applies. Keep the shipped presets independent of the unavailable syntax.
+test('HIG typography and tab ink do not depend on the if() function', () => {
+  for (const file of ['themes.css', 'page-themes.css', 'stack-themes.css', 'sheet-themes.css']) {
+    const css = readFileSync('packages/sloy/src/' + file, 'utf8')
+    expect(css, file).not.toMatch(/\bif\(\s*style\(/)
+  }
 })
 
 function expected(supported: boolean, value: string | string[]) {

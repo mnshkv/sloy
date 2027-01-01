@@ -303,7 +303,7 @@ test.describe('Duo window sides', () => {
     expect(await selection()).toEqual([2, 2, 44, 44])
     const burn = await page.evaluate(
       () =>
-        CSS.supports('color', 'if(style(--sl-accent): rgb(from currentcolor r g b); else: black)') &&
+        CSS.supports('color', 'rgb(from currentcolor r g b)') &&
         !matchMedia('(prefers-reduced-transparency: reduce)').matches,
     )
     expect(await paint()).toEqual(burn ? [0, 84, 203, 255] : [0, 136, 255, 255])

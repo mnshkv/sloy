@@ -1,4 +1,4 @@
-import { expect, openRuntime, phone, test } from './ui-fixtures'
+import { expect, openRuntime, phone, styleQueriesSupported, test } from './ui-fixtures'
 import type { ButtonStyle, ControlSize, View } from '@sloy/ui'
 
 type UI = typeof import('@sloy/ui')
@@ -11,7 +11,8 @@ test.beforeEach(async ({ page }) => {
 test('HIG content and glass buttons preserve the Asset dimensions, paints and target across roles', async ({
   page,
 }) => {
-  const result = await page.evaluate(async entry => {
+  const args = ['./index.js', await page.evaluate(styleQueriesSupported)] as const
+  const result = await page.evaluate(async ([entry, tracks]) => {
     const ui: UI = await import(entry)
     const root = document.documentElement
     const scope = ui.createThemeScope(root)
@@ -77,7 +78,6 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
     }
     const errors: unknown[] = []
     const nodes = Array.from(main.querySelectorAll('button'))
-    const tracks = CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
     for (const dark of [false, true]) {
       appearance.setMode(dark ? 'dark' : 'light')
       nodes.forEach((button, i) => {
@@ -159,14 +159,14 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
       })
     }
     return { count: nodes.length, errors: errors.slice(0, 4) }
-  }, './index.js')
+  }, args)
   expect(result).toEqual({ count: 140, errors: [] })
 })
 
 test('HIG text symbols keep their slots and glass labels respect direction and app typography', async ({
   page,
 }) => {
-  const tracks = await page.evaluate(async entry => {
+  await page.evaluate(async entry => {
     const ui: UI = await import(entry)
     ui.createThemeScope(document.documentElement).update({ name: 'hig' })
     const glass = (body: View<string>) => ({ kind: 'glass' as const, material: {}, body })
@@ -192,8 +192,8 @@ test('HIG text symbols keep their slots and glass labels respect direction and a
         }),
       ],
     })
-    return CSS.supports('letter-spacing', 'if(style(--sl-font): 0em; else: normal)')
   }, './index.js')
+  const tracks = await page.evaluate(styleQueriesSupported)
   await expect(page.getByText('+')).toHaveCSS('min-inline-size', '15px')
   await expect(page.getByText('+')).toHaveCSS('letter-spacing', 'normal')
   const action = page.getByRole('button', { name: 'Добавить' })

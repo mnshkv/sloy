@@ -113,18 +113,18 @@
   /* Accessory Bar / Web Form also uses a small glass label. The shared
      HIG gate applies the compensation in both directions for safe
      languages and leaves connected scripts at the system's native
-     spacing. */
-  @supports (letter-spacing: if(style(--sl-font): 0em; else: normal)) {
-    :where(
-      :scope .sl-accessory-title,
-      :is(:scope, :scope *).sl-glass[data-glass]
-        > .sl-glass-content
-        > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button)
-    ) {
-      letter-spacing: if(
-        style(--sl-hig-type-tracking: 0): normal;
-          style(--sl-font: var(--sl-hig-font)): var(--sl-glass-tracking, calc(0.23em / 15)) ; else: normal
-      );
+     spacing. A style query checks the inherited font and the tracking
+     flag scales the length; this also works in Safari 27.2 where the
+     if() function is unavailable. */
+  :where(
+    :scope .sl-accessory-title,
+    :is(:scope, :scope *).sl-glass[data-glass]
+      > .sl-glass-content
+      > .sl-button:not([data-sl-button-style], .sl-icon-button, .sl-content-button)
+  ) {
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * var(--sl-glass-tracking, calc(0.23em / 15)));
     }
   }
   :where(:scope, :scope *).sl-glass[data-glass]
@@ -1932,15 +1932,15 @@
   @media not ((prefers-contrast: more) or (forced-colors: active)) {
     :is(:scope[data-sl-kit-colors], :scope[data-sl-kit-colors] *).sl-tabs {
       &[data-dock='side'] {
-        --sl-tab-idle: var(--sl-vibrant);
-        @supports (color: if(style(--sl-text): black; else: white)) {
-          --sl-tab-idle: if(style(--sl-text: var(--sl-hig-text)): var(--sl-vibrant) ; else: var(--sl-text));
+        --sl-tab-idle: var(--sl-text);
+        @container style(--sl-text: var(--sl-hig-text)) {
+          --sl-tab-idle: var(--sl-vibrant);
         }
       }
       /* Minimized / Light. The neutral glass exports darken the
          stock symbol by the same amount in each sRGB channel across
          all tab counts. Keep badges, artwork and app colors intact. */
-      @supports (color: if(style(--sl-accent): rgb(from currentcolor r g b) ; else: black)) {
+      @supports (color: rgb(from currentcolor r g b)) {
         --sl-tab-burn: 41;
         &[data-dock='side'] {
           --sl-tab-burn: 49;
@@ -1955,17 +1955,16 @@
           @media (prefers-reduced-transparency: reduce) {
             --sl-burn: 0;
           }
-          --sl-compact-ink: if(
-            style(--sl-accent: var(--sl-hig-accent)) and
-              style(--sl-text: var(--sl-hig-text)): light-dark(
-                rgb(
-                  from currentcolor max(0, r - var(--sl-burn)) max(0, g - var(--sl-burn))
-                    max(0, b - var(--sl-burn))
-                ),
-                currentcolor
-              )
-              ; else: currentcolor
-          );
+          --sl-compact-ink: currentcolor;
+          @container style(--sl-accent: var(--sl-hig-accent)) and style(--sl-text: var(--sl-hig-text)) {
+            --sl-compact-ink: light-dark(
+              rgb(
+                from currentcolor max(0, r - var(--sl-burn)) max(0, g - var(--sl-burn))
+                  max(0, b - var(--sl-burn))
+              ),
+              currentcolor
+            );
+          }
           -webkit-text-fill-color: var(--sl-compact-ink);
           & > .sl-icon {
             stroke: var(--sl-compact-ink);
