@@ -227,8 +227,8 @@
    can own a theme themselves, without changing selector specificity. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
   /* One tracking gate for the HIG type styles that cancel the system
-     font's automatic optical tracking or add the Content Area half
-     offset. It is computed per control from the inherited language and
+     font's automatic optical tracking (Liquid Glass, Popup Button and
+     Accessory Bar labels). It is computed per control from the inherited language and
      the control's own direction: a known language keeps the same
      tracking in both directions, LTR without a language keeps its
      existing contract, and connected scripts or unknown RTL locales fall
@@ -288,24 +288,17 @@
     border-radius: var(--sl-button-radius, var(--sl-theme-radius, var(--sl-face-radius, 1000px)));
     border-block: var(--sl-face-inset) solid transparent;
     background-clip: padding-box;
-    /* The system font already applies SF Pro optical tracking at the
-       chosen size. Restoring half of that offset keeps the Content Area
-       title proportional to its own glyphs; the shared gate limits it to
-       directions and languages where that compensation is safe. The
-       style query checks the inherited font and the tracking flag scales
-       the length, including in Safari 27.2 where if() is unavailable. */
+    /* The Content Area title keeps the tracking of the kit (-0.43 at 17px,
+       -0.23 at 15px). The system font applies that optical tracking by
+       itself, so the label keeps its natural advance: the reference glyphs
+       sit exactly on the unmodified run, and no offset is added to chase
+       the kit's whole-point text box. Liquid Glass labels cancel the same
+       tracking in themes.css because the kit leaves them untracked. */
     :where(&) {
       letter-spacing: normal;
     }
-    :where(&:not(.sl-glass-content > *)) {
-      --sl-title-tracking: calc(0.43em / 17 / 2);
-      @container style(--sl-font: var(--sl-hig-font)) {
-        letter-spacing: calc(var(--sl-hig-type-tracking, 0) * var(--sl-title-tracking));
-      }
-    }
   }
   :where(:scope, :scope *).sl-button:is([data-sl-control-size='small'], [data-sl-control-size='medium']) {
-    --sl-title-tracking: calc(0.23em / 15 / 2);
     --sl-face-radius: calc(22px - var(--sl-face-inset)) / 22px;
     --sl-face-padding: 7px 14px;
     --sl-face-inset: 5px;

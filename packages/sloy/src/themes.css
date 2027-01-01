@@ -2650,7 +2650,8 @@
           font-weight: 400;
           line-height: 1.375rem;
           letter-spacing: normal;
-          word-spacing: 0.0625rem;
+          /* The localized value keeps the font's own word spacing. The kit
+             draws month, day and year as separate layers with a fixed gap. */
           color: var(--sl-text);
           text-align: center;
         }

@@ -138,8 +138,10 @@ test('HIG content and glass buttons preserve the Asset dimensions, paints and ta
         check('line', parseFloat(css.lineHeight), glassLabel ? 18 : size === 'large' ? 22 : 20)
         if (glassLabel && tracks)
           check('tracking', parseFloat(css.letterSpacing), title === 17 ? 0.43 : 0.23)
-        if (!glass && type !== 'iconButton' && tracks)
-          check('content tracking', parseFloat(css.letterSpacing), title === 17 ? 0.215 : 0.115)
+        // Content Area titles keep the natural advance of the system font's
+        // optical tracking, which is the tracking of the kit itself.
+        if (!glass && type !== 'iconButton')
+          check('content tracking', css.letterSpacing === 'normal' ? 1 : 0, 1)
         const accent = destructive ? (dark ? '#ff4245' : '#ff383c') : dark ? '#0091ff' : '#0088ff'
         const prominent = style === 'prominent'
         const vibrant = dark ? '#f5f5f5' : '#1a1a1a'
@@ -215,7 +217,7 @@ test('HIG text symbols keep their slots and glass labels respect direction and a
   await root.evaluate(el => el.style.setProperty('--sl-font-size', '32px'))
   await expect(label).toHaveCSS('font-size', '34px')
   await expect(label).toHaveCSS('letter-spacing', tracks ? '0.86px' : 'normal')
-  await expect(action).toHaveCSS('letter-spacing', tracks ? '0.43px' : 'normal')
+  await expect(action).toHaveCSS('letter-spacing', 'normal')
   await expect(label).toHaveCSS('height', '62px')
   const wrapped = page.getByRole('button', { name: 'Перейти к настройкам' })
   await expect(wrapped).toHaveCSS('width', '180px')

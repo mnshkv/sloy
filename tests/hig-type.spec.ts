@@ -78,7 +78,9 @@ test('HIG type tracking follows known languages, direction and unknown RTL fallb
         letterSpacing: getComputedStyle(el).letterSpacing,
       })),
     )
-  const tracked = expected(supported, ['0.215px', '0.115px', '0.23px', '0.43px'])
+  // Content Area titles keep the system font's own optical tracking; only
+  // the untracked Liquid Glass labels receive a compensation.
+  const tracked = expected(supported, ['normal', 'normal', '0.23px', '0.43px'])
   const natural = Array(4).fill('normal')
 
   for (const lang of ['en', 'ru', 'fr', 'de']) {
@@ -103,24 +105,26 @@ test('HIG type tracking follows known languages, direction and unknown RTL fallb
     expect((await read()).map(x => x.letterSpacing)).toEqual(natural)
   }
 
-  // A lang changed on a descendant takes effect without re-rendering.
+  // A lang changed on a descendant takes effect without re-rendering. The
+  // glass labels still show the gate: the Arabic root drops their
+  // compensation, a German descendant restores it.
   await locale(page, 'ru', 'ltr')
   const ruLtr = await read()
   await locale(page, 'ar', 'rtl')
   const descendant = await page.evaluate(async () => {
     const buttons = Array.from(document.querySelectorAll('main .sl-button'))
-    const second = buttons[1]
+    const second = buttons[3]
     second.setAttribute('lang', 'de')
     await new Promise(requestAnimationFrame)
     return {
-      sibling: getComputedStyle(buttons[0]).letterSpacing,
+      sibling: getComputedStyle(buttons[2]).letterSpacing,
       changed: getComputedStyle(second).letterSpacing,
       width: second.getBoundingClientRect().width,
     }
   })
   expect(descendant.sibling).toBe('normal')
-  expect(descendant.changed).toBe(tracked[1])
-  expect(descendant.width).toBe(ruLtr[1].width)
+  expect(descendant.changed).toBe(tracked[3])
+  expect(descendant.width).toBe(ruLtr[3].width)
 
   // Author font and letter-spacing override the preset tracking.
   await locale(page, 'en', 'rtl')
@@ -129,6 +133,94 @@ test('HIG type tracking follows known languages, direction and unknown RTL fallb
   await page.evaluate(() => document.documentElement.style.removeProperty('--sl-font'))
   await page.addStyleTag({ content: 'main button { letter-spacing: 2px }' })
   expect((await read()).map(x => x.letterSpacing)).toEqual(Array(4).fill('2px'))
+})
+
+test('HIG Content Area titles keep the natural advance of the kit tracking', async ({ page }) => {
+  await boot(page)
+  await locale(page, 'en', 'ltr')
+  const measure = () =>
+    page.evaluate(async () => {
+      const main = document.querySelector('main')!
+      const round = (n: number) => Math.round(n * 1000) / 1000
+      return Array.from(main.querySelectorAll<HTMLElement>('.sl-button')).map(button => {
+        const css = getComputedStyle(button)
+        const label = button.classList.contains('sl-action-button') ? button.lastElementChild! : button
+        const range = document.createRange()
+        range.selectNodeContents(label)
+        // The same glyphs laid out by the engine alone: same font, size, weight
+        // and kerning, without any author letter or word spacing.
+        const reference = document.createElement('span')
+        reference.textContent = label.textContent
+        reference.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-family:${css.fontFamily};font-size:${css.fontSize};font-weight:${css.fontWeight};font-style:${css.fontStyle};font-kerning:${css.fontKerning};font-optical-sizing:${css.fontOpticalSizing};letter-spacing:normal;word-spacing:normal`
+        main.append(reference)
+        const natural = reference.getBoundingClientRect().width
+        reference.remove()
+        const mark = button.classList.contains('sl-action-button')
+          ? button.firstElementChild!.getBoundingClientRect()
+          : null
+        const text = range.getBoundingClientRect()
+        return {
+          text: label.textContent,
+          letterSpacing: css.letterSpacing,
+          natural: round(natural),
+          label: round(text.width),
+          width: round(button.getBoundingClientRect().width),
+          padding: round(parseFloat(css.paddingInlineStart) + parseFloat(css.paddingInlineEnd)),
+          leading: mark ? round(text.left - mark.left) : 0,
+        }
+      })
+    })
+  const titles = ['Play', 'Prominent Button', 'A considerably longer title']
+  const controlSizes = ['large', 'medium', 'small'] as const
+  await page.evaluate(
+    async ({ entry, titles }) => {
+      const ui: UI = await import(entry)
+      const main = document.querySelector('main')!
+      main.style.cssText = 'width:fit-content;margin:24px'
+      const view = ui.createView<string>(main, () => {})
+      view.update({
+        kind: 'column',
+        children: (['large', 'medium', 'small'] as const).flatMap(controlSize => [
+          ...titles.map((text, i) => ({
+            kind: 'styled' as const,
+            style: { buttonStyle: i === 1 ? ('prominent' as const) : ('plain' as const), controlSize },
+            body: { kind: 'button' as const, on: controlSize + i, text },
+          })),
+          {
+            kind: 'styled',
+            style: { buttonStyle: 'plain' as const, controlSize },
+            body: {
+              kind: 'actionButton',
+              item: { id: controlSize + '-mark', on: controlSize + '-mark', label: titles[2], symbol: '+' },
+            },
+          },
+        ]),
+      })
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    },
+    { entry: './index.js', titles },
+  )
+  const sizes = { large: [20, 15, 4], medium: [14, 14, 4], small: [10, 14, 3] } as const
+  const ltr = await measure()
+  expect(ltr.map(x => x.text)).toEqual(controlSizes.flatMap(() => [...titles, titles[2]]))
+  for (const [i, item] of ltr.entries()) {
+    const controlSize = controlSizes[Math.floor(i / 4)]
+    const [padding, mark, gap] = sizes[controlSize]
+    // No author tracking: the label is exactly the engine's own text run.
+    expect(item.letterSpacing).toBe('normal')
+    expect(Math.abs(item.label - item.natural)).toBeLessThan(0.02)
+    expect(item.padding).toBe(2 * padding)
+    // A longer title widens the button by its own glyphs only, never by a
+    // per-glyph offset, and an icon keeps its slot and gap before the title.
+    expect(
+      Math.abs(item.width - (item.natural + 2 * padding + (i % 4 === 3 ? mark + gap : 0))),
+    ).toBeLessThan(0.05)
+    expect(Math.abs(item.leading - (i % 4 === 3 ? mark + gap : 0))).toBeLessThan(0.02)
+  }
+  // The natural advance does not depend on the direction.
+  await locale(page, 'en', 'rtl')
+  const rtl = await measure()
+  expect(rtl.map(x => [x.width, x.label])).toEqual(ltr.map(x => [x.width, x.label]))
 })
 
 test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page }) => {
@@ -392,12 +484,12 @@ test('HIG buttons keep natural width, wrapping, focus and hit target with locali
     expect(part.height).toBeGreaterThanOrEqual(44)
     expect(part.overflowWrap).toBe('anywhere')
   }
-  expect(result.content.letterSpacing).toBe(expected(supported, '0.215px'))
+  expect(result.content.letterSpacing).toBe('normal')
   expect(result.glass.letterSpacing).toBe(expected(supported, '0.23px'))
-  expect(result.short.letterSpacing).toBe(expected(supported, '0.215px'))
+  expect(result.short.letterSpacing).toBe('normal')
   expect(Math.abs(result.short.width - (result.short.label + 40))).toBeLessThan(1)
   expect(result.focused).toBe(true)
-  expect(result.large.letterSpacing).toBe(expected(supported, '0.43px'))
+  expect(result.large.letterSpacing).toBe('normal')
   expect(result.large.width).toBeLessThanOrEqual(280)
   expect(result.large.scrollWidth).toBeLessThanOrEqual(Math.ceil(result.large.clientWidth))
   expect(result.large.height).toBeGreaterThanOrEqual(result.content.height)

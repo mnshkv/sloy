@@ -1455,6 +1455,25 @@ test('native date and time keep their local values inside scalable 34px faces', 
   await expect(previews.first()).toHaveCSS('padding', '6px 11px')
   await expect(previews.first()).toHaveCSS('font-size', '17px')
   await expect(previews.first()).toHaveCSS('line-height', '22px')
+  // The localized value keeps the font's own word spacing. The engine lays
+  // out the same glyphs with no author letter or word spacing, and both
+  // faces must be exactly that wide, whatever words the locale produces.
+  for (const widths of await previews.evaluateAll(nodes =>
+    nodes.slice(0, 2).map(node => {
+      const css = getComputedStyle(node)
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const reference = document.createElement('span')
+      reference.textContent = node.textContent
+      reference.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-family:${css.fontFamily};font-size:${css.fontSize};font-weight:${css.fontWeight};font-style:${css.fontStyle};font-kerning:${css.fontKerning};font-optical-sizing:${css.fontOpticalSizing};letter-spacing:normal;word-spacing:normal`
+      // Outside the field, so that the face rule does not pad the reference.
+      document.body.append(reference)
+      const natural = reference.getBoundingClientRect().width
+      reference.remove()
+      return [range.getBoundingClientRect().width, natural]
+    }),
+  ))
+    expect(Math.abs(widths[0] - widths[1])).toBeLessThan(0.02)
   await expect(page.getByLabel('Start')).toHaveCSS('opacity', '1')
   const date = page.getByLabel('Date', { exact: true })
   const time = page.getByLabel('Time', { exact: true })
