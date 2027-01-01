@@ -762,11 +762,7 @@ function installCLI(file, version) {
     const features = ', default-features = false' + (host === 'stack' ? ', features = ["stack"]' : '')
     const manifest = read(join(compact, 'Cargo.toml'))
     assert(manifest.includes(features))
-    assert(manifest.includes('opt-level = 2'))
-    assert.equal(
-      manifest.replace(features, '').replace('opt-level = 2', 'opt-level = "s"'),
-      read(join(workspace, name, 'Cargo.toml')),
-    )
+    assert.equal(manifest.replace(features, ''), read(join(workspace, name, 'Cargo.toml')))
     // Switching the documented imports must restore the full host, including
     // the lazy shader loader, without copying any additional code.
     assert.equal(

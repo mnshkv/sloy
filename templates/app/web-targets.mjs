@@ -5,7 +5,10 @@
 // queries (Safari 18). Targeting older engines made Lightning CSS flatten
 // every nested rule and expand light-dark(), adding about 70 KB raw and
 // 3.3 KB gzip to the full theme CSS.
+// The CSS targets already require browsers with native modulepreload support,
+// so Vite does not need to inject its polyfill into every bundle.
 export const webTargets = {
   target: 'es2022',
   cssTarget: ['safari18.0', 'ios18.0', 'chrome123', 'firefox128'],
+  modulePreload: { polyfill: false },
 }

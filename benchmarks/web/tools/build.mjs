@@ -60,11 +60,11 @@ const run = (file, args, cwd = web) => execFileSync(file, args, { cwd, stdio: 'i
 const fontFile = join(web, 'node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf')
 const vite = { configFile: false, mode: 'production', base: './', logLevel: 'warn' }
 
-// Match the generated SDK manifests, including the release optimization level.
-// All three entries compile the same application code.
+// Match the generated SDK manifests: every entry uses the release profile
+// of the shared Cargo.toml, and all three compile the same application code.
 function buildSloy(id) {
   const target = resolve(web, 'sloy/target')
-  const features = id === 'sloy' ? [] : ['--no-default-features', '--config', 'profile.release.opt-level=2']
+  const features = id === 'sloy' ? [] : ['--no-default-features']
   if (id === 'sloy-stack') features.push('--features', 'stack')
   run(
     'cargo',

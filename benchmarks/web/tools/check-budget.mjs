@@ -1,9 +1,5 @@
 // Deterministic transfer checks, separate from any wall-clock thresholds.
-// Include all emitted application files, even ones that a browser could defer.
-// Compact Page and Stack compile Wasm at opt-level 2 for event speed, while
-// the full host keeps opt-level "s" for size. Raw Wasm therefore orders
-// Page < Stack < full, gzip Wasm is compared between the compact profiles,
-// and JS plus CSS gzip stays below React.
+// Include all emitted application files, even ones a browser could defer.
 import { strict as assert } from 'node:assert'
 import { parseArgs } from 'node:util'
 import { prepare } from './serve.mjs'
@@ -32,33 +28,31 @@ function digest(id, path) {
 for (const id of ids)
   assert.equal(digest(id, '/Bench.ttf'), digest('react', '/Bench.ttf'), 'Different font in ' + id)
 const wasm = id => apps[id].files.find(f => f.path === '/atlas.wasm')
-assert(wasm('sloy-page').raw < wasm('sloy').raw, 'Page must reduce raw Wasm')
-if (values.stack) {
-  assert(wasm('sloy-stack').raw < wasm('sloy').raw, 'Stack must reduce raw Wasm')
-  assert(wasm('sloy-page').raw < wasm('sloy-stack').raw, 'Page includes unused navigation code')
-  assert(
-    wasm('sloy-page').bytes < wasm('sloy-stack').bytes,
-    'Page includes extra compressed Wasm over Stack',
-  )
+for (const unit of ['raw', 'bytes']) {
+  assert(wasm('sloy-page')[unit] < wasm('sloy')[unit], 'Page must reduce Wasm ' + unit)
+  if (values.stack) {
+    assert(wasm('sloy-stack')[unit] < wasm('sloy')[unit], 'Stack must reduce Wasm ' + unit)
+    assert(wasm('sloy-page')[unit] < wasm('sloy-stack')[unit], 'Page includes unused navigation code')
+  }
 }
 if (values.baseline && wasm('sloy-base').raw === wasm('sloy-page-base').raw)
   assert.equal(digest('sloy-base', '/atlas.wasm'), digest('sloy-page-base', '/atlas.wasm'))
 if (values.json) console.log(JSON.stringify(apps, null, 2))
 else console.table(ids.map(id => ({ id, raw: apps[id].raw, gzip: apps[id].gzip })))
+// Page is the single-screen profile and must stay lighter than React in both
+// uncompressed and compressed transfer sizes. Stack adds navigation and the
+// toolbar, so its total transfer is larger than React; it is checked against
+// the full host and by its JS+CSS gzip against React.
 const scriptGzip = id =>
   apps[id].files.filter(file => !file.path.endsWith('.wasm')).reduce((sum, file) => sum + file.bytes, 0)
-for (const [id, name] of [
-  ['sloy-page', 'Page'],
-  ['sloy-stack', 'Stack'],
-]) {
-  if (!apps[id]) continue
-  assert(scriptGzip(id) < scriptGzip('react'), name + ' JS and CSS exceeded the React gzip budget')
-}
-assert(apps['sloy-page'].raw < apps.react.raw, 'Page exceeded the React raw budget')
 for (const unit of ['raw', 'gzip']) {
-  if (values.stack)
+  assert(apps['sloy-page'][unit] < apps.react[unit], 'Page exceeded the React ' + unit + ' budget')
+  if (values.stack) {
     assert(apps['sloy-stack'][unit] < apps.sloy[unit], 'Stack exceeded the full ' + unit + ' budget')
-  if (values.baseline)
-    for (const id of ['sloy', 'sloy-page'])
-      assert(apps[id][unit] < apps[id + '-base'][unit], id + ' grew against the ' + unit + ' baseline')
+    if (values.baseline)
+      for (const id of ['sloy', 'sloy-page'])
+        assert(apps[id][unit] < apps[id + '-base'][unit], id + ' grew against the ' + unit + ' baseline')
+  }
 }
+if (values.stack)
+  assert(scriptGzip('sloy-stack') < scriptGzip('react'), 'Stack JS and CSS exceeded the React gzip budget')
