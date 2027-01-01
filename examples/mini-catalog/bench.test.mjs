@@ -49,7 +49,7 @@ const sample = (overrides = {}) => ({
   settings: { launches: 24 },
   ordinary: [
     { id: 'page', jsGzip: 30000, cssGzip: 14000, dependencies: [] },
-    { id: 'stack', jsGzip: 41000, cssGzip: 20000, dependencies: [] },
+    { id: 'stack', jsGzip: 41000, cssGzip: 19000, dependencies: [] },
   ],
   publication: [
     publication('full', 270000),
@@ -91,7 +91,7 @@ test('B02 · budgets accept a compliant report and name each violation', () => {
   }
   assert.match(
     grow(r => (r.publication[0].codeGzip = 290000)).join('\n'),
-    /publication full: code gzip 290000 > 285000/,
+    /publication full: code gzip 290000 > 280000/,
   )
   assert.match(
     grow(r => (r.publication[2].codeGzip = 275000)).join('\n'),
@@ -107,7 +107,7 @@ test('B02 · budgets accept a compliant report and name each violation', () => {
   )
   assert.match(
     grow(r => (r.ordinary[0].cssGzip = 16000)).join('\n'),
-    /ordinary page: cssGzip 16000 > 15000/,
+    /ordinary page: cssGzip 16000 > 14500/,
   )
   assert.match(
     grow(r => (r.browsers[0].results[0].summary.ready = summary(160, 180))).join('\n'),
@@ -139,6 +139,6 @@ test('B02 · the markdown report lists percentiles and publication bytes', () =>
   const text = formatReport(sample(), budgets)
   assert.match(text, /\| full \| 1000 \| 80 \/ 100 \| 100 \/ 120 \| 110 \/ 130 \|/)
   assert.match(text, /\| full \| 270000 \|/)
-  assert.match(text, /\| stack \| 41000 \| 20000 \|/)
+  assert.match(text, /\| stack \| 41000 \| 19000 \|/)
   assert.match(text, /## chromium/)
 })

@@ -2,16 +2,16 @@
   "format": 1,
   "publication": {
     "codeGzip": {
-      "full": 285000,
-      "stack": 200000
+      "full": 280000,
+      "stack": 198000
     },
     "embeddedOverhead": 2000,
     "photosOverhead": 1500,
     "stackRatioOfFull": 0.95
   },
   "ordinary": {
-    "page": { "jsGzip": 34000, "cssGzip": 15000 },
-    "stack": { "jsGzip": 44000, "cssGzip": 21000 }
+    "page": { "jsGzip": 34000, "cssGzip": 14500 },
+    "stack": { "jsGzip": 44000, "cssGzip": 19500 }
   },
   "runtime": {
     "minLaunches": 6,
