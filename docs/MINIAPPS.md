@@ -125,6 +125,8 @@ host.dispose()
 
 `startMiniApp` выбирает транспорт автоматически: Telegram WebApp, затем нативный мост Sloy (`window.sloyHost`/WKWebView), затем iframe с указанным `parentOrigin`, иначе обычная веб-страница. Явный `host: 'telegram' | 'webview' | 'iframe' | 'web'` фиксирует режим. Для Telegram укажите стабильный `appId`, для iframe — `parentOrigin`. `scope`, `route`, `expand`, `safeArea` и `verticalSwipes` относятся к Telegram-адаптеру; в WebView и iframe `appId`, `scope`, `appearance` и начальный `route` приходят от контейнера в сообщении `init`, а `mapRoute` применяется в любом режиме. Внутри iframe без `parentOrigin` автоматический режим запускает обычную веб-страницу без изоляции по `appId`/`scope`; если это не нужно, укажите `parentOrigin`, `host: 'iframe'` или явно `host: 'web'`.
 
+Импорт `startMiniApp` подключает все адаптеры. Если контейнер известен заранее, импортируйте конкретный запуск: в замере минифицированной сборки входа `@sloy/ui/host` код с `startWeb` занимает 4,1 КБ gzip, со `startEmbedded` — 5,5 КБ, со `startMiniApp` — 7,0 КБ. Неиспользуемые адаптеры при импорте только `startWeb` или `startEmbedded` в бандл не попадают.
+
 ```ts
 import { mountLocal } from '@sloy/ui'
 import { startMiniApp } from '@sloy/ui/host'
