@@ -249,9 +249,7 @@
     .sl-form-section > h2,
     .sl-field,
     .sl-sheet-head :is(h2, button),
-    .sl-confirm :is(h2, p, button),
-    .sl-tab,
-    .sl-disclosure[data-sidebar] > button
+    .sl-confirm :is(h2, button)
   ) {
     --sl-hig-type-tracking: var(--sl-hig-type-lang, 0);
     &:dir(ltr) {
