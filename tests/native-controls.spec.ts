@@ -1,4 +1,5 @@
 import { test, expect, phone, openRuntime } from './ui-fixtures'
+import type { Page, Locator } from '@playwright/test'
 import type { View, UiEvent, ControlSize } from '@sloy/ui'
 
 type UI = typeof import('@sloy/ui')
@@ -1689,4 +1690,129 @@ test('a direct tap in a grouped text field keeps the insertion caret while keybo
   if (await clear.evaluate(el => el === document.activeElement)) await clear.press('Shift+Tab')
   await expect(input).toBeFocused()
   await expect(input).toHaveCSS('outline-style', 'solid')
+})
+
+async function mountPaintedSwitch(page: Page) {
+  const state = await page.evaluateHandle(async entry => {
+    const ui: UI = await import(entry)
+    const view = ui.createView<string>(document.querySelector('main')!, () => {})
+    const draw = (checked: boolean) => view.update({ kind: 'switch', label: 'Wi-Fi', checked, on: 'wifi' })
+    draw(true)
+    return { draw }
+  }, './index.js')
+  // Paint the whole knob solid red so its real drawn bounds can be scanned;
+  // computed margins for ::before differ between engines in RTL.
+  await page.addStyleTag({
+    content:
+      '.sl-switch input::before { background: rgb(255 0 0) !important; box-shadow: none !important }',
+  })
+  return { state, toggle: page.getByRole('switch') }
+}
+
+async function paintedRedKnob(page: Page, toggle: Locator) {
+  const box = (await toggle.boundingBox())!
+  const pad = 16
+  const clip = {
+    x: Math.floor(box.x - pad),
+    y: Math.floor(box.y - pad),
+    width: Math.ceil(box.width + pad * 2),
+    height: Math.ceil(box.height + pad * 2),
+  }
+  const frame = await page.screenshot({ clip, scale: 'css', animations: 'disabled' })
+  return page.evaluate(
+    async ({ data, clip }) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height)
+      let left = Infinity,
+        right = -Infinity,
+        top = Infinity,
+        bottom = -Infinity
+      for (let y = 0; y < image.height; y++)
+        for (let x = 0; x < image.width; x++) {
+          const i = 4 * (y * image.width + x)
+          if (pixels.data[i] > 200 && pixels.data[i + 1] < 80 && pixels.data[i + 2] < 80) {
+            left = Math.min(left, x)
+            right = Math.max(right, x)
+            top = Math.min(top, y)
+            bottom = Math.max(bottom, y)
+          }
+        }
+      if (!Number.isFinite(left)) return null
+      return {
+        width: right - left + 1,
+        height: bottom - top + 1,
+        centerX: clip.x + (left + right + 1) / 2,
+        centerY: clip.y + (top + bottom + 1) / 2,
+      }
+    },
+    { data: frame.toString('base64'), clip },
+  )
+}
+
+async function settleFrame(page: Page) {
+  await page.evaluate(
+    () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
+
+test('pressed HIG switch grows around its painted centre in both directions', async ({ page }) => {
+  const { state, toggle } = await mountPaintedSwitch(page)
+  for (const dir of ['ltr', 'rtl'] as const) {
+    await page.evaluate(dir => (document.documentElement.dir = dir), dir)
+    for (const checked of [true, false]) {
+      await state.evaluate((s, checked) => s.draw(checked), checked)
+      await settleFrame(page)
+      const rest = await paintedRedKnob(page, toggle)
+      expect(rest).toMatchObject({ width: 38, height: 24 })
+      const box = (await toggle.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      const pressed = await paintedRedKnob(page, toggle)
+      await page.mouse.up()
+      expect(pressed).toMatchObject({ width: 58, height: 38 })
+      expect(Math.abs(pressed!.centerX - rest!.centerX)).toBeLessThanOrEqual(0.5)
+      expect(Math.abs(pressed!.centerY - rest!.centerY)).toBeLessThanOrEqual(0.5)
+    }
+  }
+})
+
+test.describe('desktop HIG switch', () => {
+  test.use({
+    viewport: { width: 1024, height: 768 },
+    screen: { width: 1024, height: 768 },
+    hasTouch: false,
+    isMobile: false,
+  })
+
+  test('pressed HIG switch keeps its compact face and centre on fine pointers', async ({ page }) => {
+    const { state, toggle } = await mountPaintedSwitch(page)
+    await expect(toggle).toHaveCSS('width', '54px')
+    await expect(toggle).toHaveCSS('height', '24px')
+    for (const dir of ['ltr', 'rtl'] as const) {
+      await page.evaluate(dir => (document.documentElement.dir = dir), dir)
+      for (const checked of [true, false]) {
+        await state.evaluate((s, checked) => s.draw(checked), checked)
+        await settleFrame(page)
+        const rest = await paintedRedKnob(page, toggle)
+        expect(rest).toMatchObject({ width: 32, height: 20 })
+        const box = (await toggle.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        const pressed = await paintedRedKnob(page, toggle)
+        await page.mouse.up()
+        expect(pressed).not.toBeNull()
+        expect(Math.abs(pressed!.width - (32 * 58) / 38)).toBeLessThanOrEqual(1)
+        expect(Math.abs(pressed!.height - (20 * 38) / 24)).toBeLessThanOrEqual(1)
+        expect(Math.abs(pressed!.centerX - rest!.centerX)).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(pressed!.centerY - rest!.centerY)).toBeLessThanOrEqual(0.5)
+      }
+    }
+  })
 })

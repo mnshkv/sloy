@@ -343,6 +343,10 @@
   }
   :where(:scope, :scope *).sl-switch input {
     --sl-switch-travel: 22px;
+    --sl-switch-knob-width: 38px;
+    --sl-switch-knob-height: 24px;
+    --sl-switch-pressed-width: 58px;
+    --sl-switch-pressed-height: 38px;
     width: 64px;
     height: 28px;
     padding: 2px;
@@ -353,8 +357,8 @@
     cursor: default;
   }
   :where(:scope, :scope *).sl-switch input::before {
-    width: 38px;
-    height: 24px;
+    width: var(--sl-switch-knob-width);
+    height: var(--sl-switch-knob-height);
     border-radius: 99px;
     box-shadow: none;
     transition:
@@ -374,14 +378,16 @@
     transform: none;
     translate: calc(-1 * var(--sl-switch-travel));
   }
-  /* The pressed 58 by 38 face grows around the same centre. Use exact box
-     geometry instead of a scale factor: a six-digit serialized matrix reads
-     back as 58.000008 by 37.999992. The -10 and -7 margins offset the added
-     20 and 14 around the centre, and the travel translation stays put. */
+  /* The pressed face grows around the same centre. Use exact box geometry
+     instead of a scale factor: a six-digit serialized matrix reads back as
+     58.000008 by 37.999992. The logical inline-start margin absorbs the added
+     width in both directions; the over-constrained end margin keeps the base
+     alignment, and the travel translation stays put. */
   :where(:scope, :scope *).sl-switch input:enabled:active::before {
-    width: 58px;
-    height: 38px;
-    margin: -7px 0 0 -10px;
+    width: var(--sl-switch-pressed-width);
+    height: var(--sl-switch-pressed-height);
+    margin-block: calc((var(--sl-switch-knob-height) - var(--sl-switch-pressed-height)) / 2) 0;
+    margin-inline: calc((var(--sl-switch-knob-width) - var(--sl-switch-pressed-width)) / 2) 0;
     background: var(--sl-pressed-ink, rgb(255 255 255 / 9%));
     box-shadow: var(--sl-pressed-knob);
   }
@@ -485,12 +491,12 @@
   @media (pointer: fine) and (hover: hover) and (min-width: 760px) {
     :where(:scope, :scope *).sl-switch input {
       --sl-switch-travel: 18px;
+      --sl-switch-knob-width: 32px;
+      --sl-switch-knob-height: 20px;
+      --sl-switch-pressed-width: calc(32px * 58 / 38);
+      --sl-switch-pressed-height: calc(20px * 38 / 24);
       width: 54px;
       height: 24px;
-    }
-    :where(:scope, :scope *).sl-switch input::before {
-      width: 32px;
-      height: 20px;
     }
     :where(:scope, :scope *).sl-switch input:checked {
       background: var(--sl-accent);
