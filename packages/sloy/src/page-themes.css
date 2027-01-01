@@ -226,14 +226,33 @@
    starts at a descendant. Use :where(:scope, :scope *) for controls that
    can own a theme themselves, without changing selector specificity. */
 @scope ([data-sl-theme='hig']) to ([data-sl-theme]) {
-  /* One tracking gate for the HIG type styles that cancel the system
-     font's automatic optical tracking (Liquid Glass, Popup Button and
-     Accessory Bar labels). It is computed per control from the inherited language and
-     the control's own direction: a known language keeps the same
-     tracking in both directions, LTR without a language keeps its
-     existing contract, and connected scripts or unknown RTL locales fall
-     back to normal letter-spacing. */
-  :is(:scope, :scope *):where(.sl-button, .sl-accessory-title, .sl-picker select) {
+  /* One tracking gate for the HIG type styles that adjust the system
+     font's automatic optical tracking (Liquid Glass, Popup Button,
+     Accessory Bar, search fields, menus, titles and the few text styles
+     whose kit tracking differs from the font's optical tracking). It is
+     computed per control from the inherited language and the control's
+     own direction: a known language keeps the same tracking in both
+     directions, LTR without a language keeps its existing contract, and
+     connected scripts or unknown RTL locales fall back to normal
+     letter-spacing. */
+  :is(:scope, :scope *):where(
+    .sl-button,
+    .sl-accessory-title,
+    .sl-accessory-bar,
+    .sl-picker select,
+    .sl-search-field input,
+    .sl-menu button,
+    .sl-section-header h2,
+    .sl-section-header button,
+    .sl-page-title,
+    .sl-inline-title,
+    .sl-form-section > h2,
+    .sl-field,
+    .sl-sheet-head :is(h2, button),
+    .sl-confirm :is(h2, p, button),
+    .sl-tab,
+    .sl-disclosure[data-sidebar] > button
+  ) {
     --sl-hig-type-tracking: var(--sl-hig-type-lang, 0);
     &:dir(ltr) {
       --sl-hig-type-tracking: 1;
@@ -647,7 +666,12 @@
   .sl-page-title {
     font-size: 2.125rem;
     font-weight: 700;
-    letter-spacing: 0.4px;
+    /* Large Title tracking is already part of SF's optical tracking at
+       34px; only the 0.04px difference from the kit stays in CSS. */
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.04px);
+    }
     line-height: 1.2059;
   }
   :where(:scope, :scope *).sl-form-section > h2 {
@@ -657,14 +681,20 @@
     font-size: 1.0625rem;
     line-height: 1.375rem;
     font-weight: 590;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
   }
   input:where(:scope, :scope *).sl-field {
     min-height: max(52px, var(--sl-control-height));
     font-size: max(16px, 1.0625rem);
     line-height: 1.25rem;
     font-weight: 510;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
   }
   input:where(:scope, :scope *).sl-field:where(:not(.sl-form-body > *, .sl-form-list > *)) {
     padding-inline: 16px;
@@ -679,7 +709,7 @@
     font-size: 1.0625rem;
     line-height: 1.375rem;
     font-weight: var(--sl-button-weight, 400);
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
   }
   :where(:scope, :scope *):is(.sl-form-list, .sl-form-body)
     > .sl-button:not([data-sl-button-style]):disabled {
@@ -706,7 +736,12 @@
   .sl-search-field input {
     font-size: max(16px, 1.0625rem);
     line-height: 1.375rem;
-    letter-spacing: -0.08px;
+    /* The kit's Search field uses -0.08 at 17px; SF already applies
+       -0.43 at this size, so CSS adds the 0.35px difference. */
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.35px);
+    }
     height: max(44px, 1.375rem);
   }
   .sl-search-field input::placeholder {

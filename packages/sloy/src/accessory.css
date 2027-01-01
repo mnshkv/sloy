@@ -409,6 +409,20 @@
     --sl-accessory-filter: blur(var(--sl-glass-small-blur));
     color: var(--sl-vibrant);
   }
+  /* The kit leaves Accessory Bar search text untracked; SF's 17px run
+     already applies -0.43 optical tracking. */
+  :where(:scope, :scope *).sl-accessory-bar .sl-search-field input {
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.43px);
+    }
+  }
+  :where(:scope, :scope *).sl-accessory-bar[data-accessory='find'][data-replace] {
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
+  }
 }
 @scope ([data-sl-theme=material3]) to ([data-sl-theme]) {
   :where(:scope, :scope *).sl-accessory-bar {

@@ -388,7 +388,10 @@
     & .sl-inline-title[data-sl-title='inlineLarge'] {
       font-size: 1.75rem;
       line-height: 2.125rem;
-      letter-spacing: 0.38px;
+      letter-spacing: normal;
+      @container style(--sl-font: var(--sl-hig-font)) {
+        letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.02px);
+      }
     }
     &
       .sl-tabs[data-dock='bottom'][data-tabs='5'][data-sl-compound]:not(
@@ -412,7 +415,10 @@
   .sl-inline-title {
     color: var(--sl-vibrant);
     font-weight: 590;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
   }
   .sl-page-subtitle {
     color: var(--sl-vibrant-secondary);
@@ -423,12 +429,12 @@
     line-height: 2.5625rem;
     padding: 0 4px 10px;
     & .sl-page-subtitle {
-      letter-spacing: -0.23px;
+      letter-spacing: normal;
     }
   }
   .sl-inline-title[data-sl-title]:has(.sl-page-subtitle):not([data-sl-title='inlineLarge']) {
     font-size: 0.9375rem;
-    letter-spacing: -0.23px;
+    letter-spacing: normal;
     line-height: 1.25rem;
   }
   .sl-toolbar > .sl-inline-title[data-sl-title='inlineLeading'] {
@@ -438,7 +444,10 @@
     padding-inline: 0;
     font-size: 2.125rem;
     line-height: 2.5625rem;
-    letter-spacing: 0.4px;
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.04px);
+    }
   }
   .sl-page:has(.sl-page-title[data-sl-title='large']) > .sl-toolbar[aria-orientation='horizontal'] {
     --sl-button-gap: 14px;
@@ -483,7 +492,10 @@
           }
           & input {
             font-weight: 510;
-            letter-spacing: -0.43px;
+            letter-spacing: normal;
+            @container style(--sl-font: var(--sl-hig-font)) {
+              letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+            }
           }
         }
       }
@@ -556,7 +568,10 @@
     & .sl-inline-title[data-sl-title='inlineLarge'] {
       font-size: 1.75rem;
       line-height: 2.125rem;
-      letter-spacing: 0.38px;
+      letter-spacing: normal;
+      @container style(--sl-font: var(--sl-hig-font)) {
+        letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.02px);
+      }
     }
     & .sl-inline-title[data-sl-title] {
       padding: 24px 8px 0;
@@ -632,7 +647,7 @@
     padding: 4px 8px 10px;
     font-size: 0.8125rem;
     line-height: 0.9375rem;
-    letter-spacing: -0.08px;
+    letter-spacing: normal;
     color: var(--sl-menu-heading, var(--sl-vibrant-secondary));
   }
   /* Section Title uses the light tertiary ink in isolation. On menu
@@ -697,7 +712,11 @@
     color: var(--sl-vibrant-secondary);
     font-weight: 510;
     font-size: 0.9375rem;
+    /* Menu shortcuts are untracked in the kit. */
     letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.23px);
+    }
     overflow-wrap: anywhere;
     max-width: 45%;
     min-width: min(29px, 45%);
@@ -747,7 +766,11 @@
         padding-block: 9px;
         font-size: 0.9375rem;
         line-height: 1.125rem;
-        letter-spacing: 0.2px;
+        /* The kit asks for +0.2 at 15px; SF's own tracking is -0.23. */
+        letter-spacing: normal;
+        @container style(--sl-font: var(--sl-hig-font)) {
+          letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.43px);
+        }
         & > .sl-menu-text {
           padding-block: 2px;
         }

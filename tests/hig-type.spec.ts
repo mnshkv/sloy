@@ -223,6 +223,165 @@ test('HIG Content Area titles keep the natural advance of the kit tracking', asy
   expect(rtl.map(x => [x.width, x.label])).toEqual(ltr.map(x => [x.width, x.label]))
 })
 
+test('HIG text styles follow the kit tracking without counting SF optical tracking twice', async ({
+  page,
+}) => {
+  await boot(page)
+  await locale(page, 'fr', 'ltr')
+  const supported = await page.evaluate(styleQueriesSupported)
+  const reading = await page.evaluate(async entry => {
+    const ui: UI = await import(entry)
+    const host = ui.createScene<string>(document.querySelector('main')!, () => {})
+    const setLocale = (lang: string | null, dir: 'ltr' | 'rtl') => {
+      const root = document.documentElement
+      if (lang === null) root.removeAttribute('lang')
+      else root.lang = lang
+      root.dir = dir
+    }
+    const spacing = (selector: string) => {
+      const el = document.querySelector(selector)
+      if (!el) throw new Error('Missing ' + selector)
+      return getComputedStyle(el).letterSpacing
+    }
+    const wait = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const draw = async (base: any) => {
+      host.update({ kind: 'themed', theme: { name: 'hig', kitColors: true }, base })
+      await wait()
+    }
+    const text = (body: any, extra: any = {}) => ({ kind: 'page', title: '', body, ...extra })
+    const out: Record<string, string> = {}
+    const read = (name: string, selector: string) => {
+      out[name] = spacing(selector)
+    }
+    const search = () =>
+      draw(
+        text({ kind: 'column', children: [{ kind: 'searchField', label: 'Search', value: '', on: 's' }] }),
+      )
+    const nested = () =>
+      draw(
+        text({
+          kind: 'section',
+          title: 'Header',
+          headerStyle: 'nested',
+          headerAction: ['Action', 'edit'],
+          children: [],
+        }),
+      )
+    const alert = () =>
+      draw({
+        kind: 'alert',
+        base: text({ kind: 'column', children: [] }),
+        alert: {
+          id: 'd',
+          title: 'Title',
+          message: 'Message',
+          dismiss: 'cancel',
+          dismissLabel: 'Cancel',
+          action: { label: 'Default', on: 'default' },
+        },
+      })
+
+    await draw(
+      text({ kind: 'text', text: '' }, { title: 'Title', subtitle: 'Subtitle', titleDisplayMode: 'large' }),
+    )
+    read('largeTitle', '.sl-page-name')
+    read('largeSubtitle', '.sl-page-subtitle')
+    await draw(text({ kind: 'text', text: '' }, { title: 'Title', titleDisplayMode: 'inline' }))
+    read('inlineTitle', '.sl-inline-title')
+    await draw(text({ kind: 'text', text: '' }, { title: 'Title', titleDisplayMode: 'inlineLarge' }))
+    read('inlineLarge', '.sl-inline-title')
+    await draw(
+      text(
+        { kind: 'text', text: '' },
+        { title: 'Title', subtitle: 'Subtitle', titleDisplayMode: 'inlineLeading' },
+      ),
+    )
+    read('inlineLeading', '.sl-inline-title')
+    read('inlineSubtitle', '.sl-page-subtitle')
+    await search()
+    read('search', '.sl-search-field input')
+    for (const [name, headerStyle] of [
+      ['prominent', undefined],
+      ['extraProminent', 'extraProminent'],
+      ['nested', 'nested'],
+    ] as const) {
+      await draw(
+        text({
+          kind: 'section',
+          title: 'Header',
+          headerStyle,
+          headerAction: ['Action', 'edit'],
+          children: [],
+        }),
+      )
+      read(name + 'Header', '.sl-section-header h2')
+      read(name + 'Action', '.sl-section-header button')
+    }
+    await draw(
+      text({
+        kind: 'section',
+        title: 'Section',
+        footer: 'Footer text',
+        children: [
+          { kind: 'formField', label: 'Name', value: 'Value', on: 'edit' },
+          { kind: 'button', on: 'row', text: 'Row' },
+        ],
+      }),
+    )
+    read('formSection', '.sl-form-section > h2')
+    read('footer', '.sl-section-footer')
+    read('field', '.sl-form-field input')
+    read('rowButton', '.sl-form-section .sl-button')
+    await alert()
+    read('alertTitle', '.sl-confirm h2')
+    read('alertMessage', '.sl-confirm p')
+    read('alertButton', '.sl-confirm-actions button')
+
+    // Connected scripts and unknown RTL retain the normal system run.
+    setLocale('ar', 'rtl')
+    await search()
+    out.searchRtl = spacing('.sl-search-field input')
+    await nested()
+    out.nestedHeaderRtl = spacing('.sl-section-header h2')
+    await alert()
+    read('alertTitleRtl', '.sl-confirm h2')
+    // Author typography resets the compensation as well.
+    document.documentElement.style.setProperty('--sl-font', 'monospace')
+    await search()
+    out.searchCustomFont = spacing('.sl-search-field input')
+    document.documentElement.style.removeProperty('--sl-font')
+    return out
+  }, './index.js')
+  const track = (value: string) => (supported ? value : 'normal')
+  const expectedValues: Record<string, string> = {
+    largeTitle: track('0.04px'),
+    largeSubtitle: 'normal',
+    inlineTitle: track('0.03px'),
+    inlineLarge: track('0.04px'),
+    inlineLeading: 'normal',
+    inlineSubtitle: 'normal',
+    search: track('0.35px'),
+    prominentHeader: 'normal',
+    prominentAction: track('0.22px'),
+    extraProminentHeader: track('-0.16px'),
+    extraProminentAction: track('0.22px'),
+    nestedHeader: track('0.46px'),
+    nestedAction: track('0.22px'),
+    formSection: track('0.03px'),
+    footer: 'normal',
+    field: track('0.03px'),
+    rowButton: 'normal',
+    alertTitle: track('0.03px'),
+    alertMessage: 'normal',
+    alertButton: track('0.03px'),
+  }
+  for (const [name, value] of Object.entries(expectedValues)) expect(reading[name], name).toBe(value)
+  expect(reading.searchRtl).toBe('normal')
+  expect(reading.nestedHeaderRtl).toBe('normal')
+  expect(reading.alertTitleRtl).toBe('normal')
+  expect(reading.searchCustomFont).toBe('normal')
+})
+
 test('HIG Popup Button mirrors its chevron and padding in RTL', async ({ page }) => {
   await boot(page)
   // Create the picker in the same task that switches the document to RTL,

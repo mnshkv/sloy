@@ -166,6 +166,20 @@
     letter-spacing: normal;
     padding-block: 10px;
   }
+  /* Extra Prominent uses the kit's -0.45 tracking at 22px while SF's
+     optical tracking is slightly wider; Nested is untracked in the kit. */
+  .sl-section-header[data-header-style='extraProminent'] h2 {
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * -0.16px);
+    }
+  }
+  .sl-section-header[data-header-style='nested'] h2 {
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.46px);
+    }
+  }
   .sl-section-supertitle {
     padding-top: 10px;
   }
@@ -182,10 +196,14 @@
     font-size: 0.9375rem;
     line-height: 1.25rem;
     font-weight: 400;
+    /* The kit leaves the 15px section action untracked. */
     letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.22px);
+    }
   }
   .sl-section-footer {
-    letter-spacing: -0.08px;
+    letter-spacing: normal;
   }
   :where(:scope, :scope *).sl-list-row {
     min-height: max(52px, var(--sl-control-height));
@@ -222,6 +240,9 @@
           border-radius: 0;
           background: transparent;
           letter-spacing: normal;
+          @container style(--sl-font: var(--sl-hig-font)) {
+            letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+          }
         }
         & > .sl-field-clear {
           margin-inline-end: 0;
@@ -344,7 +365,7 @@
       font-size: 1.0625rem;
       line-height: 1.375rem;
       font-weight: 400;
-      letter-spacing: -0.43px;
+      letter-spacing: normal;
     }
     & .sl-destination .sl-symbol {
       min-width: 34px;
@@ -397,7 +418,7 @@
       font-size: 1.0625rem;
       line-height: 1.375rem;
       gap: 4px;
-      letter-spacing: -0.43px;
+      letter-spacing: normal;
       & > .sl-row-symbol {
         color: var(--sl-accent);
         font-size: inherit;
@@ -425,7 +446,7 @@
     font-size: 1.0625rem;
     font-weight: 400;
     line-height: 1.375rem;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
     &::after {
       color: var(--sl-text);
       border-color: currentColor;
@@ -1753,7 +1774,7 @@
     border-radius: inherit;
     font-size: 0.833333rem;
     line-height: 1.125rem;
-    letter-spacing: -0.08px;
+    letter-spacing: normal;
     font-weight: 510;
     outline-offset: -2px;
   }
@@ -2256,7 +2277,10 @@
       }
       & input {
         font-weight: 510;
-        letter-spacing: -0.43px;
+        letter-spacing: normal;
+        @container style(--sl-font: var(--sl-hig-font)) {
+          letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+        }
       }
       & button {
         color: var(--sl-vibrant-secondary);
@@ -2432,7 +2456,10 @@
           &:is([data-sl-title='inline'], [data-sl-title='inlineLeading']) {
             font-size: 1.0625rem;
             line-height: 1.375rem;
-            letter-spacing: -0.43px;
+            letter-spacing: normal;
+            @container style(--sl-font: var(--sl-hig-font)) {
+              letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+            }
           }
         }
       }
@@ -2458,7 +2485,12 @@
   .sl-confirm :is(h2, p, button) {
     font-size: 1.0625rem;
     line-height: 1.375rem;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
+  }
+  .sl-confirm :is(h2, button) {
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
   }
   .sl-confirm h2 {
     padding: 0 8px;

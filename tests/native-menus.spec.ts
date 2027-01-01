@@ -148,6 +148,7 @@ test('HIG section titles blend on menu glass and leave disabled rows and contras
   const title = menu.locator(':scope > .sl-menu-section')
   const disabled = menu.getByRole('menuitem', { name: 'Disabled Action' })
   await expect(title).toHaveCSS('color', 'rgb(191, 191, 191)')
+  await expect(title).toHaveCSS('letter-spacing', 'normal')
   await expect(disabled).toHaveCSS('color', 'rgb(191, 191, 191)')
   const burn = await page.evaluate(() => {
     document.documentElement.style.setProperty('--sl-glass-panel-fill', '#c8c8c8')

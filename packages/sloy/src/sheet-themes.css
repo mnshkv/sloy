@@ -155,7 +155,10 @@
   .sl-sheet-head :is(h2, button) {
     font-size: 1.0625rem;
     line-height: 1.375rem;
-    letter-spacing: -0.43px;
+    letter-spacing: normal;
+    @container style(--sl-font: var(--sl-hig-font)) {
+      letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.03px);
+    }
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -222,11 +225,11 @@
     & .sl-sheet-head h2:has(.sl-sheet-subtitle) {
       font-size: 0.9375rem;
       line-height: 1.25rem;
-      letter-spacing: -0.23px;
+      letter-spacing: normal;
       padding-block: 2px;
       & .sl-sheet-subtitle {
         margin-top: -2px;
-        letter-spacing: -0.08px;
+        letter-spacing: normal;
         font-weight: 510;
       }
     }
@@ -252,7 +255,10 @@
       font-size: 1.75rem;
       line-height: 2.125rem;
       font-weight: 700;
-      letter-spacing: 0.38px;
+      letter-spacing: normal;
+      @container style(--sl-font: var(--sl-hig-font)) {
+        letter-spacing: calc(var(--sl-hig-type-tracking, 0) * 0.02px);
+      }
       padding: 0;
       text-align: start;
       & .sl-sheet-subtitle {
@@ -270,7 +276,7 @@
       & .sl-sheet-subtitle {
         font-size: 0.9375rem;
         line-height: 1.25rem;
-        letter-spacing: -0.23px;
+        letter-spacing: normal;
       }
       & .sl-accept {
         grid-column: -2;
