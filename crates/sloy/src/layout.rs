@@ -490,6 +490,77 @@ impl<M> View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl Wire for Border {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_u64(k!("width"), u64::from(self.width));
+        w.field_val(k!("color"), &self.color);
+        w.byte(b'}');
+    }
+}
+
+impl Wire for Opacity {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.serde_val(&self.0);
+    }
+}
+
+impl Wire for Insets {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        self.0.write_wire(w);
+    }
+}
+
+impl Wire for Length {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Fill => w.str_val("fill"),
+            Self::Px(n) => w.u64_val(u64::from(*n)),
+        }
+    }
+}
+
+impl Wire for Layout {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_opt_u16(k!("gap"), &self.gap);
+        w.field_opt_val(k!("listRowInsets"), self.list_row_insets.as_ref());
+        w.field_opt_val(k!("align"), self.align.as_ref());
+        w.field_opt_val(k!("alignSelf"), self.align_self.as_ref());
+        w.field_true(k!("pushToEnd"), self.push_to_end);
+        w.field_opt_val(k!("justify"), self.justify.as_ref());
+        w.field_opt_bool(k!("wrap"), &self.wrap);
+        w.field_opt_u16(k!("weight"), &self.weight);
+        w.field_opt_val(k!("width"), self.width.as_ref());
+        w.field_opt_val(k!("height"), self.height.as_ref());
+        w.field_opt_u16(k!("minWidth"), &self.min_width);
+        w.field_opt_u16(k!("maxWidth"), &self.max_width);
+        w.field_opt_u16(k!("minHeight"), &self.min_height);
+        w.field_opt_u16(k!("maxHeight"), &self.max_height);
+        w.field_opt_val(k!("aspectRatio"), self.aspect_ratio.as_ref());
+        w.field_opt_u16(k!("cornerRadius"), &self.corner_radius);
+        w.field_opt_val(k!("surface"), self.surface.as_ref());
+        w.field_opt_val(k!("textStyle"), self.text_style.as_ref());
+        w.field_opt_val(k!("textAlign"), self.text_align.as_ref());
+        w.field_opt_val(k!("fontWeight"), self.font_weight.as_ref());
+        w.field_opt_bool(k!("italic"), &self.italic);
+        w.field_opt_bool(k!("monospacedDigits"), &self.monospaced_digits);
+        w.field_opt_bool(k!("underline"), &self.underline);
+        w.field_opt_bool(k!("strikethrough"), &self.strikethrough);
+        w.field_opt_u16(k!("lineLimit"), &self.line_limit);
+        w.field_opt_val(k!("foreground"), self.foreground.as_ref());
+        w.field_opt_val(k!("background"), self.background.as_ref());
+        w.field_opt_val(k!("border"), self.border.as_ref());
+        w.field_opt_val(k!("shadow"), self.shadow.as_ref());
+        w.field_opt_val(k!("opacity"), self.opacity.as_ref());
+        w.field_opt_bool(k!("clipped"), &self.clipped);
+        w.field_opt_bool(k!("isolation"), &self.isolation);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

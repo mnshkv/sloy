@@ -63,12 +63,18 @@ if (include('catalog')) {
       write: false,
       minify: true,
       lib: { entry: catalog + '/main.ts', formats: ['es'] },
+      rollupOptions: { output: { inlineDynamicImports: true } },
     },
   })
   const [files] = Array.isArray(portable) ? portable : [portable]
   const js = files.output.find(item => item.type === 'chunk')
   const css = files.output.find(item => item.type === 'asset' && item.fileName.endsWith('.css'))
-  if (!js || !css || files.output.length !== 2 || !js.code.includes(moduleUrl))
+  // Deferred component styles remain separate assets in regular apps; the
+  // portable single page already imports the complete stylesheet.
+  const extra = files.output.filter(
+    item => item !== js && item !== css && !(item.type === 'asset' && item.fileName.endsWith('.css')),
+  )
+  if (!js || !css || extra.length || !js.code.includes(moduleUrl))
     throw new Error('Portable catalog requires bundled CSS, JS and Wasm')
   const html = readFileSync(catalog + '/index.html', 'utf8')
     .replace(

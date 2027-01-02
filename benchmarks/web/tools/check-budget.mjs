@@ -2,7 +2,10 @@
 // Include all emitted application files, even ones a browser could defer.
 import { strict as assert } from 'node:assert'
 import { parseArgs } from 'node:util'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { prepare } from './serve.mjs'
+import { dist } from './config.mjs'
 
 const { values } = parseArgs({
   options: { baseline: { type: 'boolean' }, stack: { type: 'boolean' }, json: { type: 'boolean' } },
@@ -11,9 +14,36 @@ const ids = ['sloy', 'sloy-page', 'react']
 if (values.stack) ids.push('sloy-stack')
 if (values.baseline) ids.unshift('sloy-base', 'sloy-page-base')
 if (values.stack && values.baseline) ids.unshift('react-base')
+// Count what a browser fetches for the initial screen: index.html, its
+// modulepreload/stylesheet references, every static import reachable from the
+// entry chunks, the Wasm module and the font. Deferred chunks and their CSS
+// stay in the build but are not part of the transfer budget.
+function initialFiles(id) {
+  const prepared = prepare(id)
+  const html = readFileSync(join(dist, id, 'index.html'), 'utf8')
+  const selected = new Set(['/index.html', '/Bench.ttf'])
+  if (prepared.has('/atlas.wasm')) selected.add('/atlas.wasm')
+  const add = path => {
+    const clean = path.replace(/^\.\//, '')
+    if (!clean || clean.startsWith('http') || clean.startsWith('data:')) return
+    const name = '/' + clean.replace(/^\//, '')
+    if (!prepared.has(name) || selected.has(name)) return
+    selected.add(name)
+    if (!name.endsWith('.js')) return
+    const code = readFileSync(join(dist, id, name.slice(1)), 'utf8')
+    for (const match of code.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g))
+      add('assets/' + match[1])
+  }
+  for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) add(match[1])
+  return [...selected].sort()
+}
 function sizes(id) {
-  const files = [...prepare(id)]
-    .map(([path, { body, raw, sha256 }]) => ({ path, raw, bytes: body.length, sha256 }))
+  const prepared = prepare(id)
+  const files = initialFiles(id)
+    .map(path => {
+      const { body, raw, sha256 } = prepared.get(path)
+      return { path, raw, bytes: body.length, sha256 }
+    })
     .sort((a, b) => a.path.localeCompare(b.path))
   const raw = files.reduce((sum, file) => sum + file.raw, 0)
   const gzip = files.reduce((sum, file) => sum + file.bytes, 0)
@@ -54,5 +84,12 @@ for (const unit of ['raw', 'gzip']) {
         assert(apps[id][unit] < apps[id + '-base'][unit], id + ' grew against the ' + unit + ' baseline')
   }
 }
-if (values.stack)
+for (const unit of ['raw', 'gzip']) {
+  assert(apps.sloy[unit] < apps.react[unit], 'Sloy exceeded the React ' + unit + ' budget')
+  if (values.stack)
+    assert(apps['sloy-stack'][unit] < apps.react[unit], 'Stack exceeded the React ' + unit + ' budget')
+}
+if (values.stack) {
   assert(scriptGzip('sloy-stack') < scriptGzip('react'), 'Stack JS and CSS exceeded the React gzip budget')
+  assert(scriptGzip('sloy') < scriptGzip('react'), 'Sloy JS and CSS exceeded the React gzip budget')
+}

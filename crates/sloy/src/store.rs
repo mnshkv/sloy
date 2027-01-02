@@ -1,6 +1,7 @@
 //! Durable, keyed state for applications too large for a Local snapshot.
 //! The empty collection is the startup index. All other collections are
 //! loaded on demand. A single frame's writes commit together in IndexedDB.
+use crate::wire_out::{Wire, Writer, k};
 use crate::{App, Retained, Scene, UiApp, UiEvent, retained::RetainedApp, state::root};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -21,6 +22,51 @@ struct RecordQuery {
     text: String,
     prefix: String,
     fields: Vec<String>,
+}
+
+impl<R: Serialize> Wire for Change<R> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Put(collection, key, value) => {
+                w.raw(b"{\"put\":[");
+                w.str_val(collection);
+                w.sep();
+                w.str_val(key);
+                w.sep();
+                w.serde_val(value);
+                w.raw(b"]}");
+            }
+            Self::Remove(collection, key) => {
+                w.raw(b"{\"remove\":[");
+                w.str_val(collection);
+                w.sep();
+                w.str_val(key);
+                w.raw(b"]}");
+            }
+            Self::Clear(collection) => {
+                w.raw(b"{\"clear\":");
+                w.str_val(collection);
+                w.byte(b'}');
+            }
+            Self::KeepFiles(collection, keep) => {
+                w.raw(b"{\"keepFiles\":[");
+                w.str_val(collection);
+                w.sep();
+                keep.write_wire(w);
+                w.raw(b"]}");
+            }
+        }
+    }
+}
+
+impl Wire for RecordQuery {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("text"), &self.text);
+        w.field_str(k!("prefix"), &self.prefix);
+        w.field_val(k!("fields"), &self.fields);
+        w.byte(b'}');
+    }
 }
 
 /// Outbox drained by `Stored` after a successful event. Data never crosses the
@@ -48,6 +94,19 @@ impl<R> Default for Changes<R> {
             idle: false,
             preserve_scene: false,
         }
+    }
+}
+
+impl<R: Serialize> Wire for Changes<R> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        if !self.writes.is_empty() {
+            w.field_val(k!("writes"), &self.writes);
+        }
+        w.field_opt_str(k!("load"), &self.load);
+        w.field_opt_val(k!("search"), self.search.as_ref());
+        w.field_true(k!("idle"), self.idle);
+        w.byte(b'}');
     }
 }
 
@@ -184,6 +243,17 @@ pub struct RecordFrame<M, R> {
     pub changes: Changes<R>,
 }
 
+impl<M: Serialize, R: Serialize> Wire for RecordFrame<M, R> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_val(k!("scene"), &self.scene);
+        if !self.changes.is_empty() {
+            w.field_val(k!("changes"), &self.changes);
+        }
+        w.byte(b'}');
+    }
+}
+
 impl<T: RecordState> Stored<T> {
     fn apply(
         &mut self,
@@ -227,6 +297,18 @@ struct StoredUpdate<M, R> {
     #[serde(skip_serializing_if = "Changes::is_empty")]
     changes: Changes<R>,
 }
+
+impl<M: Serialize, R: Serialize> Wire for StoredUpdate<M, R> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.projection.write_fields(w);
+        if !self.changes.is_empty() {
+            w.field_val(k!("changes"), &self.changes);
+        }
+        w.byte(b'}');
+    }
+}
+
 impl<T: RecordState> RetainedApp for Stored<T> {
     const TRACK_BODY: bool = T::TRACK_VIEW;
 
@@ -234,7 +316,7 @@ impl<T: RecordState> RetainedApp for Stored<T> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String> {
+    ) -> Result<impl Wire + Serialize + use<T>, String> {
         let changes = self.apply(event)?;
         let scene = retained.project_scene(changes.preserve_scene, || self.0.body_with(retained));
         Ok(StoredUpdate {
@@ -247,7 +329,7 @@ impl<T: RecordState> RetainedApp for Stored<T> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String>
+    ) -> Result<impl Wire + Serialize + use<T>, String>
     where
         Self: 'static,
     {

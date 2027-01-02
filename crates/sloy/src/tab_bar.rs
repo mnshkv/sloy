@@ -86,6 +86,24 @@ impl TabBar {
     }
 }
 
+impl crate::wire_out::Wire for TabBar {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.byte(b'{');
+        w.field_u64(k!("buttonSize"), u64::from(self.button_size));
+        w.field_u64(k!("iconSize"), u64::from(self.icon_size));
+        w.field_u64(k!("gap"), u64::from(self.gap));
+        w.field_u64(k!("padding"), u64::from(self.padding));
+        w.field_bool(k!("labels"), self.labels);
+        w.field_bool(k!("blur"), self.blur);
+        w.field_opt_val(k!("selectionGlass"), self.selection_glass.as_ref());
+        w.field_val(k!("background"), &self.background);
+        w.field_val(k!("selected"), &self.selected);
+        w.field_val(k!("inactive"), &self.inactive);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

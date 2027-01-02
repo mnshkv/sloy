@@ -1,5 +1,6 @@
 //! Application state and effects. Rust owns the callbacks and data. The host
 //! receives only serializable commands, never source code or arbitrary callbacks.
+use crate::wire_out::{Wire, Writer, k};
 use crate::{
     App, Changes, Records, Retained, Scene, UiEvent, View, retained::RetainedApp, state::root,
 };
@@ -509,6 +510,117 @@ pub struct Frame<M, R> {
     commands: Vec<Command>,
 }
 
+impl Wire for Request {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("url"), &self.url);
+        w.key(k!("method"));
+        w.str_val(self.method);
+        if !self.headers.is_empty() {
+            w.field_val(k!("headers"), &self.headers);
+        }
+        w.field_opt_str(k!("body"), &self.body);
+        w.field_u64(k!("timeout"), u64::from(self.timeout));
+        w.byte(b'}');
+    }
+}
+
+impl Wire for Announcement {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Polite(text) => {
+                w.raw(b"{\"polite\":");
+                w.str_val(text);
+                w.byte(b'}');
+            }
+            Self::Assertive(text) => {
+                w.raw(b"{\"assertive\":");
+                w.str_val(text);
+                w.byte(b'}');
+            }
+        }
+    }
+}
+
+impl Wire for Command {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Fetch(id, req) => {
+                w.raw(b"{\"fetch\":[");
+                w.u64_val(u64::from(*id));
+                w.sep();
+                req.write_wire(w);
+                w.raw(b"]}");
+            }
+            Self::Platform(id, req) => {
+                w.raw(b"{\"platform\":[");
+                w.u64_val(u64::from(*id));
+                w.sep();
+                req.write_wire(w);
+                w.raw(b"]}");
+            }
+            Self::PickPhoto(id, title, source) => {
+                w.raw(b"{\"pickPhoto\":[");
+                w.u64_val(u64::from(*id));
+                w.sep();
+                w.str_val(title);
+                w.sep();
+                source.write_wire(w);
+                w.raw(b"]}");
+            }
+            Self::ReleasePhoto(id) => {
+                w.raw(b"{\"releasePhoto\":");
+                w.str_val(id);
+                w.byte(b'}');
+            }
+            Self::WatchDisplay(id) => {
+                w.raw(b"{\"watchDisplay\":");
+                w.u64_val(u64::from(*id));
+                w.byte(b'}');
+            }
+            Self::After(id, ms) => {
+                w.raw(b"{\"after\":[");
+                w.u64_val(u64::from(*id));
+                w.sep();
+                w.u64_val(u64::from(*ms));
+                w.raw(b"]}");
+            }
+            Self::Cancel(id) => {
+                w.raw(b"{\"cancel\":");
+                w.u64_val(u64::from(*id));
+                w.byte(b'}');
+            }
+            Self::Toast(text) => {
+                w.raw(b"{\"toast\":");
+                w.str_val(text);
+                w.byte(b'}');
+            }
+            Self::Announce(announcement) => {
+                w.raw(b"{\"announce\":");
+                announcement.write_wire(w);
+                w.byte(b'}');
+            }
+        }
+    }
+}
+
+impl<M: Serialize, R: Serialize> Wire for Frame<M, R> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_opt_val(k!("scene"), self.scene.as_ref());
+        w.field_opt_str(k!("root"), &self.root);
+        w.field_opt_val(k!("regions"), self.regions.as_ref());
+        w.field_true(k!("unchanged"), self.unchanged);
+        if !self.changes.is_empty() {
+            w.field_val(k!("changes"), &self.changes);
+        }
+        if !self.commands.is_empty() {
+            w.field_val(k!("commands"), &self.commands);
+        }
+        w.byte(b'}');
+    }
+}
+
 /// Host-independent runtime. `app!(Model)` instantiates it on the web.
 #[derive(Default)]
 pub struct Runtime<A: Application> {
@@ -596,7 +708,7 @@ impl<A: Application> RetainedApp for Runtime<A> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<A>, String> {
+    ) -> Result<impl Wire + Serialize + use<A>, String> {
         self.apply(event, retained)
     }
 }

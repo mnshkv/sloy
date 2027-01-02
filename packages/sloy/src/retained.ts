@@ -299,63 +299,91 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
   let snapshot: string | undefined
   let tracked: Tracked<M> | undefined
   let acknowledged = false
-  return {
-    update(event: E, apply: (frame: Scene<M>) => void): F {
-      const ready = acknowledged && acceptDeltas
-      // A failed send, malformed reply or failed DOM apply can't acknowledge
-      // a new scene. Previous bodies stay available for a complete retry.
-      acknowledged = false
-      const frame = bridge.send(
-        event,
-        bridge.retained
-          ? {
-              views: parts.versions,
-              rowChanges: true,
-              keyedChanges: true,
-              compactRows: true,
-              pageSearch: acceptDeltas || undefined,
-              snapshot,
-              scene: ready || undefined,
-              root: acceptDeltas ? (ready && tracked ? tracked.version : '') : undefined,
-            }
-          : undefined,
+  let pending: Promise<unknown> | undefined
+  const isPromise = (value: unknown): value is Promise<unknown> =>
+    typeof (value as Promise<unknown> | undefined)?.then === 'function'
+  function run(event: E, apply: (frame: Scene<M>) => void | Promise<void>): F | Promise<F> {
+    const ready = acknowledged && acceptDeltas
+    // A failed send, malformed reply or failed DOM apply can't acknowledge
+    // a new scene. Previous bodies stay available for a complete retry.
+    acknowledged = false
+    const frame = bridge.send(
+      event,
+      bridge.retained
+        ? {
+            views: parts.versions,
+            rowChanges: true,
+            keyedChanges: true,
+            compactRows: true,
+            pageSearch: acceptDeltas || undefined,
+            snapshot,
+            scene: ready || undefined,
+            root: acceptDeltas ? (ready && tracked ? tracked.version : '') : undefined,
+          }
+        : undefined,
+    )
+    if ('unchanged' in frame) {
+      if (!frame.unchanged || !ready || 'scene' in frame || 'regions' in frame || 'root' in frame)
+        throw new Error('Missing acknowledged scene')
+      acknowledged = true
+      return frame
+    }
+    const { root, regions } = frame
+    if (root !== undefined && (!bridge.retained || !acceptDeltas || typeof root !== 'string' || !root))
+      throw new Error('Invalid tracked root')
+    if (regions !== undefined) {
+      if (
+        !ready ||
+        !tracked ||
+        !root ||
+        !Array.isArray(regions) ||
+        'scene' in frame ||
+        (regions.length === 0) !== (tracked.version === root)
       )
-      if ('unchanged' in frame) {
-        if (!frame.unchanged || !ready || 'scene' in frame || 'regions' in frame || 'root' in frame)
-          throw new Error('Missing acknowledged scene')
-        acknowledged = true
-        return frame
-      }
-      const { root, regions } = frame
-      if (root !== undefined && (!bridge.retained || !acceptDeltas || typeof root !== 'string' || !root))
-        throw new Error('Invalid tracked root')
-      if (regions !== undefined) {
-        if (
-          !ready ||
-          !tracked ||
-          !root ||
-          !Array.isArray(regions) ||
-          'scene' in frame ||
-          (regions.length === 0) !== (tracked.version === root)
-        )
-          throw new Error('Missing acknowledged root')
-        if (!regions.length) {
-          // The host may need to undo an edit the model didn't accept.
-          apply(tracked.scene)
+        throw new Error('Missing acknowledged root')
+      if (!regions.length) {
+        // The host may need to undo an edit the model didn't accept.
+        const done = () => {
           acknowledged = true
-          return Object.assign(frame, { scene: tracked.scene })
+          return Object.assign(frame, { scene: tracked!.scene })
         }
+        const applied = apply(tracked.scene)
+        if (isPromise(applied)) return applied.then(done, error => { throw error })
+        return done()
       }
-      const template = regions ? tracked!.template : sceneOf<M>(frame)
-      const { next, scene } = bridge.retained
-        ? resolve(template, parts, root !== undefined, regions)
-        : { next: parts, scene: template }
-      apply(scene)
+    }
+    const template = regions ? tracked!.template : sceneOf<M>(frame)
+    const { next, scene } = bridge.retained
+      ? resolve(template, parts, root !== undefined, regions)
+      : { next: parts, scene: template }
+    const applied = apply(scene)
+    const finish = () => {
       parts = next
       tracked = root ? { version: root, template, scene } : undefined
       acknowledged = true
       if (root) Object.assign(frame, { scene })
       return frame
+    }
+    if (isPromise(applied)) return applied.then(finish, error => { throw error })
+    return finish()
+  }
+  const track = <T>(result: Promise<T>): Promise<T> => {
+    const done: Promise<unknown> = result.then(
+      () => {
+        if (pending === done) pending = undefined
+      },
+      () => {
+        if (pending === done) pending = undefined
+      },
+    )
+    pending = done
+    return result
+  }
+  return {
+    update(event: E, apply: (frame: Scene<M>) => void | Promise<void>): F | Promise<F> {
+      if (pending) return track(pending.then(() => run(event, apply)))
+      const result = run(event, apply)
+      return isPromise(result) ? track(result) : result
     },
     saved(version?: string | null) {
       snapshot = version ?? undefined

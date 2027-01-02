@@ -1,5 +1,6 @@
 //! A host can acknowledge specific view revisions after applying a frame.
 //! No previous scene, renderer state or pointers are stored in Wasm.
+use crate::wire_out::{Wire, Writer, k};
 use crate::{App, Local, LocalMessage, LocalState, UiApp, UiEvent, View, state::root};
 use serde::{Deserialize, Serialize};
 
@@ -73,6 +74,7 @@ pub(crate) struct Request<M> {
     pub retained: Retained,
 }
 
+#[allow(private_bounds)]
 pub(crate) trait RetainedApp: App {
     const TRACK_BODY: bool = false;
 
@@ -80,13 +82,13 @@ pub(crate) trait RetainedApp: App {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<Self>, String>;
+    ) -> Result<impl Wire + Serialize + use<Self>, String>;
 
     fn render_mounted(
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<Self>, String>
+    ) -> Result<impl Wire + Serialize + use<Self>, String>
     where
         Self: 'static,
     {
@@ -103,6 +105,15 @@ enum UiUpdate<M> {
     Tracked(root::Projection<M>),
 }
 
+impl<M: Serialize> Wire for UiUpdate<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Scene(scene) => scene.write_wire(w),
+            Self::Tracked(projection) => projection.write_wire(w),
+        }
+    }
+}
+
 impl<T: UiApp> RetainedApp for T {
     const TRACK_BODY: bool = T::TRACK_VIEW;
 
@@ -110,7 +121,7 @@ impl<T: UiApp> RetainedApp for T {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String> {
+    ) -> Result<impl Wire + Serialize + use<T>, String> {
         self.handle(event)?;
         Ok(self.body_with(retained))
     }
@@ -119,7 +130,7 @@ impl<T: UiApp> RetainedApp for T {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String>
+    ) -> Result<impl Wire + Serialize + use<T>, String>
     where
         Self: 'static,
     {
@@ -148,6 +159,16 @@ struct LocalUpdate<M, S> {
     snapshot_version: Option<String>,
 }
 
+impl<M: Serialize, S: Serialize> Wire for LocalUpdate<M, S> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.projection.write_fields(w);
+        w.field_opt_serde(k!("snapshot"), self.snapshot.as_ref());
+        w.field_null_str(k!("snapshotVersion"), self.snapshot_version.as_deref());
+        w.byte(b'}');
+    }
+}
+
 impl<T: LocalState> RetainedApp for Local<T> {
     const TRACK_BODY: bool = T::TRACK_VIEW;
 
@@ -155,7 +176,7 @@ impl<T: LocalState> RetainedApp for Local<T> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String> {
+    ) -> Result<impl Wire + Serialize + use<T>, String> {
         self.update_local(event, retained, |app, _, _| {
             root::Projection::scene(Some(app.body_with(retained)))
         })
@@ -165,7 +186,7 @@ impl<T: LocalState> RetainedApp for Local<T> {
         &mut self,
         event: Self::Message,
         retained: &Retained,
-    ) -> Result<impl Serialize + use<T>, String>
+    ) -> Result<impl Wire + Serialize + use<T>, String>
     where
         Self: 'static,
     {

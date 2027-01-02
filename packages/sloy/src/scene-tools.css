@@ -1,5 +1,3 @@
-@import './page-toolbar.css';
-
 /* Only split scenes use column separators. Toolbar geometry is shared by both hosts. */
 .sl-scene:not([data-layout='stack']) .sl-page[data-column='detail'] {
   border-inline-start: 1px solid var(--sl-line);

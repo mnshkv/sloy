@@ -151,6 +151,73 @@ impl<M> From<AccessoryBar<M>> for View<M> {
     }
 }
 
+impl<M: serde::Serialize> crate::wire_out::Wire for AccessoryBar<M> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> AccessoryBar<M> {
+    pub(crate) fn write_fields(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        self.layout.write_fields(w);
+        w.field_val(k!("items"), &self.items);
+    }
+}
+
+impl<M: serde::Serialize> crate::wire_out::Wire for AccessoryLayout<M> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> AccessoryLayout<M> {
+    pub(crate) fn write_fields(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.key(k!("style"));
+        match self {
+            Self::Toolbar { label } => {
+                w.str_val("toolbar");
+                w.field_str(k!("label"), label);
+            }
+            Self::Search { search } => {
+                w.str_val("search");
+                w.field_val(k!("search"), search);
+            }
+            Self::Url { search } => {
+                w.str_val("url");
+                w.field_val(k!("search"), search);
+            }
+            Self::Find {
+                search,
+                status,
+                options,
+                replacement,
+            } => {
+                w.str_val("find");
+                w.field_val(k!("search"), search);
+                w.field_str(k!("status"), status);
+                w.field_opt_val(k!("options"), options.as_ref());
+                w.field_opt_val(k!("replacement"), replacement.as_deref());
+            }
+            Self::Form {
+                title,
+                previous,
+                next,
+            } => {
+                w.str_val("form");
+                w.field_str(k!("title"), title);
+                w.field_str(k!("previous"), previous);
+                w.field_str(k!("next"), next);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

@@ -1,5 +1,5 @@
 import { h } from './dom.js'
-import { controlElement, dateLanguage, patchControl, type DateElement } from './controls.js'
+import { controlElement, dateLanguage, patchControl, type DateElement } from './controls-extended.js'
 import { activeScope } from './shortcuts.js'
 import { controlPopup, type Surface } from './surfaces.js'
 import { setSymbol } from './symbol.js'

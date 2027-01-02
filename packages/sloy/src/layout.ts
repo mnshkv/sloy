@@ -83,13 +83,6 @@ function px(n?: number) {
 function length(n?: Length) {
   return n === 'fill' ? '100%' : px(n)
 }
-function set(el: HTMLElement, property: string, value?: string) {
-  // Work only on style declarations. A repeated render performs no layout reads.
-  const existing = el.style.getPropertyValue(property)
-  if (value === undefined) {
-    if (existing) el.style.removeProperty(property)
-  } else if (existing !== value) el.style.setProperty(property, value)
-}
 function role(el: HTMLElement, attribute: string, value?: string) {
   if (value) {
     if (el.getAttribute(attribute) !== value) el.setAttribute(attribute, value)
@@ -214,24 +207,7 @@ export function layoutBinding(el: HTMLElement) {
     apply('--sl-line-limit', lines ? String(lines) : undefined)
     role(el, 'data-sl-limited', lines ? 'true' : undefined)
     role(el, 'data-sl-shadow', layout.shadow)
-    apply('isolation', layout.isolation === undefined ? undefined : layout.isolation ? 'isolate' : 'auto')
     role(el, 'data-sl-surface', layout.surface)
     role(el, 'data-sl-text-style', layout.textStyle)
   }
-}
-
-export function patchInsets(el: HTMLElement, [top, end, bottom, start]: Insets) {
-  set(el, 'padding-block-start', px(top))
-  set(el, 'padding-inline-end', px(end))
-  set(el, 'padding-block-end', px(bottom))
-  set(el, 'padding-inline-start', px(start))
-}
-export function patchGrid(el: HTMLElement, min: number) {
-  set(el, '--sl-cell-width', px(Math.max(1, min)))
-}
-export function patchBreakpoint(el: HTMLElement, breakpoint: number) {
-  set(el, '--sl-adaptive-at', px(breakpoint))
-}
-export function patchAnchor(el: HTMLElement, anchor: Anchor) {
-  role(el, 'data-sl-anchor', anchor)
 }

@@ -9,6 +9,9 @@
 // so Vite does not need to inject its polyfill into every bundle.
 export const webTargets = {
   target: 'es2022',
+  // Deferred stylesheet URLs must stay real files: strict CSPs allow self
+  // styles only, not data: stylesheets, and shared caches reuse the assets.
+  assetsInlineLimit: 0,
   cssTarget: ['safari18.0', 'ios18.0', 'chrome123', 'firefox128'],
   modulePreload: { polyfill: false },
 }

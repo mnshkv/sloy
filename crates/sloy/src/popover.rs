@@ -96,6 +96,33 @@ impl<M> Sheet<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k, unit_enum_wire};
+
+unit_enum_wire!(PopoverEdge {
+    Top => "top",
+    Bottom => "bottom",
+    Leading => "leading",
+    Trailing => "trailing",
+});
+
+unit_enum_wire!(PopoverAlignment {
+    Start => "start",
+    Center => "center",
+    End => "end",
+});
+
+impl Wire for Popover {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("anchor"), &self.anchor);
+        w.field_val(k!("edge"), &self.edge);
+        w.field_val(k!("alignment"), &self.alignment);
+        w.field_opt_u16(k!("width"), &self.width);
+        w.field_opt_u16(k!("height"), &self.height);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

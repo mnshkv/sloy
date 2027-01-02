@@ -2,15 +2,19 @@
 :root {
   --sl-rail-width: calc(61px + env(safe-area-inset-right, 0px));
 }
+
 :root[data-sl-side-bar='shared'] {
   --sl-rail-width: max(84px, env(safe-area-inset-right, 0px));
 }
+
 :root[data-sl-side-bar][data-sl-window-side='left'] {
   --sl-rail-width: max(84px, env(safe-area-inset-left, 0px));
 }
+
 :root[data-sl-side-bar='reserved'] {
   --sl-rail-width: 60px;
 }
+
 
 :root {
   color-scheme: light;
@@ -48,6 +52,7 @@
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
+
 :root[data-theme='dark'] {
   color-scheme: dark;
   --sl-text: #f8f8fa;
@@ -61,16 +66,19 @@
   --sl-on-accent: #16161a;
   --sl-danger: #ff6964;
 }
+
 /* The browser resolves color functions for this non-rendered element.
    bindAppearance reads the result without inserting measurement nodes. */
 head > meta[name='theme-color']:not([media]) {
   color: var(--sl-soft);
 }
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
+
 body,
 h1,
 h2,
@@ -78,6 +86,7 @@ h3,
 p {
   margin: 0;
 }
+
 input,
 button,
 select,
@@ -85,6 +94,7 @@ textarea {
   color: inherit;
   font: inherit;
 }
+
 button {
   cursor: pointer;
   background: none;
@@ -94,13 +104,16 @@ button {
   user-select: none;
   -webkit-user-select: none;
 }
+
 button:active:not(:disabled) {
   opacity: 0.68;
 }
+
 button:disabled {
   opacity: 0.4;
   cursor: default;
 }
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -109,22 +122,27 @@ a:focus-visible {
   outline: 2px solid var(--sl-accent);
   outline-offset: 1px;
 }
+
 svg {
   flex: none;
   vertical-align: middle;
 }
+
 [hidden] {
   display: none !important;
 }
+
 .sl-row,
 .sl-column {
   display: flex;
   gap: var(--sl-spacing, 14px);
   align-items: center;
 }
+
 .sl-column {
   flex-direction: column;
 }
+
 .sl-button {
   min-height: max(44px, var(--sl-control-height, 44px));
   background: var(--sl-button-fill, var(--sl-bright));
@@ -134,118 +152,21 @@ svg {
   border-radius: var(--sl-button-radius, var(--sl-radius, 25px));
   overflow-wrap: anywhere;
 }
+
 .sl-button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px currentColor;
 }
-@media (forced-colors: active) {
-  .sl-button[aria-pressed='true'] {
-    text-decoration: underline;
-  }
-}
+
 :where([data-sl-theme]:not(:root)) {
   color: var(--sl-text);
   font-family: var(--sl-font, inherit);
 }
-.sl-button[data-sl-button-style='prominent'] {
-  background: var(--sl-button-fill, var(--sl-accent));
-  color: var(--sl-button-ink, var(--sl-on-accent));
-}
-.sl-button[data-sl-button-style='tinted'] {
-  background: var(
-    --sl-button-fill,
-    var(--sl-secondary, color-mix(in srgb, var(--sl-accent) 10%, var(--sl-panel)))
-  );
-  color: var(--sl-button-ink, var(--sl-on-secondary, var(--sl-accent)));
-}
-.sl-button[data-sl-button-style='bordered'] {
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.sl-button:is([data-sl-button-style='plain'], [data-sl-button-style='bordered']) {
-  background: var(--sl-button-fill, transparent);
-  color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
-}
-.sl-button[data-sl-button-role='destructive'] {
-  --sl-button-ink: var(--sl-on-danger, white);
-  --sl-button-fill: var(--sl-danger);
-}
-.sl-button:is([data-sl-button-role='destructive'], [data-destructive])[data-sl-button-style='plain'] {
-  --sl-button-fill: transparent;
-  --sl-button-ink: var(--sl-critical, var(--sl-danger));
-}
-.sl-button:is([data-sl-button-role='destructive'], [data-destructive]):is(
-    [data-sl-button-style='bordered'],
-    [data-sl-button-style='tinted'],
-    [data-sl-button-style='destructive']
-  ) {
-  --sl-button-fill: color-mix(in srgb, var(--sl-danger) var(--sl-danger-tint, 14%), transparent);
-  --sl-button-ink: var(--sl-critical, var(--sl-danger));
-}
-.sl-button[data-sl-button-style='destructive'] {
-  color: var(--sl-button-ink, var(--sl-critical, var(--sl-danger)));
-  background: var(--sl-button-fill, color-mix(in srgb, var(--sl-danger) 6%, var(--sl-panel)));
-}
-@media (forced-colors: active) {
-  .sl-button[data-sl-button-style] {
-    border: 1px solid ButtonText;
-  }
-}
+
 /* A fixed element can extend beyond the document's hit-test area. */
 :is(.sl-split, .sl-stack, .sl-single) {
   max-width: var(--sl-width, 100%);
 }
 
-.sl-toast {
-  pointer-events: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 22px;
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(24px + var(--sl-bottom) + var(--sl-covered, 0px));
-  z-index: 110;
-  background: #262627f5;
-  color: white;
-  box-shadow: 0 4px 16px #0002;
-  border-radius: 22px;
-  padding: 12px 19px;
-  font-size: 0.875rem;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  animation: sl-in 0.2s;
-  overflow-wrap: anywhere;
-}
-.sl-toast > span {
-  min-width: 0;
-  max-width: 100%;
-}
-.sl-toast button {
-  pointer-events: auto;
-  min-height: 44px;
-  min-width: 44px;
-  max-width: 100%;
-  margin-inline-start: auto;
-  margin-block: -4px;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-  color: var(--sl-toast-action, #ffda55);
-}
-@keyframes sl-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 /* The scroll container belongs to the host. Keep a full-height section
    while mounting only its visible rows and overscan. */
@@ -255,6 +176,7 @@ svg {
   overflow-anchor: none;
   flex: none;
 }
+
 .sl-window-row {
   position: absolute;
   inset-inline: 0;
@@ -262,6 +184,7 @@ svg {
   /* A fixed row has exactly one cell and both dimensions are known. */
   grid-template: 100% / 100%;
 }
+
 .sl-window.sl-measured > .sl-window-row {
   grid-template-rows: auto;
   min-height: 44px;

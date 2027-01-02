@@ -52,6 +52,15 @@ pub struct LocalFrame<M, S> {
     pub snapshot: S,
 }
 
+impl<M: Serialize, S: Serialize> crate::wire_out::Wire for LocalFrame<M, S> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        w.field_val(crate::wire_out::k!("scene"), &self.scene);
+        w.field_serde(crate::wire_out::k!("snapshot"), &self.snapshot);
+        w.byte(b'}');
+    }
+}
+
 impl<T: LocalState> Local<T> {
     pub(crate) fn apply(
         &mut self,

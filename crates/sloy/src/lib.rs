@@ -112,9 +112,9 @@ macro_rules! wire_enum {
         $(#[$attr])*
         pub enum $name { $($(#[$value_attr])* $value),+ }
 
-        impl serde::Serialize for $name {
-            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                let label = match self {
+        impl $name {
+            pub(crate) fn wire_label(&self) -> &'static str {
+                match self {
                     $(Self::$value => const {
                         const NAME: &str = stringify!($value);
                         const BYTES: [u8; NAME.len()] = {
@@ -128,8 +128,19 @@ macro_rules! wire_enum {
                             Err(_) => panic!("Invalid wire name"),
                         }
                     },)+
-                };
-                s.serialize_unit_variant(stringify!($name), *self as u32, label)
+                }
+            }
+        }
+
+        impl $crate::wire_out::Wire for $name {
+            fn write_wire(&self, w: &mut $crate::wire_out::Writer<'_>) {
+                $crate::wire_out::Writer::str_val(w, self.wire_label());
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_unit_variant(stringify!($name), *self as u32, self.wire_label())
             }
         }
     };
@@ -186,6 +197,7 @@ pub mod ui;
 mod view;
 #[cfg(not(feature = "serde-json-input"))]
 mod wire;
+mod wire_out;
 #[cfg(feature = "serde-json-input")]
 mod wire {
     use serde::de::DeserializeOwned;
@@ -259,6 +271,7 @@ pub use view::{
     BottomToolbar, ScrollEdge, ScrollEdgeEffect, SidebarStyle, TitleDisplayMode, WindowSide,
 };
 
+#[cfg(test)]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Response<T> {
@@ -300,19 +313,30 @@ impl<A: App> Bridge<A> {
         self.input.resize(n, 0);
         self.input.as_mut_ptr()
     }
-    pub fn send(&mut self) -> *const u8 {
-        let message = wire::from_slice(&self.input);
-        write_reply(&mut self.output, message.and_then(|m| self.app.update(m)))
-    }
     pub fn output_len(&self) -> usize {
         self.output.len()
+    }
+}
+
+#[allow(private_bounds)]
+impl<A> Bridge<A>
+where
+    A: App,
+    A::Frame: wire_out::Wire,
+{
+    pub fn send(&mut self) -> *const u8 {
+        let message = wire::from_slice(&self.input);
+        match message.and_then(|m| self.app.update(m)) {
+            Ok(frame) => write_reply(&mut self.output, Ok(&frame)),
+            Err(reason) => write_reply(&mut self.output, Err(reason)),
+        }
     }
 }
 
 // serde_json writes quotes, commas and delimiters as separate fragments.
 // With size-optimized Wasm a Vec writer can do a bulk memory copy for every
 // single byte. Specialize those calls while sharing the Vec growth path.
-struct ReplyWriter<'a>(&'a mut Vec<u8>);
+pub(crate) struct ReplyWriter<'a>(pub(crate) &'a mut Vec<u8>);
 
 impl std::io::Write for ReplyWriter<'_> {
     #[inline(always)]
@@ -340,31 +364,45 @@ impl std::io::Write for ReplyWriter<'_> {
     }
 }
 
-fn write_reply(output: &mut Vec<u8>, result: Result<impl Serialize, String>) -> *const u8 {
-    let answer = match result {
-        Ok(frame) => Response::Ok(frame),
-        Err(reason) => Response::Error(reason),
-    };
+fn write_reply(output: &mut Vec<u8>, result: Result<&dyn wire_out::Wire, String>) -> *const u8 {
     output.clear();
-    if serde_json::to_writer(ReplyWriter(output), &answer).is_err() {
-        *output = br#"{"error":"Frame serialization failed"}"#.to_vec();
+    let mut w = wire_out::Writer {
+        out: output,
+        failed: false,
+    };
+    match result {
+        Ok(frame) => {
+            w.raw(b"{\"ok\":");
+            frame.write_wire(&mut w);
+            w.byte(b'}');
+        }
+        Err(reason) => {
+            w.raw(b"{\"error\":");
+            w.str_val(&reason);
+            w.byte(b'}');
+        }
     }
-    output.as_ptr()
+    if w.failed {
+        *w.out = br#"{"error":"Frame serialization failed"}"#.to_vec();
+    }
+    w.out.as_ptr()
 }
 
 #[allow(private_bounds)]
 impl<A: retained::RetainedApp> Bridge<A> {
-    fn observed<F: Serialize>(
+    fn observed<F: wire_out::Wire>(
         &mut self,
         cache: &mut Observation,
         render: impl FnOnce(&mut A, A::Message, &Retained) -> Result<F, String>,
     ) -> *const u8 {
-        let reply = wire::from_slice::<retained::Request<A::Message>>(&self.input).and_then(|r| {
-            cache
-                .project(&r.retained, || render(&mut self.app, r.event, &r.retained))
-                .map(|frame| write_reply(&mut self.output, Ok(frame)))
-        });
-        reply.unwrap_or_else(|reason| write_reply(&mut self.output, Err::<(), _>(reason)))
+        let reply = match wire::from_slice::<retained::Request<A::Message>>(&self.input) {
+            Ok(r) => cache.project(&r.retained, || render(&mut self.app, r.event, &r.retained)),
+            Err(reason) => Err(reason),
+        };
+        match reply {
+            Ok(frame) => write_reply(&mut self.output, Ok(&frame)),
+            Err(reason) => write_reply(&mut self.output, Err(reason)),
+        }
     }
     pub fn send_reactive(&mut self, cache: &mut Observation) -> *const u8 {
         self.observed(cache, A::render)
@@ -384,8 +422,11 @@ impl<A: retained::RetainedApp> Bridge<A> {
     pub fn send_retained(&mut self) -> *const u8 {
         let request = wire::from_slice::<retained::Request<A::Message>>(&self.input);
         match request {
-            Ok(r) => write_reply(&mut self.output, self.app.render(r.event, &r.retained)),
-            Err(reason) => write_reply(&mut self.output, Err::<(), _>(reason)),
+            Ok(r) => match self.app.render(r.event, &r.retained) {
+                Ok(frame) => write_reply(&mut self.output, Ok(&frame)),
+                Err(reason) => write_reply(&mut self.output, Err(reason)),
+            },
+            Err(reason) => write_reply(&mut self.output, Err(reason)),
         }
     }
 }
@@ -446,18 +487,26 @@ mod tests {
         assert_eq!(output, b"a\xe2\x98\x80\xef\xb8\x8f\x00\xff");
 
         for text in ["a", "", "Я\n🪿\t\0\"\\", &"長".repeat(70000), "z"] {
-            let value = (text, [Some(42), None], true, vec!["", "🙂"]);
-            write_reply(&mut output, Ok(value.clone()));
-            assert_eq!(output, serde_json::to_vec(&Response::Ok(value)).unwrap());
+            let value: Scene<u64> = View::text(text).navigation_title(text).into();
+            write_reply(&mut output, Ok(&value));
+            assert_eq!(output, serde_json::to_vec(&Response::Ok(&value)).unwrap());
         }
-        write_reply(&mut output, Err::<(), _>("\0".into()));
+        write_reply(&mut output, Err("\0".into()));
         assert_eq!(output, br#"{"error":"\u0000"}"#);
-        write_reply(
-            &mut output,
-            Ok(std::collections::BTreeMap::from([((1, 2), true)])),
+        assert_eq!(
+            output,
+            serde_json::to_vec(&Response::<()>::Error("\0".into())).unwrap()
         );
+
+        struct BadKeys;
+        impl wire_out::Wire for BadKeys {
+            fn write_wire(&self, w: &mut wire_out::Writer<'_>) {
+                w.serde_val(&std::collections::BTreeMap::from([((1, 2), true)]));
+            }
+        }
+        write_reply(&mut output, Ok(&BadKeys));
         assert_eq!(output, br#"{"error":"Frame serialization failed"}"#);
-        write_reply(&mut output, Ok(0));
+        write_reply(&mut output, Ok(&0u64));
         assert_eq!(output, br#"{"ok":0}"#);
     }
 

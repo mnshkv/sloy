@@ -1,10 +1,23 @@
 @import './shell.css';
 @import './popover.css';
 @import './scroll-edges.css';
+@import './page-toolbar.css';
 @import './scene-tools.css';
 @import './scene.css';
+@import './scene-basic.css';
+@import './pictures.css';
+@import './actions.css';
+@import './accessory.css';
+@import './calendar.css';
+@import './color-panel.css';
+@import './glass.css';
 @import './controls.css';
 @import './tabs.css';
 @import './editor.css';
 @import './layout.css';
+@import './layout-basic.css';
 @import './install.css';
+
+:root {
+  --sl-css-full: 1;
+}

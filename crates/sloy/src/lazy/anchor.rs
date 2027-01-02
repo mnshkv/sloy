@@ -98,6 +98,16 @@ impl<M> View<M> {
     }
 }
 
+impl crate::wire_out::Wire for ListAnchor {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_true(k!("followEnd"), self.follow_end);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

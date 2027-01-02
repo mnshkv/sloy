@@ -442,6 +442,49 @@ impl<M> View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl Wire for Span {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_u64(k!("start"), self.start as u64);
+        w.field_u64(k!("end"), self.end as u64);
+        w.field_val(k!("mark"), &self.mark);
+        w.field_nonempty_str(k!("url"), &self.url);
+        w.byte(b'}');
+    }
+}
+
+impl Wire for Attachment {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("name"), &self.name);
+        w.field_str(k!("mime"), &self.mime);
+        w.field_u64(k!("size"), self.size);
+        w.byte(b'}');
+    }
+}
+
+impl Wire for Block {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_val(k!("style"), &self.style);
+        w.field_str(k!("text"), &self.text);
+        if !self.spans.is_empty() {
+            w.field_val(k!("spans"), &self.spans);
+        }
+        w.field_true(k!("checked"), self.checked);
+        w.field_true(k!("collapsed"), self.collapsed);
+        w.field_opt_val(k!("file"), self.file.as_ref());
+        if !self.cells.is_empty() {
+            w.field_val(k!("cells"), &self.cells);
+        }
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

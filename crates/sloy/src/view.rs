@@ -2647,6 +2647,1145 @@ impl<M> Stack<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k, unit_enum_wire};
+
+unit_enum_wire!(DateMode {
+    Date => "date",
+    Time => "time",
+    DatetimeLocal => "datetime-local",
+});
+
+#[cfg(feature = "extended-ui")]
+unit_enum_wire!(TitleDisplayMode {
+    Large => "large",
+    InlineLarge => "inlineLarge",
+    InlineLeading => "inlineLeading",
+    Inline => "inline",
+});
+
+#[cfg(feature = "extended-ui")]
+unit_enum_wire!(SidebarStyle {
+    Standard => "standard",
+    Floating => "floating",
+});
+
+#[cfg(feature = "extended-ui")]
+impl Wire for ScrollEdgeEffect {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        let (style, height) = match self {
+            Self::Soft(h) => ("soft", *h),
+            Self::Hard(h) => ("hard", *h),
+        };
+        w.byte(b'{');
+        w.key(k!("style"));
+        w.str_val(style);
+        w.field_u64(k!("height"), u64::from(height));
+        w.byte(b'}');
+    }
+}
+
+unit_enum_wire!(TabRole {
+    Search => "search",
+    Prominent => "prominent",
+});
+
+unit_enum_wire!(TabBarMinimizeBehavior {
+    Never => "never",
+    OnScrollDown => "onScrollDown",
+    OnScrollUp => "onScrollUp",
+});
+
+unit_enum_wire!(SheetDetent {
+    Small => "small",
+    Medium => "medium",
+    Large => "large",
+    FullScreen => "fullScreen",
+});
+
+#[cfg(feature = "extended-ui")]
+unit_enum_wire!(WindowSide {
+    Full => "full",
+    Left => "left",
+    Right => "right",
+});
+
+impl<M: Serialize> Wire for MenuAction<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("menuStyle"), self.menu_style.as_deref());
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_str(k!("id"), &self.id);
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("shortcut"), self.shortcut.as_ref());
+        w.field_str(k!("label"), &self.label);
+        w.field_serde(k!("on"), &self.on);
+        w.field_opt_val(k!("symbol"), self.symbol.as_ref());
+        w.field_opt_bool(k!("selected"), &self.selected);
+        w.field_true(k!("disabled"), self.disabled);
+        w.field_true(k!("destructive"), self.destructive);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for FilterChip<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("label"), &self.label);
+        w.field_bool(k!("selected"), self.selected);
+        w.field_serde(k!("on"), &self.on);
+        w.field_true(k!("disabled"), self.disabled);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for RowTuple<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Text(a, b) => {
+                w.byte(b'[');
+                w.str_val(a);
+                w.byte(b',');
+                w.str_val(b);
+                w.byte(b']');
+            }
+            Self::Button(a, b, m) => {
+                w.byte(b'[');
+                w.str_val(a);
+                w.byte(b',');
+                w.str_val(b);
+                w.byte(b',');
+                w.serde_val(m);
+                w.byte(b']');
+            }
+            Self::Toggle(a, b, m, checked) => {
+                w.byte(b'[');
+                w.str_val(a);
+                w.byte(b',');
+                w.str_val(b);
+                w.byte(b',');
+                w.serde_val(m);
+                w.byte(b',');
+                w.bool_val(*checked);
+                w.byte(b']');
+            }
+        }
+    }
+}
+
+impl<M: Serialize> Wire for ToolbarItem<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_str(k!("id"), &self.id);
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("shortcut"), self.shortcut.as_ref());
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_bool(k!("selected"), &self.selected);
+        w.field_str(k!("label"), &self.label);
+        w.field_val(k!("symbol"), &self.symbol);
+        w.field_val(k!("placement"), &self.placement);
+        w.field_serde(k!("on"), &self.on);
+        w.field_opt_str(k!("group"), &self.group);
+        w.field_opt_i64(k!("priority"), self.priority.map(i64::from));
+        w.field_true(k!("disabled"), self.disabled);
+        w.field_true(k!("collapsedOnly"), self.collapsed_only);
+        w.field_true(k!("menuOnly"), self.menu_only);
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("editorCommand"), self.editor_command.as_ref());
+        w.field_opt_bool(k!("whenEditing"), &self.when_editing);
+        w.field_true(k!("destructive"), self.destructive);
+        w.byte(b'}');
+    }
+}
+
+impl<M> Search<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>)
+    where
+        M: Serialize,
+    {
+        w.field_str(k!("label"), &self.label);
+        w.field_str(k!("value"), &self.value);
+        w.field_serde(k!("on"), &self.on);
+        w.field_true(k!("toolbarOnWide"), self.toolbar_on_wide);
+        w.field_opt_serde(k!("submit"), self.submit.as_ref());
+        w.field_opt_str_sym_action(k!("leadingAction"), &self.leading_action);
+        w.field_opt_str_sym_action(k!("accessory"), &self.accessory);
+    }
+}
+
+impl<M: Serialize> Wire for Search<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+#[cfg(feature = "extended-ui")]
+impl<M: Serialize> BottomToolbar<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        if !self.leading.is_empty() {
+            w.field_val(k!("leading"), &self.leading);
+        }
+        if !self.center.is_empty() {
+            w.field_val(k!("center"), &self.center);
+        }
+        if !self.trailing.is_empty() {
+            w.field_val(k!("trailing"), &self.trailing);
+        }
+    }
+}
+
+#[cfg(feature = "extended-ui")]
+impl<M: Serialize> Wire for BottomToolbar<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M> Page<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>)
+    where
+        M: Serialize,
+    {
+        w.field_str(k!("title"), &self.title);
+        #[cfg(feature = "extended-ui")]
+        {
+            w.field_true(k!("inlineTitle"), self.inline_title);
+            w.field_opt_val(k!("titleDisplayMode"), self.title_display_mode.as_ref());
+            w.field_opt_val(k!("sidebarStyle"), self.sidebar_style.as_ref());
+            w.field_opt_val(k!("background"), self.background.as_ref());
+            w.field_opt_val(k!("topEdge"), self.top_edge.as_ref());
+            w.field_opt_val(k!("bottomEdge"), self.bottom_edge.as_ref());
+            w.field_opt_str(k!("subtitle"), &self.subtitle);
+        }
+        w.field_val(k!("body"), &self.body);
+        w.field_opt_val(k!("overlay"), self.overlay.as_deref());
+        #[cfg(feature = "extended-ui")]
+        {
+            w.field_opt_val(k!("bottomBar"), self.bottom_bar.as_deref());
+            w.field_opt_val(k!("keyboardBar"), self.keyboard_bar.as_deref());
+        }
+        #[cfg(feature = "stack")]
+        w.field_val(k!("toolbar"), &self.toolbar);
+        w.field_opt_val(k!("search"), self.search.as_deref());
+        w.field_opt_serde(k!("onAppear"), self.on_appear.as_deref());
+    }
+}
+
+impl<M: Serialize> Wire for Page<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for Split<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M> Split<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>)
+    where
+        M: Serialize,
+    {
+        w.field_val(k!("sidebar"), &self.sidebar);
+        w.field_val(k!("content"), &self.content);
+        w.field_val(k!("detail"), &self.detail);
+        w.field_val(k!("current"), &self.current);
+        w.field_bool(k!("showSidebar"), self.show_sidebar);
+        w.field_serde(k!("back"), &self.back);
+        w.field_serde(k!("dismiss"), &self.dismiss);
+    }
+}
+
+impl<M: Serialize> Wire for StackPage<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_val(k!("page"), &self.page);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Stack<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_val(k!("pages"), &self.pages);
+        w.field_serde(k!("back"), &self.back);
+        w.field_str(k!("backLabel"), &self.back_label);
+    }
+}
+
+impl<M: Serialize> Wire for Stack<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for Tab<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("label"), &self.label);
+        w.field_val(k!("symbol"), &self.symbol);
+        w.field_serde(k!("on"), &self.on);
+        w.field_opt_str(k!("badge"), &self.badge);
+        w.field_true(k!("dot"), self.dot);
+        w.field_opt_val(k!("role"), self.role.as_ref());
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for TabContent<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Page(p) => {
+                w.tag("page");
+                p.write_fields(w);
+            }
+            Self::Stack(s) => {
+                w.tag("stack");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Split(s) => {
+                w.tag("split");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::SidebarSplit(s) => {
+                w.tag("sidebarSplit");
+                s.write_fields(w);
+            }
+        }
+        w.byte(b'}');
+    }
+}
+
+impl<M> Tabs<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>)
+    where
+        M: Serialize,
+    {
+        w.field_str(k!("selected"), &self.selected);
+        w.field_val(k!("items"), &self.items);
+        w.field_val(k!("content"), &self.content);
+        w.field_str(k!("label"), &self.label);
+        w.field_true(k!("minimized"), self.minimized);
+        w.field_opt_val(k!("minimizeBehavior"), self.minimize_behavior.as_ref());
+        #[cfg(feature = "extended-ui")]
+        {
+            w.field_true(k!("topBarOnWide"), self.top_bar_on_wide);
+            w.field_opt_str_action(k!("sidebarButton"), &self.sidebar_button);
+            w.field_opt_val(k!("bottomBar"), self.bottom_bar.as_ref());
+        }
+    }
+}
+
+impl<M: Serialize> Wire for Tabs<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for Sheet<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("title"), &self.title);
+        #[cfg(feature = "extended-ui")]
+        {
+            w.field_opt_str(k!("subtitle"), &self.subtitle);
+            w.field_opt_val(k!("titleDisplayMode"), self.title_display_mode.as_ref());
+            w.field_opt_val(k!("symbols"), self.symbols.as_ref());
+            w.field_opt_str_sym_action(k!("navigation"), &self.navigation);
+            w.field_opt_bool(k!("confirmationProminent"), &self.confirmation_prominent);
+            w.field_opt_bool(k!("backgroundDimmed"), &self.background_dimmed);
+            w.field_opt_str_sym_action(k!("accessory"), &self.accessory);
+            w.field_opt_val(k!("presentationSide"), self.presentation_side.as_ref());
+            w.field_opt_val(k!("popover"), self.popover.as_ref());
+            w.field_opt_val(k!("keyboardBar"), self.keyboard_bar.as_deref());
+        }
+        w.field_val(k!("body"), &self.body);
+        w.field_serde(k!("cancel"), &self.cancel);
+        w.field_serde(k!("confirm"), &self.confirm);
+        w.field_str(k!("cancelLabel"), &self.cancel_label);
+        w.field_str(k!("confirmLabel"), &self.confirm_label);
+        w.field_bool(k!("disabled"), self.disabled);
+        w.field_bool(k!("destructive"), self.destructive);
+        w.field_bool(k!("autofocus"), self.autofocus);
+        w.field_opt_str(k!("discardMessage"), &self.discard_message);
+        w.field_true(
+            k!("interactiveDismissDisabled"),
+            self.interactive_dismiss_disabled,
+        );
+        w.field_opt_val(k!("detent"), self.detent.as_ref());
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("sheet"), self.sheet.as_deref());
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for Alert<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("title"), &self.title);
+        w.field_str(k!("message"), &self.message);
+        w.field_serde(k!("dismiss"), &self.dismiss);
+        w.field_opt_str(k!("dismissLabel"), &self.dismiss_label);
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("presentationSide"), self.presentation_side.as_ref());
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_str(k!("actionAnchor"), &self.action_anchor);
+        w.field_opt_val(k!("action"), self.action.as_ref());
+        #[cfg(feature = "extended-ui")]
+        {
+            if !self.actions.is_empty() {
+                w.field_val(k!("actions"), &self.actions);
+            }
+            if !self.fields.is_empty() {
+                w.field_val(k!("fields"), &self.fields);
+            }
+        }
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for AlertAction<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("label"), &self.label);
+        w.field_serde(k!("on"), &self.on);
+        w.field_bool(k!("destructive"), self.destructive);
+        w.field_true(k!("disabled"), self.disabled);
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for Scene<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Page(p) => {
+                w.tag("page");
+                p.write_fields(w);
+            }
+            #[cfg(feature = "stack")]
+            Self::Stack(s) => {
+                w.tag("stack");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Split(s) => {
+                w.tag("split");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::SidebarSplit(s) => {
+                w.tag("sidebarSplit");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Tabs(t) => {
+                w.tag("tabs");
+                t.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Alert { base, alert } => {
+                w.tag("alert");
+                w.field_val(k!("base"), &**base);
+                w.field_val(k!("alert"), &**alert);
+            }
+            Self::Themed { theme, base } => {
+                w.tag("themed");
+                w.field_val(k!("theme"), theme);
+                w.field_val(k!("base"), &**base);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Presented { base, sheet } => {
+                w.tag("presented");
+                w.field_val(k!("base"), &**base);
+                w.field_val(k!("sheet"), &**sheet);
+            }
+        }
+        w.byte(b'}');
+    }
+}
+
+impl<M: Serialize> Wire for View<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        match self {
+            Self::Column { children } => {
+                w.tag("column");
+                w.field_val(k!("children"), children);
+            }
+            Self::Row { children } => {
+                w.tag("row");
+                w.field_val(k!("children"), children);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::BottomToolbar(b) => {
+                w.tag("bottomToolbar");
+                b.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::AccessoryBar(a) => {
+                w.tag("accessoryBar");
+                a.write_fields(w);
+            }
+            Self::Card { children } => {
+                w.tag("card");
+                w.field_val(k!("children"), children);
+            }
+            Self::AdaptiveStack {
+                breakpoint,
+                children,
+            } => {
+                w.tag("adaptiveStack");
+                w.field_u64(k!("breakpoint"), u64::from(*breakpoint));
+                w.field_val(k!("children"), children);
+            }
+            Self::Divider { axis } => {
+                w.tag("divider");
+                w.field_val(k!("axis"), axis);
+            }
+            Self::Scroll {
+                label,
+                axis,
+                children,
+            } => {
+                w.tag("scroll");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("axis"), axis);
+                w.field_val(k!("children"), children);
+            }
+            Self::ZStack { anchor, children } => {
+                w.tag("zStack");
+                w.field_val(k!("anchor"), anchor);
+                w.field_val(k!("children"), children);
+            }
+            Self::Overlay {
+                anchor,
+                body,
+                layer,
+            } => {
+                w.tag("overlay");
+                w.field_val(k!("anchor"), anchor);
+                w.field_val(k!("body"), &**body);
+                w.field_opt_val(k!("layer"), layer.as_deref());
+            }
+            Self::Grid {
+                min_cell_width,
+                children,
+            } => {
+                w.tag("grid");
+                w.field_u64(k!("minCellWidth"), u64::from(*min_cell_width));
+                w.field_val(k!("children"), children);
+            }
+            Self::Spacer => {
+                w.tag("spacer");
+            }
+            Self::Padding { insets, body } => {
+                w.tag("padding");
+                w.field_val(k!("insets"), insets);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::List { children } => {
+                w.tag("list");
+                w.field_val(k!("children"), children);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::IndexedList {
+                label,
+                entries,
+                body,
+            } => {
+                w.tag("indexedList");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("entries"), entries);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::WindowedList {
+                title,
+                row_height,
+                children,
+            } => {
+                w.tag("section");
+                w.field_str(k!("title"), title);
+                row_height.write_fields(w);
+                w.field_val(k!("children"), children);
+            }
+            Self::LazyList {
+                title,
+                #[cfg(feature = "extended-ui")]
+                scroll_anchor,
+                row_height,
+                count,
+                start,
+                focus,
+                on,
+                children,
+            } => {
+                w.tag("lazyList");
+                w.field_str(k!("title"), title);
+                #[cfg(feature = "extended-ui")]
+                w.field_opt_val(k!("scrollAnchor"), scroll_anchor.as_deref());
+                row_height.write_fields(w);
+                w.field_u64(k!("count"), *count as u64);
+                w.field_u64(k!("start"), *start as u64);
+                w.field_opt_u64(k!("focus"), focus.map(|n| n as u64));
+                w.field_serde(k!("on"), on);
+                w.field_val(k!("children"), children);
+            }
+            Self::Section { title, children } => {
+                w.tag("section");
+                w.field_str(k!("title"), title);
+                w.field_val(k!("children"), children);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::FormSection(s) => {
+                w.tag("section");
+                s.write_fields(w);
+            }
+            Self::Heading { text } => {
+                w.tag("heading");
+                w.field_str(k!("text"), text);
+            }
+            Self::Text { text } => {
+                w.tag("text");
+                w.field_str(k!("text"), text);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::RichText { runs, trailing } => {
+                w.tag("richText");
+                w.field_val(k!("runs"), runs);
+                w.field_opt_val(k!("trailing"), trailing.as_deref());
+            }
+            Self::Button { text, on } => {
+                w.tag("button");
+                w.field_str(k!("text"), text);
+                w.field_serde(k!("on"), on);
+            }
+            Self::ToggleButton { text, pressed, on } => {
+                w.tag("button");
+                w.field_str(k!("text"), text);
+                w.field_bool(k!("pressed"), *pressed);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::FilterChips { label, items } => {
+                w.tag("filterChips");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("items"), items);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::EmptyState {
+                title,
+                detail,
+                symbol,
+                action,
+            } => {
+                w.tag("emptyState");
+                w.field_str(k!("title"), title);
+                w.field_str(k!("detail"), detail);
+                w.field_val(k!("symbol"), symbol);
+                w.field_opt_str_action(k!("action"), action);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Notice {
+                text,
+                symbol,
+                action,
+            } => {
+                w.tag("notice");
+                w.field_str(k!("text"), text);
+                w.field_val(k!("symbol"), symbol);
+                w.field_opt_str_action(k!("action"), action);
+            }
+            Self::NavigationLink { text, selected, on } => {
+                w.tag("navigationLink");
+                w.field_str(k!("text"), text);
+                w.field_true(k!("selected"), *selected);
+                w.field_serde(k!("on"), on);
+            }
+            Self::Field {
+                label,
+                value,
+                on,
+                submit,
+            } => {
+                w.tag("field");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_serde(k!("on"), on);
+                w.field_null_serde(k!("submit"), submit.as_ref());
+            }
+            Self::SearchField(s) => {
+                w.tag("searchField");
+                s.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::FormField(f) => {
+                w.tag("formField");
+                f.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::InfoRow(l) => {
+                w.tag("infoRow");
+                l.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ContentButton { content, row, on } => {
+                w.tag("contentButton");
+                content.write_fields(w);
+                w.field_true(k!("row"), *row);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ActionRow {
+                label,
+                navigation,
+                on,
+            } => {
+                w.tag("actionRow");
+                label.write_fields(w);
+                w.field_true(k!("navigation"), *navigation);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::SwitchRow { label, checked, on } => {
+                w.tag("switchRow");
+                label.write_fields(w);
+                w.field_bool(k!("checked"), *checked);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::CheckRow { label, state, on } => {
+                w.tag("checkRow");
+                label.write_fields(w);
+                w.field_val(k!("state"), state);
+                w.field_serde(k!("on"), on);
+            }
+            Self::TextEditor { label, value, on } => {
+                w.tag("textEditor");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::GrowingEditor(g) => {
+                w.tag("growingEditor");
+                g.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::DocumentEditor {
+                collection,
+                label,
+                blocks,
+                autofocus,
+                read_only,
+                on,
+            } => {
+                w.tag("documentEditor");
+                w.field_str(k!("collection"), collection);
+                w.field_str(k!("label"), label);
+                w.field_val(k!("blocks"), &**blocks);
+                w.field_true(k!("autofocus"), *autofocus);
+                w.field_true(k!("readOnly"), *read_only);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ColorPanel(p) => {
+                w.tag("colorPanel");
+                p.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ColorPicker { label, value, on } => {
+                w.tag("colorPicker");
+                w.field_str(k!("label"), label);
+                w.field_u64(k!("value"), u64::from(*value));
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ColorWell { label, value, on } => {
+                w.tag("colorWell");
+                w.field_str(k!("label"), label);
+                w.field_opt_u64(k!("value"), value.map(u64::from));
+                w.field_serde(k!("on"), on);
+            }
+            Self::Picker {
+                label,
+                value,
+                options,
+                on,
+            } => {
+                w.tag("picker");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_val(k!("options"), options);
+                w.field_serde(k!("on"), on);
+            }
+            Self::Toggle { label, checked, on } => {
+                w.tag("toggle");
+                w.field_str(k!("label"), label);
+                w.field_bool(k!("checked"), *checked);
+                w.field_serde(k!("on"), on);
+            }
+            Self::Switch { label, checked, on } => {
+                w.tag("switch");
+                w.field_str(k!("label"), label);
+                w.field_bool(k!("checked"), *checked);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::PageControl {
+                label,
+                value,
+                pages,
+                on,
+            } => {
+                w.tag("pageControl");
+                w.field_str(k!("label"), label);
+                w.field_u64(k!("value"), u64::from(*value));
+                w.field_u64(k!("pages"), u64::from(*pages));
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Segmented {
+                label,
+                value,
+                options,
+                on,
+            } => {
+                w.tag("segmented");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_val(k!("options"), options);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::RadioGroup {
+                label,
+                value,
+                options,
+                on,
+            } => {
+                w.tag("radioGroup");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_val(k!("options"), options);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Icon { symbol } => {
+                w.tag("icon");
+                w.field_val(k!("symbol"), symbol);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::IconButton {
+                label,
+                symbol,
+                pressed,
+                on,
+            } => {
+                w.tag("iconButton");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("symbol"), symbol);
+                w.field_opt_bool(k!("pressed"), pressed);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Label { text, symbol } => {
+                w.tag("label");
+                w.field_str(k!("text"), text);
+                w.field_val(k!("symbol"), symbol);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Badge { text } => {
+                w.tag("badge");
+                w.field_str(k!("text"), text);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ActivityIndicator { label } => {
+                w.tag("activityIndicator");
+                w.field_str(k!("label"), label);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Calendar(c) => {
+                w.tag("calendar");
+                c.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::DatePicker {
+                label,
+                value,
+                mode,
+                min,
+                max,
+                on,
+            } => {
+                w.tag("datePicker");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+                w.field_val(k!("mode"), mode);
+                w.field_opt_str(k!("min"), min);
+                w.field_opt_str(k!("max"), max);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Menu { label, items } => {
+                w.tag("menu");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("items"), items);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::EditMenu { label, items } => {
+                w.tag("editMenu");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("items"), items);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::ActionButton { item } => {
+                w.tag("actionButton");
+                w.field_val(k!("item"), &**item);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::QuickAction { item } => {
+                w.tag("quickAction");
+                w.field_val(k!("item"), &**item);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Snackbar { message, item } => {
+                w.tag("snackbar");
+                w.field_str(k!("message"), message);
+                w.field_val(k!("item"), &**item);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Refreshable {
+                refreshing,
+                item,
+                body,
+            } => {
+                w.tag("refreshable");
+                w.field_bool(k!("refreshing"), *refreshing);
+                w.field_val(k!("item"), &**item);
+                w.field_val(k!("body"), &**body);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Actions {
+                label,
+                items,
+                panel,
+                body,
+            } => {
+                w.tag("actions");
+                w.field_str(k!("label"), label);
+                w.field_val(k!("items"), items);
+                w.field_opt_val(k!("panel"), panel.as_deref());
+                w.field_val(k!("body"), &**body);
+            }
+            Self::Labeled { label, value } => {
+                w.tag("labeled");
+                w.field_str(k!("label"), label);
+                w.field_str(k!("value"), value);
+            }
+            #[cfg(any(feature = "extended-ui", feature = "stack-images"))]
+            Self::Image {
+                source,
+                alt,
+                height,
+                fit,
+            } => {
+                w.tag("image");
+                w.field_str(k!("source"), source);
+                w.field_str(k!("alt"), alt);
+                w.field_u64(k!("height"), u64::from(*height));
+                w.field_val(k!("fit"), fit);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Avatar { name, size, source } => {
+                w.tag("avatar");
+                w.field_str(k!("name"), name);
+                w.field_u64(k!("size"), u64::from(*size));
+                w.field_opt_str(k!("source"), source);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Glass { material, body } => {
+                w.tag("glass");
+                w.field_opt_val(k!("material"), material.as_ref());
+                w.field_val(k!("body"), &**body);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::MeshGradient {
+                height,
+                colors,
+                animated,
+            } => {
+                w.tag("meshGradient");
+                w.field_u64(k!("height"), u64::from(*height));
+                w.field_val(k!("colors"), colors);
+                w.field_bool(k!("animated"), *animated);
+            }
+            Self::Progress {
+                label,
+                value,
+                total,
+            } => {
+                w.tag("progress");
+                w.field_str(k!("label"), label);
+                w.field_u64(k!("value"), u64::from(*value));
+                w.field_u64(k!("total"), u64::from(*total));
+            }
+            Self::Stepper {
+                label,
+                value,
+                min,
+                max,
+                step,
+                on,
+            } => {
+                w.tag("stepper");
+                w.field_str(k!("label"), label);
+                w.field_i64(k!("value"), i64::from(*value));
+                w.field_i64(k!("min"), i64::from(*min));
+                w.field_i64(k!("max"), i64::from(*max));
+                if *step > 1 {
+                    w.field_u64(k!("step"), u64::from(*step));
+                }
+                w.field_serde(k!("on"), on);
+            }
+            Self::Slider {
+                label,
+                value,
+                min,
+                max,
+                step,
+                symbols,
+                ticks,
+                on,
+            } => {
+                w.tag("slider");
+                w.field_str(k!("label"), label);
+                w.field_i64(k!("value"), i64::from(*value));
+                w.field_i64(k!("min"), i64::from(*min));
+                w.field_i64(k!("max"), i64::from(*max));
+                if *step > 1 {
+                    w.field_u64(k!("step"), u64::from(*step));
+                }
+                w.field_opt_val(k!("symbols"), symbols.as_deref());
+                w.field_true(k!("ticks"), *ticks);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::CopyableText { text, copy } => {
+                w.tag("copyableText");
+                w.field_str(k!("text"), text);
+                w.field_val(k!("copy"), &**copy);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Code { text, copy } => {
+                w.tag("code");
+                w.field_str(k!("text"), text);
+                w.field_opt_val(k!("copy"), copy.as_deref());
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Destination {
+                selected,
+                title,
+                detail,
+                symbol,
+                on,
+            } => {
+                w.tag("destination");
+                w.field_true(k!("selected"), *selected);
+                w.field_str(k!("title"), title);
+                w.field_str(k!("detail"), detail);
+                w.field_val(k!("symbol"), symbol);
+                w.field_serde(k!("on"), on);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::SidebarRow(r) => {
+                w.tag("sidebarRow");
+                r.write_fields(w);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Disclosure {
+                label,
+                sidebar_detail,
+                expanded,
+                on,
+                children,
+            } => {
+                w.tag("disclosure");
+                w.field_str(k!("label"), label);
+                w.field_opt_str(k!("sidebarDetail"), sidebar_detail);
+                w.field_bool(k!("expanded"), *expanded);
+                w.field_serde(k!("on"), on);
+                w.field_val(k!("children"), children);
+            }
+            #[cfg(feature = "extended-ui")]
+            Self::Transition {
+                effect,
+                value,
+                body,
+            } => {
+                w.tag("transition");
+                w.field_val(k!("effect"), effect);
+                w.field_str(k!("value"), value);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::PageSearch { search, body } => {
+                w.tag("pageSearch");
+                w.field_val(k!("search"), &**search);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::RowChanges { changes } => {
+                w.tag("rowChanges");
+                w.field_val(k!("changes"), changes);
+            }
+            Self::Retained {
+                name,
+                version,
+                body,
+            } => {
+                w.tag("retained");
+                w.field_str(k!("name"), name);
+                w.field_str(k!("version"), version);
+                w.field_opt_val(k!("body"), body.as_deref());
+            }
+            Self::Styled { style, body } => {
+                w.tag("styled");
+                w.field_val(k!("style"), &**style);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::Keyed { key, body } => {
+                w.tag("keyed");
+                w.field_str(k!("key"), key);
+                w.field_val(k!("body"), &**body);
+            }
+            Self::PlainRow(tuple) => {
+                tuple.write_wire(w);
+                return;
+            }
+        }
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

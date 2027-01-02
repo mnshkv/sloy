@@ -4,5 +4,11 @@
 @import './popup.css';
 @import './page-toolbar.css';
 @import './scene.css';
+@import './scene-basic.css';
 @import './layout.css';
+@import './layout-basic.css';
 @import './install.css';
+
+:root {
+  --sl-css-full: 1;
+}

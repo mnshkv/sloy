@@ -90,6 +90,21 @@ impl<M> View<M> {
     }
 }
 
+impl<M: serde::Serialize> crate::wire_out::Wire for TextRun<M> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.byte(b'{');
+        w.field_str(k!("text"), &self.text);
+        if !self.marks.is_empty() {
+            w.field_val(k!("marks"), &self.marks);
+        }
+        w.field_opt_serde(k!("on"), self.on.as_ref());
+        w.field_opt_str(k!("url"), &self.url);
+        w.field_nonempty_str(k!("label"), &self.label);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

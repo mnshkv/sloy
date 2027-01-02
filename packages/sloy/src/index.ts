@@ -33,16 +33,14 @@ export type {
   SidebarRow,
   SectionHeaderStyle,
 } from './list-row.js'
-export {
-  createView,
-  render,
-  mount,
-  type MenuAction,
-  type Transition,
-  type FilterChip,
-  type RadioOption,
-  type UiEvent,
-  type View,
+export { createView, render, mount } from './view-full.js'
+export type {
+  MenuAction,
+  Transition,
+  FilterChip,
+  RadioOption,
+  UiEvent,
+  View,
 } from './view.js'
 export type {
   Align,
@@ -81,8 +79,6 @@ export {
 export { bindSearch, type Search } from './search.js'
 export {
   createScene,
-  mountScene,
-  mountLocal,
   type Alert,
   type AlertAction,
   type Tab,
@@ -103,6 +99,7 @@ export {
   type SceneOptions,
   type LocalSceneOptions,
 } from './scene.js'
+export { mountScene, mountLocal } from './lazy-full.js'
 export { setSymbol, type Icon, type IconAssets, type SymbolContent } from './symbol.js'
 export * from './record-db.js'
 export * from './store.js'

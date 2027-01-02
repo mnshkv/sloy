@@ -130,6 +130,30 @@ impl<M> From<GrowingEditor<M>> for View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl<M: serde::Serialize> Wire for GrowingEditor<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> GrowingEditor<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        w.field_str(k!("value"), &self.value);
+        w.field_serde(k!("on"), &self.on);
+        w.field_u64(k!("minHeight"), u64::from(self.min_height));
+        w.field_u64(k!("maxHeight"), u64::from(self.max_height));
+        w.field_nonempty_str(k!("placeholder"), &self.placeholder);
+        w.field_opt_serde(k!("submit"), self.submit.as_ref());
+        w.field_opt_serde(k!("onReplace"), self.on_replace.as_ref());
+        w.field_opt_serde(k!("onPasteFiles"), self.on_paste_files.as_ref());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

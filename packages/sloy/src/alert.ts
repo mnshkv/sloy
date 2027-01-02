@@ -1,6 +1,7 @@
 import { h } from './dom.js'
 import { surface } from './surfaces.js'
-import { createView, type UiEvent } from './view.js'
+import type { UiEvent } from './view.js'
+import { createView } from './view-full.js'
 import type { FormField } from './form-field.js'
 import { bindPopover } from './popover.js'
 import type { WindowSide } from './viewport.js'

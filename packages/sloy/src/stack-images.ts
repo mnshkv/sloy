@@ -3,10 +3,12 @@
 import type { ModuleSource } from './bridge.js'
 import type { ImageAssets } from './picture.js'
 import type { UiEvent, ImageView as View } from './view.js'
-import { createViewHost, imageControls, mountView } from './view.js'
+import { combineExtensions, createViewHost, imageControls, mountView } from './view.js'
+import { basicControls } from './basic.js'
 import type * as StackTypes from './stack-types.js'
 import type * as Base from './stack.js'
-import { createStackScene, mountLocalHost, mountSceneHost } from './scene.js'
+import { createStackScene } from './stack-scene.js'
+import { mountLocalHost, mountSceneHost } from './mount.js'
 import { mountDataHost } from './effects.js'
 
 export type { Tool } from './stack-types.js'
@@ -20,12 +22,14 @@ export type SceneOptions = Base.SceneOptions & Assets
 export type LocalSceneOptions = Base.LocalSceneOptions & Assets
 export type ApplicationOptions = Base.ApplicationOptions & Assets
 
+const imageStackControls = combineExtensions(basicControls, imageControls)
+
 function viewHost<M>(
   target: HTMLElement,
   sink: (event: UiEvent<M>) => void,
   options: Parameters<typeof createViewHost>[2],
 ) {
-  return createViewHost(target, sink, options, imageControls)
+  return createViewHost(target, sink, options, imageStackControls)
 }
 function stackHost<M>(root: HTMLElement, sink: (event: UiEvent<M>) => void, options: SceneOptions = {}) {
   return createStackScene(root, sink, options, viewHost)
@@ -50,7 +54,7 @@ export function createScene<M>(
   return stackHost(root, sink, options)
 }
 export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
-  return mountView(target, source, initial, imageControls)
+  return mountView(target, source, initial, imageStackControls)
 }
 export function mountScene<M>(
   root: HTMLElement,

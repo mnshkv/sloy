@@ -115,6 +115,45 @@ impl<M> From<Calendar<M>> for View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k, unit_enum_wire};
+
+unit_enum_wire!(CalendarStyle {
+    Inline => "inline",
+    Compact => "compact",
+});
+
+unit_enum_wire!(Weekday {
+    Sunday => "sunday",
+    Monday => "monday",
+    Tuesday => "tuesday",
+    Wednesday => "wednesday",
+    Thursday => "thursday",
+    Friday => "friday",
+    Saturday => "saturday",
+});
+
+impl<M: serde::Serialize> Wire for Calendar<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> Calendar<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        w.field_str(k!("value"), &self.value);
+        w.field_serde(k!("on"), &self.on);
+        w.field_val(k!("style"), &self.style);
+        w.field_opt_val(k!("firstWeekday"), self.first_weekday.as_ref());
+        w.field_opt_str(k!("today"), &self.today);
+        w.field_opt_str(k!("min"), &self.min);
+        w.field_opt_str(k!("max"), &self.max);
+        w.field_opt_str2_action(k!("time"), &self.time);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

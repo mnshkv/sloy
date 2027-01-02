@@ -11,12 +11,10 @@ import type {
   UiEvent,
   View,
 } from './page.js'
-import {
-  createStackScene,
-  mountLocalHost,
-  mountSceneHost,
-  type SceneOptions as FullOptions,
-} from './scene.js'
+import { createStackScene } from './stack-scene.js'
+import { createLazyStackScene } from './lazy-stack.js'
+import { mountLocalHost, mountSceneHost } from './mount.js'
+import type { SceneOptions as FullOptions } from './scene.js'
 
 export { createView, launchApp, mount } from './page.js'
 export type { ModuleSource, UiEvent, View }
@@ -41,7 +39,7 @@ export function mountScene<M>(
   initial: M,
   options: SceneOptions = {},
 ) {
-  return mountSceneHost(root, source, initial, options, createStackScene)
+  return mountSceneHost(root, source, initial, options, createLazyStackScene)
 }
 
 export function mountLocal<M, S = unknown>(
@@ -50,7 +48,7 @@ export function mountLocal<M, S = unknown>(
   initial: M,
   options: LocalSceneOptions,
 ) {
-  return mountLocalHost<M, S>(root, source, initial, options, createStackScene)
+  return mountLocalHost<M, S>(root, source, initial, options, createLazyStackScene)
 }
 
 export type ApplicationOptions = SceneOptions & Pick<RecordSceneOptions, 'key' | 'onStorageError'>

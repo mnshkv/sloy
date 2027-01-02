@@ -1,4 +1,4 @@
-import '@sloy/ui/scenes.css'
+import '@sloy/ui/core.css'
 import '../shared/dom.css'
 import { mountScene } from '@sloy/ui'
 

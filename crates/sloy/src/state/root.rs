@@ -121,6 +121,24 @@ pub(crate) struct Projection<M> {
     pub unchanged: bool,
 }
 
+impl<M: serde::Serialize> crate::wire_out::Wire for Projection<M> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> Projection<M> {
+    pub(crate) fn write_fields(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.field_opt_val(k!("scene"), self.scene.as_ref());
+        w.field_opt_str(k!("root"), &self.root);
+        w.field_opt_val(k!("regions"), self.regions.as_ref());
+        w.field_true(k!("unchanged"), self.unchanged);
+    }
+}
+
 impl<M> Projection<M> {
     pub(crate) fn scene(scene: Option<Scene<M>>) -> Self {
         Self {

@@ -16,6 +16,7 @@
     "./shell.css": "./src/shell.css",
     "./base.css": "./src/base.css",
     "./scenes.css": "./src/scenes.css",
+    "./core.css": "./src/core.css",
     "./themes.css": "./src/themes.css",
     "./shaders": "./src/shaders.ts",
     "./offline": "./offline.mjs"

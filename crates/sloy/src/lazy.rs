@@ -136,6 +136,22 @@ impl<M> View<M> {
     }
 }
 
+impl crate::wire_out::Wire for RowHeight {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl RowHeight {
+    pub(crate) fn write_fields(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.field_u64(k!("rowHeight"), u64::from(self.row_height));
+        w.field_true(k!("measureRows"), self.measure_rows);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

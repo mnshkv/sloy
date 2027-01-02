@@ -1,4 +1,4 @@
-import { createScene } from './scene.js'
+import { createLazyFullScene } from './lazy-full.js'
 import type { ModuleSource } from './bridge.js'
 import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { RecordSceneOptions } from './record-host.js'
@@ -23,7 +23,7 @@ export function mountApplication<M = unknown, R = unknown>(
     root,
     source,
     options,
-    createScene,
+    createLazyFullScene,
     { picker: PhotoPicker, platform: requestPlatform },
     options.makeEditor,
   )

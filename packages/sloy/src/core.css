@@ -1,0 +1,6 @@
+/* Core page styles for deferred applications. Optional controls keep their
+   rules in the feature chunks that render them. */
+@import './foundation.css';
+@import './scene.css';
+@import './layout.css';
+@import './install.css';

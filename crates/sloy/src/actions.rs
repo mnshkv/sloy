@@ -447,6 +447,65 @@ impl<M> View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k, unit_enum_wire};
+
+impl Wire for MenuStyle {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_nonempty_str(k!("subtitle"), &self.subtitle);
+        w.field_opt_str(k!("section"), &self.section);
+        if !self.path.is_empty() {
+            w.field_val(k!("path"), &self.path);
+        }
+        w.field_true(k!("expanded"), self.expanded);
+        w.field_true(k!("control"), self.control);
+        w.byte(b'}');
+    }
+}
+
+unit_enum_wire!(MenuAlignment {
+    Leading => "leading",
+    Trailing => "trailing",
+});
+
+impl Wire for Shortcut {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_char(k!("key"), self.key);
+        w.field_true(k!("shift"), self.shift);
+        w.field_true(k!("alt"), self.alt);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> Wire for ActionItem<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("id"), &self.id);
+        w.field_str(k!("label"), &self.label);
+        w.field_serde(k!("on"), &self.on);
+        w.field_opt_val(k!("menuStyle"), self.menu_style.as_deref());
+        w.field_opt_val(k!("symbol"), self.symbol.as_ref());
+        w.field_opt_bool(k!("selected"), &self.selected);
+        w.field_true(k!("disabled"), self.disabled);
+        w.field_true(k!("destructive"), self.destructive);
+        w.field_opt_val(k!("swipe"), self.swipe.as_ref());
+        w.field_opt_val(k!("swipeTint"), self.swipe_tint.as_ref());
+        w.field_opt_val(k!("shortcut"), self.shortcut.as_ref());
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> Wire for MenuPanel<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_opt_val(k!("alignment"), self.alignment.as_ref());
+        w.field_opt_val(k!("preview"), self.preview.as_ref());
+        w.field_opt_val(k!("accessory"), self.accessory.as_ref());
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

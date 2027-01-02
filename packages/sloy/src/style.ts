@@ -1,4 +1,4 @@
-import { layoutBinding, type Layout } from './layout.js'
+import type { Layout } from './layout.js'
 
 import { colorVariables, type ColorRole } from './roles.js'
 export { colorVariables, type ColorRole } from './roles.js'
@@ -148,6 +148,14 @@ export function createThemeScope(el: HTMLElement) {
 
 // Snapshot primitive modifiers independently. A JavaScript client can edit
 // the same style object between frames. Layout and theme own their own CSS.
+type LayoutBinding = (layout?: Layout) => void
+let layoutFactory: ((el: HTMLElement) => LayoutBinding) | undefined
+
+/** The optional basic controls register the layout style binding when loaded. */
+export function registerLayoutBinding(factory: (el: HTMLElement) => LayoutBinding) {
+  layoutFactory = factory
+}
+
 export type StyleState = {
   name?: string
   testId?: string
@@ -163,7 +171,10 @@ export type StyleState = {
   listStyle?: ListStyle
   cardStyle?: CardStyle
   scope?: ReturnType<typeof createThemeScope>
-  layout?: ReturnType<typeof layoutBinding>
+  layout?: LayoutBinding
+  isolation?: boolean
+  isolationOriginal?: string
+  isolationPriority?: string
 }
 // A control can be patched before its input is mounted, enabled or placed
 // inside a modal. Resolve the target after this synchronous render. Consume
@@ -205,8 +216,33 @@ export function patchStyle(el: HTMLElement, previous?: StyleState, style?: ViewS
     typeof id === 'string' && id.trim() ? id : undefined,
   )
   if (style?.requestFocus != null || state.requestFocus != null) patchFocus(el, state, style?.requestFocus)
-  if (style?.layout) (state.layout ??= layoutBinding(el))(style.layout)
-  else if (state.layout) {
+  const isolation = style?.layout?.isolation
+  if (isolation !== state.isolation) {
+    if (isolation === undefined) {
+      if (state.isolation !== undefined) {
+        if (state.isolationOriginal)
+          el.style.setProperty('isolation', state.isolationOriginal, state.isolationPriority ?? '')
+        else el.style.removeProperty('isolation')
+      }
+      state.isolation = undefined
+      state.isolationOriginal = state.isolationPriority = undefined
+    } else {
+      if (state.isolation === undefined) {
+        state.isolationOriginal = el.style.getPropertyValue('isolation')
+        state.isolationPriority = el.style.getPropertyPriority('isolation')
+      }
+      el.style.setProperty('isolation', isolation ? 'isolate' : 'auto', state.isolationPriority ?? '')
+      state.isolation = isolation
+    }
+  }
+  const layout = style?.layout
+  if (
+    layout &&
+    Object.keys(layout).some(key => key !== 'isolation' && layout[key as keyof Layout] !== undefined)
+  ) {
+    if (!layoutFactory) throw new TypeError('Use @sloy/ui and base.css for layout styles')
+    ;(state.layout ??= layoutFactory(el))(layout)
+  } else if (state.layout) {
     state.layout()
     state.layout = undefined
   }

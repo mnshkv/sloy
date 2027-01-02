@@ -121,6 +121,23 @@ impl<M> View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl Wire for Glass {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_true(k!("clear"), self.clear);
+        w.field_true(k!("prominent"), self.prominent);
+        w.field_opt_val(k!("size"), self.size.as_ref());
+        w.field_opt_bool(k!("active"), &self.active);
+        w.field_opt_val(k!("tint"), self.tint.as_ref());
+        w.field_opt_u16(k!("radius"), &self.radius);
+        w.field_u64(k!("refraction"), u64::from(self.refraction));
+        w.field_true(k!("interactive"), self.interactive);
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

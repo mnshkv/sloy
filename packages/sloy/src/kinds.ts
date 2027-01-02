@@ -1,0 +1,35 @@
+// Kinds rendered by the core view host. Everything else is delivered by an
+// optional feature chunk or the eager full entry.
+export const CORE_KINDS = new Set([
+  'column',
+  'row',
+  'card',
+  'list',
+  'text',
+  'heading',
+  'button',
+  'field',
+  'lazyList',
+  'spacer',
+  'divider',
+])
+export const BASIC_KINDS = new Set([
+  'labeled',
+  'progress',
+  'stepper',
+  'slider',
+  'searchField',
+  'textEditor',
+  'picker',
+  'toggle',
+  'switch',
+  'navigationLink',
+  'scroll',
+  'zStack',
+  'overlay',
+  'grid',
+  'adaptiveStack',
+  'padding',
+  'section',
+  'windowedList',
+])

@@ -1,4 +1,4 @@
-import type { createScene } from './scene.js'
+import type { SceneFactory } from './mount.js'
 import type { ModuleSource } from './bridge.js'
 import type { EditorFactory, EditorOptions } from './editor-model.js'
 import type { Records } from './record-db.js'
@@ -223,7 +223,7 @@ export function mountDataHost<M, R>(
   root: HTMLElement,
   source: ModuleSource,
   options: RecordSceneOptions,
-  create: typeof createScene,
+  create: SceneFactory,
   services?: Services,
   makeEditor?: (options: EditorOptions) => EditorFactory,
 ) {

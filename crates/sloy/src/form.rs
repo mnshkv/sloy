@@ -262,6 +262,63 @@ impl<M> From<FormField<M>> for View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k, unit_enum_wire};
+
+impl Wire for RadioOption {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_str(k!("value"), &self.value);
+        w.field_str(k!("label"), &self.label);
+        w.field_nonempty_str(k!("detail"), &self.detail);
+        w.field_true(k!("disabled"), self.disabled);
+        w.byte(b'}');
+    }
+}
+
+unit_enum_wire!(FieldPurpose {
+    Text => "text",
+    Name => "name",
+    Email => "email",
+    Phone => "phone",
+    Url => "url",
+    Number => "number",
+    Decimal => "decimal",
+    Username => "username",
+    Password => "password",
+    NewPassword => "newPassword",
+    OneTimeCode => "oneTimeCode",
+});
+
+impl<M: serde::Serialize> Wire for FormField<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> FormField<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        w.field_str(k!("value"), &self.value);
+        w.field_serde(k!("on"), &self.on);
+        w.field_opt_serde(k!("submit"), self.submit.as_ref());
+        w.field_opt_val(k!("submitLabel"), self.submit_label.as_ref());
+        w.field_opt_val(k!("capitalization"), self.capitalization.as_ref());
+        w.field_opt_bool(k!("autocorrect"), &self.autocorrect);
+        w.field_opt_u16(k!("maxLength"), &self.max_length);
+        w.field_true(k!("readOnly"), self.read_only);
+        w.field_val(k!("purpose"), &self.purpose);
+        w.field_opt_val(k!("fieldStyle"), self.field_style.as_ref());
+        w.field_nonempty_str(k!("placeholder"), &self.placeholder);
+        w.field_nonempty_str(k!("clearButton"), &self.clear_button);
+        w.field_nonempty_str(k!("hint"), &self.hint);
+        w.field_nonempty_str(k!("error"), &self.error);
+        w.field_true(k!("required"), self.required);
+        w.field_true(k!("disabled"), self.disabled);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

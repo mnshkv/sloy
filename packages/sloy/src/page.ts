@@ -2,16 +2,26 @@
  * alongside this entry. Use @sloy/ui with base.css for the full renderer. */
 import type { ModuleSource } from './bridge.js'
 import type { Theme } from './style.js'
-import { createViewHost, mountView, type UiEvent, type PageView as View } from './view.js'
-import {
-  createPageScene,
-  mountLocalHost,
-  mountSceneHost,
-  type BackResult,
-  type SceneOptions as FullOptions,
-  type LocalSceneOptions as FullLocalOptions,
-  type Page as FullPage,
+import { mountView, type UiEvent, type PageView as View } from './view.js'
+import { createViewBasic, pageSearch } from './view-basic.js'
+import { basicControls } from './basic.js'
+import { createPageScene } from './page-core.js'
+import { createLazyPageScene } from './lazy-page.js'
+import { mountLocalHost, mountSceneHost } from './mount.js'
+import type { BackResult } from './back.js'
+import type {
+  SceneOptions as FullOptions,
+  LocalSceneOptions as FullLocalOptions,
+  Page as FullPage,
 } from './scene.js'
+
+function pageScene<M>(
+  root: HTMLElement,
+  sink: (event: UiEvent<M>) => void,
+  options: SceneOptions = {},
+) {
+  return createPageScene(root, sink, options, { createView: createViewBasic, search: pageSearch })
+}
 
 export type { ModuleSource, UiEvent, View }
 export { launchApp } from './application.js'
@@ -44,7 +54,7 @@ export type LocalSceneOptions = SceneOptions &
   Pick<FullLocalOptions, 'key' | 'storage' | 'onStorageError' | 'writeLock'>
 
 export function mount<M>(target: HTMLElement, source: ModuleSource, initial: M) {
-  return mountView(target, source, initial)
+  return mountView(target, source, initial, basicControls)
 }
 
 export function createView<M>(
@@ -54,7 +64,7 @@ export function createView<M>(
     scrollRoot?: HTMLElement
   } = {},
 ): { update(view: View<M>): void; dispose(): void } {
-  return createViewHost(target, sink, options)
+  return createViewBasic(target, sink, options)
 }
 
 export function createScene<M>(
@@ -70,7 +80,7 @@ export function createScene<M>(
   setInputEnabled(enabled: boolean): void
   dispose(): void
 } {
-  return createPageScene(root, sink, options)
+  return pageScene(root, sink, options)
 }
 
 export function mountScene<M>(
@@ -79,7 +89,7 @@ export function mountScene<M>(
   initial: M,
   options: SceneOptions = {},
 ) {
-  return mountSceneHost(root, source, initial, options, createPageScene)
+  return mountSceneHost(root, source, initial, options, createLazyPageScene)
 }
 
 export function mountLocal<M, S = unknown>(
@@ -88,5 +98,5 @@ export function mountLocal<M, S = unknown>(
   initial: M,
   options: LocalSceneOptions,
 ) {
-  return mountLocalHost<M, S>(root, source, initial, options, createPageScene)
+  return mountLocalHost<M, S>(root, source, initial, options, createLazyPageScene)
 }

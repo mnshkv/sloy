@@ -83,3 +83,22 @@ impl From<&String> for Symbol {
         Self::Text(text.clone())
     }
 }
+
+impl crate::wire_out::Wire for Symbol {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        match self {
+            Self::Text(text) => w.str_val(text),
+            Self::Icon { icon } => {
+                w.byte(b'{');
+                w.field_val(k!("icon"), icon);
+                w.byte(b'}');
+            }
+            Self::Asset { asset } => {
+                w.byte(b'{');
+                w.field_str(k!("asset"), asset);
+                w.byte(b'}');
+            }
+        }
+    }
+}

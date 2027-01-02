@@ -107,6 +107,28 @@ impl<M> From<SidebarSplit<M>> for TabContent<M> {
     }
 }
 
+impl<M: serde::Serialize> crate::wire_out::Wire for SidebarSplit<M> {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> SidebarSplit<M> {
+    pub(crate) fn write_fields(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.field_val(k!("sidebar"), &self.sidebar);
+        w.field_val(k!("detail"), &self.detail);
+        w.field_serde(k!("back"), &self.back);
+        w.field_opt_str(k!("backLabel"), &self.back_label);
+        w.field_true(k!("showDetail"), self.show_detail);
+        w.field_opt_u16(k!("sidebarWidth"), &self.sidebar_width);
+        w.field_true(k!("windowed"), self.windowed);
+        w.field_opt_bool(k!("active"), &self.active);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{prelude::*, testing::TestApp};

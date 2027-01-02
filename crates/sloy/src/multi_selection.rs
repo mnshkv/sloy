@@ -121,6 +121,12 @@ impl<K: Ord> MultiSelection<K> {
     }
 }
 
+crate::wire_out::unit_enum_wire!(CheckState {
+    Unchecked => "unchecked",
+    Mixed => "mixed",
+    Checked => "checked",
+});
+
 #[cfg(test)]
 mod tests {
     use super::*;

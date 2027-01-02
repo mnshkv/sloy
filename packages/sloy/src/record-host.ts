@@ -1,5 +1,6 @@
 import type { EditorFactory, EditorOptions } from './editor-model.js'
-import type { createScene, Scene, SceneOptions } from './scene.js'
+import type { Scene, SceneOptions } from './scene.js'
+import type { SceneFactory, SceneHandle } from './mount.js'
 import type { ModuleSource } from './bridge.js'
 import { sceneBridge } from './retained.js'
 import {
@@ -37,7 +38,7 @@ export async function mountRecordHost<M, R, E, C>(
   source: ModuleSource,
   options: RecordSceneOptions,
   driver: (send: (event: E) => void) => HostDriver<E, R, C>,
-  create: typeof createScene,
+  create: SceneFactory,
   makeEditor?: (options: EditorOptions) => EditorFactory,
 ) {
   const report: (reason: unknown, operation: StorageOperation) => void =
@@ -77,7 +78,7 @@ export async function mountRecordHost<M, R, E, C>(
     throw moduleResult.reason
   }
   const bridge = moduleResult.value
-  let scene: ReturnType<typeof createScene<M>>
+  let scene: SceneHandle<M>
   let host: HostDriver<E, R, C>
   let cancelIdle: (() => void) | undefined
   const prepare = () => {
@@ -139,9 +140,7 @@ export async function mountRecordHost<M, R, E, C>(
       })
     return loading
   }
-  const dispatch = (event: StoredEvent<M, R> | E, files: FileWrite[] = []): void => {
-    if (disposed) return
-    const frame = bridge.update(event, scene.update)
+  const commit = (frame: StoredFrame<M, R, C>, files: FileWrite[]) => {
     const { writes, load, search, idle } = frame.changes ?? {}
     if (idle) prepare()
     if (writes?.length || files.length) db.enqueue(writes ?? [], files)
@@ -155,6 +154,13 @@ export async function mountRecordHost<M, R, E, C>(
     }
     if (load !== undefined) void loadRows(load)
     if (frame.commands) host.run?.(frame.commands)
+    return frame
+  }
+  const dispatch = (event: StoredEvent<M, R> | E, files: FileWrite[] = []) => {
+    if (disposed) return
+    const result = bridge.update(event, scene.update)
+    if (result instanceof Promise) return result.then(frame => commit(frame, files))
+    return commit(result, files)
   }
   let staged: FileWrite[] | undefined
   async function dispose() {
@@ -196,7 +202,7 @@ export async function mountRecordHost<M, R, E, C>(
       })
     scene = create<M>(root, event => dispatch(event, staged), { ...options, editor })
     host = driver(event => dispatch(event))
-    dispatch(host.initial(db.initial))
+    await dispatch(host.initial(db.initial))
     // The Rust model now owns these values. Do not retain a duplicate copy.
     db.initial.rows.length = 0
   } catch (error) {

@@ -93,6 +93,37 @@ impl<M> From<ColorPanel<M>> for View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl<M: serde::Serialize> Wire for ColorPanel<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> ColorPanel<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        w.field_u64(k!("value"), u64::from(self.value));
+        w.field_serde(k!("on"), &self.on);
+        if let Some((label, opacity, action)) = &self.opacity {
+            w.key(k!("opacity"));
+            w.byte(b'[');
+            w.str_val(label);
+            w.sep();
+            w.u64_val(u64::from(*opacity));
+            w.sep();
+            w.serde_val(action);
+            w.byte(b']');
+        }
+        w.field_opt_val(k!("swatches"), self.swatches.as_ref());
+        w.field_opt_str_action(k!("save"), &self.save);
+        w.field_opt_val(k!("modes"), self.modes.as_ref());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;

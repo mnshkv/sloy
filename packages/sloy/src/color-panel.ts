@@ -1,4 +1,4 @@
-import { bindSegments, controlElement, patchControl } from './controls.js'
+import { bindSegments, controlElement, patchControl } from './controls-extended.js'
 import { h } from './dom.js'
 import { activeScope } from './shortcuts.js'
 import { colorHex } from './style.js'

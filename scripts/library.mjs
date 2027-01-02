@@ -70,6 +70,7 @@ const publish = {
     './shell.css': './shell.css',
     './base.css': './base.css',
     './scenes.css': './scenes.css',
+    './core.css': './core.css',
     './themes.css': './themes.css',
     './shaders': { types: './shaders.d.ts', import: './shaders.js' },
     './offline': { types: './offline.d.mts', import: './offline.mjs' },

@@ -312,6 +312,85 @@ impl<M> View<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl<M: serde::Serialize> Wire for FormSection<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> FormSection<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("title"), &self.title);
+        w.field_opt_val(k!("headerStyle"), self.header_style.as_ref());
+        w.field_nonempty_str(k!("supertitle"), &self.supertitle);
+        w.field_nonempty_str(k!("subtitle"), &self.subtitle);
+        w.field_opt_str_action(k!("headerAction"), &self.header_action);
+        w.field_nonempty_str(k!("footer"), &self.footer);
+        if let Some(row_height) = &self.row_height {
+            row_height.write_fields(w);
+        }
+        w.field_val(k!("children"), &self.children);
+    }
+}
+
+impl<M: serde::Serialize> Wire for SidebarRow<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> SidebarRow<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        self.label.write_fields(w);
+        w.field_serde(k!("on"), &self.on);
+        w.field_true(k!("selected"), self.selected);
+        w.field_u64(k!("indentLevel"), u64::from(self.indent_level));
+        w.field_opt_str_bool_action(k!("disclosure"), &self.disclosure);
+    }
+}
+
+impl<M: serde::Serialize> Wire for ControlLabel<M> {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl<M: serde::Serialize> ControlLabel<M> {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("label"), &self.label);
+        w.field_val(k!("body"), &self.body);
+        w.field_opt_val(k!("leading"), self.leading.as_deref());
+        w.field_opt_val(k!("trailing"), self.trailing.as_deref());
+        w.field_opt_bool(k!("selected"), &self.selected);
+    }
+}
+
+impl Wire for RowLabel {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        self.write_fields(w);
+        w.byte(b'}');
+    }
+}
+
+impl RowLabel {
+    pub(crate) fn write_fields(&self, w: &mut Writer<'_>) {
+        w.field_str(k!("title"), &self.title);
+        w.field_nonempty_str(k!("subtitle"), &self.subtitle);
+        w.field_nonempty_str(k!("value"), &self.value);
+        w.field_opt_val(k!("symbol"), self.symbol.as_ref());
+        w.field_opt_val(k!("accessory"), self.accessory.as_ref());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

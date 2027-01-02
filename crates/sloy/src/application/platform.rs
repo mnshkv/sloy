@@ -124,6 +124,46 @@ pub enum PhotoSource {
     FrontCamera,
 }
 
+impl crate::wire_out::Wire for ShareContent {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        use crate::wire_out::k;
+        w.byte(b'{');
+        w.field_str(k!("text"), &self.text);
+        w.field_opt_str(k!("title"), &self.title);
+        w.field_opt_str(k!("url"), &self.url);
+        w.byte(b'}');
+    }
+}
+
+impl crate::wire_out::Wire for PlatformRequest {
+    fn write_wire(&self, w: &mut crate::wire_out::Writer<'_>) {
+        match self {
+            Self::Share(content) => {
+                w.raw(b"{\"share\":");
+                content.write_wire(w);
+                w.byte(b'}');
+            }
+            Self::CopyText(text) => {
+                w.raw(b"{\"copyText\":");
+                w.str_val(text);
+                w.byte(b'}');
+            }
+            Self::SetBadge(n) => {
+                w.raw(b"{\"setBadge\":");
+                w.u64_val(u64::from(*n));
+                w.byte(b'}');
+            }
+            Self::KeepScreenAwake => w.raw(b"\"keepScreenAwake\""),
+        }
+    }
+}
+
+crate::wire_out::unit_enum_wire!(PhotoSource {
+    Library => "library",
+    RearCamera => "rearCamera",
+    FrontCamera => "frontCamera",
+});
+
 /// A session-local preview. The URL belongs to one mounted application
 /// and one key. Do not save it in a durable record or send it to a server.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

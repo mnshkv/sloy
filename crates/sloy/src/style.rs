@@ -389,6 +389,62 @@ impl<M> Scene<M> {
     }
 }
 
+use crate::wire_out::{Wire, Writer, k};
+
+impl Wire for Theme {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_nonempty_str(k!("name"), &self.name);
+        w.field_true(k!("kitColors"), self.kit_colors);
+        w.field_opt_u64(k!("radius"), self.radius.map(u64::from));
+        w.field_opt_u64(k!("spacing"), self.spacing.map(u64::from));
+        w.field_opt_u64(k!("controlHeight"), self.control_height.map(u64::from));
+        if !self.colors.is_empty() {
+            w.key(k!("colors"));
+            w.byte(b'{');
+            for (role, pair) in &self.colors {
+                w.sep();
+                w.str_val(role.wire_label());
+                w.byte(b':');
+                pair.write_wire(w);
+            }
+            w.byte(b'}');
+        }
+        w.byte(b'}');
+    }
+}
+
+#[cfg(feature = "extended-ui")]
+crate::wire_out::unit_enum_wire!(EmptyStateStyle {
+    LargeSymbol => "largeSymbol",
+    SymbolInCircle => "symbolInCircle",
+    TitleAndSubtitle => "titleAndSubtitle",
+});
+
+impl Wire for ViewStyle {
+    fn write_wire(&self, w: &mut Writer<'_>) {
+        w.byte(b'{');
+        w.field_opt_str(k!("name"), &self.name);
+        w.field_opt_str(k!("testId"), &self.test_id);
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_str(k!("popoverAnchor"), &self.popover_anchor);
+        w.field_opt_str(k!("requestFocus"), &self.request_focus);
+        w.field_opt_val(k!("theme"), self.theme.as_ref());
+        w.field_opt_val(k!("buttonStyle"), self.button_style.as_ref());
+        w.field_opt_val(k!("buttonRole"), self.button_role.as_ref());
+        w.field_opt_val(k!("controlSize"), self.control_size.as_ref());
+        #[cfg(feature = "extended-ui")]
+        w.field_opt_val(k!("emptyStateStyle"), self.empty_state_style.as_ref());
+        w.field_opt_bool(k!("labelsHidden"), &self.labels_hidden);
+        w.field_opt_bool(k!("valueLabelHidden"), &self.value_label_hidden);
+        w.field_opt_val(k!("listStyle"), self.list_style.as_ref());
+        w.field_opt_val(k!("cardStyle"), self.card_style.as_ref());
+        w.field_opt_bool(k!("disabled"), &self.disabled);
+        w.field_opt_val(k!("layout"), self.layout.as_deref());
+        w.byte(b'}');
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
