@@ -39,6 +39,8 @@ export function markdown(s) {
   const names = [sloy.length && 'Sloy', react && 'React', expo && 'Expo', flutter && 'Flutter'].filter(
     Boolean,
   )
+  const inlineCss =
+    sloy.length > 0 && s.rows.filter(row => row.id.startsWith('sloy')).every(row => row.bytes.css === 0)
   const version = (...parts) => parts.filter(Boolean).join(' ')
   const versions = [
     ...sloy.map(id => version(labels[id], appVersion(s, id))),
@@ -102,6 +104,9 @@ export function markdown(s) {
       '### Загрузка и первый экран',
       'Размеры указаны в десятичных КБ после gzip, с учётом фактически скачанных файлов. Момент готовности фиксируется по сигналу приложения, шрифтам и контрольной задаче после rAF.' +
         (flutter ? ' Для Flutter учитывается также первая отрисовка движка.' : '') +
+        (inlineCss
+          ? ' Начальный CSS сборок Sloy встроен в index.html и учтён в строке «Прочее, КБ»; отложенные стили загружаются отдельными файлами.'
+          : '') +
         ' Используется локальный сервер, для каждого открытия создаётся новый контекст.',
       table(rows, [
         [

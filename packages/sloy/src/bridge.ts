@@ -64,10 +64,9 @@ export async function openBridge<Event, Frame>(source: ModuleSource, signal?: Ab
   if (source instanceof WebAssembly.Module) instance = await WebAssembly.instantiate(source, {})
   else {
     const response = await load(source, signal)
-    const result =
-      typeof WebAssembly.instantiateStreaming === 'function' && streamable(response)
-        ? await WebAssembly.instantiateStreaming(response, {})
-        : await WebAssembly.instantiate(await response.arrayBuffer(), {})
+    // Buffering is faster than instantiateStreaming when the Wasm response is
+    // already preloaded or small, and avoids its extra main-thread tasks.
+    const result = await WebAssembly.instantiate(await response.arrayBuffer(), {})
     instance = result.instance
   }
   signal?.throwIfAborted()

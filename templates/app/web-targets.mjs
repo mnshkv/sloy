@@ -15,3 +15,32 @@ export const webTargets = {
   cssTarget: ['safari18.0', 'ios18.0', 'chrome123', 'firefox128'],
   modulePreload: { polyfill: false },
 }
+
+// Inline the entry stylesheet into index.html. Deferred feature CSS stays as
+// separate files because styles.ts loads those on demand. Pages with a strict
+// style-src policy can keep the external file by omitting this plugin.
+export function inlineEntryStyles() {
+  return {
+    name: 'sloy:inline-entry-styles',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const text = source => (typeof source === 'string' ? source : new TextDecoder().decode(source))
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type !== 'asset' || !fileName.endsWith('.html')) continue
+        let changed = false
+        const html = text(item.source).replace(
+          /<link\b(?=[^>]*\brel="stylesheet")[^>]*\bhref="\.\/([^"]+\.css)"[^>]*>/g,
+          (tag, path) => {
+            const css = bundle[path]
+            if (css?.type !== 'asset') return tag
+            delete bundle[path]
+            changed = true
+            return '<style>' + text(css.source).replaceAll(/<\/style/gi, '<\\/style') + '</style>'
+          },
+        )
+        if (changed) item.source = html
+      }
+    },
+  }
+}

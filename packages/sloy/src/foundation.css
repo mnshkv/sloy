@@ -15,7 +15,6 @@
   --sl-rail-width: 60px;
 }
 
-
 :root {
   color-scheme: light;
   --sl-accent: #976000;
@@ -167,7 +166,6 @@ svg {
   max-width: var(--sl-width, 100%);
 }
 
-
 /* The scroll container belongs to the host. Keep a full-height section
    while mounting only its visible rows and overscan. */
 .sl-window {
@@ -188,6 +186,54 @@ svg {
 .sl-window.sl-measured > .sl-window-row {
   grid-template-rows: auto;
   min-height: 44px;
+}
+
+/* Toast notices are used by application and storage notices in every profile. */
+
+.sl-toast {
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(24px + var(--sl-bottom) + var(--sl-covered, 0px));
+  z-index: 110;
+  background: #262627f5;
+  color: white;
+  box-shadow: 0 4px 16px #0002;
+  border-radius: 22px;
+  padding: 12px 19px;
+  font-size: 0.875rem;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  animation: sl-in 0.2s;
+  overflow-wrap: anywhere;
+}
+
+.sl-toast > span {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sl-toast button {
+  pointer-events: auto;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  margin-block: -4px;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--sl-toast-action, #ffda55);
+}
+
+@keyframes sl-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

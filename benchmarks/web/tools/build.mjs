@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { build } from 'vite'
 import { buildInfo, read } from './provenance.mjs'
-import { webTargets } from '../../../templates/app/web-targets.mjs'
+import { webTargets, inlineEntryStyles } from '../../../templates/app/web-targets.mjs'
 import { wasmPaths } from '../../../templates/app/wasm-paths.mjs'
 import { apps, buildable, dist, repo, web } from './config.mjs'
 
@@ -89,6 +89,15 @@ if (selected.some(id => id.startsWith('flutter'))) {
   cpSync(fontFile, join(web, 'flutter/assets/Bench.ttf'))
   run('flutter', ['pub', 'get', '--enforce-lockfile'], join(web, 'flutter'))
 }
+// One initial script request per Sloy app: optional features stay in their
+// deferred chunks, while everything needed before first paint shares a file.
+const initial = {
+  output: {
+    codeSplitting: {
+      groups: [{ name: 'initial', tags: ['$initial'], includeDependenciesRecursively: false }],
+    },
+  },
+}
 for (const id of selected) {
   console.log('Production build', id)
   const output = join(dist, id)
@@ -121,7 +130,10 @@ for (const id of selected) {
       '2',
     ])
   } else {
-    if (id.startsWith('sloy')) buildSloy(id)
+    // Only Sloy builds take the single-chunk and inline-style optimizations;
+    // baseline apps keep their own bundler output.
+    const sloy = id.startsWith('sloy')
+    if (sloy) buildSloy(id)
     const entry = id === 'sloy-page' ? '@sloy/ui/page' : id === 'sloy-stack' ? '@sloy/ui/stack' : null
     await build({
       ...vite,
@@ -134,7 +146,13 @@ for (const id of selected) {
             ],
           }
         : undefined,
-      build: { ...webTargets, outDir: output, emptyOutDir: true },
+      plugins: sloy ? [inlineEntryStyles()] : [],
+      build: {
+        ...webTargets,
+        outDir: output,
+        emptyOutDir: true,
+        ...(sloy ? { rollupOptions: initial } : {}),
+      },
     })
   }
   // Roboto is also bundled as a Flutter font. Never rely on a host-installed face or CDN.

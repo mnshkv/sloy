@@ -14,10 +14,11 @@ const ids = ['sloy', 'sloy-page', 'react']
 if (values.stack) ids.push('sloy-stack')
 if (values.baseline) ids.unshift('sloy-base', 'sloy-page-base')
 if (values.stack && values.baseline) ids.unshift('react-base')
-// Count what a browser fetches for the initial screen: index.html, its
-// modulepreload/stylesheet references, every static import reachable from the
-// entry chunks, the Wasm module and the font. Deferred chunks and their CSS
-// stay in the build but are not part of the transfer budget.
+// Count what a browser fetches for the initial screen: index.html (including
+// inline styles), its modulepreload/stylesheet references, every static import
+// reachable from the entry chunks, the Wasm module and the font. Deferred
+// chunks and their CSS stay in the build but are not part of the transfer
+// budget.
 function initialFiles(id) {
   const prepared = prepare(id)
   const html = readFileSync(join(dist, id, 'index.html'), 'utf8')
