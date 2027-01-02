@@ -160,8 +160,7 @@ function mountBasic<M>(
     case 'slider': {
       const control = new BasicControl(kind, key, el, sink)
       const input = (kind === 'toggle' ? el.firstElementChild : el.lastElementChild) as
-        | HTMLInputElement
-        | HTMLSelectElement
+        HTMLInputElement | HTMLSelectElement
       control.input = input
       input.addEventListener(kind === 'slider' ? 'input' : 'change', control)
       return control

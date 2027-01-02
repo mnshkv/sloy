@@ -15,11 +15,7 @@ import type {
   Page as FullPage,
 } from './scene.js'
 
-function pageScene<M>(
-  root: HTMLElement,
-  sink: (event: UiEvent<M>) => void,
-  options: SceneOptions = {},
-) {
+function pageScene<M>(root: HTMLElement, sink: (event: UiEvent<M>) => void, options: SceneOptions = {}) {
   return createPageScene(root, sink, options, { createView: createViewBasic, search: pageSearch })
 }
 

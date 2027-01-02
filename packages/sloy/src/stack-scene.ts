@@ -39,7 +39,12 @@ export function withBack<M>(
       }
 }
 
-export function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOptions, features: PageFeatures) {
+export function stackHost<M>(
+  root: HTMLElement,
+  sink: Sink<M>,
+  options: SceneOptions,
+  features: PageFeatures,
+) {
   type Layer = {
     id: string
     host: ReturnType<typeof pageHost<M>>
@@ -145,7 +150,6 @@ export function stackHost<M>(root: HTMLElement, sink: Sink<M>, options: SceneOpt
   }
 }
 
-
 // Keep the same navigation, toolbar and input lifetimes as the full scene.
 // Passing the basic view factory explicitly leaves extended controls, sheets,
 // split views and tabs outside the stack entry's dependency graph.
@@ -226,4 +230,3 @@ export function createStackScene<M>(
     },
   }
 }
-

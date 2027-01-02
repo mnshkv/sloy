@@ -230,7 +230,7 @@ export type Mounted<M> = {
   growing?: ReturnType<typeof bindGrowingEditor<M>>
   rich?: ReturnType<typeof bindRichText<M>>
   chips?: (items: readonly FilterChip<M>[], disabled?: boolean) => void
-  options?: { value: string; title: string; el: HTMLOptionElement }[]// Explicit import in stack-images. Reuse the same asset lookup, recycling
+  options?: { value: string; title: string; el: HTMLOptionElement }[] // Explicit import in stack-images. Reuse the same asset lookup, recycling
 }
 const applied = new WeakMap<HTMLElement, NodeView<unknown>>()
 // A native input can change before the model accepts or rejects the edit.

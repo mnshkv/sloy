@@ -422,7 +422,6 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
   }
 }
 
-
 export type { LocalSceneOptions } from './mount.js'
 import type { LocalSceneOptions } from './mount.js'
 

@@ -152,9 +152,8 @@ function mountExtended<M>(
     case 'switchRow':
     case 'datePicker': {
       const control = new ExtendedControl(kind, key, el, sink)
-      const input = (
-        kind === 'datePicker' ? el.querySelector('input') : el.lastElementChild
-      ) as HTMLInputElement | HTMLSelectElement
+      const input = (kind === 'datePicker' ? el.querySelector('input') : el.lastElementChild) as
+        HTMLInputElement | HTMLSelectElement
       control.input = input
       input.addEventListener(kind === 'datePicker' ? 'input' : 'change', control)
       return control
@@ -730,4 +729,3 @@ function patchExtended<M>(node: Mounted<M>, view: ExtendedView<M>, sink: Sink<M>
     }
   }
 }
-

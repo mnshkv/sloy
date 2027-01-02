@@ -66,10 +66,10 @@ export function lazySceneFactory(config: {
         core?.setInputEnabled(value)
       },
       refresh() {
-        (eager ?? core)?.refresh()
+        ;(eager ?? core)?.refresh()
       },
       swapSide() {
-        (eager ?? core)?.swapSide()
+        ;(eager ?? core)?.swapSide()
       },
       update(frame) {
         if (options.signal?.aborted) return

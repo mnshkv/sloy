@@ -3,7 +3,11 @@ import type { Page, Scene } from './scene.js'
 
 export type ViewNeeds = 'extended' | 'basic' | null
 
-function pushChildren(kind: string, node: { body?: unknown; layer?: unknown; children?: unknown }, stack: unknown[]) {
+function pushChildren(
+  kind: string,
+  node: { body?: unknown; layer?: unknown; children?: unknown },
+  stack: unknown[],
+) {
   switch (kind) {
     case 'column':
     case 'row':
@@ -77,7 +81,11 @@ export function viewNeeds(view: unknown): ViewNeeds {
 }
 
 export function pageNeeds(page: Page<unknown>): ViewNeeds {
-  const p = page as Page<unknown> & { subtitle?: unknown; titleDisplayMode?: unknown; inlineTitle?: unknown }
+  const p = page as Page<unknown> & {
+    subtitle?: unknown
+    titleDisplayMode?: unknown
+    inlineTitle?: unknown
+  }
   let basic = !!(p.subtitle || p.titleDisplayMode || p.inlineTitle)
   for (const view of [page.body, page.overlay, page.bottomBar]) {
     if (!view) continue

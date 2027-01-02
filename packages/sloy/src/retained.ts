@@ -348,7 +348,10 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
           return Object.assign(frame, { scene: tracked!.scene })
         }
         const applied = apply(tracked.scene)
-        if (isPromise(applied)) return applied.then(done, error => { throw error })
+        if (isPromise(applied))
+          return applied.then(done, error => {
+            throw error
+          })
         return done()
       }
     }
@@ -364,7 +367,10 @@ export async function sceneBridge<M, E, F extends Scene<M> | LocalUpdate<M, unkn
       if (root) Object.assign(frame, { scene })
       return frame
     }
-    if (isPromise(applied)) return applied.then(finish, error => { throw error })
+    if (isPromise(applied))
+      return applied.then(finish, error => {
+        throw error
+      })
     return finish()
   }
   const track = <T>(result: Promise<T>): Promise<T> => {

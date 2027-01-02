@@ -46,7 +46,6 @@
   padding-block: 6px;
 }
 
-
 .sl-field.sl-editor {
   resize: vertical;
   display: block;
@@ -138,7 +137,6 @@
 .sl-switch input:dir(rtl):checked::before {
   transform: translateX(-19px);
 }
-
 
 /* The current destination belongs to the list in a multi-column scene.
    A single-column stack uses a disclosure indicator instead. */
@@ -279,7 +277,6 @@
   color: var(--sl-panel);
   background: var(--sl-muted);
 }
-
 
 /* These controls inherit the palette, type scale and writing direction of
    the containing page. Each interactive target is at least 44 CSS pixels. */
@@ -437,7 +434,6 @@
   direction: ltr;
 }
 
-
 /* Keep implicit label text in the accessibility tree. Descendant overrides
    define a new boundary, even in a retained or virtualized subtree. */
 @scope ([data-sl-value-label-hidden='true']) to ([data-sl-value-label-hidden]) {
@@ -556,8 +552,6 @@
 
 /* List, inset and inline title presentation. */
 
-
-
 .sl-inline-title {
   grid-area: heading;
   flex: 1 1 0;
@@ -574,11 +568,9 @@
   letter-spacing: -0.02em;
 }
 
-
 .sl-toolbar:has([data-placement='navigation']:not([hidden])) > .sl-inline-title:not([data-sl-title]) {
   text-align: center;
 }
-
 
 .sl-page-subtitle {
   display: block;
@@ -588,7 +580,6 @@
   line-height: 1.25rem;
   color: var(--sl-muted);
 }
-
 
 .sl-inline-title[data-sl-title] {
   display: flex;
@@ -611,17 +602,14 @@
   }
 }
 
-
 .sl-toolbar > .sl-inline-title[data-sl-title='inline'] {
   text-align: center;
   padding-inline: max(0px, var(--sl-title-balance, 0px)) max(0px, -1 * var(--sl-title-balance, 0px));
 }
 
-
 .sl-toolbar > .sl-inline-title:is([data-sl-title='inlineLeading'], [data-sl-title='inlineLarge']) {
   text-align: start;
 }
-
 
 /* The list reserves its regular content margin once. Explicit per-row
    insets move the separator with the content, including mirrored rows. */
@@ -640,7 +628,6 @@
   max-width: none;
 }
 
-
 :is(.sl-form-list, .sl-form-section, .sl-column)[data-sl-list-style='fullWidth'] {
   &.sl-form-list,
   &.sl-form-section > .sl-form-body,
@@ -654,7 +641,6 @@
   }
 }
 
-
 .sl-form-list[data-sl-list-style='plain'],
 .sl-form-section[data-sl-list-style='plain'] > .sl-form-body {
   --sl-group-inset: 0px;
@@ -663,7 +649,6 @@
   border-radius: 0;
   box-shadow: none;
 }
-
 
 .sl-form-list[data-sl-list-style='plain'] > *,
 .sl-form-section[data-sl-list-style='plain'] > .sl-form-body > *,

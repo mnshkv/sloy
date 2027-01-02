@@ -34,14 +34,7 @@ export type {
   SectionHeaderStyle,
 } from './list-row.js'
 export { createView, render, mount } from './view-full.js'
-export type {
-  MenuAction,
-  Transition,
-  FilterChip,
-  RadioOption,
-  UiEvent,
-  View,
-} from './view.js'
+export type { MenuAction, Transition, FilterChip, RadioOption, UiEvent, View } from './view.js'
 export type {
   Align,
   Anchor as StackAnchor,

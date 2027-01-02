@@ -1,14 +1,7 @@
 import { setSymbol, type IconAssets } from './symbol.js'
 import { h, keyId } from './dom.js'
 import { reconcileChildren } from './reconcile.js'
-import {
-  attr,
-  text,
-  variable,
-  type Control,
-  type FilterChip,
-  type Transition,
-} from './controls.js'
+import { attr, text, variable, type Control, type FilterChip, type Transition } from './controls.js'
 
 export type DateElement = HTMLElement & { syncDate?: () => void }
 function dateParent(el: Element): Element | null {

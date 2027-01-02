@@ -22,8 +22,7 @@ export const createLazyFullScene = lazySceneFactory({
   loadBasicStyles: () =>
     import('./styles.js').then(module => module.loadStyles(module.BASIC_FEATURE_STYLES)),
   loadEager: () => import('./scene.js').then(module => module.createScene),
-  loadStyles: () =>
-    import('./styles.js').then(module => module.loadStyles(module.FULL_FEATURE_STYLES)),
+  loadStyles: () => import('./styles.js').then(module => module.loadStyles(module.FULL_FEATURE_STYLES)),
 })
 
 export function mountScene<M>(

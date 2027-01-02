@@ -3,7 +3,6 @@
   max-width: 100%;
 }
 
-
 .sl-card {
   display: flex;
   flex-direction: column;
@@ -13,8 +12,6 @@
   overflow-wrap: anywhere;
 }
 
-
-
 .sl-card {
   background: var(--sl-panel);
   color: var(--sl-text);
@@ -23,23 +20,19 @@
   box-shadow: var(--sl-card-shadow, none);
 }
 
-
 .sl-divider {
   flex: none;
   align-self: stretch;
   background-color: var(--sl-line);
 }
 
-
 .sl-divider[aria-orientation='horizontal'] {
   height: 1px;
 }
 
-
 .sl-divider[aria-orientation='vertical'] {
   width: 1px;
 }
-
 
 @media (forced-colors: active) {
   .sl-divider {
@@ -50,7 +43,6 @@
     outline: 1px solid CanvasText;
   }
 }
-
 
 .sl-spacer {
   flex: 1 1 0px;

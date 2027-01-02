@@ -5,8 +5,7 @@ import { baseOf, pageNeeds } from './lazy-plan.js'
 export const createLazyPageScene = lazySceneFactory({
   plan(frame) {
     const base = baseOf(frame)
-    if (base.kind !== 'page' || base.toolbar?.length || base.background || base.keyboardBar)
-      return 'core'
+    if (base.kind !== 'page' || base.toolbar?.length || base.background || base.keyboardBar) return 'core'
     if (base.search) return 'basic'
     return pageNeeds(base as never) === 'basic' ? 'basic' : 'core'
   },

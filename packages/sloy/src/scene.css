@@ -7,7 +7,6 @@
   overflow: hidden;
 }
 
-
 .sl-page {
   container: sl-page / inline-size;
   height: 100%;
@@ -24,13 +23,11 @@
   min-width: 0;
 }
 
-
 .sl-page[data-bar='vertical'] {
   grid-template:
     'heading bar' auto 'body bar' minmax(0, 1fr)
     'bottom bar' auto 'keyboard bar' auto / minmax(0, 1fr) auto;
 }
-
 
 /* Keep content clear of the status strip even without a toolbar. */
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] {
@@ -38,12 +35,10 @@
   padding-right: var(--sl-page-edge, var(--sl-rail-width));
 }
 
-
 :root[data-sl-window-side='left'] .sl-page[data-bar='vertical'] {
   padding-left: var(--sl-page-edge, var(--sl-rail-width));
   padding-right: max(12px, env(safe-area-inset-right));
 }
-
 
 /* The status strip follows the physical window, even in RTL content. */
 :root[data-sl-window-side='left'] .sl-page[data-bar='vertical']:dir(ltr),
@@ -53,11 +48,9 @@
     'bar bottom' auto 'bar keyboard' auto / auto minmax(0, 1fr);
 }
 
-
 :root[data-sl-side-bar] .sl-page[data-bar='vertical'] :is(.sl-page-scroll, .sl-page-overlay) {
   padding-top: 12px;
 }
-
 
 /* Sharing the same bounded grid cell keeps overlays clear of both
    toolbar orientations and prevents them from resizing the scrollport. */
@@ -74,12 +67,10 @@
   min-height: 0;
 }
 
-
 .sl-page-scroll {
   /* Even a positioned row with a high z-index belongs below page controls. */
   isolation: isolate;
 }
-
 
 .sl-page-overlay {
   display: flex;
@@ -90,22 +81,18 @@
   z-index: 1;
 }
 
-
 .sl-page-overlay > * {
   pointer-events: auto;
 }
-
 
 /* Window rows are absolute and contribute no intrinsic width. */
 .sl-page-overlay > :has(.sl-window) {
   width: min(100%, 650px);
 }
 
-
 .sl-page-scroll:has(> .sl-search:not([hidden])) {
   scroll-padding-top: 70px;
 }
-
 
 .sl-page-title,
 .sl-page-body,
@@ -117,13 +104,11 @@
   overflow-wrap: anywhere;
 }
 
-
 .sl-page-title,
 .sl-heading,
 .sl-sheet-head h2 {
   font-family: var(--sl-heading-font, inherit);
 }
-
 
 .sl-page-title {
   font-size: clamp(26px, 7.9cqw, 37px);
@@ -132,16 +117,13 @@
   padding-block: 12px 20px;
 }
 
-
 .sl-page-title:empty {
   display: none;
 }
 
-
 .sl-page-body {
   padding-bottom: 30px;
 }
-
 
 .sl-page-bottom {
   grid-area: bottom;
@@ -154,46 +136,38 @@
   padding-block: 6px max(6px, var(--sl-panel-inset, var(--sl-bottom)));
 }
 
-
 .sl-page-scroll[data-sl-docked],
 .sl-page-scroll[data-sl-docked] > .sl-page-body {
   padding-bottom: 0;
 }
-
 
 :is(.sl-page, .sl-sheet-content) .sl-column {
   align-items: stretch;
   gap: var(--sl-spacing, 18px);
 }
 
-
 :is(.sl-page, .sl-sheet-content) .sl-row {
   gap: var(--sl-row-spacing, 10px);
   flex-wrap: wrap;
 }
 
-
 :is(.sl-page, .sl-sheet-content) .sl-row > * {
   min-width: 0;
 }
 
-
 :is(.sl-page, .sl-sheet-content) .sl-row > .sl-field {
   flex: 1 1 120px;
 }
-
 
 :is(.sl-page, .sl-sheet-content) .sl-heading {
   font-size: 1.28rem;
   letter-spacing: -0.021em;
 }
 
-
 :is(.sl-page, .sl-sheet-content) .sl-text {
   line-height: 1.45;
   color: var(--sl-muted);
 }
-
 
 .sl-field {
   background: var(--sl-panel);
@@ -206,7 +180,6 @@
   caret-color: var(--sl-accent);
 }
 
-
 .sl-form-list,
 .sl-form-body {
   border-radius: var(--sl-group-radius, var(--sl-radius, 17px));
@@ -215,19 +188,16 @@
   box-shadow: var(--sl-group-shadow, none);
 }
 
-
 .sl-form-list > *,
 .sl-form-body > * {
   padding-block: 9px;
   min-height: max(44px, var(--sl-control-height, 48px));
 }
 
-
 .sl-form-list > * + *,
 .sl-form-body > * + * {
   border-top: 1px solid var(--sl-table-line, var(--sl-line));
 }
-
 
 :is(.sl-form-list, .sl-form-body) > .sl-button[data-sl-button-style] {
   display: block;
@@ -236,11 +206,9 @@
   border: 0;
 }
 
-
 :is(.sl-form-list, .sl-form-body):has(> .sl-button[data-sl-button-style]) {
   display: flow-root;
 }
-
 
 :is(.sl-form-list, .sl-form-body, .sl-window-row) > .sl-button:not([data-sl-button-style]) {
   background: var(--sl-button-fill, none);
@@ -253,12 +221,10 @@
   color: var(--sl-button-ink, var(--sl-action, var(--sl-accent)));
 }
 
-
 :is(.sl-form-list, .sl-form-body) > .sl-field {
   border: 0;
   padding-inline: 0;
 }
-
 
 .sl-form-section > h2 {
   font-size: 1.03rem;
@@ -267,11 +233,9 @@
   margin: 5px 0 9px 6px;
 }
 
-
 .sl-form-section > h2:empty {
   display: none;
 }
-
 
 @container sl-page (width < 290px) {
   .sl-page-title {
@@ -289,13 +253,11 @@
   }
 }
 
-
 @media (forced-colors: active) {
   .sl-toggle input {
     appearance: auto;
   }
 }
-
 
 @media (forced-colors: active) {
   .sl-picker::after {
@@ -313,11 +275,9 @@
   }
 }
 
-
 .sl-page-title:has(+ .sl-search:not([hidden])) {
   padding-bottom: 10px;
 }
-
 
 /* Search accessories and slider endpoints are also available in Page. */
 .sl-icon {
@@ -328,7 +288,6 @@
   pointer-events: none;
 }
 
-
 .sl-local-icon {
   background-color: currentColor;
   mask-repeat: no-repeat;
@@ -337,7 +296,6 @@
   forced-color-adjust: none;
 }
 
-
 @media (forced-colors: active) {
   .sl-search-field,
   .sl-link[aria-current='page'] {
@@ -345,13 +303,10 @@
   }
 }
 
-
-
 .sl-form-body.sl-window {
   padding-inline: 0;
   overflow: clip;
 }
-
 
 .sl-form-body.sl-window > .sl-window-row {
   border: 0;
@@ -359,11 +314,9 @@
   min-height: 0;
 }
 
-
 .sl-form-body.sl-window > .sl-window-row:not([aria-posinset='1']) {
   border-top: 1px solid var(--sl-table-line, var(--sl-line));
 }
-
 
 .sl-form-body.sl-window.sl-measured > .sl-window-row {
   min-height: max(44px, var(--sl-control-height, 48px));
@@ -372,12 +325,10 @@
   overflow-wrap: anywhere;
 }
 
-
 .sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > * {
   min-height: 0;
   min-width: 0;
 }
-
 
 .sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > .sl-button {
   overflow: hidden;
@@ -386,14 +337,12 @@
   outline-offset: -3px;
 }
 
-
 .sl-form-body.sl-window:not(.sl-measured) > .sl-window-row > .sl-toggle > span {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-
 
 @media (forced-colors: active) {
   .sl-track {

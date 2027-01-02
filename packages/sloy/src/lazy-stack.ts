@@ -18,6 +18,5 @@ export const createLazyStackScene = lazySceneFactory({
   loadBasicStyles: () =>
     import('./styles.js').then(module => module.loadStyles(module.BASIC_FEATURE_STYLES)),
   loadEager: () => import('./stack-scene.js').then(module => module.createStackScene),
-  loadStyles: () =>
-    import('./styles.js').then(module => module.loadStyles(module.STACK_FEATURE_STYLES)),
+  loadStyles: () => import('./styles.js').then(module => module.loadStyles(module.STACK_FEATURE_STYLES)),
 })
