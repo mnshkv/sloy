@@ -19,6 +19,8 @@ import { pageSearch, type Search } from './search.js'
 import { scrollEdges, type ScrollEdgeEffect } from './scroll-edges.js'
 import { colorVariables, type ColorRole } from './roles.js'
 import type { View } from './view.js'
+import type { ModuleSource } from './bridge.js'
+import { mountLocalHost, mountSceneHost } from './mount.js'
 import { createView as createViewFull } from './view-full.js'
 import { observeViewport, type BarPreference, type SceneTraits } from './viewport.js'
 import {
@@ -422,3 +424,24 @@ export function createScene<M>(root: HTMLElement, sink: Sink<M>, options: SceneO
 
 
 export type { LocalSceneOptions } from './mount.js'
+import type { LocalSceneOptions } from './mount.js'
+
+/** Mount a Rust UiApp through the eager scene factory. */
+export function mountScene<M>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: SceneOptions = {},
+) {
+  return mountSceneHost(root, source, initial, options, createScene)
+}
+
+/** Optional synchronous snapshots for this eager scene factory. */
+export function mountLocal<M, S = unknown>(
+  root: HTMLElement,
+  source: ModuleSource,
+  initial: M,
+  options: LocalSceneOptions,
+) {
+  return mountLocalHost<M, S>(root, source, initial, options, createScene)
+}
