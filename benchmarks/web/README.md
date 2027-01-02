@@ -2,7 +2,19 @@
 
 Здесь четыре реализации одного экрана Atlas: Sloy, React с TypeScript, Expo Web на React Native Web и Flutter Web в вариантах JavaScript и Wasm. Отдельные сборки показывают, как выбор конфигурации влияет на скорость и размер приложения. Сравниваем конкретный сценарий браузерного приложения. Из этих чисел нельзя вывести универсальный рейтинг фреймворков, скорость нативных приложений или расход батареи телефона.
 
-## Серия 2 января 2027 · все профили Sloy легче React
+## Серия 2 января 2027 · быстрый старт Atlas
+
+[Все измерения](reports/2027-01-02-rc3-startup/README.md) · [Автономный HTML](https://github.com/mnshkv/sloy/raw/refs/heads/next/benchmarks/web/reports/2027-01-02-rc3-startup/report.html) · [CSV](reports/2027-01-02-rc3-startup/summary.csv) · [События в JSON](reports/2027-01-02-rc3-startup/raw.json.gz) · [Скриншоты](reports/2027-01-02-rc3-startup/screens)
+
+Серия от 2 января 2027 года на Apple M3, macOS 27.0.1, WebKit 27.2 и Chromium 156 с Playwright 1.64.1, ревизия [fecb2b1](https://github.com/mnshkv/sloy/tree/fecb2b1a50cfed6b3c8ea135c43ebc4a312d48d2/benchmarks/web): Sloy 0.2.0-rc.3, React 19.3.0 с TypeScript 6.0.3, Expo 58.1.5 с React Native Web 0.21.4, Flutter 3.50.4 и Dart 3.14.4. Начальный JS собирается в один файл, начальный CSS встроен в `index.html`, Wasm загружается из буфера, а точка входа Atlas обходится без top-level await. Во время замеров работала фоновая виртуальная машина (load average около 7–10); WebKit из-за шума фоновой нагрузки перемерян отдельной серией на той же ревизии, Chromium и Chromium с Metal взяты из первой серии.
+
+**Размер.** После gzip полный Sloy занимает **161,1 КБ**, Page — **152,9 КБ**, Stack — **153,7 КБ** против 164,6 КБ у React, 229,4 КБ у Expo и 2 433,8–3 808,2 КБ у Flutter. До сжатия Sloy, Page и Stack занимают 334 137, 310 395 и 312 401 Б против 382 672 Б у React. В полном Sloy: JS 19,2 КБ (у React 68,4), Wasm 42,9 КБ (у Page и Stack 35,4 и 35,8), HTML вместе с встроенным CSS 4,2 КБ, общий шрифт 94,7 КБ. Один начальный JS-фрагмент уменьшил JS полного профиля на 1,2 КБ gzip по сравнению с предыдущей серией; встроенный CSS убрал отдельный запрос, а общий тост-стиль вернулся в foundation для компактных профилей.
+
+**Первый экран (окно строк, p50 / p95, мс).** Chromium с Metal: Sloy 85,7 / 106,7, Page 85,8 / 91,1, Stack 84,0 / 89,6 против React 103,1 / 110,1, Expo 119,6 / 137,3, Flutter Wasm 288,2 / 320,5. Обычный Chromium: p95 у всех трёх профилей ниже React — 93,6, 91,2 и 94,1 против 105,9; p50 полного Sloy 82,3 против 82,6, Page 85,5 и Stack 84,8. WebKit: Sloy 313,1 / 385,7, Page 306,8 / 351,4, Stack 312,7 / 346,9 против React 310,3 / 378,0, Expo 339,2 / 376,5, Flutter JS 669,1 / 715,6; у Page и Stack p95 ниже React на 27–31 мс, у полного Sloy p50 и p95 в пределах шума холодного запуска. При всех 1 000 строках p95 в Chromium с Metal: Sloy 107,8, Page 112,1, Stack 105,0 против 108,5 у React; в WebKit 359,3, 366,3 и 377,7 против 376,1. В повторных попарных прогонах на той же машине управляемая часть старта (от первого запроса до готовности) у всех трёх профилей Sloy ниже React и на 7–9 мс ниже предыдущей сборки Sloy, тогда как абсолютный p50/p95 в WebKit сильно зависит от фоновой нагрузки.
+
+**Отклик (p95 от события до проверки после кадра).** Все профили укладываются в 13–19 мс. В WebKit p95 ниже React в 5 сравнениях из 8 у каждого профиля, в Chromium с Metal — в 4 из 8 у полного Sloy, 6 из 8 у Page и 5 из 8 у Stack, в обычном Chromium — в 5, 4 и 1 из 8. Прокрутка удерживает кадр: p95 16,67 мс в Chromium и 17,8–18,4 мс в WebKit; дополнительный слой WebGL держит 30 Гц на 96 000 пикселей. Пиксели первого экрана Sloy, Page, Stack и React совпали; Page и Stack попиксельно совпали с полным Sloy в 15 состояниях в каждом движке.
+
+## Серия 2 января 2027 · все профили Sloy легче React (до оптимизации старта)
 
 [Все измерения](reports/2027-01-02-rc3-domination/README.md) · [Автономный HTML](https://github.com/mnshkv/sloy/raw/refs/heads/next/benchmarks/web/reports/2027-01-02-rc3-domination/report.html) · [CSV](reports/2027-01-02-rc3-domination/summary.csv) · [События в JSON](reports/2027-01-02-rc3-domination/raw.json.gz) · [Скриншоты](reports/2027-01-02-rc3-domination/screens)
 
@@ -556,7 +568,7 @@ node tools/report.mjs results/run/raw.json results/gpu/raw.json --out=reports/<�
 npm run test:report -- reports/<имя>
 ```
 
-Серия `2027-01-02-rc3-domination` выполнена этой последовательностью для семи сборок (`--apps=sloy,sloy-page,sloy-stack,react,expo,flutter,flutter-wasm`); серии `2027-01-01-rc3` и `2027-01-01-rc3-compact` собирали пять сборок по умолчанию и отдельные компактные профили. На сборке `96e8fae` команда `npm run test:budget -- --stack` проверяет начальную загрузку Sloy, Page и Stack против React по raw и gzip (334 032, 310 287 и 312 349 Б против 382 672 Б; 162 229, 153 809 и 154 903 Б против 164 557 Б), порядок Wasm Page < Stack < полный и gzip JS+CSS полного Sloy и Stack против React.
+Серия `2027-01-02-rc3-startup` выполнена на ревизии `fecb2b1` для семи сборок (`--apps=sloy,sloy-page,sloy-stack,react,expo,flutter,flutter-wasm`); WebKit из-за фоновой нагрузки перемерян отдельной серией, а Chromium и Chromium с Metal вошли из первой. Серия `2027-01-02-rc3-domination` и серии `2027-01-01-rc3`/`2027-01-01-rc3-compact` выполнены той же последовательностью. На сборке `fecb2b1` команда `npm run test:budget -- --stack` проверяет начальную загрузку Sloy, Page и Stack против React по raw и gzip (334 137, 310 395 и 312 401 Б против 382 672 Б; 161 075, 152 933 и 153 734 Б против 164 557 Б), порядок Wasm Page < Stack < полный и gzip JS+CSS полного Sloy и Stack против React.
 
 Для быстрой проверки без Flutter можно выбрать две сборки.
 
