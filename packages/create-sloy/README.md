@@ -37,7 +37,7 @@ npm create sloy --registry=https://mnshkv.github.io/sloy/ --yes Agenda -- --tabs
 
 Первый `--yes` разрешает npm установить мастер. После разделителя `--` идут параметры самого мастера. Второй `--yes` выбирает стандартный проект `app` с темой `hig` в режиме `pwa`. Явные параметры проекта также отключают вопросы.
 
-- `--template app|tabs|conversation|minimal|stack|split|notes` выбирает полный шаблон. Допустима короткая запись, например `--tabs`. В RC 3 доступен `--conversation` с двумя колонками, вводом и 10 000 сообщений в памяти.
+- `--template app|tabs|conversation|minimal|stack|split|notes` выбирает полный шаблон. Допустима короткая запись, например `--tabs`. В RC 4 доступен `--conversation` с двумя колонками, вводом и 10 000 сообщений в памяти.
 - `--compact` выбирает облегчённый Page. Для навигации используйте `--stack --compact`.
 - `--theme hig|material3` меняет тему. `--name` задаёт название в приложении.
 - `--shaders` включает анимированный фон для полного профиля.
@@ -50,7 +50,7 @@ npm create sloy --registry=https://mnshkv.github.io/sloy/ --yes Agenda -- --tabs
 Откройте папку со скачанным архивом и укажите его имя.
 
 ```sh
-npm exec --offline --yes --package=./create-sloy-0.2.0-rc.3.tgz -- create-sloy MyApp --yes
+npm exec --offline --yes --package=./create-sloy-0.2.0-rc.4.tgz -- create-sloy MyApp --yes
 ```
 
 Для генерации из TGZ сеть не нужна. Для `npm ci` и первой сборки потребуются сеть или заполненные кэши npm и Cargo. После установки приложение работает с библиотеками из `vendor`. Подробности есть в [руководстве SDK](https://github.com/mnshkv/sloy/blob/main/docs/SDK.md).
