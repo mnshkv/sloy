@@ -97,9 +97,14 @@ await build({
     },
   },
 })
-// Only the isolated frame imports the SDK's base CSS.
-const css = readdirSync(assets).filter(f => f.endsWith('.css'))
-assert.equal(css.length, 1)
+// Only the isolated frame imports the SDK's base CSS. The lazy UI styles
+// referenced by deferred chunks are emitted as separate files but are not
+// part of the website frame; keep the single merged entry stylesheet.
+const mergedCss = 'style.css'
+const emittedCss = readdirSync(assets).filter(f => f.endsWith('.css'))
+assert(emittedCss.includes(mergedCss), 'Missing merged website stylesheet')
+for (const file of emittedCss) if (file !== mergedCss) rmSync(join(assets, file))
+const css = [mergedCss]
 const styles = files => files.map(f => read(join(site, 'css', f + '.css'))).join('\n')
 write(join(assets, 'site.css'), styles(['base', 'home', 'guides', 'tools']))
 write(join(assets, 'frame.css'), styles(['frame']))
